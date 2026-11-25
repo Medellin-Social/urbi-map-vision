@@ -1,5 +1,5 @@
 -- Chequeo de salud de scrapers + validación en prod.
--- Correr:  psql "postgresql://urbidata:urbidata007@yamabiko.proxy.rlwy.net:10109/urbidata" -f scripts/healthcheck_prod.sql
+-- Correr:  psql "$DATABASE_URL" -f scripts/healthcheck_prod.sql
 -- No escribe nada. Seguro de correr cuando sea. ssh al contenedor está muerto (project-wide),
 -- así que esto es la vía para saber si el cron y los scrapers funcionan: cada job escribe a una
 -- tabla; si su timestamp no avanza según su horario, ese job se rompió.
