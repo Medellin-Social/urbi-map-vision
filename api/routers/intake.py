@@ -9,9 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from api.db import get_pool
+from api.utils import ghl_client
 from api.dependencies import get_current_user
 from api.routers.asignador import _agent_del_usuario
 from api.schemas.intake_cuestionario import cuestionario_para
+from api.services.asignador_service import asignar_intake
+from api.services.zona_sponsor_service import get_or_create_agency
 from api.services.due_diligence_service import (
     checklist_completo, checklist_verificado, generar_checklist, verificar_item,
 )
@@ -97,7 +100,28 @@ async def crear_intake_endpoint(
             json.dumps(intake["declaraciones"]), intake["notas_owner"],
         )
 
-    return {"id": intake["id"], "estado": "nuevo"}
+    # Auto-enrutar al realtor de la zona (o al pool) + notificarle. Antes el intake
+    # quedaba en 'nuevo' hasta que un admin corría /intake/:id/asignar a mano → el
+    # owner lead se quedaba huérfano. Best-effort: si el asignador falla, el intake
+    # ya está en DB ('nuevo') y un admin lo puede rutear después.
+    estado = "nuevo"
+    agent_id = None
+    try:
+        intake_obj = SimpleNamespace(
+            id=intake["id"], estado="nuevo",
+            zona_codigo=intake["zona_codigo"], geom=req.geom, agent_id=None,
+        )
+        resultado = await asignar_intake(intake_obj, pool)
+        estado = resultado.get("estado", "nuevo")
+        agent_id = resultado.get("agent_id")
+    except Exception:  # noqa: BLE001 — enrutar es best-effort; la fila ya existe
+        import logging
+        logging.getLogger(__name__).exception("intake %s: auto-asignación falló", intake["id"])
+
+    ghl_client.spawn(ghl_client.sync_owner_intake(intake["id"]))  # background, best-effort
+    if agent_id:
+        ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
+    return {"id": intake["id"], "estado": estado, "agent_id": agent_id}
 
 
 @router.get("/intake/mias")
@@ -194,7 +218,9 @@ async def aceptar_intake_endpoint(
             agent.id,
         )
         if agency_id is None:
-            raise HTTPException(status_code=409, detail="El agente no pertenece a ninguna agency")
+            # Realtor independiente: se le crea su agency personal (owner).
+            async with conn.transaction():
+                agency_id = await get_or_create_agency(conn, agent.id)
 
     if row["listing_id"]:
         # Flujo "publica primero" (0053): el owner ya publicó y el intake nació
@@ -243,6 +269,7 @@ async def aceptar_intake_endpoint(
             SimpleNamespace(id=intake_id, declaraciones=decl), pool
         )
 
+    ghl_client.spawn(ghl_client.sync_owner_intake(intake_id))
     return {"intake_id": intake_id, "listing_id": listing_id,
             "estado": "aceptado", "dd_items": dd_items}
 

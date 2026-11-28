@@ -45,8 +45,13 @@ export const API_ENDPOINTS = {
   agentesDirectorio: `${API_BASE_URL}/listings/agentes`,
   agentePerfil: (id: string) => `${API_BASE_URL}/listings/agentes/${id}`,
   agenteResenas: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/resenas`,
+  agenteContactar: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/contactar`,
+  agenteSimilares: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/similares`,
+  realtorPerfil: `${API_BASE_URL}/realtor/me`,
   listingSlots: (id: number) => `${API_BASE_URL}/listings/${id}/slots`,
   visitas: `${API_BASE_URL}/visitas`,
+  realtorPreferidoSiguiente: (zonaNivel: string, zonaCodigo: string | number) =>
+    `${API_BASE_URL}/realtor-preferido/siguiente?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}`,
   track: `${API_BASE_URL}/track`,
   trackImpressions: `${API_BASE_URL}/track/impressions`,
 

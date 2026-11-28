@@ -3,7 +3,7 @@
 Público: precios, ocupación de una zona, próximo realtor de la rotación.
 Realtor: checkout (link de pago Stripe en GHL) y confirmación simulada (solo dev).
 Admin: asignar/liberar slots (incluye los 'gratis' del arranque) y ver cobertura.
-El slot de pago se activa por webhook (ghl_webhook: object_type "realtor_slot").
+El slot de pago se activa por webhook (ghl_webhook: object_type "realtor_preferido_slot").
 """
 from __future__ import annotations
 
@@ -18,7 +18,11 @@ from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
 from api.routers.admin import require_admin
+from api.utils import ghl_client
 from api.services import realtor_preferido_service as svc
+import logging
+
+log = logging.getLogger(__name__)
 
 router = APIRouter()
 Nivel = Literal["barrio", "comuna"]
@@ -40,7 +44,7 @@ async def _agente_activo(user: dict, pool) -> str:
 
 @router.get("/precios")
 async def precios(pool=Depends(get_pool)):
-    rows = await pool.fetch("SELECT zona_nivel, nivel, precio_mensual, es_ejemplo FROM realtor_slot_precio ORDER BY 1, 2")
+    rows = await pool.fetch("SELECT zona_nivel, nivel, precio_mensual, es_ejemplo FROM realtor_preferido_precio ORDER BY 1, 2")
     return {"capacidad": svc.CAPACIDAD, "precios": [dict(r) for r in rows]}
 
 
@@ -108,9 +112,11 @@ async def confirmar_simulado(body: CheckoutIn, user: dict = Depends(get_current_
         raise HTTPException(status_code=403, detail="Confirmación simulada deshabilitada")
     agent_id = await _agente_activo(user, pool)
     try:
-        return await svc.procesar_pago_slot(pool, agent_id, body.zona_nivel, body.zona_codigo, body.meses, "simulado")
+        r = await svc.procesar_pago_slot(pool, agent_id, body.zona_nivel, body.zona_codigo, body.meses, "simulado")
     except svc.SlotError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
+    return r
 
 
 class AsignarIn(BaseModel):
@@ -127,10 +133,12 @@ async def admin_asignar(body: AsignarIn, admin: dict = Depends(require_admin), p
         async with pool.acquire() as conn:
             async with conn.transaction():
                 await svc.validar_zona(conn, body.zona_nivel, body.zona_codigo)
-                return await svc.asignar_slot(conn, body.agent_id, body.zona_nivel, body.zona_codigo,
-                                              body.tipo, body.meses, "admin")
+                r = await svc.asignar_slot(conn, body.agent_id, body.zona_nivel, body.zona_codigo,
+                                           body.tipo, body.meses, "admin")
     except svc.SlotError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    ghl_client.spawn(ghl_client.sync_agent_safe(body.agent_id))
+    return r
 
 
 @router.delete("/admin/slot/{slot_id}")
@@ -148,15 +156,16 @@ async def admin_cobertura(nivel: Optional[Nivel] = None, admin: dict = Depends(r
         await svc.vencer_slots(conn)
         zonas = await conn.fetch(
             "SELECT zona_nivel, zona_codigo, COUNT(*)::int AS ocupados, "
-            "COUNT(*) FILTER (WHERE tipo='pago')::int AS pagos FROM realtor_slot "
+            "COUNT(*) FILTER (WHERE tipo='pago')::int AS pagos FROM realtor_preferido_slot "
             "WHERE estado='activo' AND ($1::text IS NULL OR zona_nivel=$1) GROUP BY 1,2 ORDER BY 1,2", nivel)
         try:
             sin = await conn.fetch(
                 "SELECT b.id::text AS zona_codigo, INITCAP(LOWER(b.nombre)) AS nombre FROM raw.barrios b "
-                "WHERE b.municipio ILIKE '%medellin%' AND NOT EXISTS (SELECT 1 FROM realtor_slot s "
+                "WHERE b.municipio ILIKE '%medellin%' AND NOT EXISTS (SELECT 1 FROM realtor_preferido_slot s "
                 "WHERE s.zona_nivel='barrio' AND s.zona_codigo=b.id::text AND s.estado='activo') ORDER BY b.nombre")
             total = await conn.fetchval("SELECT COUNT(*) FROM raw.barrios WHERE municipio ILIKE '%medellin%'")
         except Exception:
+            log.warning("admin_cobertura: excepción suprimida (best-effort)", exc_info=True)
             sin, total = [], 0
     return {"zonas": [dict(r) for r in zonas], "barrios_total": total,
             "barrios_sin_preferido": [dict(r) for r in sin]}
@@ -169,14 +178,15 @@ async def zonas(request: Request, pool=Depends(get_pool)):
     from api.routers.admin import _MUNICIPIO_A_PSEUDO_COMUNA
     async with pool.acquire() as conn:
         precios = {(r["zona_nivel"], r["nivel"]): float(r["precio_mensual"])
-                   for r in await conn.fetch("SELECT zona_nivel, nivel, precio_mensual FROM realtor_slot_precio")}
+                   for r in await conn.fetch("SELECT zona_nivel, nivel, precio_mensual FROM realtor_preferido_precio")}
         ocup = {(r["zona_nivel"], r["zona_codigo"]): r["pagos"] for r in await conn.fetch(
             "SELECT zona_nivel, zona_codigo, COUNT(*) FILTER (WHERE tipo='pago')::int AS pagos "
-            "FROM realtor_slot WHERE estado='activo' AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE) GROUP BY 1,2")}
+            "FROM realtor_preferido_slot WHERE estado='activo' AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE) GROUP BY 1,2")}
         try:
             niv = {(r["zona_nivel"], r["zona_codigo"]): r["nivel"] for r in await conn.fetch(
                 "SELECT zona_nivel, zona_codigo::text AS zona_codigo, nivel FROM analytics.zonas_nivel_precio")}
         except Exception:
+            log.warning("zonas: excepción suprimida (best-effort)", exc_info=True)
             niv = {}
         barrios = await conn.fetch(
             "SELECT id::text AS codigo, INITCAP(LOWER(nombre)) AS nombre, municipio FROM raw.barrios "
@@ -212,4 +222,5 @@ async def admin_casa(body: CasaIn, admin: dict = Depends(require_admin), pool=De
     r = await pool.execute("UPDATE agent SET es_realtor_casa = $1 WHERE id = $2::uuid", body.es_realtor_casa, body.agent_id)
     if r.endswith(" 0"):
         raise HTTPException(status_code=404, detail="Agente no encontrado")
+    ghl_client.spawn(ghl_client.sync_agent_safe(body.agent_id))
     return {"ok": True}

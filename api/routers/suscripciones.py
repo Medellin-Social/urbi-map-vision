@@ -147,8 +147,10 @@ async def registro_agente(
     # agent row already linked to another account must not be re-pointed here.
     row = await pool.fetchrow(
         """
-        INSERT INTO agent (usuario_id, email, nombre, telefono)
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO agent (usuario_id, email, nombre, telefono, slug)
+        VALUES ($1, $2, $3, $4,
+                trim(both '-' from regexp_replace(lower(trim($3)), '[^a-z0-9]+', '-', 'g'))
+                || '-' || substr(gen_random_uuid()::text, 1, 6))
         ON CONFLICT (email) DO UPDATE
           SET usuario_id = COALESCE(agent.usuario_id, EXCLUDED.usuario_id),
               nombre = CASE WHEN agent.estado = 'pendiente' AND agent.usuario_id IS NOT DISTINCT FROM EXCLUDED.usuario_id
@@ -164,9 +166,15 @@ async def registro_agente(
     # Realtor nuevo → GHL (Contact). Best-effort: hoy sync_agent levanta
     # (stub sin contrato) → se loguea y sigue, igual que afiliados/embajadores.
     try:
-        await ghl_client.sync_agent(row["id"])
+        ghl_client.spawn(ghl_client.sync_agent(row["id"]))
     except Exception:
         log.exception("sync_agent(%s) falló", row["id"])  # best-effort, no bloquea el registro
+    if row["estado"] == "pendiente":
+        from api.utils.email import notify_admin_new_agente, notify_agente_solicitud_recibida
+        app_url = os.getenv("APP_URL", "https://medellin.social")
+        ghl_client.spawn(notify_admin_new_agente(
+            body.nombre.strip(), "—", current_user["email"], body.telefono.strip(), f"{app_url}/admin"))
+        ghl_client.spawn(notify_agente_solicitud_recibida(current_user["email"], body.nombre.strip()))
     return {"id": str(row["id"]), "estado": row["estado"]}
 
 
@@ -276,26 +284,38 @@ async def webhook_stripe(request: Request):
         if first_time is None:
             return {"received": True, "duplicate": True}
 
-    if etype == "checkout.session.completed":
-        meta       = data.get("metadata", {})
-        usuario_id = int(meta.get("usuario_id", 0))
-        plan       = meta.get("plan", "")
-        stripe_sub = data.get("subscription")
-        customer   = data.get("customer")
-        if usuario_id and plan:
-            await _activar_plan(usuario_id, plan, "USD",
-                                stripe_sub_id=stripe_sub,
-                                stripe_customer_id=customer)
+    try:
+        if etype == "checkout.session.completed":
+            meta       = data.get("metadata", {})
+            usuario_id = int(meta.get("usuario_id", 0))
+            plan       = meta.get("plan", "")
+            stripe_sub = data.get("subscription")
+            customer   = data.get("customer")
+            if usuario_id and plan:
+                await _activar_plan(usuario_id, plan, "USD",
+                                    stripe_sub_id=stripe_sub,
+                                    stripe_customer_id=customer)
 
-    elif etype == "invoice.payment_succeeded":
-        stripe_sub = data.get("subscription")
-        if stripe_sub:
-            await _renovar_suscripcion(stripe_sub_id=stripe_sub)
+        elif etype == "invoice.payment_succeeded":
+            stripe_sub = data.get("subscription")
+            if stripe_sub:
+                await _renovar_suscripcion(stripe_sub_id=stripe_sub)
 
-    elif etype in ("invoice.payment_failed", "customer.subscription.deleted"):
-        stripe_sub = data.get("id") if etype == "customer.subscription.deleted" else data.get("subscription")
-        if stripe_sub:
-            await _marcar_vencida(stripe_sub_id=stripe_sub)
+        elif etype in ("invoice.payment_failed", "customer.subscription.deleted"):
+            stripe_sub = data.get("id") if etype == "customer.subscription.deleted" else data.get("subscription")
+            if stripe_sub:
+                await _marcar_vencida(stripe_sub_id=stripe_sub)
+    except Exception:
+        # La activación falló: liberar el event_id para que el reintento de Stripe
+        # (que recibe 500) vuelva a procesarlo en vez de tomarlo por duplicado y
+        # perder el plan pagado.
+        if event_id:
+            try:
+                await get_pool().execute("DELETE FROM public.stripe_events WHERE event_id = $1", event_id)
+            except Exception:
+                log.exception("No se pudo liberar stripe_events %s", event_id)
+        log.exception("Webhook Stripe %s (%s) falló; se pedirá reintento", event_id, etype)
+        raise HTTPException(500, "Error procesando el evento")
 
     return {"received": True}
 

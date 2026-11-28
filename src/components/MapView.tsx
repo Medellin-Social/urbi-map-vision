@@ -11,7 +11,7 @@ import { usePriceFormat } from "@/hooks/usePriceFormat";
 import type { Segmento } from "@/lib/segmento";
 import { toast } from "sonner";
 import { auth, MAP_STYLES } from "@/lib/auth";
-import { barrioToNeighborhood, type ApiBarrio, type Neighborhood } from "@/lib/adapters";
+import { type ApiBarrio, type Neighborhood } from "@/lib/adapters";
 import { useBarriosRaw, useScoreThresholds, useComunasMetrics, type ComunaMetrics } from "@/hooks/useBarrios";
 import type { ApiListing } from "@/lib/adapters";
 import { apiFetch } from "@/lib/apiClient";
@@ -26,7 +26,6 @@ type ViewportResponse = {
   listings: ApiListing[];
 };
 import {
-  OPP_COLORS,
   PALETTE_EVENT,
   THRESHOLDS_EVENT,
   getActivePaletteId,
@@ -161,7 +160,6 @@ const COMUNA_FILL_MAX_ZOOM = BARRIO_MIN_ZOOM;
 const _REAL_ID_MAX = 800_000;
 
 // Municipalities not included in map data
-const _HIDDEN_MUNICIPIOS = ["CALDAS", "COPACABANA", "GIRARDOTA", "BARBOSA"];
 
 // Fallback static files for municipio blocks — only fetched when API omits them
 // GeoJSON oficial de comunas + municipios (~1.1MB): se baja UNA vez por sesión y lo
@@ -212,12 +210,8 @@ function featureCentroid(feat: mapboxgl.MapboxGeoJSONFeature): [number, number] 
 // Listing popups are the React <ListingPopup> (no HTML-string builder).
 
 export function MapView({
-  onSelect,
-  selectedId,
   perfil,
   risk,
-  mostrarOportunidades = false,
-  budgetRange,
   onViewLevelChange,
   returnToComunasRef,
   onGoToMLS,
@@ -239,7 +233,6 @@ export function MapView({
   onListingClickFromMap,
   onListingDoubleClickFromMap,
   activeBarrioName,
-  activeTab,
   onBarrioClick,
   flyToBarriosRef,
   cooperativeGestures = false,
@@ -265,12 +258,11 @@ export function MapView({
   const onComunaClickRef = useRef(onComunaClick);
   useEffect(() => { onComunaClickRef.current = onComunaClick; }, [onComunaClick]);
   const barriosRef = useRef<ApiBarrio[]>([]);
-  const markersRef = useRef<mapboxgl.Marker[]>([]);
   const mlsLastFlyToRef = useRef<number | null>(null);
-  const zoneFlyRef = useRef<string | null>(null);  // last comuna/municipio flown-to
   const selectedBarrioRef = useRef<number | null>(null);  // barrio con relleno de selección (explícito: click/búsqueda)
   const flattenSkipRef = useRef(false);  // skip listings-toggle pitch easeTo when a zone fit drives it
   const pendingFlyRef = useRef<{ lat: number; lng: number; zoom: number } | null>(null);  // deep-link flyTo que llegó antes del "load" del mapa
+  const highlightedIdRef = useRef<number | null>(null);  // pin a resaltar; reaplicado tras cada setData (deep-link lo fija antes de que carguen los puntos)
   const lastViewportQueryRef = useRef("");  // dedup identical viewport fetches
   const lastViewportAtRef = useRef(0);
   // Which barrio array is currently loaded in the "barrios-mls" source (by reference).
@@ -320,8 +312,8 @@ export function MapView({
 
 
   const riskRef = useRef(risk);
-  const [scorePalette, setScorePalette] = useState<ScorePaletteId>(() => getActivePaletteId(risk));
-  const [thresholdVersion, setThresholdVersion] = useState(0);
+  const [, setScorePalette] = useState<ScorePaletteId>(() => getActivePaletteId(risk));
+  const [, setThresholdVersion] = useState(0);
 
   useEffect(() => {
     const onPalette = () => setScorePalette(getActivePaletteId(riskRef.current));
@@ -1039,15 +1031,19 @@ export function MapView({
           coords[0] += e.lngLat.lng > coords[0] ? 360 : -360;
         }
         const point = map.project(coords);
+        // point es relativo al canvas; el popup usa coords de viewport (fixed). En split
+        // el canvas arranca en 40% → sumamos el offset del contenedor (0,0 en full-screen).
+        const rect = map.getContainer().getBoundingClientRect();
+        const vx = rect.left + point.x, vy = rect.top + point.y;
         // Touch has no double-click: open the popup right away instead of waiting 220 ms.
         if (isMobileRef.current) {
-          onListingClickFromMapRef.current?.(props.id as number, point.x, point.y);
+          onListingClickFromMapRef.current?.(props.id as number, vx, vy);
           return;
         }
         if (_pendingClick !== null) return;
         _pendingClick = setTimeout(() => {
           _pendingClick = null;
-          onListingClickFromMapRef.current?.(props.id as number, point.x, point.y);
+          onListingClickFromMapRef.current?.(props.id as number, vx, vy);
         }, 220);
       });
 
@@ -1241,8 +1237,11 @@ export function MapView({
       }
       switchToComunas(map);
     }
+  // mapLoaded en deps: un deep-link (?listing=) pone mapView="listings" ANTES del
+  // "load", cuando las capas aún no existen → sin re-correr tras el load, los pins
+  // de listings quedaban ocultos (visibility="none" por defecto).
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapView]);
+  }, [mapView, mapLoaded]);
 
   // ── Vista 1 (zonas): botón "Volver al Valle" ────────────────────────────────
   // La cámara ya NO cambia la zona/filtros: ni el zoom-in entra a una comuna (drill por
@@ -1336,6 +1335,11 @@ export function MapView({
               },
             })),
           } as unknown as GeoJSON.FeatureCollection);
+          // El deep-link fija el pin resaltado ANTES de que estos puntos existan →
+          // reaplicar aquí (si no, el highlight se pierde cuando llegan los datos).
+          if (highlightedIdRef.current != null) {
+            map.setFeatureState({ source: "listings-mls", id: highlightedIdRef.current }, { highlighted: true });
+          }
         }
         inFlight = false;
       } catch (err) {
@@ -1441,6 +1445,7 @@ export function MapView({
 
   // ── Highlight listing seleccionado ───────────────────────────────────────────
   useEffect(() => {
+    highlightedIdRef.current = highlightedListingId ?? null;
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded() || !map.getSource("listings-mls")) return;
     map.removeFeatureState({ source: "listings-mls" });
@@ -1503,30 +1508,6 @@ export function MapView({
       map.flyTo({ center: [lng, lat], zoom, pitch: 0, speed: 0.9 });
     };
   });
-
-
-  // ── Markers de oportunidades ─────────────────────────────────────────────────
-  function addOpportunityMarkers(map: MapboxMap) {
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
-    barriosRef.current.forEach((b) => {
-      const opp = b.oportunidad;
-      if (!opp.detectada) return;
-      const nb = barrioToNeighborhood(b);
-      const color = OPP_COLORS[opp.tipo as keyof typeof OPP_COLORS] ?? "#FFF6D6";
-      const el = document.createElement("div");
-      el.className = "opp-pulse-dot";
-      el.style.setProperty("--opp-color", color);
-      el.title = `${opp.tipo ?? ""} — ${opp.descripcion ?? ""}`;
-      el.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        map.flyTo({ center: [nb.lng, nb.lat], zoom: 14.5, speed: 0.8 });
-        onSelect(nb);
-      });
-      const marker = new mapboxgl.Marker({ element: el }).setLngLat([nb.lng, nb.lat]).addTo(map);
-      markersRef.current.push(marker);
-    });
-  }
 
   if (tokenError) {
     return (

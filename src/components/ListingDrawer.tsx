@@ -8,7 +8,7 @@ import {
 import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
-  X, Heart, Phone, ExternalLink, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
+  X, Heart, Phone, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
   MapPin, Clock, Building2, Bed, Bath, Maximize2, Share2,
   Shield, Bell, BellRing, User, BarChart2, Plus, Check, Calendar,
   Home, Car, Layers, Map,
@@ -18,7 +18,7 @@ import {
 } from "@/lib/icons";
 import { useTarget } from "@/contexts/TargetContext";
 import { useIsPro, useIsAgente, useIsRegistered, useIsSuscriptor } from "@/components/LockedField";
-import { apiFetch } from "@/lib/apiClient";
+import { apiFetch, getToken } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { MAPBOX_TOKEN } from "@/lib/mapboxToken";
 import { formatCOP } from "@/lib/format";
@@ -31,7 +31,7 @@ import { auth } from "@/lib/auth";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
-import type { ApiListingDetail, ApiListingAgente, ApiListingAgentes, SimilarListing } from "@/lib/adapters";
+import type { ApiListingDetail, ApiListingAgente, ApiListingAgentes, SimilarListing, ListingCaracteristicas } from "@/lib/adapters";
 import { toEmbedSrc } from "@/lib/embed";
 import { PhotoGallery } from "@/components/PhotoGallery";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
@@ -74,12 +74,6 @@ function diasLabel(dias: number | null | undefined, lang: string): string | null
   if (dias < 365) { const m = Math.floor(dias / 30); return en ? `${m} mo ago` : `Hace ${m} mes${m > 1 ? "es" : ""}`; }
   const y = Math.floor(dias / 365); return en ? `${y}+ yr ago` : `Hace +${y} año${y > 1 ? "s" : ""}`;
 }
-
-const SOURCE_LABEL: Record<string, string> = {
-  fincaraiz:      "Ver en Fincaraíz →",
-  metrocuadrado:  "Ver en Metrocuadrado →",
-  medellinliving: "Ver en MedellinLiving →",
-};
 
 function normalizeTipoOp(val: string | null | undefined): "arriendo" | "venta" {
   if (!val) return "venta";
@@ -191,6 +185,78 @@ function amenityIcon(a: string): React.ElementType {
     if (re.test(a)) return Icon;
   }
   return Check;
+}
+
+// ─── Ficha del inmueble — caracteristicas ricas que diligencia el realtor ────────
+const _CAP = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const _ESTADO: Record<string, string> = { nuevo: "Nuevo", usado: "Usado", remodelado: "Remodelado", sobre_planos: "Sobre planos" };
+const _VISTA: Record<string, string> = { exterior: "Exterior", interior: "Interior", panoramica: "Panorámica" };
+
+function FichaCaracteristicas({ c }: { c?: ListingCaracteristicas | null }) {
+  if (!c || typeof c !== "object") return null;
+  // Campos escalares → filas etiqueta/valor
+  const rows: { label: string; value: string }[] = [];
+  const add = (label: string, value: unknown, suffix = "") => {
+    if (value === null || value === undefined || value === "" ) return;
+    rows.push({ label, value: `${value}${suffix}` });
+  };
+  add("Área privada", c.area_privada_m2, " m²");
+  add("Área construida", c.area_construida_m2, " m²");
+  add("Año de construcción", c.ano_construccion);
+  if (c.estado) rows.push({ label: "Estado", value: _ESTADO[c.estado] ?? _CAP(String(c.estado)) });
+  add("Piso", c.piso);
+  add("Niveles", c.niveles);
+  if (c.orientacion) rows.push({ label: "Orientación", value: _CAP(String(c.orientacion)) });
+  if (c.vista) rows.push({ label: "Vista", value: _VISTA[c.vista] ?? _CAP(String(c.vista)) });
+  add("Clósets", c.closets);
+  add("Depósito (arriendo)", c.deposito_meses, " meses");
+  add("Estadía mínima", c.estadia_minima_meses, " meses");
+  if (c.disponible_desde) rows.push({ label: "Disponible desde", value: String(c.disponible_desde) });
+
+  // Booleanos "sí" → chips de features
+  const flags: string[] = [];
+  if (c.parqueadero_cubierto) flags.push("Parqueadero cubierto");
+  if (c.precio_negociable) flags.push("Precio negociable");
+  if (c.acepta_permuta) flags.push("Acepta permuta");
+  if (c.acepta_credito) flags.push("Apto para crédito");
+  if (c.comision_incluida) flags.push("Comisión incluida");
+
+  const servicios = Array.isArray(c.servicios_incluidos) ? c.servicios_incluidos.filter(Boolean) : [];
+  const requisitos = Array.isArray(c.requisitos) ? c.requisitos.filter(Boolean) : [];
+
+  if (rows.length === 0 && flags.length === 0 && servicios.length === 0 && requisitos.length === 0) return null;
+
+  return (
+    <div className="space-y-2.5">
+      <h3 className="text-sm font-semibold text-[#111418]">Ficha del inmueble</h3>
+      {rows.length > 0 && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+          {rows.map((r) => (
+            <div key={r.label} className="flex items-baseline justify-between gap-2 border-b border-dashed border-[#E5E0D5] pb-1">
+              <dt className="text-xs text-[#5B5F5C]">{r.label}</dt>
+              <dd className="text-xs font-semibold text-[#111418] text-right">{r.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {flags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {flags.map((f) => (
+            <span key={f} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs"
+              style={{ background: "#E7F4EC", border: "0.5px solid #0F8A4F", color: "#0A5C36" }}>
+              ✓ {f}
+            </span>
+          ))}
+        </div>
+      )}
+      {servicios.length > 0 && (
+        <p className="text-xs text-[#5B5F5C]"><span className="font-semibold text-[#111418]">Servicios incluidos:</span> {servicios.map((s) => _CAP(String(s))).join(" · ")}</p>
+      )}
+      {requisitos.length > 0 && (
+        <p className="text-xs text-[#5B5F5C]"><span className="font-semibold text-[#111418]">Requisitos:</span> {requisitos.map((s) => _CAP(String(s))).join(" · ")}</p>
+      )}
+    </div>
+  );
 }
 
 function Amenidades({ items }: { items: string[] }) {
@@ -495,6 +561,15 @@ type BarrioFetch = {
     dist_parque_km?: number | null;
     dist_mall_km?: number | null;
     indice_nomada?: number | null;
+    // Densidad comercial (flujo peatonal) — lente comercial. Ya en barrios_pois_distancia.
+    n_cafes_500m?: number | null;
+    n_restaurantes_500m?: number | null;
+    n_bares_500m?: number | null;
+    // Servicios/anclas de flujo (más=mejor). Gym/univ/hospital = res+com; parques_inf = res.
+    n_gimnasios_1km?: number | null;
+    n_parques_inf_500m?: number | null;
+    n_universidades_2km?: number | null;
+    n_hospitales_3km?: number | null;
     n_colegios_1km?: number | null;
     dist_colegio_km?: number | null;
     walk_score?: number | null;
@@ -536,33 +611,28 @@ function ScoreBar({ label, score, sub }: { label: string; score: number; sub: st
   );
 }
 
-// Entorno detalle (servicios): meter circular — valor real al centro, el arco
-// codifica qué tan "bueno" es (ratio 0-1), color por nivel (teal/ámbar/rojo).
-type EntornoFact = { icon: string; label: string; value: string; unit: string; ratio: number };
-function FactCircle({ icon, label, value, unit, ratio }: EntornoFact) {
+// Entorno detalle (servicios): fila compacta estilo Zillow — icono + label a la
+// izquierda, valor a la derecha coloreado por qué tan "bueno" es (ratio 0-1):
+// teal/ámbar/rojo. Horizontal (no círculos) → ocupa poco espacio vertical.
+type FactCat = "mov" | "lugares" | "serv";
+type EntornoFact = { icon: string; label: string; value: string; unit: string; ratio: number; cat: FactCat };
+// Secciones del detalle (orden + títulos). Agrupación pedida: parque/mall/verde en
+// una; policía/hospital/bomberos en otra. El label traduce vía fl(); el header aquí.
+const FACT_SECTIONS: { key: FactCat; es: string; en: string }[] = [
+  { key: "mov",     es: "Movilidad",             en: "Getting around" },
+  { key: "lugares", es: "Parques y entorno",     en: "Parks & surroundings" },
+  { key: "serv",    es: "Servicios y seguridad", en: "Services & safety" },
+];
+function FactRow({ icon, label, value, unit, ratio }: EntornoFact) {
   const color = ratio >= 0.66 ? "#0F8A4F" : ratio >= 0.33 ? "#8A6A00" : "#CE1126";
-  const R = 24;
-  const CIRC = 2 * Math.PI * R;
-  const dash = CIRC * Math.max(0.04, Math.min(1, ratio)); // mínimo visible aunque ratio≈0
   return (
-    <div className="flex flex-col items-center gap-1" style={{ width: 76 }}>
-      <div className="relative" style={{ width: 60, height: 60 }}>
-        <svg width={60} height={60} viewBox="0 0 60 60">
-          <circle cx={30} cy={30} r={R} fill="none" stroke="#EFEADF" strokeWidth={5} />
-          <circle
-            cx={30} cy={30} r={R} fill="none" stroke={color} strokeWidth={5} strokeLinecap="round"
-            strokeDasharray={`${dash} ${CIRC}`} transform="rotate(-90 30 30)"
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-[15px] font-bold leading-none tabular-nums" style={{ color: "#111418" }}>{value}</span>
-          {unit && <span className="mt-0.5 text-[8px] leading-none" style={{ color: "#6E726E" }}>{unit}</span>}
-        </div>
-      </div>
-      {/* El label (Policía, Zonas verdes, etc.) SÍ traduce vía dict; el emoji no
-          tiene entry → queda intacto (word-boundary respeta el espacio). Antes
-          estaba data-i18n-skip y bloqueaba toda la traducción del entorno. */}
-      <span className="text-center text-[10px] leading-tight" style={{ color: "#5B5F5C" }}><span data-i18n-skip="true">{icon}</span> {label}</span>
+    <div className="flex items-center gap-1.5 py-1">
+      <span className="text-[13px] leading-none" data-i18n-skip="true">{icon}</span>
+      {/* label YA traducido vía fl() antes de entrar; no re-traducir */}
+      <span className="min-w-0 flex-1 truncate text-[12px] leading-tight" style={{ color: "#5B5F5C" }}>{label}</span>
+      <span className="shrink-0 text-[12px] font-semibold tabular-nums" style={{ color }}>
+        {value}{unit && <span className="ml-0.5 text-[10px] font-normal" style={{ color: "#6E726E" }}>{unit}</span>}
+      </span>
     </div>
   );
 }
@@ -657,11 +727,17 @@ const ENTORNO_LABEL_EN: Record<string, string> = {
   "Metro": "Metro", "Parque": "Park", "Centro comercial": "Shopping center",
   "Zonas verdes": "Green areas", "Ruido día": "Daytime noise", "Policía": "Police",
   "Bomberos": "Fire station", "Internet": "Internet", "EnCicla": "EnCicla", "Canchas": "Courts",
+  "Gimnasios": "Gyms", "Parques infantiles": "Playgrounds", "Universidades": "Universities", "Hospitales": "Hospitals",
+  "Zona activa": "Lively area",
 };
 
-function GettingAround({ listingId, barrioId, parqueaderos }: { listingId: number; barrioId?: number | null; parqueaderos?: number | null }) {
+function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { listingId: number; barrioId?: number | null; parqueaderos?: number | null; tipoInmueble?: string | null }) {
   const isSuscriptor = useIsSuscriptor();
   const { lang } = useLang();
+  // Lente comercial: local/oficina/bodega/lote. Prioriza flujo peatonal + visibilidad
+  // vehicular; quita colegios/canchas (irrelevantes para trabajar vs vivir).
+  // Anclado al inicio: "casa_lote" es residencial (casa), NO debe matchear por "lote".
+  const esComercial = /^(local|oficina|bodega|lote)\b/i.test(tipoInmueble ?? "");
   const fl = (es: string) => (lang === "en" ? ENTORNO_LABEL_EN[es] ?? es : es);
   // Los 4 scores (caminabilidad/transporte/tráfico/colegios) = PÚBLICOS para todos
   // (gancho estilo Zillow). El DETALLE (tiempos hora pico, ruido, policía/bomberos,
@@ -700,10 +776,29 @@ function GettingAround({ listingId, barrioId, parqueaderos }: { listingId: numbe
   const traficoTile = traficoScore != null ? { label: "Tráfico", score: traficoScore, sub: traficoSub } : null;
   const movilidad = (parqueaderos ?? 0) > 0 ? [traficoTile, transitTile] : [transitTile, traficoTile];
 
+  // Lente comercial: flujo peatonal (cafés+rest+bares 500m) + visibilidad vehicular
+  // (tráfico alto = más tránsito = BUENO para un local, al revés que residencial).
+  const nFlujo = (c?.n_cafes_500m ?? 0) + (c?.n_restaurantes_500m ?? 0) + (c?.n_bares_500m ?? 0);
+  const hayFlujo = c?.n_cafes_500m != null || c?.n_restaurantes_500m != null || c?.n_bares_500m != null;
+  // Escala sqrt sobre distribución real (mediana ~2 locales/500m, p75~5, p90~13, long-tail):
+  // ámbar≈p75, verde≈p90. ponytail: raíz reparte el long-tail; recalibrar si cambia la base.
+  const flujoScore = hayFlujo ? Math.min(100, Math.round(Math.sqrt(nFlujo) * 22)) : null;
+  // jam_prom HERE p50~1.3, p90~2.4, max~6.4 (bajo en Medellín) → *32 reparte el rango real.
+  const visScore = trafico?.jam_prom != null ? Math.min(100, Math.round(trafico.jam_prom * 32)) : null;
+  // Sub-texto DERIVADO del mismo score que el color (bandas 40/70 de ScoreBar): evita
+  // la contradicción "barra roja con label Alta actividad".
+  const bandSub = (s: number, hi: string, mid: string, lo: string) => (s >= 70 ? hi : s >= 40 ? mid : lo);
+
   const tiles: { label: string; score: number; sub: string }[] = [];
   if (walk != null) tiles.push({ label: "Caminabilidad", score: walk, sub: walkSub(walk) });
-  for (const t of movilidad) if (t) tiles.push(t);
-  if (colegioScore != null) tiles.push({ label: "Colegios", score: colegioScore, sub: colegioSub });
+  if (esComercial) {
+    if (flujoScore != null) tiles.push({ label: "Flujo comercial", score: flujoScore, sub: bandSub(flujoScore, "Alta actividad comercial", "Actividad moderada", "Zona tranquila") });
+    if (visScore != null) tiles.push({ label: "Visibilidad", score: visScore, sub: bandSub(visScore, "Alto flujo vehicular", "Flujo moderado", "Poco tránsito") });
+    if (transitTile) tiles.push(transitTile);
+  } else {
+    for (const t of movilidad) if (t) tiles.push(t);
+    if (colegioScore != null) tiles.push({ label: "Colegios", score: colegioScore, sub: colegioSub });
+  }
 
   // Tiempo en auto a puntos clave, hora pico (#27). Minutos, no score. Solo
   // llega con barrio_id (vía /barrios/{id}); los listings sin barrio no lo traen.
@@ -728,32 +823,47 @@ function GettingAround({ listingId, barrioId, parqueaderos }: { listingId: numbe
   const km = (d: number) => d < 1 ? { value: `${Math.round(d * 1000)}`, unit: "m" } : { value: d.toFixed(1), unit: "km" };
   // Metro / parque / mall: MÁS CERCA = mejor.
   const dMetro = c?.dist_metro_km;
-  if (dMetro != null) facts.push({ icon: "🚇", label: fl("Metro"), ...km(dMetro), ratio: scaleRatio(dMetro, "metro") });
+  if (dMetro != null) facts.push({ icon: "🚇", label: fl("Metro"), ...km(dMetro), ratio: scaleRatio(dMetro, "metro"), cat: "mov" });
   const dParque = c?.dist_parque_km;
-  if (dParque != null) facts.push({ icon: "🏞️", label: fl("Parque"), ...km(dParque), ratio: scaleRatio(dParque, "parque") });
+  if (dParque != null) facts.push({ icon: "🏞️", label: fl("Parque"), ...km(dParque), ratio: scaleRatio(dParque, "parque"), cat: "lugares" });
   const dMall = c?.dist_mall_km;
-  if (dMall != null) facts.push({ icon: "🛍️", label: fl("Centro comercial"), ...km(dMall), ratio: scaleRatio(dMall, "mall") });
+  if (dMall != null) facts.push({ icon: "🛍️", label: fl("Centro comercial"), ...km(dMall), ratio: scaleRatio(dMall, "mall"), cat: "lugares" });
   // Zonas verdes: % de cobertura (indice_verde_pct). Mediana Medellín = 2.4%, p90 = 11.7%
   // → un 3% está sobre la mitad de los barrios (ámbar), NO rojo. Antes un tope de 35%
   // pintaba de rojo barrios realmente verdes.
   const verde = data?.verde;
-  if (verde?.indice_verde_pct != null) facts.push({ icon: "🌳", label: fl("Zonas verdes"), value: verde.indice_verde_pct.toFixed(1), unit: "% área", ratio: scaleRatio(verde.indice_verde_pct, "verde") });
+  if (verde?.indice_verde_pct != null) facts.push({ icon: "🌳", label: fl("Zonas verdes"), value: verde.indice_verde_pct.toFixed(1), unit: "% área", ratio: scaleRatio(verde.indice_verde_pct, "verde"), cat: "lugares" });
   // Ruido día: MENOS dB = mejor. Medellín es ruidosa (mediana 65dB) → la escala lo refleja.
   const ruidoDb = c?.db_ruido_dia_cercano; const dRuido = c?.dist_ruido_km;
-  if (ruidoDb != null && dRuido != null && dRuido <= 1.5) facts.push({ icon: "🔊", label: fl("Ruido día"), value: `${Math.round(ruidoDb)}`, unit: "dB", ratio: scaleRatio(ruidoDb, "ruido") });
+  // Residencial: menos dB = mejor. Comercial: MÁS dB = zona activa = bueno (arco invertido),
+  // mismo criterio que tráfico→Visibilidad. Relabel a "Zona activa" para no confundir.
+  if (ruidoDb != null && dRuido != null && dRuido <= 1.5) facts.push(
+    esComercial
+      ? { icon: "🔊", label: fl("Zona activa"), value: `${Math.round(ruidoDb)}`, unit: "dB", ratio: 1 - scaleRatio(ruidoDb, "ruido"), cat: "lugares" }
+      : { icon: "🔊", label: fl("Ruido día"),   value: `${Math.round(ruidoDb)}`, unit: "dB", ratio: scaleRatio(ruidoDb, "ruido"), cat: "lugares" }
+  );
   // Policía / bomberos: MÁS cerca = mejor.
   const nPol = c?.n_policia_1km; const dPol = c?.dist_policia_km;
-  if (nPol != null && nPol > 0) facts.push({ icon: "🚓", label: fl("Policía"), value: `${nPol}`, unit: "en 1 km", ratio: scaleRatio(nPol, "policiaN") });
-  else if (dPol != null) facts.push({ icon: "🚓", label: fl("Policía"), ...km(dPol), ratio: scaleRatio(dPol, "policiaD") });
+  if (nPol != null && nPol > 0) facts.push({ icon: "🚓", label: fl("Policía"), value: `${nPol}`, unit: "en 1 km", ratio: scaleRatio(nPol, "policiaN"), cat: "serv" });
+  else if (dPol != null) facts.push({ icon: "🚓", label: fl("Policía"), ...km(dPol), ratio: scaleRatio(dPol, "policiaD"), cat: "serv" });
   const nBomb = c?.n_bomberos_2km;
-  if (nBomb != null && nBomb > 0) facts.push({ icon: "🚒", label: fl("Bomberos"), value: `${nBomb}`, unit: "en 2 km", ratio: scaleRatio(nBomb, "bomberos") });
+  if (nBomb != null && nBomb > 0) facts.push({ icon: "🚒", label: fl("Bomberos"), value: `${nBomb}`, unit: "en 2 km", ratio: scaleRatio(nBomb, "bomberos"), cat: "serv" });
   // Internet: MÁS Mbps = mejor. EnCicla: MÁS cerca = mejor. Canchas: MÁS = mejor.
   const net = c?.avg_internet_mbps;
-  if (net != null && net > 0) facts.push({ icon: "📶", label: fl("Internet"), value: `${Math.round(net)}`, unit: "Mbps", ratio: scaleRatio(net, "internet") });
+  if (net != null && net > 0) facts.push({ icon: "📶", label: fl("Internet"), value: `${Math.round(net)}`, unit: "Mbps", ratio: scaleRatio(net, "internet"), cat: "serv" });
   const dEnc = c?.dist_encicla_km;
-  if (dEnc != null && dEnc <= 1.5) facts.push({ icon: "🚲", label: fl("EnCicla"), value: dEnc.toFixed(1), unit: "km", ratio: scaleRatio(dEnc, "encicla") });
+  if (dEnc != null && dEnc <= 1.5) facts.push({ icon: "🚲", label: fl("EnCicla"), value: dEnc.toFixed(1), unit: "km", ratio: scaleRatio(dEnc, "encicla"), cat: "mov" });
   const nCanc = c?.n_canchas_1km;
-  if (nCanc != null && nCanc > 0) facts.push({ icon: "🏀", label: fl("Canchas"), value: `${nCanc}`, unit: "en 1 km", ratio: scaleRatio(nCanc, "canchas") });
+  if (!esComercial && nCanc != null && nCanc > 0) facts.push({ icon: "🏀", label: fl("Canchas"), value: `${nCanc}`, unit: "en 1 km", ratio: scaleRatio(nCanc, "canchas"), cat: "lugares" });
+  // Servicios/anclas (más=mejor, solo si >0). Gym/univ/hospital = res+com; parques_inf = solo res.
+  const nGym = c?.n_gimnasios_1km;
+  if (nGym != null && nGym > 0) facts.push({ icon: "🏋️", label: fl("Gimnasios"), value: `${nGym}`, unit: "en 1 km", ratio: scaleRatio(nGym, "gimnasios"), cat: "serv" });
+  const nUni = c?.n_universidades_2km;
+  if (nUni != null && nUni > 0) facts.push({ icon: "🎓", label: fl("Universidades"), value: `${nUni}`, unit: "en 2 km", ratio: scaleRatio(nUni, "universidades"), cat: "serv" });
+  const nHosp = c?.n_hospitales_3km;
+  if (nHosp != null && nHosp > 0) facts.push({ icon: "🏥", label: fl("Hospitales"), value: `${nHosp}`, unit: "en 3 km", ratio: scaleRatio(nHosp, "hospitales"), cat: "serv" });
+  const nParqInf = c?.n_parques_inf_500m;
+  if (!esComercial && nParqInf != null && nParqInf > 0) facts.push({ icon: "🧒", label: fl("Parques infantiles"), value: `${nParqInf}`, unit: "en 500 m", ratio: scaleRatio(nParqInf, "parquesInf"), cat: "lugares" });
 
   // Free: solo los 4 scores (tiles). Si no hay tiles y el usuario no es suscriptor
   // (o no hay detalle que mostrarle), no hay sección.
@@ -786,10 +896,21 @@ function GettingAround({ listingId, barrioId, parqueaderos }: { listingId: numbe
         </div>
       )}
       {isSuscriptor && facts.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-x-3 gap-y-3 pt-1">
-          {facts.map((f) => (
-            <FactCircle key={f.label} {...f} />
-          ))}
+        <div className="space-y-2.5 pt-0.5">
+          {FACT_SECTIONS.map(({ key, es, en }) => {
+            const group = facts.filter((f) => f.cat === key);
+            if (group.length === 0) return null;
+            return (
+              <div key={key}>
+                <div className="mb-0.5 border-b pb-0.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: "#8A8578", borderColor: "#EFEADF" }}>
+                  {lang === "en" ? en : es}
+                </div>
+                <div className="grid gap-x-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))" }}>
+                  {group.map((f) => <FactRow key={f.label} {...f} />)}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
       {isSuscriptor && obraVisible && (
@@ -912,9 +1033,19 @@ function CampoSelect({
 }
 
 function ScheduleVisitModal({
-  agente, listingId, listingUrl, onClose,
-}: { agente?: ApiListingAgente | null; listingId?: number | null; listingUrl?: string | null; onClose: () => void }) {
+  agente, listingId, listingUrl, barrioId, onClose,
+}: { agente?: ApiListingAgente | null; listingId?: number | null; listingUrl?: string | null; barrioId?: number | string | null; onClose: () => void }) {
   const { lang } = useLang();
+  // Realtor Preferido (rotación): sin agente de zona, se le ofrece al comprador que
+  // el realtor que toca en la rotación lo contacte. Si acepta, el lead va a él.
+  const [preferido, setPreferido] = useState<{ id: string; nombre: string; foto_url?: string | null; agencia_nombre?: string | null } | null>(null);
+  const [quierePreferido, setQuierePreferido] = useState(false);
+  useEffect(() => {
+    if (agente || barrioId == null) return;
+    apiFetch<{ realtor: { id: string; nombre: string; foto_url?: string | null; agencia_nombre?: string | null } | null }>(
+      API_ENDPOINTS.realtorPreferidoSiguiente("barrio", barrioId),
+    ).then((r) => setPreferido(r.realtor ?? null)).catch(() => {});
+  }, [agente, barrioId]);
   // Slots reales del agente de zona (horario propio menos reservados). Si no hay
   // agente/horario configurado, cae al horario genérico (fallback).
   const [slotMap, setSlotMap] = useState<Record<string, string[]> | null>(null);
@@ -978,7 +1109,8 @@ function ScheduleVisitModal({
             plazo: plazo || undefined,
             credito: credito || undefined,
             // Sin agente de zona → el backend enruta al buzón interno por email.
-            sin_agente: !agente,
+            sin_agente: !agente && !(preferido && quierePreferido),
+            agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
           }),
         });
       }
@@ -1107,6 +1239,15 @@ function ScheduleVisitModal({
               <Clock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E726E]" />
             </div>
           </div>
+
+          {preferido && (
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl p-3" style={{ border: "1px solid #0F8A4F", background: "#E7F4EC" }}>
+              <input type="checkbox" checked={quierePreferido} onChange={(e) => setQuierePreferido(e.target.checked)} className="mt-1 h-4 w-4" />
+              <span className="text-[13px]" style={{ color: "#0A5C36" }}>
+                ¿Quieres que nuestro realtor preferido <strong>{preferido.nombre}</strong>{preferido.agencia_nombre ? ` (${preferido.agencia_nombre})` : ""} te contacte y te ayude a encontrar tu hogar?
+              </span>
+            </label>
+          )}
 
           {/* Contacto del solicitante — para que el agente devuelva la llamada */}
           <div className="grid grid-cols-2 gap-2">
@@ -1297,9 +1438,12 @@ function RealtorColumn({
 type Props = {
   listingId: number | null;
   onClose: () => void;
+  // Llamado una vez cuando carga el listing (deep-link ?listing=): el mapa vuela
+  // al pin Y selecciona su barrio; ver map.tsx. Opcional: abrir por click ya voló.
+  onLocate?: (lat: number, lng: number, barrioId: number | null) => void;
 };
 
-export function ListingDrawer({ listingId, onClose }: Props) {
+export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   const { formatPrice, formatSecondary, formatPricePerArea } = usePriceFormat();
   const { lang } = useLang();
   const { unit } = useUnit();
@@ -1361,6 +1505,12 @@ export function ListingDrawer({ listingId, onClose }: Props) {
     return () => document.removeEventListener("keydown", handler);
   }, [onClose]);
 
+  // Avisa coords + barrio al padre cuando el listing carga (deep-link vuela al pin y selecciona el barrio).
+  useEffect(() => {
+    if (listing?.lat != null && listing?.lon != null) onLocate?.(listing.lat, listing.lon, listing.barrio_id ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listing?.lat, listing?.lon]);
+
   useEffect(() => {
     // Lock page scroll while the drawer is open at ANY breakpoint (a viewport flip while
     // open can no longer leave overflow:hidden stuck or fail to lock).
@@ -1402,7 +1552,6 @@ export function ListingDrawer({ listingId, onClose }: Props) {
   if (!listingId) return null;
 
   const tipoOp = normalizeTipoOp(listing?.tipo_operacion);
-  const fuente = (listing?.fuente ?? "").toLowerCase();
   const lat    = listing?.lat;
   const lon    = listing?.lon;
 
@@ -1554,7 +1703,11 @@ export function ListingDrawer({ listingId, onClose }: Props) {
   const favButton = listing ? (
     <button
       onClick={() => {
-        if (!auth.get()) { toast.info("Inicia sesión para guardar"); return; }
+        // Gate en getToken() (la MISMA fuente que usa toggleFav/la query de ids):
+        // auth.get() lee el user en localStorage, que sobrevive a un clearToken()
+        // por 401 → quedaba truthy sin token → el guard pasaba pero toggleFav
+        // early-return silencioso = "el corazón no se deja marcar, sin aviso".
+        if (!getToken()) { toast.info("Inicia sesión para guardar"); return; }
         // Intención (capa 3): guardar = señal fuerte. Solo al marcar (no al quitar).
         if (!isFav(favKey(listing))) {
           track("listing_save", {
@@ -1569,7 +1722,7 @@ export function ListingDrawer({ listingId, onClose }: Props) {
       className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition"
       style={{ border: "0.5px solid #E5E0D5", background: isFav(favKey(listing)) ? "#FCE8EA" : "#FFFFFF" }}
     >
-      <Heart className="h-5 w-5" style={{ color: isFav(favKey(listing)) ? "#CE1126" : "#5B5F5C" }} fill={isFav(favKey(listing)) ? "#CE1126" : "none"} />
+      <Heart className="h-5 w-5" style={{ color: isFav(favKey(listing)) ? "#CE1126" : "#374151" }} />
     </button>
   ) : null;
 
@@ -1671,6 +1824,9 @@ export function ListingDrawer({ listingId, onClose }: Props) {
   // Analysis sections (left col + mobile)
   const analysisContent = listing ? (
     <>
+      {/* Ficha del inmueble — caracteristicas ricas (solo listings propios) */}
+      <FichaCaracteristicas c={listing.caracteristicas} />
+
       {/* Qué tiene — amenidades */}
       {listing.amenidades && listing.amenidades.length > 0 && (
         <Amenidades items={listing.amenidades} />
@@ -1777,7 +1933,7 @@ export function ListingDrawer({ listingId, onClose }: Props) {
       })()}
 
       {/* Entorno — Walk/Transit score + colegios cercanos (público) */}
-      {listingId != null && <GettingAround listingId={listingId} barrioId={listing.barrio_id} parqueaderos={listing.parqueaderos} />}
+      {listingId != null && <GettingAround listingId={listingId} barrioId={listing.barrio_id} parqueaderos={listing.parqueaderos} tipoInmueble={listing.tipo_inmueble} />}
 
       {/* Valor estimado de mercado (Zestimate) — nivel REGISTRADO (suscrito=registro) */}
       {isSuscriptor && <ValorEstimado listing={listing} />}
@@ -2018,7 +2174,7 @@ export function ListingDrawer({ listingId, onClose }: Props) {
           )}
         </AnimatePresence>
         {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-        {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? null} onClose={() => setShowScheduleModal(false)} />}
+        {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
         {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
       </>
     );
@@ -2151,7 +2307,7 @@ export function ListingDrawer({ listingId, onClose }: Props) {
                     {leftColContent}
                   </div>
                   {/* Columna 2 — contacto realtor + agendar visita (sticky) */}
-                  <div className="shrink-0 self-stretch" style={{ width: "37%" }}>
+                  <div className="shrink-0 self-stretch" style={{ width: "28%" }}>
                     <div className="sticky top-0">{rightColContent}</div>
                   </div>
                 </div>
@@ -2161,7 +2317,7 @@ export function ListingDrawer({ listingId, onClose }: Props) {
         )}
       </AnimatePresence>
       {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-      {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? null} onClose={() => setShowScheduleModal(false)} />}
+      {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
       {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
     </>
   );

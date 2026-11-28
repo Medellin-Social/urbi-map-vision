@@ -10,9 +10,13 @@ from pydantic import BaseModel
 from api.config import USD_TO_COP
 from api.db import get_pool
 from api.dependencies import get_optional_user
+from api.utils.ttl_cache import TTLCache
 from api.routers.listings import ListingFull, ListingsAllResponse, _finalize_row
 from api.services.trm_service import get_usd_rate
 from api.services.personalizacion import PRESUPUESTO_MAX
+import logging
+
+log = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -151,8 +155,12 @@ class Conectividad(BaseModel):
     dist_parque_km: Optional[float] = None
     dist_mall_km: Optional[float] = None
     n_cafes_500m: Optional[int] = None
+    n_restaurantes_500m: Optional[int] = None
+    n_bares_500m: Optional[int] = None
     n_coworking_1km: Optional[int] = None
     n_gimnasios_1km: Optional[int] = None
+    n_universidades_2km: Optional[int] = None
+    n_hospitales_3km: Optional[int] = None
     n_yoga_1km: Optional[int] = None
     indice_nomada: Optional[float] = None
     # Colegios cercanos + scores estilo Zillow (walk/transit)
@@ -318,8 +326,12 @@ _BARRIO_MAP_SQL = """
         poi.dist_parque_km,
         poi.dist_mall_km,
         poi.n_cafes_500m,
+        poi.n_restaurantes_500m,
+        poi.n_bares_500m,
         poi.n_coworking_1km,
         poi.n_gimnasios_1km,
+        poi.n_universidades_2km,
+        poi.n_hospitales_3km,
         poi.n_yoga_1km,
         poi.indice_nomada,
         poi.n_colegios_1km,
@@ -401,8 +413,12 @@ _BARRIO_SQL = """
         poi.dist_parque_km,
         poi.dist_mall_km,
         poi.n_cafes_500m,
+        poi.n_restaurantes_500m,
+        poi.n_bares_500m,
         poi.n_coworking_1km,
         poi.n_gimnasios_1km,
+        poi.n_universidades_2km,
+        poi.n_hospitales_3km,
         poi.n_yoga_1km,
         poi.indice_nomada,
         poi.n_colegios_1km,
@@ -729,8 +745,12 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
             dist_parque_km=_f(row, "dist_parque_km"),
             dist_mall_km=_f(row, "dist_mall_km"),
             n_cafes_500m=_i(row, "n_cafes_500m"),
+            n_restaurantes_500m=_i(row, "n_restaurantes_500m"),
+            n_bares_500m=_i(row, "n_bares_500m"),
             n_coworking_1km=_i(row, "n_coworking_1km"),
             n_gimnasios_1km=_i(row, "n_gimnasios_1km"),
+            n_universidades_2km=_i(row, "n_universidades_2km"),
+            n_hospitales_3km=_i(row, "n_hospitales_3km"),
             n_yoga_1km=_i(row, "n_yoga_1km"),
             indice_nomada=_f(row, "indice_nomada"),
             n_colegios_1km=_i(row, "n_colegios_1km"),
@@ -862,6 +882,9 @@ def _build_amenidades(row: dict) -> Optional[Amenidades]:
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
+_BARRIOS_ROWS_CACHE = TTLCache(ttl=60, maxsize=64)
+
+
 @router.get("", response_model=list[BarrioResponse])
 async def list_barrios(
     response: Response,
@@ -901,11 +924,18 @@ async def list_barrios(
 
     sql = base_sql + f"""
         WHERE ($1::text IS NULL OR upper(b.municipio) = upper($1))
+          AND {_VALLE_ABURRA_SQL}
           AND ($2::int  IS NULL OR sl.estrato_barrio = $2)
           AND (sc.{score_col} IS NULL OR sc.{score_col} >= $3)
         ORDER BY sc.{score_col} DESC NULLS LAST
     """
-    rows = await pool.fetch(sql, municipio, estrato, score_min)
+    # Las filas (geometría + scores) no dependen del usuario, solo de estos parámetros:
+    # se cachean 60 s por worker; la personalización se aplica después en _build_response.
+    _rkey = (fields, score_col, municipio, estrato, score_min)
+    rows = _BARRIOS_ROWS_CACHE.get(_rkey)
+    if rows is None:
+        rows = await pool.fetch(sql, municipio, estrato, score_min)
+        _BARRIOS_ROWS_CACHE.set(_rkey, rows)
     use_max = not effective_perfil
     # Browser cache: polygons/scores change hourly at most. `private` when the
     # response is personalized (logged-in user's perfil), `public` otherwise so
@@ -959,6 +989,7 @@ async def _load_aliases() -> list[dict]:
         """)
         return [dict(r) for r in rows]
     except Exception:
+        log.warning("_load_aliases: excepción suprimida (best-effort)", exc_info=True)
         return list(_BARRIO_ALIASES_FALLBACK)
 
 
@@ -998,6 +1029,7 @@ async def buscar_barrio(response: Response, q: str = Query(..., min_length=2, ma
                 out.append({"alias": d["barrio_nombre"].title(), "alias_norm": _norm_q(d["barrio_nombre"]),
                             "asumido": False, **d})
         except Exception:
+            log.warning("buscar_barrio: excepción suprimida (best-effort)", exc_info=True)
             pass
     response.headers["Cache-Control"] = "public, max-age=300"
     return [BarrioAlias(**a) for a in out[:10]]
