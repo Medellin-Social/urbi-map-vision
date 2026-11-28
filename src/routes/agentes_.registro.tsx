@@ -4,7 +4,7 @@
 // y certificación. La cuenta se activa automáticamente al registrarse (con el correo
 // verificado); el equipo solo modera a posteriori (suspender/reactivar).
 import { seo } from "@/lib/seo";
-import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
@@ -15,12 +15,8 @@ import { PRECIOS_USD as P, usd } from "@/lib/agentProgram";
 
 export const Route = createFileRoute("/agentes_/registro")({
   head: () => seo({ title: "Registro de agentes · Medellín Social", description: "Regístrate como agente inmobiliario en Medellín Social.", path: "/agentes/registro" }),
-  beforeLoad: () => {
-    if (typeof window === "undefined") return;
-    if (!localStorage.getItem("medellin-social.user")) {
-      throw redirect({ to: "/login", search: { redirect: "/agentes/registro" } as never });
-    }
-  },
+  // Página pública: cualquiera puede VER el registro. Enviar sí exige sesión — se
+  // pide login al dar submit (ver enviar()), no al entrar.
   component: AgenteRegistroPage,
 });
 
@@ -77,6 +73,12 @@ function AgenteRegistroPage() {
   }
 
   async function enviar() {
+    // Vista pública, pero enviar crea el agente → exige sesión. Sin perder los datos
+    // del formulario en un 401, mandamos a login con retorno a esta página.
+    if (typeof window !== "undefined" && !localStorage.getItem("medellin-social.user")) {
+      navigate({ to: "/login", search: { redirect: "/agentes/registro" } as never });
+      return;
+    }
     setError(""); setLoading(true);
     try {
       await apiFetch<AgenteRegistroOut>(API_ENDPOINTS.agenteRegistro, {
