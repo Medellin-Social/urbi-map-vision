@@ -212,13 +212,18 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         @media (prefers-reduced-motion: reduce) {
           .k-ticker-inner, .k-tricolor > i, .masthead-logo, .masthead-tag { animation: none !important; }
         }
-        @media (max-width: 767px) {
+        /* Colapsa a hamburger <1100px: el nav completo (links centrados + fecha +
+           tutorial + Dashboard de agente + cuenta + Suscríbete + idioma) no cabe
+           bajo ~1020px y la sección derecha desbordaba sobre los nav links (BLOG).
+           Peor caso = logged-OUT (Iniciar sesión + Suscríbete), no el agente. El
+           dropdown móvil ya trae todo (incl. Dashboard) → no se pierde nada. */
+        @media (max-width: 1099px) {
           .mobile-menu-btn { display: flex !important; align-items: center; justify-content: center; }
           .desktop-nav-links { display: none !important; }
           .desktop-only { display: none !important; }
           .desktop-nav-right { display: none !important; }
         }
-        @media (min-width: 769px) {
+        @media (min-width: 1100px) {
           .mobile-menu-btn { display: none !important; }
           .mobile-only { display: none !important; }
         }
