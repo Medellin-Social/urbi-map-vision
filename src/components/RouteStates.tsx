@@ -10,7 +10,8 @@ export function RoutePending() {
 }
 
 export function RouteError({ error, reset }: { error: unknown; reset?: () => void }) {
-  const msg = error instanceof Error ? error.message : "";
+  // En prod no mostramos el error crudo de JS al usuario; en dev ayuda a depurar.
+  const msg = import.meta.env.DEV && error instanceof Error ? error.message : "";
   return (
     <div role="alert" data-testid="route-error"
       style={{ minHeight: "60dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: K.paper }}>
