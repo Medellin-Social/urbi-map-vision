@@ -787,12 +787,16 @@ function SimuladorPage() {
                   exit={{ opacity: 0 }}
                   className="grid h-full min-h-[400px] place-items-center rounded-2xl border border-dashed border-border bg-surface/30 p-10 text-center"
                 >
-                  <div>
+                  <div className="max-w-sm">
                     <Sparkles className="mx-auto h-8 w-8 text-primary" />
-                    <p className="mt-3 text-sm text-muted-foreground">
-                      Ajusta los parámetros y presiona{" "}
-                      <span className="text-primary">Calcular inversión</span> para ver los resultados.
+                    <p className="mt-3 text-sm font-medium text-[#111418]">
+                      Tu estimado de rendimiento aparece aquí
                     </p>
+                    <ol className="mt-3 space-y-1.5 text-left text-xs text-muted-foreground">
+                      <li>1. Elige zona y barrio, y tu presupuesto.</li>
+                      <li>2. Presiona <span className="text-primary">Calcular inversión</span>.</li>
+                      <li>3. El yield neto se muestra primero; los gastos y el crédito son opcionales.</li>
+                    </ol>
                   </div>
                 </motion.div>
               )}
