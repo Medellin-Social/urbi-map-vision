@@ -81,7 +81,7 @@ async def realtors_de_zona(conn, zona_nivel: str, zona_codigo: str):
     _validar_zona(zona_nivel)
     return await conn.fetch(
         "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
-        "       a.certificado, a.anios_experiencia, "
+        "       a.certificado, a.verificado, a.licencias, a.anios_experiencia, "
         "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, s.tipo "
         "FROM realtor_preferido_slot s "
         "JOIN agent a ON a.id = s.agent_id AND a.estado::text = 'activo' "
@@ -172,7 +172,39 @@ async def siguiente_realtor(conn, zona_nivel: str, zona_codigo: str):
     )
     elegido = activos[contador % len(activos)]
     return await conn.fetchrow(
-        "SELECT a.id::text AS id, a.nombre, a.foto_url, "
+        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
+        "       a.certificado, a.verificado, a.licencias, a.anios_experiencia, "
+        "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, $1::text AS tipo "
+        "FROM agent a "
+        "LEFT JOIN agency_member am ON am.agent_id = a.id "
+        "LEFT JOIN agency ag ON ag.id = am.agency_id "
+        "LEFT JOIN LATERAL ("
+        "  SELECT ROUND(AVG(calificacion)::numeric, 1)::float8 AS rating_promedio, COUNT(*)::int AS n_resenas "
+        "  FROM agent_review WHERE agent_id = a.id) rev ON true "
+        "WHERE a.id = $2 LIMIT 1",
+        elegido["tipo"], elegido["agent_id"],
+    )
+
+
+async def actual_realtor(conn, zona_nivel: str, zona_codigo: str):
+    """El realtor que toca AHORA sin avanzar el puntero (peek). Para congruencia:
+    el carrusel avanza con `siguiente_realtor`; el listing lee con éste para mostrar
+    EL MISMO agente que el usuario ya vio afuera. None si la zona no tiene preferidos."""
+    _validar_zona(zona_nivel)
+    activos = await slots_activos(conn, zona_nivel, zona_codigo)
+    if not activos:
+        return None
+    contador = await conn.fetchval(
+        "SELECT contador FROM realtor_preferido_rotacion WHERE zona_nivel = $1 AND zona_codigo = $2",
+        zona_nivel, zona_codigo,
+    ) or 0
+    # siguiente_realtor devuelve el índice (contador-1) al avanzar → el "actual" es ese.
+    # Sin avances aún (contador 0 o 1) → el primero (índice 0).
+    idx = (max(contador, 1) - 1) % len(activos)
+    elegido = activos[idx]
+    return await conn.fetchrow(
+        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
+        "       a.certificado, a.verificado, a.licencias, a.anios_experiencia, "
         "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, $1::text AS tipo "
         "FROM agent a "
         "LEFT JOIN agency_member am ON am.agent_id = a.id "

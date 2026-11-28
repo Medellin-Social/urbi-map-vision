@@ -246,6 +246,9 @@ export type ApiListingAgente = {
   foto_url?: string | null;
   email?: string | null;
   zona_nivel: string; // 'barrio' | 'comuna'
+  verificado?: boolean | null;  // identidad verificada → label "Verificado"
+  certificado?: boolean | null; // agente certificado (examen EASE + revisión)
+  licencias?: (string | { entidad?: string | null; numero?: string | null })[] | null; // certificados/licencias
 };
 
 /** Agente registrado que representa ESTE anuncio (Programa de agentes): solo con
@@ -261,10 +264,18 @@ export type ApiListingRepresentante = {
   preferente: { nivel: string; nombre: string }[];
 };
 
+/** Dueño que publicó SIN realtor ("directo con el dueño") → su contacto. */
+export type ApiListingDirecto = {
+  nombre?: string | null;
+  telefono?: string | null;
+  email?: string | null;
+};
+
 export type ApiListingAgentes = {
-  comuna?: ApiListingAgente | null; // patrocinio caro → tarjeta principal
-  barrio?: ApiListingAgente | null; // patrocinio barato → tarjeta secundaria
+  comuna?: ApiListingAgente | null; // dentro del listing: bloque de arriba
+  barrio?: ApiListingAgente | null; // dentro del listing: bloque de abajo (más chico)
   representante?: ApiListingRepresentante | null;
+  directo?: ApiListingDirecto | null; // dueño directo (sin realtor) → gana sobre todo
 };
 
 export type SimilarListing = {
