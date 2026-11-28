@@ -246,6 +246,9 @@ export type ApiListingAgente = {
   foto_url?: string | null;
   email?: string | null;
   zona_nivel: string; // 'barrio' | 'comuna'
+  verificado?: boolean | null;  // identidad verificada → label "Verificado"
+  certificado?: boolean | null; // agente certificado (examen EASE + revisión)
+  licencias?: (string | { entidad?: string | null; numero?: string | null })[] | null; // certificados/licencias
 };
 
 /** Agente registrado que representa ESTE anuncio (Programa de agentes): solo con

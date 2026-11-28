@@ -17,7 +17,7 @@ from api.dependencies import get_current_user, get_optional_user, is_agente
 from api.limiter import _client_ip, limiter, view_throttle
 from api.services.asignador_service import asignar_intake
 from api.services.intake_service import get_or_create_owner
-from api.services.realtor_preferido_service import siguiente_realtor
+from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
@@ -2407,6 +2407,9 @@ class ListingAgente(BaseModel):
     foto_url: Optional[str] = None
     email: Optional[str] = None
     zona_nivel: str  # 'barrio' | 'comuna'
+    verificado: bool = False    # identidad verificada → label "Verificado"
+    certificado: bool = False   # agente certificado (examen EASE + revisión)
+    licencias: list = []        # certificados/licencias que tiene [{entidad,numero} | str]
 
 
 class ListingRepresentante(BaseModel):
@@ -2486,15 +2489,23 @@ LIMIT 1
 """
 
 # Slots PAGADOS vigentes de una zona, en orden de progresión (posicion).
-async def _siguiente_zona(conn, zona_nivel: str, zona_codigo: str) -> Optional["ListingAgente"]:
-    """1 realtor de la rotación de la zona. Reusa `siguiente_realtor` (cursor
-    compartido `realtor_preferido_rotacion`) — el MISMO que el carrusel del mapa,
-    así la rotación es consistente entre superficies. None si la zona no tiene slots."""
-    r = await siguiente_realtor(conn, zona_nivel, zona_codigo)
+async def _agente_zona(conn, zona_nivel: str, zona_codigo: str) -> Optional["ListingAgente"]:
+    """El realtor ACTUAL de la zona SIN avanzar el cursor (peek). Congruencia: el
+    carrusel del mapa avanza (`siguiente_realtor`) y el listing lee con éste → muestra
+    EL MISMO agente que el usuario ya vio afuera. None si la zona no tiene slots."""
+    r = await actual_realtor(conn, zona_nivel, zona_codigo)
     if not r:
         return None
+    lic = r["licencias"]
+    if isinstance(lic, str):
+        try:
+            lic = json.loads(lic)
+        except (ValueError, TypeError):
+            lic = []
     return ListingAgente(nombre=r["nombre"], telefono=r["telefono"] or "",
-                         foto_url=r["foto_url"], email=None, zona_nivel=zona_nivel)
+                         foto_url=r["foto_url"], email=None, zona_nivel=zona_nivel,
+                         verificado=bool(r["verificado"]), certificado=bool(r["certificado"]),
+                         licencias=lic or [])
 
 
 @router.get("/{listing_id}/agente", response_model=ListingAgentes)
@@ -2550,9 +2561,9 @@ async def get_listing_agente(request: Request, listing_id: int, contexto: str = 
     async with pool.acquire() as conn:
         if contexto == "popup":
             # Fuera del listing: 1 realtor — barrio si existe, si no comuna.
-            ag = await _siguiente_zona(conn, "barrio", barrio_cod) if barrio_cod else None
+            ag = await _agente_zona(conn, "barrio", barrio_cod) if barrio_cod else None
             if ag is None and comuna_cod:
-                ag = await _siguiente_zona(conn, "comuna", comuna_cod)
+                ag = await _agente_zona(conn, "comuna", comuna_cod)
             if ag is not None:
                 if ag.zona_nivel == "comuna":
                     out.comuna = ag
@@ -2561,9 +2572,9 @@ async def get_listing_agente(request: Request, listing_id: int, contexto: str = 
         else:
             # Dentro del listing: 2 bloques (comuna arriba, barrio abajo en el front).
             if comuna_cod:
-                out.comuna = await _siguiente_zona(conn, "comuna", comuna_cod)
+                out.comuna = await _agente_zona(conn, "comuna", comuna_cod)
             if barrio_cod:
-                out.barrio = await _siguiente_zona(conn, "barrio", barrio_cod)
+                out.barrio = await _agente_zona(conn, "barrio", barrio_cod)
     return out
 
 

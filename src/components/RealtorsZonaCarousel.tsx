@@ -13,6 +13,8 @@ export type RealtorZona = {
   foto_url?: string | null;
   telefono?: string | null;
   certificado?: boolean | null;
+  verificado?: boolean | null;
+  licencias?: unknown; // [{entidad,numero} | str] — puede llegar como string JSON
   anios_experiencia?: number | null;
   agencia_nombre?: string | null;
   rating_promedio?: number | null;
@@ -20,6 +22,14 @@ export type RealtorZona = {
 };
 
 type Nivel = "barrio" | "comuna";
+
+/** licencias puede venir como array o string JSON del backend → lista de labels. */
+function parseLics(lic: unknown): string[] {
+  let arr: unknown = lic;
+  if (typeof arr === "string") { try { arr = JSON.parse(arr); } catch { return []; } }
+  if (!Array.isArray(arr)) return [];
+  return arr.map((l) => (typeof l === "string" ? l : [l?.entidad, l?.numero].filter(Boolean).join(" · "))).filter(Boolean);
+}
 
 // Oro sobrio sobre fondo claro — distingue la comuna (paga más) sin ser chillón.
 const ORO = "#C8972E";
@@ -138,6 +148,7 @@ export function RealtorsZonaCarousel({
   const premium = nivel === "comuna";
   const wa = waHref(cur.telefono, cur.nombre, zonaNombre, lang);
   const meta = [cur.agencia_nombre, cur.anios_experiencia ? `${cur.anios_experiencia} ${lang === "en" ? "yrs" : "años"}` : null].filter(Boolean).join(" · ");
+  const lics = parseLics(cur.licencias);
 
   const pulso = premium && !reduce
     ? {
@@ -184,63 +195,72 @@ export function RealtorsZonaCarousel({
         )}
       </div>
 
-      {/* Altura fija: unos realtors traen agencia/rating y otros no → sin saltos. */}
-      <div style={{ height: 56 }}>
-            <a
-              href={`/agentes/${cur.id}`}
-              onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "perfil", zona_nivel: nivel } })}
-              style={{ display: "flex", alignItems: "center", gap: 11, textDecoration: "none", height: "100%" }}
-            >
-              <span style={{ position: "relative", flexShrink: 0, width: 48, height: 48 }}>
-                {cur.foto_url ? (
-                  <img src={cur.foto_url} alt={cur.nombre} style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }} />
-                ) : (
-                  <span style={{ width: 48, height: 48, borderRadius: "50%", background: premium ? ORO_CHIP : K.tealLight, color: premium ? ORO : K.tealDeep, display: "grid", placeItems: "center", fontFamily: K.manrope, fontWeight: 800, fontSize: 16, boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }}>
-                    {iniciales(cur.nombre)}
-                  </span>
-                )}
-                {cur.certificado && (
-                  <span
-                    title={lang === "en" ? "Certified agent" : "Agente certificado"}
-                    style={{ position: "absolute", right: -2, bottom: -2, width: 18, height: 18, borderRadius: "50%", background: K.teal, color: "#fff", border: "2px solid #fff", display: "grid", placeItems: "center", fontSize: 10, fontWeight: 900 }}
-                  >
-                    ✓
-                  </span>
-                )}
-              </span>
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 15.5, color: K.ink, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {cur.nombre}
-                </p>
-                {meta && (
-                  <p style={{ fontFamily: K.manrope, fontSize: 12, color: K.muted, margin: "2px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {meta}
-                  </p>
-                )}
-                {cur.rating_promedio != null && cur.rating_promedio > 0 && (
-                  <div style={{ marginTop: 3 }}><Stars value={cur.rating_promedio} size={12} /></div>
-                )}
-              </div>
-            </a>
-      </div>
-
-      {/* CTA: lead directo al realtor mostrado (el que paga recibe el lead). */}
       <a
-        href={wa ?? `/agentes/${cur.id}`}
-        target={wa ? "_blank" : undefined}
-        rel={wa ? "noopener noreferrer" : undefined}
-        data-testid="realtor-contactar"
-        onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: wa ? "whatsapp" : "perfil", zona_nivel: nivel } })}
-        style={{
-          display: "flex", alignItems: "center", justifyContent: "center", gap: 7, marginTop: 11,
-          padding: "9px 12px", borderRadius: 10, textDecoration: "none",
-          fontFamily: K.manrope, fontWeight: 800, fontSize: 13,
-          background: wa ? WA_VERDE : K.ink, color: "#fff",
-        }}
+        href={`/agentes/${cur.id}`}
+        onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "perfil", zona_nivel: nivel } })}
+        style={{ display: "flex", alignItems: "center", gap: 11, textDecoration: "none" }}
       >
-        {wa ? <WhatsAppIcon /> : null}
-        {wa ? (lang === "en" ? "Contact" : "Contactar") : (lang === "en" ? "View profile" : "Ver perfil")}
+        <span style={{ position: "relative", flexShrink: 0, width: 48, height: 48 }}>
+          {cur.foto_url ? (
+            <img src={cur.foto_url} alt={cur.nombre} style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }} />
+          ) : (
+            <span style={{ width: 48, height: 48, borderRadius: "50%", background: premium ? ORO_CHIP : K.tealLight, color: premium ? ORO : K.tealDeep, display: "grid", placeItems: "center", fontFamily: K.manrope, fontWeight: 800, fontSize: 16, boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }}>
+              {iniciales(cur.nombre)}
+            </span>
+          )}
+        </span>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 15.5, color: K.ink, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {cur.nombre}
+          </p>
+          {meta && (
+            <p style={{ fontFamily: K.manrope, fontSize: 12, color: K.muted, margin: "2px 0 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {meta}
+            </p>
+          )}
+          {cur.rating_promedio != null && cur.rating_promedio > 0 && (
+            <div style={{ marginTop: 3 }}><Stars value={cur.rating_promedio} size={12} /></div>
+          )}
+        </div>
       </a>
+
+      {/* Sellos: Verificado (si lo es) + los certificados que tiene. */}
+      {(cur.verificado || lics.length > 0) && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 9 }}>
+          {cur.verificado && (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: K.manrope, fontSize: 10, fontWeight: 800, color: K.tealDeep, background: K.tealLight, borderRadius: 999, padding: "3px 8px" }}>
+              ✓ {lang === "en" ? "Verified" : "Verificado"}
+            </span>
+          )}
+          {lics.map((l) => (
+            <span key={l} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: K.manrope, fontSize: 10, fontWeight: 700, color: K.muted, background: K.surface, borderRadius: 999, padding: "3px 8px" }}>
+              🎓 {l}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* 2 CTAs: WhatsApp directo + ver perfil (mensaje directo + todos sus listings). */}
+      <div style={{ display: "flex", gap: 7, marginTop: 11 }}>
+        {wa && (
+          <a
+            href={wa} target="_blank" rel="noopener noreferrer"
+            data-testid="realtor-contactar"
+            onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "whatsapp", zona_nivel: nivel } })}
+            style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "9px 10px", borderRadius: 10, textDecoration: "none", fontFamily: K.manrope, fontWeight: 800, fontSize: 12.5, background: WA_VERDE, color: "#fff" }}
+          >
+            <WhatsAppIcon /> WhatsApp
+          </a>
+        )}
+        <a
+          href={`/agentes/${cur.id}`}
+          data-testid="realtor-perfil"
+          onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "perfil", zona_nivel: nivel } })}
+          style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "9px 10px", borderRadius: 10, textDecoration: "none", fontFamily: K.manrope, fontWeight: 800, fontSize: 12.5, background: K.ink, color: "#fff" }}
+        >
+          {lang === "en" ? "View profile" : "Ver perfil"}
+        </a>
+      </div>
     </motion.div>
   );
 }

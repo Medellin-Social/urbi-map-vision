@@ -1328,6 +1328,34 @@ function waLink(agente: ApiListingAgente, listingId: number): string {
   return `https://wa.me/+${num}?text=${text}`;
 }
 
+function licLabel(l: string | { entidad?: string | null; numero?: string | null }): string {
+  if (typeof l === "string") return l;
+  return [l.entidad, l.numero].filter(Boolean).join(" · ");
+}
+
+/** Sellos del agente en los bloques de zona: "Verificado" (si lo es) + los
+ *  CERTIFICADOS que tiene (licencias, uno por chip). NO un badge genérico
+ *  "Certificado". Se muestra en AMBOS bloques (comuna y barrio). */
+function AgenteSellos({ a, compact }: { a: ApiListingAgente; compact?: boolean }) {
+  const lics = (a.licencias ?? []).map(licLabel).filter(Boolean);
+  if (!a.verificado && lics.length === 0) return null;
+  const sz = compact ? "px-1.5 py-0.5 text-[9.5px]" : "px-2 py-0.5 text-[10px]";
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {a.verificado && (
+        <span className={`inline-flex items-center gap-1 rounded-full font-bold ${sz}`} style={{ background: "#E7F4EC", color: "#0A5C36" }}>
+          <Shield className="h-2.5 w-2.5" /> Verificado
+        </span>
+      )}
+      {lics.map((l) => (
+        <span key={l} className={`inline-flex items-center gap-1 rounded-full font-semibold ${sz}`} style={{ background: "#F3F0E8", color: "#5B5F5C" }}>
+          <GraduationCap className="h-2.5 w-2.5" /> {l}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** Realtor de comuna — patrocinio principal ($1k), tarjeta prominente. El de
  *  barrio (secundario) aparece discreto como un botón al lado, estilo agendar. */
 function RealtorPrimaryCard({
@@ -1347,6 +1375,7 @@ function RealtorPrimaryCard({
           <div className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: "#0A5C36" }}>
             <Shield className="h-3 w-3" /> Agente de la {esComuna ? "comuna" : "zona"}
           </div>
+          <AgenteSellos a={agente} />
         </div>
       </div>
       <div className="space-y-2 px-4 pb-4">
@@ -1494,6 +1523,7 @@ function RealtorSecondaryCard({ listingId, agente, onContactWa }: { listingId: n
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-semibold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>
         <div className="text-[11px]" style={{ color: "#6E726E" }}>Agente del barrio</div>
+        <AgenteSellos a={agente} compact />
       </div>
       <a href={waLink(agente, listingId)} target="_blank" rel="noopener noreferrer" onClick={onContactWa}
         className="shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition hover:opacity-85" style={{ border: "1px solid #0F8A4F", color: "#0A5C36" }}>
