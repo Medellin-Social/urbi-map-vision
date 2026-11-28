@@ -205,16 +205,6 @@ def _r2(v: float) -> float:
     return round(v, 2)
 
 
-def _rating(score: int) -> str:
-    if score >= 80:
-        return "EXCELENTE"
-    if score >= 60:
-        return "BUENA OPORTUNIDAD"
-    if score >= 40:
-        return "MODERADA"
-    return "NO RECOMENDADA"
-
-
 # FIX 2: yield-based rating — separates "rentabilidad" from "zona" quality.
 _YIELD_THRESHOLDS: dict[str, dict[str, float]] = {
     "airbnb":      {"excelente": 10.0, "buena": 7.0, "moderada": 4.0},
