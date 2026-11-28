@@ -48,6 +48,7 @@ export const API_ENDPOINTS = {
   agenteContactar: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/contactar`,
   agenteSimilares: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/similares`,
   realtorPerfil: `${API_BASE_URL}/realtor/me`,
+  listingAgenteClick: (id: number) => `${API_BASE_URL}/listings/${id}/agente/click`,
   listingSlots: (id: number) => `${API_BASE_URL}/listings/${id}/slots`,
   visitas: `${API_BASE_URL}/visitas`,
   realtorPreferidoSiguiente: (zonaNivel: string, zonaCodigo: string | number) =>

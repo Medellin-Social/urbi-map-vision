@@ -2977,4 +2977,7 @@ export const PHRASES: Array<[string, string]> = [
   ["y sube tu puntaje.", "and raise your score."],
   ["¿Quieres que nuestro realtor preferido", "Do you want our preferred realtor"],
   ["te contacte y te ayude a encontrar tu hogar?", "to contact you and help you find your home?"],
+  ["¿Vendiste o la bajaste?", "Did you sell it or take it down?"],
+  ["Vendí", "I sold it"],
+  ["La bajé", "I took it down"],
 ];

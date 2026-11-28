@@ -2099,6 +2099,7 @@ async def get_listing_by_id(
 # Dentro de cada nivel, preferimos owner de la agencia sobre agente. Público;
 # cada nivel es null si esa zona no está patrocinada.
 class ListingAgente(BaseModel):
+    agent_id: Optional[str] = None
     nombre: str
     telefono: str
     foto_url: Optional[str] = None
@@ -2120,7 +2121,7 @@ WITH lz AS (
     LIMIT 1
 ),
 ranked AS (
-    SELECT a.nombre, a.telefono, a.foto_url, a.email, s.zona_nivel::text AS zona_nivel,
+    SELECT a.id::text AS agent_id, a.nombre, a.telefono, a.foto_url, a.email, s.zona_nivel::text AS zona_nivel,
            ROW_NUMBER() OVER (
                PARTITION BY s.zona_nivel
                ORDER BY CASE WHEN am.rol::text = 'owner' THEN 0 ELSE 1 END, s.fecha_inicio
@@ -2134,7 +2135,7 @@ ranked AS (
     )
     WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
 )
-SELECT nombre, telefono, foto_url, email, zona_nivel FROM ranked WHERE rn = 1
+SELECT agent_id, nombre, telefono, foto_url, email, zona_nivel FROM ranked WHERE rn = 1
 """
 
 
@@ -2151,6 +2152,28 @@ async def get_listing_agente(request: Request, listing_id: int):
         else:
             out.barrio = ag
     return out
+
+
+class ContactClickPayload(BaseModel):
+    zona_nivel: str = Field(pattern="^(barrio|comuna)$")
+
+
+@router.post("/{listing_id}/agente/click", status_code=201)
+@limiter.limit("30/minute")
+async def registrar_click_contacto(request: Request, listing_id: int, payload: ContactClickPayload):
+    """Registra un clic en "Contactar" del realtor de la zona. El agente lo resuelve
+    el servidor (mismo criterio que GET /agente), nunca el cliente → no se puede
+    inflar el contador de otro agente. Alimenta el reporte mensual."""
+    pool = get_pool()
+    rows = await pool.fetch(_LISTING_AGENTE_SQL, listing_id)
+    agent_id = next((r["agent_id"] for r in rows if r["zona_nivel"] == payload.zona_nivel), None)
+    if not agent_id:
+        raise HTTPException(status_code=404, detail="Sin agente patrocinador en esa zona")
+    await pool.execute(
+        "INSERT INTO agent_contact_click (agent_id, listing_id, zona_nivel) VALUES ($1::uuid, $2, $3)",
+        agent_id, listing_id, payload.zona_nivel,
+    )
+    return {"ok": True}
 
 
 class SimilarListing(BaseModel):

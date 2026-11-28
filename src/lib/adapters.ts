@@ -239,6 +239,7 @@ export type ApiBarrio = {
 };
 
 export type ApiListingAgente = {
+  agent_id?: string | null;
   nombre: string;
   telefono: string;
   foto_url?: string | null;
