@@ -1,52 +1,69 @@
 import { seo } from "@/lib/seo";
 import { useState } from "react";
 import { RouteError, RoutePending } from "@/components/RouteStates";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { PLAN_PRICES as PP } from "@/config/ghl";
 import { K as TOKENS } from "@/design/tokens";
 
 const K = TOKENS;
 
+type Audience = "realtors" | "businesses";
+
 
 const FAQ = [
   {
-    q: "¿Cuánto dura el precio especial de lanzamiento?",
-    a: "El precio especial es por tiempo limitado. Al suscribirte en este período, mantienes ese precio mientras tu plan esté activo.",
+    q: "How long does the special launch price last?",
+    a: "The special price is for a limited time. If you subscribe during this period, you keep that price while your plan stays active.",
   },
   {
-    q: "¿Qué incluye el setup fee?",
-    a: "Configuración de teléfono dedicado, integración con WhatsApp, agentes de AI y conexión al web site. Es pago único — no se repite mensualmente.",
+    q: "What does the setup fee include?",
+    a: "Dedicated phone setup, WhatsApp integration, AI agents and website connection. It is a one-time payment — it does not repeat monthly.",
   },
   {
-    q: "¿Los precios por uso vienen incluidos?",
-    a: "No. Llamadas, SMS, emails y AI se cobran por consumo en todos los productos. Son costos de operador que se pasan directamente sin margen.",
+    q: "Are usage prices included?",
+    a: "No. Calls, SMS, emails and AI are billed by usage on every product. These are carrier costs passed through with no markup.",
   },
   {
-    q: "¿Qué son las Hot Spot Promotions?",
-    a: "Posicionamiento exclusivo de tu negocio en el mapa de Medellín Social — a nivel barrio, comuna o ciudad. Cupo único por nivel.",
+    q: "What are Hot Spot Promotions?",
+    a: "Exclusive placement of your business on the Medellín Social map — at neighborhood, commune or city level. One slot per level.",
   },
   {
-    q: "¿Un Deal requiere tener Hot Spot?",
-    a: "No. Cualquier negocio puede publicar un Deal de forma independiente por $29/mo, sin necesidad de otros productos.",
+    q: "Does a Deal require a Hot Spot?",
+    a: "No. Any business can publish a Deal on its own for $29/mo per active deal, with no other product required.",
   },
 ];
 
 export const Route = createFileRoute("/planes")({
-  head: () => seo({ title: "Planes · Medellín Social", description: "Planes para agentes, negocios y propietarios: publica, destaca tus inmuebles y llega a compradores e inversionistas en Medellín.", path: "/planes" }),
-  validateSearch: () => ({}),
+  head: () => seo({ title: "Plans & Pricing · Medellín Social", description: "Plans for agents, businesses and owners: list, feature your properties and reach buyers and investors in Medellín.", path: "/planes" }),
+  validateSearch: (s: Record<string, unknown>): { audience?: Audience; audiencia?: string } => {
+    // ?audience=realtors|businesses. Legacy ?audiencia=agente (links from /simulador, /comparador) maps to realtors.
+    const out: { audience?: Audience; audiencia?: string } = {};
+    if (s.audience === "realtors" || s.audience === "businesses") out.audience = s.audience;
+    if (typeof s.audiencia === "string") out.audiencia = s.audiencia;
+    return out;
+  },
   component: PlanesPage,
   errorComponent: RouteError,
   pendingComponent: RoutePending,
 });
 
 function PlanesPage() {
-  const [filter, setFilter] = useState<"realtors" | "negocios">("realtors");
-  const showRealtors = filter === "realtors";
-  const showNegocios = filter === "negocios";
+  const search = Route.useSearch();
+  const audience: Audience | undefined = search.audience ?? (search.audiencia === "agente" ? "realtors" : undefined);
+  const navigate = useNavigate({ from: "/planes" });
+  const showRealtors = audience !== "businesses";
+  const showNegocios = audience !== "realtors";
+  const options: { v: Audience | undefined; label: string }[] = [
+    { v: undefined, label: "All plans" },
+    { v: "realtors", label: "For Real Estate Agents" },
+    { v: "businesses", label: "For Local Businesses" },
+  ];
 
   return (
     <ComunidadLayout>
+      {/* English source copy: keep the ES→EN dictionary pass out (it mangles words like "local") */}
+      <div data-i18n-skip>
       {/* Hero */}
       <div style={{
         background: `linear-gradient(135deg, ${K.tealDeep} 0%, ${K.tealMid} 50%, ${K.teal} 100%)`,
@@ -54,34 +71,35 @@ function PlanesPage() {
         textAlign: "center",
       }}>
         <h1 style={{ fontFamily: K.serif, fontSize: "clamp(1.6rem, 4vw, 2.3rem)", fontWeight: 900, color: "#fff", marginBottom: 10, lineHeight: 1.15 }}>
-          Planes y precios
+          Plans & pricing
         </h1>
-        <p style={{ color: "rgba(255,255,255,0.75)", fontSize: 15, maxWidth: 440, margin: "0 auto 28px", lineHeight: 1.6 }}>
-          Productos distintos para agentes inmobiliarios y negocios locales en el Valle de Aburrá.
+        <p style={{ color: "rgba(255,255,255,0.75)", fontSize: 15, maxWidth: 440, margin: "0 auto", lineHeight: 1.6 }}>
+          Different products for real estate agents and local businesses in the Aburrá Valley.
         </p>
-        {/* Filter buttons */}
-        <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-          {(["realtors", "negocios"] as const).map(v => {
-            const active = filter === v;
-            const label = v === "realtors" ? "Para Agentes Inmobiliarios" : "Para Negocios Locales";
+      </div>
+
+      {/* Always-visible filter bar */}
+      <div style={{ background: "#fff", borderBottom: `1px solid ${K.line}`, position: "sticky", top: 0, zIndex: 5 }}>
+        <div role="tablist" aria-label="Filter plans by audience" style={{ maxWidth: 960, margin: "0 auto", padding: "12px 20px", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", color: K.muted, marginRight: 4 }}>Show</span>
+          {options.map(o => {
+            const active = audience === o.v;
             return (
               <button
-                key={v}
-                onClick={() => setFilter(v)}
+                key={o.label}
+                role="tab"
+                aria-selected={active}
+                data-testid={`plans-filter-${o.v ?? "all"}`}
+                onClick={() => navigate({ search: o.v ? { audience: o.v } : {}, replace: true })}
                 style={{
-                  padding: "9px 20px",
-                  borderRadius: 99,
-                  border: `2px solid ${active ? "#fff" : "rgba(255,255,255,0.4)"}`,
-                  background: active ? "#fff" : "transparent",
-                  color: active ? K.tealDeep : "#fff",
-                  fontWeight: 700,
-                  fontSize: 13,
-                  cursor: "pointer",
-                  fontFamily: "inherit",
-                  transition: "all 0.15s",
+                  padding: "8px 16px", borderRadius: 99,
+                  border: `2px solid ${active ? K.tealDeep : K.line}`,
+                  background: active ? K.tealDeep : "#fff",
+                  color: active ? "#fff" : K.ink,
+                  fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s",
                 }}
               >
-                {label}
+                {o.label}
               </button>
             );
           })}
@@ -94,33 +112,33 @@ function PlanesPage() {
           {/* ── Agentes Inmobiliarios ── */}
           {showRealtors && (
             <>
-              <AudienceLabel>Para Agentes Inmobiliarios</AudienceLabel>
+              <AudienceLabel>For Real Estate Agents</AudienceLabel>
               <p style={{ fontSize: 13, color: K.muted, marginBottom: 24, lineHeight: 1.6 }}>
-                CRM, comunicaciones y herramientas de marketing integradas con el MLS del Valle de Aburrá.
+                CRM, communications and marketing tools integrated with the Aburrá Valley MLS.
               </p>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, marginBottom: 56 }}>
                 <ProductCard
                   name="Listing Member"
-                  description="Publica tus propiedades en el MLS con CRM integrado, calendario de citas y comunicación 2-vía por texto, email y WhatsApp."
+                  description="List your properties on the MLS with built-in CRM, appointment calendar and 2-way text, email and WhatsApp communication."
                   highlights={["CRM + Calendar Automation", "2-Way Text & Email", "Google Business Messaging", "Reputation Management"]}
                   regularPrice={PP.listing_member!.regular!}
                   specialPrice={PP.listing_member!.special}
                   setup={`${PP.listing_member!.setup} setup fee`}
-                  cta="Ver Listing Member →"
+                  cta="View Listing Member →"
                   href="/planes/listing-member"
                   variant="neutral"
                 />
                 <ProductCard
                   name="Featured Realtor"
-                  description="Sé el agente referente de tu zona. Web site administrado, AI agents que responden leads 24/7 y suite completa de marketing digital."
-                  highlights={["Web site administrado", "AI Voice, Chat & Text Agents", "Email + SMS Marketing", "Funnels y automatizaciones"]}
+                  description="Become the go-to agent in your area. Managed website, AI agents that answer leads 24/7 and a full digital marketing suite."
+                  highlights={["Managed website", "AI Voice, Chat & Text Agents", "Email + SMS Marketing", "Funnels and automations"]}
                   regularPrice={PP.featured_realtor!.regular!}
                   specialPrice={PP.featured_realtor!.special}
                   setup={`${PP.featured_realtor!.setup} setup fee`}
-                  cta="Ver Featured Realtor →"
+                  cta="View Featured Realtor →"
                   href="/planes/featured-realtor"
                   variant="featured"
-                  badge="Más solicitado"
+                  badge="Most popular"
                 />
               </div>
             </>
@@ -129,30 +147,30 @@ function PlanesPage() {
           {/* ── Negocios Locales ── */}
           {showNegocios && (
             <>
-              <AudienceLabel>Para Negocios Locales</AudienceLabel>
+              <AudienceLabel>For Local Businesses</AudienceLabel>
               <p style={{ fontSize: 13, color: K.muted, marginBottom: 24, lineHeight: 1.6 }}>
-                Visibilidad en el mapa para restaurantes, tiendas, rooftops y cualquier negocio de la zona.
+                Map visibility for restaurants, shops, rooftops and any business in the area.
               </p>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, marginBottom: 56 }}>
             <ProductCard
               name="Hot Spot"
-              description="Posiciona tu negocio como el referente de tu zona en el mapa. Stack completo: comunidades, membresías, affiliate manager y posicionamiento exclusivo barrio/comuna/ciudad."
-              highlights={["Posicionamiento exclusivo en mapa", "Communities + Memberships", "Affiliate Manager", "Payment Processing"]}
+              description="Position your business as the local reference on the map. Full stack: communities, memberships, affiliate manager and exclusive neighborhood/commune/city placement."
+              highlights={["Exclusive map placement", "Communities + Memberships", "Affiliate Manager", "Payment Processing"]}
               regularPrice={PP.hot_spot!.regular!}
               specialPrice={PP.hot_spot!.special}
               setup={<><s style={{ opacity: 0.6 }}>$99</s> $49 setup fee</>}
-              cta="Ver Hot Spot →"
+              cta="View Hot Spot →"
               href="/planes/hot-spot"
               variant="neutral"
             />
             <ProductCard
-              name="Deal / Convenio"
-              description="Publica una oferta especial en el mapa — descuento, convenio o promoción. Visible para compradores e inversores activos en tu zona. Sin compromisos adicionales."
-              highlights={["Oferta visible en el mapa", "Alcance barrio, comuna o ciudad", "Gestión desde tu dashboard", "Sin setup fee"]}
+              name="Deal"
+              description="Publish a special offer on the map — discount, partnership or promotion. Visible to active buyers and investors in your area. No extra commitments."
+              highlights={["Offer visible on the map", "Neighborhood, commune or city reach", "Managed from your dashboard", "No setup fee"]}
               regularPrice={null}
               specialPrice={PP.deal!.special}
-              setup="por deal activo"
-              cta="Ver Deal →"
+              setup="per active deal"
+              cta="View Deal →"
               href="/planes/deal"
               variant="neutral"
             />
@@ -175,17 +193,17 @@ function PlanesPage() {
           }}>
             <div>
               <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", color: K.muted, marginBottom: 5 }}>
-                Afiliados y Embajadores
+                Affiliates & Ambassadors
               </p>
               <p style={{ fontFamily: K.serif, fontSize: "1.05rem", fontWeight: 900, color: K.ink, marginBottom: 4 }}>
-                Refiere y gana comisión
+                Refer and earn commission
               </p>
               <p style={{ fontSize: 13, color: K.muted, lineHeight: 1.55 }}>
-                ¿Conoces negocios o agentes que deberían estar en Medellín Social? Refiere y recibe comisión automática por cada conversión.
+                Know businesses or agents that should be on Medellín Social? Refer them and earn automatic commission on every conversion.
               </p>
             </div>
             <a
-              href="mailto:hola@medellin.social?subject=Quiero ser afiliado"
+              href="mailto:hola@medellin.social?subject=I want to be an affiliate"
               style={{
                 background: K.faint, color: K.tealDeep,
                 border: `1px solid ${K.line}`, borderRadius: 8,
@@ -193,18 +211,19 @@ function PlanesPage() {
                 textDecoration: "none", whiteSpace: "nowrap",
               }}
             >
-              Contáctanos →
+              Contact us →
             </a>
           </div>
 
           {/* ── FAQ ── */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 800, color: K.ink, marginBottom: 20, textAlign: "center" }}>
-            Preguntas frecuentes
+            Frequently asked questions
           </h2>
           <FaqAccordion />
 
         </div>
       </div>
+    </div>
     </ComunidadLayout>
   );
 }
@@ -268,7 +287,7 @@ function ProductCard({ name, description, highlights, regularPrice, specialPrice
         <div style={{ marginTop: "auto" }}>
           {regularPrice && (
             <p style={{ fontSize: 11.5, color: K.muted, textDecoration: "line-through", marginBottom: 2 }}>
-              {regularPrice} precio regular
+              {regularPrice} regular price
             </p>
           )}
           <div style={{ marginBottom: 2 }}>
@@ -278,7 +297,7 @@ function ProductCard({ name, description, highlights, regularPrice, specialPrice
             {regularPrice && <span style={{ fontSize: "0.9rem", color: K.muted }}>/mo</span>}
           </div>
           {regularPrice && (
-            <p style={{ fontSize: 11, color: K.muted, marginBottom: 4 }}>precio especial de lanzamiento</p>
+            <p style={{ fontSize: 11, color: K.muted, marginBottom: 4 }}>special launch price</p>
           )}
           <span style={{ display: "inline-block", fontSize: 11, color: K.muted, background: K.faint, borderRadius: 6, padding: "4px 8px", marginBottom: 16 }}>
             {setup}
@@ -336,7 +355,7 @@ function FaqAccordion() {
         </div>
       ))}
       <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: K.muted }}>
-        ¿Más preguntas?{" "}
+        More questions?{" "}
         <a href="mailto:hola@medellin.social" style={{ color: K.teal }}>hola@medellin.social</a>
       </p>
     </div>

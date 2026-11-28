@@ -9,36 +9,36 @@ import { K as TOKENS } from "@/design/tokens";
 const K = TOKENS;
 
 const FEATURES = [
-  "Tu convenio publicado en el mapa de Medellín Social",
-  "Visible para compradores e inversores activos en la zona",
-  "Gestión del deal desde el dashboard de tu negocio",
-  "Integración bidireccional con GHL (creación y actualización automática)",
-  "Categorías: descuento, servicio especial, convenio profesional",
-  "Alcance: barrio, comuna o ciudad",
-  "Estadísticas de vistas e interacciones del deal",
+  "Your deal published on the Medellín Social map",
+  "Visible to active buyers and investors in the area",
+  "Manage the deal from your business dashboard",
+  "Two-way GHL integration (automatic creation and updates)",
+  "Categories: discount, special service, professional partnership",
+  "Reach: neighborhood, commune or city",
+  "View and interaction stats for the deal",
 ];
 
 const FAQ = [
   {
-    q: "¿Qué es un Deal en Medellín Social?",
-    a: "Un convenio o beneficio especial que tu negocio ofrece a la comunidad de compradores, inversores y realtors del MLS. Puede ser un descuento, un servicio preferencial o una alianza comercial.",
+    q: "What is a Deal on Medellín Social?",
+    a: "A partnership or special benefit your business offers to the community of buyers, investors and MLS realtors. It can be a discount, a preferential service or a commercial alliance.",
   },
   {
-    q: "¿Quién puede publicar un Deal?",
-    a: "Cualquier negocio o tienda registrada en Medellín Social. Se requiere tener un perfil de negocio activo antes de publicar.",
+    q: "Who can publish a Deal?",
+    a: "Any business or store registered on Medellín Social. An active business profile is required before publishing.",
   },
   {
-    q: "¿Cuánto dura el Deal activo?",
-    a: "El período lo defines tú al crear el deal. Puedes actualizarlo o cerrarlo en cualquier momento desde tu dashboard.",
+    q: "How long does an active Deal last?",
+    a: "You set the period when you create the deal. You can update or close it at any time from your dashboard.",
   },
   {
-    q: "¿Cómo llega el deal a los usuarios?",
-    a: "Aparece en el mapa y en el panel de comunidad del barrio o zona que selecciones. Usuarios que están buscando propiedades en esa zona lo ven directamente.",
+    q: "How does the deal reach users?",
+    a: "It appears on the map and in the community panel of the neighborhood or zone you select. Users searching for properties in that zone see it directly.",
   },
 ];
 
 export const Route = createFileRoute("/planes_/deal")({
-  head: () => seo({ title: "Deal · Medellín Social", description: "Promociona una oferta de tu negocio a vecinos y visitantes de tu barrio en Medellín.", path: "/planes/deal" }),
+  head: () => seo({ title: "Deal · Medellín Social", description: "Promote an offer from your business to neighbors and visitors in your Medellín neighborhood.", path: "/planes/deal" }),
   component: DealPage,
 });
 
@@ -48,36 +48,38 @@ function DealPage() {
 
   return (
     <ComunidadLayout>
+      {/* English source copy: keep the ES→EN dictionary pass out (it mangles words like "local") */}
+      <div data-i18n-skip>
       {/* Hero */}
       <div style={{
         background: `linear-gradient(135deg, ${K.tealDeep} 0%, ${K.tealMid} 50%, ${K.teal} 100%)`,
         padding: "56px 20px 48px", textAlign: "center",
       }}>
         <p style={{ color: "rgba(255,255,255,0.65)", fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", marginBottom: 12 }}>
-          Para negocios y tiendas
+          For businesses and stores
         </p>
         <h1 style={{ fontFamily: K.serif, fontSize: "clamp(2rem, 5vw, 3rem)", fontWeight: 900, color: "#fff", marginBottom: 12, lineHeight: 1.1 }}>
-          Deal / Convenio
+          Deal
         </h1>
         <p style={{ color: "rgba(255,255,255,0.78)", fontSize: 15, maxWidth: 460, margin: "0 auto 32px", lineHeight: 1.65 }}>
-          Publica un beneficio especial para la comunidad de compradores e inversores que buscan propiedades en tu zona.
+          Publish a special benefit for the community of buyers and investors searching for properties in your area.
         </p>
         <div style={{ display: "inline-block", background: "rgba(255,255,255,0.12)", borderRadius: 14, padding: "20px 36px" }}>
           <p style={{ fontFamily: K.serif, fontSize: "2.8rem", fontWeight: 900, color: "#fff", lineHeight: 1, letterSpacing: "-0.04em" }}>
             $29<span style={{ fontSize: "1.1rem", fontWeight: 400 }}>/mo</span>
           </p>
-          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", marginTop: 4 }}>por deal activo</p>
+          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", marginTop: 4 }}>per active deal</p>
         </div>
       </div>
 
       <div style={{ background: K.paper }}>
         <div style={{ maxWidth: 680, margin: "0 auto", padding: "48px 20px 72px" }}>
 
-          <PlanCta plan="deal" planLabel="Deal" label="Publicar mi Deal →" params={email} />
+          <PlanCta plan="deal" planLabel="Deal" label="Publish my Deal →" params={email} />
 
           {/* Features */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 800, color: K.ink, marginBottom: 20 }}>
-            Todo lo que incluye
+            Everything included
           </h2>
           <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: "8px 0", marginBottom: 48 }}>
             {FEATURES.map((f, i) => (
@@ -95,22 +97,23 @@ function DealPage() {
           {/* Upgrade callout */}
           <div style={{ background: K.tealLight, border: `1px solid ${K.teal}40`, borderRadius: 12, padding: "18px 20px", marginBottom: 48, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
             <div>
-              <p style={{ fontSize: 13, fontWeight: 700, color: K.tealDeep, marginBottom: 2 }}>¿Eres agente o agencia?</p>
-              <p style={{ fontSize: 12, color: K.muted }}>Los planes de realtor incluyen herramientas de marketing y CRM completo.</p>
+              <p style={{ fontSize: 13, fontWeight: 700, color: K.tealDeep, marginBottom: 2 }}>Are you an agent or agency?</p>
+              <p style={{ fontSize: 12, color: K.muted }}>Realtor plans include marketing tools and a full CRM.</p>
             </div>
             <a href="/planes" style={{ fontSize: 12, fontWeight: 700, color: K.teal, textDecoration: "none", whiteSpace: "nowrap" }}>
-              Ver planes de agente →
+              View agent plans →
             </a>
           </div>
 
           {/* FAQ */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 800, color: K.ink, marginBottom: 18 }}>
-            Preguntas frecuentes
+            Frequently asked questions
           </h2>
           <FaqAccordion items={FAQ} K={K} />
 
         </div>
       </div>
+    </div>
     </ComunidadLayout>
   );
 }
@@ -150,7 +153,7 @@ function FaqAccordion({ items, K }: { items: { q: string; a: string }[]; K: KTyp
         </div>
       ))}
       <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: K.muted }}>
-        ¿Más preguntas?{" "}
+        More questions?{" "}
         <a href="mailto:hola@medellin.social" style={{ color: K.teal }}>hola@medellin.social</a>
       </p>
     </div>

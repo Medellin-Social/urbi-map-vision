@@ -10,7 +10,7 @@ import { K as TOKENS } from "@/design/tokens";
 const K = TOKENS;
 
 const FEATURES = [
-  "CRM integrado",
+  "Built-in CRM",
   "Calendar Automation",
   "2-Way Text & Email",
   "Social Messaging Integration",
@@ -21,21 +21,21 @@ const FEATURES = [
 
 const FAQ = [
   {
-    q: "¿Qué incluye el setup fee de $150?",
-    a: "Configuración inicial del teléfono dedicado, integración WhatsApp y conexión al CRM. Pago único — no se repite.",
+    q: "What does the $150 setup fee include?",
+    a: "Initial dedicated phone setup, WhatsApp integration and CRM connection. One-time payment — it does not repeat.",
   },
   {
-    q: "¿Puedo subir a Featured Realtor después?",
-    a: "Sí, en cualquier momento. Solo se cobra la diferencia de setup ($49) al hacer el upgrade.",
+    q: "Can I upgrade to Featured Realtor later?",
+    a: "Yes, at any time. Only the setup difference ($49) is charged when you upgrade.",
   },
   {
-    q: "¿Cuánto dura el precio especial $149?",
-    a: "Es precio de lanzamiento por tiempo limitado. Al suscribirte ahora, mantienes ese precio mientras tu plan esté activo.",
+    q: "How long does the $149 special price last?",
+    a: "It is a limited-time launch price. If you subscribe now, you keep that price while your plan stays active.",
   },
 ];
 
 export const Route = createFileRoute("/planes_/listing-member")({
-  head: () => seo({ title: "Listing Member · Medellín Social", description: "Publica tus inmuebles con visibilidad prioritaria en el mapa de Medellín Social.", path: "/planes/listing-member" }),
+  head: () => seo({ title: "Listing Member · Medellín Social", description: "List your properties with priority visibility on the Medellín Social map.", path: "/planes/listing-member" }),
   component: ListingMemberPage,
 });
 
@@ -45,37 +45,39 @@ function ListingMemberPage() {
 
   return (
     <ComunidadLayout>
+      {/* English source copy: keep the ES→EN dictionary pass out (it mangles words like "local") */}
+      <div data-i18n-skip>
       {/* Hero */}
       <div style={{
         background: `linear-gradient(135deg, ${K.tealDeep} 0%, ${K.tealMid} 60%, ${K.teal} 100%)`,
         padding: "56px 20px 48px", textAlign: "center",
       }}>
         <p style={{ color: "rgba(255,255,255,0.65)", fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", marginBottom: 12 }}>
-          Para Agentes Inmobiliarios
+          For Real Estate Agents
         </p>
         <h1 style={{ fontFamily: K.serif, fontSize: "clamp(2rem, 5vw, 3rem)", fontWeight: 900, color: "#fff", marginBottom: 12, lineHeight: 1.1 }}>
           Listing Member
         </h1>
         <p style={{ color: "rgba(255,255,255,0.78)", fontSize: 15, maxWidth: 440, margin: "0 auto 32px", lineHeight: 1.65 }}>
-          CRM + comunicaciones base para agentes que están arrancando en Medellín Social.
+          CRM + core communications for agents just getting started on Medellín Social.
         </p>
         <div style={{ display: "inline-block", background: "rgba(255,255,255,0.12)", borderRadius: 14, padding: "20px 36px" }}>
-          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", textDecoration: "line-through", marginBottom: 2 }}>{PLAN_PRICES.listing_member!.regular} precio regular</p>
+          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", textDecoration: "line-through", marginBottom: 2 }}>{PLAN_PRICES.listing_member!.regular} regular price</p>
           <p style={{ fontFamily: K.serif, fontSize: "3rem", fontWeight: 900, color: "#fff", lineHeight: 1, letterSpacing: "-0.04em" }}>
             {PLAN_PRICES.listing_member!.special}<span style={{ fontSize: "1.1rem", fontWeight: 400 }}>/mo</span>
           </p>
-          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", marginTop: 4 }}>precio especial · + {PLAN_PRICES.listing_member!.setup} setup fee</p>
+          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", marginTop: 4 }}>special price · + {PLAN_PRICES.listing_member!.setup} setup fee</p>
         </div>
       </div>
 
       <div style={{ background: K.paper }}>
         <div style={{ maxWidth: 680, margin: "0 auto", padding: "48px 20px 72px" }}>
 
-          <PlanCta plan="listing_member" planLabel="Listing Member" label="Comenzar como Listing Member →" params={email} />
+          <PlanCta plan="listing_member" planLabel="Listing Member" label="Get started as a Listing Member →" params={email} />
 
           {/* Features */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 800, color: K.ink, marginBottom: 20 }}>
-            Todo lo que incluye
+            Everything included
           </h2>
           <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: "8px 0", marginBottom: 48 }}>
             {FEATURES.map((f, i) => (
@@ -93,22 +95,23 @@ function ListingMemberPage() {
           {/* Upgrade callout */}
           <div style={{ background: K.tealLight, border: `1px solid ${K.teal}40`, borderRadius: 12, padding: "18px 20px", marginBottom: 48, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
             <div>
-              <p style={{ fontSize: 13, fontWeight: 700, color: K.tealDeep, marginBottom: 2 }}>¿Necesitas más? Featured Realtor incluye web site + AI + marketing.</p>
-              <p style={{ fontSize: 12, color: K.muted }}>Upgrade en cualquier momento desde $299/mo</p>
+              <p style={{ fontSize: 13, fontWeight: 700, color: K.tealDeep, marginBottom: 2 }}>Need more? Featured Realtor includes website + AI + marketing.</p>
+              <p style={{ fontSize: 12, color: K.muted }}>Upgrade any time, from $299/mo</p>
             </div>
             <a href="/planes/featured-realtor" style={{ fontSize: 12, fontWeight: 700, color: K.teal, textDecoration: "none", whiteSpace: "nowrap" }}>
-              Ver Featured Realtor →
+              View Featured Realtor →
             </a>
           </div>
 
           {/* FAQ */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 800, color: K.ink, marginBottom: 18 }}>
-            Preguntas frecuentes
+            Frequently asked questions
           </h2>
           <FaqAccordion items={FAQ} K={K} />
 
         </div>
       </div>
+    </div>
     </ComunidadLayout>
   );
 }
@@ -148,7 +151,7 @@ function FaqAccordion({ items, K }: { items: { q: string; a: string }[]; K: KTyp
         </div>
       ))}
       <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: K.muted }}>
-        ¿Más preguntas?{" "}
+        More questions?{" "}
         <a href="mailto:hola@medellin.social" style={{ color: K.teal }}>hola@medellin.social</a>
       </p>
     </div>
