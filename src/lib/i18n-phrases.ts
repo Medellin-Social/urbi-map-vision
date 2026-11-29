@@ -2980,4 +2980,7 @@ export const PHRASES: Array<[string, string]> = [
   ["¿Vendiste o la bajaste?", "Did you sell it or take it down?"],
   ["Vendí", "I sold it"],
   ["La bajé", "I took it down"],
+  ["Tu estimado de rendimiento aparece aquí", "Your yield estimate appears here"],
+  ["1. Elige zona y barrio, y tu presupuesto.", "1. Pick a zone and neighborhood, and your budget."],
+  ["3. El yield neto se muestra primero; los gastos y el crédito son opcionales.", "3. Net yield is shown first; expenses and financing are optional."],
 ];
