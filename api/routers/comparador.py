@@ -30,7 +30,7 @@ async def guardar_comparacion(
     current_user: dict = Depends(get_current_user),
 ):
     if body.tipo not in ("barrios", "listings"):
-        raise HTTPException(status_code=400, detail="tipo debe ser 'barrios' o 'listings'")
+        raise HTTPException(status_code=400, detail="tipo must be 'barrios' or 'listings'")
     pool = get_pool()
     row = await pool.fetchrow(
         """
@@ -86,7 +86,7 @@ async def obtener_comparacion(
         comp_id, current_user["id"],
     )
     if row is None:
-        raise HTTPException(status_code=404, detail="Comparación no encontrada")
+        raise HTTPException(status_code=404, detail="Comparison not found")
     result = dict(row)
     if isinstance(result.get("items"), str):
         result["items"] = json.loads(result["items"])
@@ -120,7 +120,7 @@ async def batch_listings(
     if not id_list:
         raise HTTPException(status_code=400, detail="Provide at least 1 listing ID")
     if len(id_list) > 5:
-        raise HTTPException(status_code=400, detail="Máximo 5 listings por comparación")
+        raise HTTPException(status_code=400, detail="Maximum 5 listings per comparison")
 
     pool = get_pool()
     from api.services.trm_service import get_usd_rate
