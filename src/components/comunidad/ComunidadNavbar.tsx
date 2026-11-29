@@ -261,7 +261,9 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         }}>
 
           {/* LEFT: logo (compact always) or date+barrio (desktop only — masthead has logo on mobile) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0 }}>
+          {/* overflow:hidden → si falta espacio, clipa la fecha/tutorial (decorativo)
+             en vez de que la sección derecha desborde sobre los nav links centrados */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0, overflow: 'hidden' }}>
             {compact ? (
               <a data-i18n-skip href="/" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1 }}>
                 <Wordmark coral={K.coral} />
@@ -307,7 +309,10 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           </div>
 
           {/* RIGHT: login/account + subscribe + ES/EN — desktop only */}
-          <div className="desktop-nav-right" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, justifyContent: 'flex-end' }}>
+          {/* SIN minWidth:0 → piso = min-content: la derecha nunca se encoge bajo su
+             contenido (nombre largo del realtor), así no desborda a la izquierda sobre
+             BLOG. El déficit lo absorbe la IZQUIERDA (flex:1 minWidth:0 overflow:hidden). */}
+          <div className="desktop-nav-right" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, justifyContent: 'flex-end' }}>
             {isAgente && path !== '/realtor/dashboard' && (
               <a
                 href="/realtor/dashboard"
