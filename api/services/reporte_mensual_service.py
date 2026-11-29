@@ -32,7 +32,9 @@ SELECT
   (SELECT count(*) FROM visita_solicitud v WHERE v.agent_id = $1
     AND v.created_at >= $3 AND v.created_at < $4 AND v.estado <> 'pendiente')::int AS visitas_respondidas,
   (SELECT count(*) FROM visita_solicitud v WHERE v.agent_id = $1
-    AND v.created_at >= $3 AND v.created_at < $4 AND v.estado = 'realizada')::int AS visitas_realizadas
+    AND v.created_at >= $3 AND v.created_at < $4 AND v.estado = 'realizada')::int AS visitas_realizadas,
+  (SELECT count(*) FROM agent_contact_click c WHERE c.agent_id = $1
+    AND c.created_at >= $3 AND c.created_at < $4)::int AS clics_contacto
 """
 
 _MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -48,7 +50,7 @@ def periodo_anterior(hoy: Optional[date] = None) -> tuple[date, date]:
 
 
 def _hay_actividad(m: Dict[str, int]) -> bool:
-    return any(m[k] for k in ("vistas_mapa", "aperturas", "visitas_recibidas"))
+    return any(m[k] for k in ("vistas_mapa", "aperturas", "visitas_recibidas", "clics_contacto"))
 
 
 def _html(nombre: str, inicio: date, m: Dict[str, int]) -> str:
@@ -63,6 +65,7 @@ def _html(nombre: str, inicio: date, m: Dict[str, int]) -> str:
     <ul>
       <li><strong>{m['vistas_mapa']}</strong> vistas de tus inmuebles en el mapa</li>
       <li><strong>{m['aperturas']}</strong> aperturas del detalle</li>
+      <li><strong>{m['clics_contacto']}</strong> clics en tu botón de contacto</li>
       <li><strong>{m['visitas_recibidas']}</strong> solicitudes de visita ({resp} respondidas)</li>
       <li><strong>{m['visitas_realizadas']}</strong> visitas realizadas</li>
     </ul>
