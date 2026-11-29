@@ -23,6 +23,8 @@ import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
 import { formatCOP } from "@/lib/format";
 import { Name } from "@/lib/i18n";
+import { auth } from "@/lib/auth";
+import { CuentaTab, FavoritosTab } from "@/components/perfil/account-tabs";
 import {
   datosMinimosCompletos,
   realtorApi,
@@ -86,7 +88,7 @@ export const Route = createFileRoute("/realtor/dashboard")({
 // (falla AA texto normal); #0C7A45 da 5.4:1 → pasa AA. Usado en sub-nav/badges activos.
 const BRAND_DEEP = "#0C7A45";
 
-type Section = "inicio" | "listings" | "bandeja" | "mercado" | "herramientas" | "servicios";
+type Section = "inicio" | "listings" | "bandeja" | "mercado" | "herramientas" | "cuenta";
 
 // Navegación entre secciones desde cualquier hijo (p.ej. "Reportar un cierre" en
 // Mercado lleva a Mis listings).
@@ -103,9 +105,9 @@ const SECTIONS: { id: Section; label: string }[] = [
   // Componente (MercadoSection) se deja en el archivo por si se repurposea.
   { id: "herramientas", label: "Herramientas" },
   { id: "inicio",       label: "Resultados" },
-  // Servicios (perfil público, horario, zonas patrocinadas): config de cuenta, no
-  // herramienta de asesoría. Sección propia; antes era sub-tab de Herramientas.
-  { id: "servicios",    label: "Servicios" },
+  // Cuenta + Favoritos (movido desde /perfil): los suscriptores usan /perfil,
+  // los agentes su propia cuenta aquí dentro del dashboard.
+  { id: "cuenta",       label: "Cuenta" },
 ];
 
 // Deep-link: ids viejos de ?tab= → sección nueva (no romper enlaces del navbar/listing).
@@ -114,7 +116,8 @@ const TAB_TO_SECTION: Record<string, Section> = {
   listings: "listings",
   inbox: "bandeja", agenda: "bandeja",
   resultados: "inicio", inteligencia: "inicio",  // Mercado oculto → viejos deep-links caen en Inicio
-  simulador: "herramientas", comparador: "herramientas", config: "servicios",
+  simulador: "herramientas", comparador: "herramientas",
+  config: "cuenta", servicios: "cuenta",  // viejos deep-links de Servicios → Cuenta
 };
 
 // El viejo ?tab= también fija el sub-tab de la sección (p.ej. /realtor/dashboard?tab=comparador
@@ -190,7 +193,7 @@ function RealtorDashboardPage() {
         {section === "listings"     && <ListingsTab />}
         {section === "bandeja"      && <BandejaSection />}
         {section === "herramientas" && <HerramientasSection />}
-        {section === "servicios"    && <ConfiguracionTab />}
+        {section === "cuenta"       && <CuentaSection />}
       </main>
     </div>
     </GoToSection.Provider>
@@ -3278,6 +3281,38 @@ function relativeTime(iso: string): string {
 
 // ── Horario / disponibilidad del agente (slots de visita, sin Google) ─────────
 // ══ TAB 6: Configuración — horario de visitas + zonas patrocinadas ═════════════
+
+// ── Sección: Cuenta (Cuenta + Favoritos, reusadas de /perfil) ─────────────────
+function CuentaSection() {
+  const [sub, setSub] = useState<"cuenta" | "favoritos">("cuenta");
+  // Usuario de auth (no el perfil de realtor): CuentaTab/FavoritosTab operan
+  // sobre la cuenta logueada. Mismo patrón de sync que /perfil.
+  const [user, setUser] = useState(() => auth.get());
+  useEffect(() => {
+    const sync = () => setUser(auth.get());
+    window.addEventListener("medellin-social:user", sync);
+    return () => window.removeEventListener("medellin-social:user", sync);
+  }, []);
+  if (!user) return null;
+
+  return (
+    <section className="perfil-light">
+      <div className="mb-5">
+        <FilterTabs
+          label="Cuenta"
+          value={sub}
+          onChange={setSub}
+          options={[
+            { v: "cuenta", label: "Cuenta" },
+            { v: "favoritos", label: "Favoritos" },
+          ]}
+        />
+      </div>
+      {sub === "cuenta" && <CuentaTab user={user} />}
+      {sub === "favoritos" && <FavoritosTab user={user} />}
+    </section>
+  );
+}
 
 type ConfigSub = "perfil" | "horario" | "zonas";
 

@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import datetime, timezone
 from typing import Optional
@@ -1202,7 +1203,50 @@ async def editar_evento(request: Request, evento_id: int, body: DestacadoPatch =
     await _audit(pool, admin, "editar_evento", "evento", str(evento_id),
                  {"destacado": row["destacado"], "nivel": row["destacado_nivel"], "zona": row["destacado_zona_codigo"]}, request)
     ghl_client.spawn(ghl_client.sync_evento(evento_id))  # bidireccional, best-effort
+    # Atribución afiliado (best-effort): destacar un evento = su producto pago. Si quien
+    # lo subió fue referido, confirma la comisión. Nunca levanta.
+    if row["destacado"]:
+        subido_por = await pool.fetchval("SELECT subido_por FROM eventos WHERE id = $1", evento_id)
+        if subido_por:
+            from api.services import afiliado_service
+            await afiliado_service.confirmar_pago_usuario(subido_por, "evento_destacado", str(evento_id))
     return dict(row)
+
+
+# ── Afiliados: lista de payout (a quién pagarle comisión) ──────────────────────
+
+@router.get("/afiliados/comisiones")
+async def afiliados_comisiones(admin: dict = Depends(require_admin)):
+    """Worklist de pago: cada afiliado con ventas CONFIRMADAS (referidos 'pagado'),
+    el producto que gatilló cada una y su comision_pct. El monto $ lo aplica quien
+    paga (GHL Affiliate Manager) sobre el precio vigente — acá va la ATRIBUCIÓN, no
+    el monto (los precios aún no están confirmados)."""
+    pool = get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT a.id AS afiliado_id, a.codigo_referido, a.comision_pct,
+               uaf.nombre AS afiliado_nombre, uaf.email AS afiliado_email,
+               count(*) FILTER (WHERE r.estado = 'pagado')   AS ventas_pagadas,
+               count(*) FILTER (WHERE r.estado = 'pendiente') AS referidos_pendientes,
+               coalesce(
+                 json_agg(json_build_object(
+                     'producto', r.producto_tipo, 'ref', r.producto_ref, 'fecha', r.created_at)
+                   ORDER BY r.created_at DESC
+                 ) FILTER (WHERE r.estado = 'pagado'),
+                 '[]'
+               ) AS ventas
+        FROM public.afiliados a
+        JOIN usuarios uaf ON uaf.id = a.usuario_id
+        LEFT JOIN public.afiliado_referido r ON r.afiliado_id = a.id
+        GROUP BY a.id, a.codigo_referido, a.comision_pct, uaf.nombre, uaf.email
+        HAVING count(*) FILTER (WHERE r.estado = 'pagado') > 0
+        ORDER BY ventas_pagadas DESC
+        """
+    )
+    return [
+        {**{k: v for k, v in dict(r).items() if k != "ventas"}, "ventas": json.loads(r["ventas"])}
+        for r in rows
+    ]
 
 
 # ── Eventos subidos por usuario, pendientes de aprobación ──────────────────────
@@ -1399,6 +1443,13 @@ async def editar_tienda(request: Request, tienda_id: int, body: DestacadoPatch =
     await _audit(pool, admin, "editar_tienda", "tienda", str(tienda_id),
                  {"destacado": row["destacado"], "nivel": row["destacado_nivel"], "zona": row["destacado_zona_codigo"]}, request)
     ghl_client.spawn(ghl_client.sync_tienda(tienda_id))
+    # Atribución afiliado (best-effort): destacar un negocio = su producto pago. Si el
+    # dueño que lo subió (/mi-negocio) fue referido, confirma la comisión. Nunca levanta.
+    if row["destacado"]:
+        subido_por = await pool.fetchval("SELECT subido_por FROM tiendas WHERE id = $1", tienda_id)
+        if subido_por:
+            from api.services import afiliado_service
+            await afiliado_service.confirmar_pago_usuario(subido_por, "negocio_featured", str(tienda_id))
     return dict(row)
 
 

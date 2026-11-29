@@ -127,9 +127,16 @@ function AfiliadoPage() {
   const [email, setEmail] = useState('')
   const [telefono, setTelefono] = useState('')
   const [canal, setCanal] = useState('')
+  const [codigoDeseado, setCodigoDeseado] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [codigo, setCodigo] = useState('')
+  const [copiado, setCopiado] = useState(false)
   const [error, setError] = useState('')
+
+  const refLink = codigo && typeof window !== 'undefined'
+    ? `${window.location.origin}/?ref=${codigo}`
+    : ''
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -144,12 +151,18 @@ function AfiliadoPage() {
           email,
           telefono,
           canal,
+          codigo: codigoDeseado.trim().toLowerCase(),
         }),
       })
-      if (!res.ok) throw new Error()
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null)
+        throw new Error(detail?.detail || 'Error al enviar. Intenta de nuevo.')
+      }
+      const data = await res.json()
+      setCodigo(data.codigo || '')
       setSuccess(true)
-    } catch {
-      setError('Error al enviar. Intenta de nuevo.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al enviar. Intenta de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -497,12 +510,55 @@ function AfiliadoPage() {
           }}>
             {success ? (
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
-                <div style={{ fontSize: 48, marginBottom: 16 }}>💰</div>
+                <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
                 <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: K.ink, margin: '0 0 12px' }}>
-                  ¡Solicitud recibida!
+                  ¡Ya eres Afiliado!
                 </h2>
-                <p style={{ color: K.muted, lineHeight: 1.6 }}>
-                  Revisamos cada aplicación personalmente. Los Afiliados aprobados se incorporan la misma semana.
+                <p style={{ color: K.muted, lineHeight: 1.6, marginBottom: 24 }}>
+                  Comparte este enlace. Cada persona que se registre a través de él queda atribuida a ti.
+                </p>
+
+                {codigo && (
+                  <div style={{
+                    background: '#fff', border: `1px solid ${K.line}`, borderRadius: 12,
+                    padding: '16px 18px', margin: '0 auto 24px', maxWidth: 520,
+                  }}>
+                    <div style={{ fontSize: '.72rem', fontWeight: 700, color: K.muted, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
+                      Tu enlace de referido
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input
+                        readOnly value={refLink}
+                        onFocus={e => e.currentTarget.select()}
+                        style={{ flex: 1, padding: '10px 12px', border: `1px solid ${K.line}`, borderRadius: 8, fontSize: '.86rem', color: K.ink, background: K.paper, outline: 'none', boxSizing: 'border-box' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(refLink).then(() => {
+                            setCopiado(true); setTimeout(() => setCopiado(false), 2000)
+                          })
+                        }}
+                        style={{ background: K.teal, color: '#fff', border: 'none', fontWeight: 700, padding: '10px 16px', borderRadius: 8, cursor: 'pointer', fontSize: '.86rem', whiteSpace: 'nowrap' }}
+                      >
+                        {copiado ? '¡Copiado!' : 'Copiar'}
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '.8rem', color: K.muted, marginTop: 10 }}>
+                      Código: <strong style={{ color: K.ink }}>{codigo}</strong>
+                    </div>
+                  </div>
+                )}
+
+                <a href="/login" style={{
+                  display: 'inline-block', background: K.ink, color: '#fff',
+                  fontWeight: 800, padding: '14px 32px', borderRadius: 10,
+                  textDecoration: 'none', fontSize: '1rem',
+                }}>
+                  Entrar a mi panel →
+                </a>
+                <p style={{ fontSize: '.78rem', color: K.muted, margin: '14px 0 0' }}>
+                  Inicia sesión con <strong style={{ color: K.ink }}>{email}</strong> (te enviamos un enlace mágico) para ver tus referidos.
                 </p>
               </div>
             ) : (
@@ -538,6 +594,22 @@ function AfiliadoPage() {
                         <option value="">Selecciona…</option>
                         {CANALES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                       </select>
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={labelStyle}>Tu código de referido (tu nombre o marca)</label>
+                      <input
+                        required minLength={3} maxLength={30} value={codigoDeseado}
+                        onChange={e => setCodigoDeseado(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                        placeholder="ej: vera-zuluaga"
+                        style={inputStyle}
+                      />
+                      <p style={{ fontSize: '.78rem', color: K.muted, margin: '6px 0 0' }}>
+                        Tu enlace será{' '}
+                        <strong style={{ color: K.ink }}>
+                          {typeof window !== 'undefined' ? window.location.host : 'medellinsocial'}/?ref={codigoDeseado || 'tu-codigo'}
+                        </strong>
+                        . Letras, números y guiones.
+                      </p>
                     </div>
                     <div style={{ gridColumn: '1 / -1', textAlign: 'center', marginTop: 8 }}>
                       {error && <p style={{ color: K.coral, fontSize: '.88rem', marginBottom: 12 }}>{error}</p>}

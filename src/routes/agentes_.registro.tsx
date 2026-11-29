@@ -10,6 +10,7 @@ import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
+import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 import { PRECIOS_USD as P, usd } from "@/lib/agentProgram";
 
@@ -228,6 +229,7 @@ function AgenteRegistroPage() {
                   {t("Representación en anuncios", "Listing representation")}: {usd(P.anuncio)} {t("por anuncio, al vincularlo", "per listing, when linked")}<br />
                   <span style={{ color: K.muted }}>{t("El pago se hace en el siguiente paso, en tu panel del programa.", "You'll pay in the next step, in your program panel.")}</span>
                 </div>
+                <ReferralCodeField />
               </div>
             )}
 

@@ -7,6 +7,7 @@ import { API_BASE_URL } from "@/config/api";
 import { validateGhlUrl } from "@/config/ghl";
 import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
+import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 
 type Nivel = "barrio" | "comuna";
@@ -242,6 +243,7 @@ function RealtorPreferidoPage() {
                   <p style={{ fontSize: 14, color: K.ink, margin: 0 }}>
                     <strong>{zona.nombre}</strong> — {money(zona.precio_mensual * meses, zona.moneda)} {t("en total", "total")}
                   </p>
+                  <ReferralCodeField />
                   <button onClick={comprar} disabled={busy}
                     style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 999, padding: "13px 24px", fontWeight: 800, fontSize: 15, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
                     {busy ? t("Un momento…", "One moment…") : getToken() ? t("Pagar y activar →", "Pay and activate →") : t("Inicia sesión para continuar →", "Sign in to continue →")}

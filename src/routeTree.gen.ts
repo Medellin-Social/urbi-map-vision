@@ -40,6 +40,7 @@ import { Route as SuscribirseRouteImport } from './routes/suscribirse'
 import { Route as TerminosRouteImport } from './routes/terminos'
 import { Route as VenderRouteImport } from './routes/vender'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as AfiliadoPanelRouteImport } from './routes/afiliado.panel'
 import { Route as AgentesIdRouteImport } from './routes/agentes_.$id'
 import { Route as AgentesCertificacionRouteImport } from './routes/agentes_.certificacion'
 import { Route as AgentesEstadosRouteImport } from './routes/agentes_.estados'
@@ -220,6 +221,11 @@ const VerifyEmailRoute = VerifyEmailRouteImport.update({
   path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AfiliadoPanelRoute = AfiliadoPanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
+  getParentRoute: () => AfiliadoRoute,
+} as any)
 const AgentesIdRoute = AgentesIdRouteImport.update({
   id: '/agentes_/$id',
   path: '/agentes/$id',
@@ -344,7 +350,7 @@ const SuscripcionExitoRoute = SuscripcionExitoRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/afiliado': typeof AfiliadoRoute
+  '/afiliado': typeof AfiliadoRouteWithChildren
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
   '/calculadora': typeof CalculadoraRoute
@@ -374,6 +380,7 @@ export interface FileRoutesByFullPath {
   '/terminos': typeof TerminosRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/afiliado/panel': typeof AfiliadoPanelRoute
   '/agentes/$id': typeof AgentesIdRoute
   '/agentes/certificacion': typeof AgentesCertificacionRoute
   '/agentes/estados': typeof AgentesEstadosRoute
@@ -401,7 +408,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/afiliado': typeof AfiliadoRoute
+  '/afiliado': typeof AfiliadoRouteWithChildren
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
   '/calculadora': typeof CalculadoraRoute
@@ -431,6 +438,7 @@ export interface FileRoutesByTo {
   '/terminos': typeof TerminosRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/afiliado/panel': typeof AfiliadoPanelRoute
   '/agentes/$id': typeof AgentesIdRoute
   '/agentes/certificacion': typeof AgentesCertificacionRoute
   '/agentes/estados': typeof AgentesEstadosRoute
@@ -459,7 +467,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/afiliado': typeof AfiliadoRoute
+  '/afiliado': typeof AfiliadoRouteWithChildren
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
   '/calculadora': typeof CalculadoraRoute
@@ -489,6 +497,7 @@ export interface FileRoutesById {
   '/terminos': typeof TerminosRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/afiliado/panel': typeof AfiliadoPanelRoute
   '/agentes_/$id': typeof AgentesIdRoute
   '/agentes_/certificacion': typeof AgentesCertificacionRoute
   '/agentes_/estados': typeof AgentesEstadosRoute
@@ -548,6 +557,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/vender'
     | '/verify-email'
+    | '/afiliado/panel'
     | '/agentes/$id'
     | '/agentes/certificacion'
     | '/agentes/estados'
@@ -605,6 +615,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/vender'
     | '/verify-email'
+    | '/afiliado/panel'
     | '/agentes/$id'
     | '/agentes/certificacion'
     | '/agentes/estados'
@@ -662,6 +673,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/vender'
     | '/verify-email'
+    | '/afiliado/panel'
     | '/agentes_/$id'
     | '/agentes_/certificacion'
     | '/agentes_/estados'
@@ -690,7 +702,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AfiliadoRoute: typeof AfiliadoRoute
+  AfiliadoRoute: typeof AfiliadoRouteWithChildren
   AgentesRoute: typeof AgentesRoute
   BlogRoute: typeof BlogRoute
   CalculadoraRoute: typeof CalculadoraRoute
@@ -965,6 +977,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/afiliado/panel': {
+      id: '/afiliado/panel'
+      path: '/panel'
+      fullPath: '/afiliado/panel'
+      preLoaderRoute: typeof AfiliadoPanelRouteImport
+      parentRoute: typeof AfiliadoRoute
+    }
     '/agentes_/$id': {
       id: '/agentes_/$id'
       path: '/agentes/$id'
@@ -1136,9 +1155,21 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AfiliadoRouteChildren {
+  AfiliadoPanelRoute: typeof AfiliadoPanelRoute
+}
+
+const AfiliadoRouteChildren: AfiliadoRouteChildren = {
+  AfiliadoPanelRoute: AfiliadoPanelRoute,
+}
+
+const AfiliadoRouteWithChildren = AfiliadoRoute._addFileChildren(
+  AfiliadoRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AfiliadoRoute: AfiliadoRoute,
+  AfiliadoRoute: AfiliadoRouteWithChildren,
   AgentesRoute: AgentesRoute,
   BlogRoute: BlogRoute,
   CalculadoraRoute: CalculadoraRoute,

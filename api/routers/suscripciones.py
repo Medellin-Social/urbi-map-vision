@@ -458,6 +458,11 @@ async def _activar_plan(
     if user:
         await _email_bienvenida_plan(user["email"], user["nombre"], plan)
 
+    # Atribución afiliado (best-effort): si este usuario fue referido por un afiliado,
+    # su suscripción confirma la comisión. Nunca levanta.
+    from api.services import afiliado_service
+    await afiliado_service.confirmar_pago_usuario(usuario_id, "suscripcion", plan)
+
 
 async def _renovar_suscripcion(stripe_sub_id: str) -> None:
     pool = get_pool()

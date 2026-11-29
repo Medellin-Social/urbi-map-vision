@@ -327,7 +327,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
             {logged ? (
               <a
-                href="/perfil"
+                href={isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil'}
                 aria-label={t('Mi cuenta', 'My account')}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 200, color: '#fff', textDecoration: 'none' }}
               >
@@ -428,7 +428,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
 
             <a
-              href={logged ? '/perfil' : '/login'}
+              href={logged ? (isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil') : '/login'}
               onClick={() => setMenuAbierto(false)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: 500,
