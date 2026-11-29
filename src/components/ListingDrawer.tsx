@@ -1329,7 +1329,7 @@ function waLink(agente: ApiListingAgente, listingId: number): string {
  *  barrio (secundario) aparece discreto como un botón al lado, estilo agendar. */
 function RealtorPrimaryCard({
   listingId, agente, secondary, onSchedule, onContactWa,
-}: { listingId: number; agente: ApiListingAgente; secondary?: ApiListingAgente | null; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna") => void }) {
+}: { listingId: number; agente: ApiListingAgente; secondary?: ApiListingAgente | null; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   const esComuna = agente.zona_nivel === "comuna";
   return (
     <div className="overflow-hidden rounded-2xl" style={{ border: "1px solid #0F8A4F", background: "#FFFFFF", boxShadow: "0 4px 16px rgba(29,158,117,0.12)" }}>
@@ -1351,7 +1351,7 @@ function RealtorPrimaryCard({
           href={waLink(agente, listingId)}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => onContactWa(agente.zona_nivel as "barrio" | "comuna")}
+          onClick={() => onContactWa(agente.zona_nivel as "barrio" | "comuna", agente.agent_id)}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
           style={{ background: "#0F8A4F" }}
         >
@@ -1370,7 +1370,7 @@ function RealtorPrimaryCard({
             href={waLink(secondary, listingId)}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => onContactWa(secondary.zona_nivel as "barrio" | "comuna")}
+            onClick={() => onContactWa(secondary.zona_nivel as "barrio" | "comuna", secondary.agent_id)}
             className="flex w-full items-center justify-center gap-1.5 pt-1 text-[11px] transition hover:opacity-70"
             style={{ color: "#6E726E" }}
           >
@@ -1384,7 +1384,7 @@ function RealtorPrimaryCard({
 }
 
 /** Fallback sin patrocinio: contacto genérico del equipo. */
-function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna") => void }) {
+function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   return (
     <div className="overflow-hidden rounded-2xl" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
@@ -1422,7 +1422,7 @@ function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string
 /** Columna 2 completa: comuna (principal) + barrio (secundario), o fallback. */
 function RealtorColumn({
   listingId, agentes, waUrl, onSchedule, onContactWa,
-}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna") => void }) {
+}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   const comuna = agentes?.comuna ?? null;
   const barrio = agentes?.barrio ?? null;
   if (!comuna && !barrio) return <RealtorFallbackCard waUrl={waUrl} onSchedule={onSchedule} onContactWa={onContactWa} />;
@@ -1568,7 +1568,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
   // Lead (capa 4): click a "Contactar" (WhatsApp al agente) = el realtor recibe
   // un lead. event_type='listing_contact_wa' (no _click → va a Lead, no Intención).
-  const onContactWa = (zona?: "barrio" | "comuna") => {
+  const onContactWa = (zona?: "barrio" | "comuna", agentId?: string | null) => {
     track("listing_contact_wa", {
       entity_type: "listing", entity_id: listing?.url ?? undefined,
       barrio_id: listing?.barrio_id ?? undefined,
@@ -1577,7 +1577,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     // Conteo por agente para el reporte mensual (el servidor resuelve el agente).
     if (zona && listingId != null) {
       apiFetch(API_ENDPOINTS.listingAgenteClick(listingId), {
-        method: "POST", body: JSON.stringify({ zona_nivel: zona }),
+        method: "POST", body: JSON.stringify({ zona_nivel: zona, agent_id: agentId ?? undefined }),
       }).catch(() => {});
     }
   };

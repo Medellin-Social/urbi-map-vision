@@ -2139,36 +2139,98 @@ SELECT agent_id, nombre, telefono, foto_url, email, zona_nivel FROM ranked WHERE
 """
 
 
+# Realtor Preferido (slots por zona, rotación por ventana de tiempo) → tiene prioridad;
+# si la zona no tiene slots activos se cae al patrocinio (_LISTING_AGENTE_SQL).
+_LISTING_ZONA_SQL = """
+SELECT l.barrio_id, bc.cd_comuna
+FROM staging.stg_listings_unificado l
+LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
+WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1
+LIMIT 1
+"""
+
+_AGENTE_FICHA_SQL = """
+SELECT a.id::text AS agent_id, a.nombre, a.telefono, a.foto_url, a.email
+FROM agent a WHERE a.id = $1::uuid AND a.estado = 'activo'
+"""
+
+
+async def _agentes_ficha(pool, listing_id: int) -> dict:
+    """{'comuna': row|None, 'barrio': row|None}: Preferido rotado por nivel, con
+    fallback a sponsorship por nivel."""
+    from api.services.realtor_preferido_service import elegir_rotados, slots_activos
+    out: dict = {"comuna": None, "barrio": None}
+    async with pool.acquire() as conn:
+        z = await conn.fetchrow(_LISTING_ZONA_SQL, listing_id)
+        if z:
+            for nivel, codigo in (("barrio", z["barrio_id"]), ("comuna", z["cd_comuna"])):
+                if codigo is None:
+                    continue
+                activos = [r["agent_id"] for r in await slots_activos(conn, nivel, str(codigo))]
+                for aid in elegir_rotados(activos, 1):
+                    row = await conn.fetchrow(_AGENTE_FICHA_SQL, str(aid))
+                    if row:
+                        out[nivel] = {**dict(row), "zona_nivel": nivel}
+                        break
+        if out["barrio"] is None or out["comuna"] is None:
+            for r in await conn.fetch(_LISTING_AGENTE_SQL, listing_id):
+                if out[r["zona_nivel"]] is None:
+                    out[r["zona_nivel"]] = dict(r)
+    return out
+
+
 @router.get("/{listing_id}/agente", response_model=ListingAgentes)
 @limiter.limit("100/minute")
 async def get_listing_agente(request: Request, listing_id: int):
-    pool = get_pool()
-    rows = await pool.fetch(_LISTING_AGENTE_SQL, listing_id)
-    out = ListingAgentes()
-    for r in rows:
-        ag = ListingAgente(**dict(r))
-        if ag.zona_nivel == "comuna":
-            out.comuna = ag
-        else:
-            out.barrio = ag
-    return out
+    ag = await _agentes_ficha(get_pool(), listing_id)
+    return ListingAgentes(
+        comuna=ListingAgente(**ag["comuna"]) if ag["comuna"] else None,
+        barrio=ListingAgente(**ag["barrio"]) if ag["barrio"] else None,
+    )
 
 
 class ContactClickPayload(BaseModel):
     zona_nivel: str = Field(pattern="^(barrio|comuna)$")
+    # El agente que el usuario VIO (la rotación cambia cada 20 s y la ficha se cachea
+    # 5 min). Se valida contra los slots/patrocinios vigentes de la zona.
+    agent_id: Optional[uuid.UUID] = None
+
+
+_CLICK_VALIDA_SQL = """
+SELECT 1 FROM (
+    SELECT s.agent_id FROM realtor_preferido_slot s
+    JOIN agent a ON a.id = s.agent_id AND a.estado::text = 'activo'
+    WHERE s.zona_nivel = $2 AND s.zona_codigo = $3 AND s.estado = 'activo'
+      AND (s.fecha_fin IS NULL OR s.fecha_fin >= CURRENT_DATE)
+    UNION
+    SELECT am.agent_id FROM sponsorship sp
+    JOIN agency_member am ON am.agency_id = sp.agency_id
+    WHERE sp.zona_nivel::text = $2 AND sp.zona_codigo = $3 AND sp.estado = 'activa'
+      AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
+) v WHERE v.agent_id = $1::uuid LIMIT 1
+"""
 
 
 @router.post("/{listing_id}/agente/click", status_code=201)
 @limiter.limit("30/minute")
 async def registrar_click_contacto(request: Request, listing_id: int, payload: ContactClickPayload):
-    """Registra un clic en "Contactar" del realtor de la zona. El agente lo resuelve
-    el servidor (mismo criterio que GET /agente), nunca el cliente → no se puede
-    inflar el contador de otro agente. Alimenta el reporte mensual."""
+    """Registra un clic en "Contactar" del realtor de la zona. Si el cliente manda
+    agent_id se valida que sea un agente vigente de esa zona (no se puede inflar el
+    contador de un agente ajeno); si no, el servidor lo resuelve. Alimenta el reporte mensual."""
     pool = get_pool()
-    rows = await pool.fetch(_LISTING_AGENTE_SQL, listing_id)
-    agent_id = next((r["agent_id"] for r in rows if r["zona_nivel"] == payload.zona_nivel), None)
-    if not agent_id:
-        raise HTTPException(status_code=404, detail="Sin agente patrocinador en esa zona")
+    if payload.agent_id is not None:
+        z = await pool.fetchrow(_LISTING_ZONA_SQL, listing_id)
+        codigo = None if not z else (z["barrio_id"] if payload.zona_nivel == "barrio" else z["cd_comuna"])
+        if codigo is None or not await pool.fetchval(
+            _CLICK_VALIDA_SQL, str(payload.agent_id), payload.zona_nivel, str(codigo)
+        ):
+            raise HTTPException(status_code=404, detail="Agente no vigente en esa zona")
+        agent_id = str(payload.agent_id)
+    else:
+        ag = (await _agentes_ficha(pool, listing_id)).get(payload.zona_nivel)
+        agent_id = ag["agent_id"] if ag else None
+        if not agent_id:
+            raise HTTPException(status_code=404, detail="Sin agente en esa zona")
     await pool.execute(
         "INSERT INTO agent_contact_click (agent_id, listing_id, zona_nivel) VALUES ($1::uuid, $2, $3)",
         agent_id, listing_id, payload.zona_nivel,
