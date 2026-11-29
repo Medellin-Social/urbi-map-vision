@@ -2402,6 +2402,8 @@ async def get_listing_by_id(
 # Dentro de cada nivel, preferimos owner de la agencia sobre agente. Público;
 # cada nivel es null si esa zona no está patrocinada.
 class ListingAgente(BaseModel):
+    id: Optional[str] = None       # agent.id → link al perfil /agentes/<id> (slug no disponible aquí)
+    slug: Optional[str] = None
     nombre: str
     telefono: str
     foto_url: Optional[str] = None
@@ -2502,7 +2504,7 @@ async def _agente_zona(conn, zona_nivel: str, zona_codigo: str) -> Optional["Lis
             lic = json.loads(lic)
         except (ValueError, TypeError):
             lic = []
-    return ListingAgente(nombre=r["nombre"], telefono=r["telefono"] or "",
+    return ListingAgente(id=r["id"], nombre=r["nombre"], telefono=r["telefono"] or "",
                          foto_url=r["foto_url"], email=None, zona_nivel=zona_nivel,
                          verificado=bool(r["verificado"]), certificado=bool(r["certificado"]),
                          licencias=lic or [])

@@ -486,7 +486,7 @@ async def me(current_user: dict = Depends(get_current_user)):
     return AuthResponse(
         token="",
         user=UserBasic(**{k: current_user[k] for k in (
-            "id", "email", "nombre", "apellido", "plan", "es_agente",
+            "id", "email", "nombre", "apellido", "telefono", "plan", "es_agente",
             "perfil_busqueda", "onboarding_completado", "origen_registro",
         )}),
         perfil_inversor=perfil,
@@ -607,7 +607,7 @@ async def refresh_token(
     return AuthResponse(
         token=new_token,
         user=UserBasic(**{k: current_user[k] for k in (
-            "id", "email", "nombre", "apellido", "plan", "es_agente",
+            "id", "email", "nombre", "apellido", "telefono", "plan", "es_agente",
             "perfil_busqueda", "onboarding_completado", "origen_registro",
         )}),
         perfil_inversor=perfil,

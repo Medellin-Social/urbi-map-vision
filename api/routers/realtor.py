@@ -396,6 +396,9 @@ async def mis_listings(user: dict = Depends(get_current_user), pool=Depends(get_
                    l.tipo_inmueble::text AS tipo_inmueble, l.operacion::text AS operacion,
                    l.precio, COALESCE(l.barrio, '') AS barrio, l.estado::text AS estado,
                    l.updated_at,
+                   -- id numérico del mapa (md5 del url=id, igual que /listings) → el front
+                   -- enlaza /map?listing=<map_id> para abrir el drawer + resaltar el pin.
+                   ('x'||substr(md5(l.id::text),1,8))::bit(32)::int AS map_id,
                    -- Ficha completa para pre-llenar el editor (editar todo, no solo unas cosas).
                    l.descripcion, l.area_m2, l.habitaciones, l.banos, l.parqueaderos,
                    l.estrato, l.antiguedad_anios, l.direccion_aprox, l.nombre_edificio,

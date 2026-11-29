@@ -1,11 +1,13 @@
 // Piezas compartidas entre el directorio (/agentes) y la página de perfil
 // (/agentes/$id). Tipos + helpers + estrellas — una sola fuente, sin duplicar.
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { z } from "zod";
 import { Star, MapPin, ShieldCheck, MessageCircle, Phone, Globe2 } from "@/lib/icons";
 import { formatMoney } from "@/lib/format";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
+import { auth } from "@/lib/auth";
+import { useMe } from "@/hooks/useAuth";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Name } from "@/lib/i18n";
@@ -204,10 +206,15 @@ const fieldStyle = (bad: boolean): React.CSSProperties => ({
   border: `1px solid ${bad ? "#C0392B" : K.line}`, background: "#FFFFFF", color: K.ink,
 });
 
-export function ContactoAgenteForm({ agentId, agentNombre }: { agentId: string; agentNombre: string }) {
+export function ContactoAgenteForm({ agentId, agentNombre, mensajeInicial, interesInicial }: {
+  agentId: string; agentNombre: string;
+  // Pre-redactado cuando se llega desde un inmueble (perfil con ?listing=): incluye el link al inmueble.
+  mensajeInicial?: string;
+  interesInicial?: ContactoValues["interes"];
+}) {
   const [v, setV] = useState<ContactoValues>({
-    nombre: "", email: "", telefono: "", interes: "comprar",
-    mensaje: `Hola ${agentNombre}, me gustaría recibir información. ¿Podemos hablar?`,
+    nombre: "", email: "", telefono: "", interes: interesInicial ?? "comprar",
+    mensaje: mensajeInicial ?? `Hola ${agentNombre}, me gustaría recibir información. ¿Podemos hablar?`,
     consentimiento: false,
   });
   const [errs, setErrs] = useState<Record<string, string>>({});
@@ -217,6 +224,23 @@ export function ContactoAgenteForm({ agentId, agentNombre }: { agentId: string; 
 
   const set = <K2 extends keyof ContactoValues>(k: K2, val: ContactoValues[K2]) =>
     setV((p) => ({ ...p, [k]: val }));
+
+  // Auto-rellena datos de contacto si la persona ya está registrada. Solo campos
+  // vacíos (no pisa lo que el usuario escriba) y nunca el consentimiento (habeas
+  // data exige click afirmativo). nombre/email salen del store sync; el teléfono
+  // de /auth/me (no vive en el store). Si no hay sesión, no rellena nada.
+  const { data: me } = useMe();
+  useEffect(() => {
+    const a = auth.get();
+    const tel = me?.user?.telefono ?? "";
+    if (!a && !tel) return;
+    setV((p) => ({
+      ...p,
+      nombre: p.nombre || a?.name || "",
+      email: p.email || a?.email || "",
+      telefono: p.telefono || tel,
+    }));
+  }, [me]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

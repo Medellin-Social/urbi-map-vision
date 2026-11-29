@@ -2785,6 +2785,16 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
           {l.estado !== "cerrado" && (
             <RowAction onClick={onEditar} disabled={busy} variant="primary" title="Editar la ficha completa">Editar</RowAction>
           )}
+          {l.estado === "publicado" && l.map_id != null && (
+            <a
+              href={`/map?listing=${l.map_id}`}
+              title="Ver este listing en el mapa, donde está ubicado"
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11.5px] font-semibold transition hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+              style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}
+            >
+              <MapPinned className="h-3.5 w-3.5" /> Ver en el mapa
+            </a>
+          )}
           {l.estado === "publicado" && (
             <RowAction onClick={onPausar} disabled={busy} title="Ocultar temporalmente este listing">Pausar</RowAction>
           )}

@@ -1356,22 +1356,44 @@ function AgenteSellos({ a, compact }: { a: ApiListingAgente; compact?: boolean }
   );
 }
 
+/** Href al perfil del agente con el inmueble en contexto (pre-llena el form + link al
+ *  inmueble en el mensaje). null si el agente no tiene perfil (fuentes sin registrar).
+ *  El perfil resuelve por slug o id. */
+function agentePerfilHref(a: { slug?: string | null; id?: string | null }, listingId: number): string | null {
+  const key = a.slug || a.id;
+  return key ? `/agentes/${key}?listing=${listingId}` : null;
+}
+
+/** Envuelve el avatar en un enlace al perfil si lo hay; si no, un div (mismo look). */
+function PerfilLinkWrap({ href, nombre, className, style, children }: {
+  href: string | null; nombre: string; className: string; style: React.CSSProperties; children: React.ReactNode;
+}) {
+  return href
+    ? <a href={href} aria-label={`Ver perfil de ${nombre}`} className={`${className} transition hover:opacity-90`} style={style}>{children}</a>
+    : <div className={className} style={style}>{children}</div>;
+}
+
 /** Realtor de comuna — patrocinio principal ($1k), tarjeta prominente. El de
  *  barrio (secundario) aparece discreto como un botón al lado, estilo agendar. */
 function RealtorPrimaryCard({
   listingId, agente, onSchedule, onContactWa,
 }: { listingId: number; agente: ApiListingAgente; onSchedule: () => void; onContactWa: () => void }) {
   const esComuna = agente.zona_nivel === "comuna";
+  // Agente de zona patrocinada con perfil → foto y nombre llevan a /agentes/<id> con
+  // el inmueble en contexto (pre-llena el form + link al inmueble en el mensaje).
+  const perfilHref = agentePerfilHref(agente, listingId);
   return (
     <div className="overflow-hidden rounded-2xl" style={{ border: "1px solid #0F8A4F", background: "#FFFFFF", boxShadow: "0 4px 16px rgba(29,158,117,0.12)" }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-        <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#E7F4EC", border: "2px solid #0F8A4F" }}>
+        <PerfilLinkWrap href={perfilHref} nombre={agente.nombre} className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#E7F4EC", border: "2px solid #0F8A4F" }}>
           {agente.foto_url
             ? <img src={agente.foto_url} alt={agente.nombre} className="h-full w-full object-cover" />
             : <User className="h-7 w-7" style={{ color: "#0F8A4F" }} />}
-        </div>
+        </PerfilLinkWrap>
         <div className="min-w-0">
-          <div className="truncate text-base font-bold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>
+          {perfilHref
+            ? <a href={perfilHref} className="block truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
+            : <div className="truncate text-base font-bold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
           <div className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: "#0A5C36" }}>
             <Shield className="h-3 w-3" /> Agente de la {esComuna ? "comuna" : "zona"}
           </div>
@@ -1445,14 +1467,17 @@ function RepresentanteCard({ listingId, rep, onSchedule, onContactWa }: {
   const { lang } = useLang();
   const en = lang === "en";
   const certificado = rep.tipos.includes("certified");
+  // Perfil del agente con el inmueble en contexto → el form de contacto se pre-llena
+  // y el mensaje trae el link directo a ESTE inmueble. Foto y nombre llevan al perfil.
+  const perfilHref = `/agentes/${rep.slug || rep.id}?listing=${listingId}`;
   return (
     <div className="overflow-hidden rounded-2xl" data-testid="agente-representante" style={{ border: "1px solid #0F8A4F", background: "#FFFFFF", boxShadow: "0 4px 16px rgba(29,158,117,0.12)" }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-        <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#E7F4EC", border: "2px solid #0F8A4F" }}>
+        <a href={perfilHref} aria-label={`Ver perfil de ${rep.nombre}`} className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full transition hover:opacity-90" style={{ background: "#E7F4EC", border: "2px solid #0F8A4F" }}>
           {rep.foto_url ? <img src={rep.foto_url} alt={rep.nombre} className="h-full w-full object-cover" /> : <User className="h-7 w-7" style={{ color: "#0F8A4F" }} />}
-        </div>
+        </a>
         <div className="min-w-0">
-          <a href={`/agentes/${rep.slug || rep.id}`} className="block truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{rep.nombre}</Name></a>
+          <a href={perfilHref} className="block truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{rep.nombre}</Name></a>
           {rep.agencia_nombre && <div className="truncate text-[11px]" style={{ color: "#5B5F5C" }}><Name>{rep.agencia_nombre}</Name></div>}
           <div className="text-[11px] font-semibold" style={{ color: "#0A5C36" }}>
             {certificado ? (en ? "Listed by a certified agent" : "Publicado por un agente certificado") : (en ? "Representing agent" : "Agente representante")}
@@ -1515,13 +1540,16 @@ function DirectoDuenoCard({ directo, listingId }: { directo: ApiListingDirecto; 
 
 /** Bloque 2 (barrio): tarjeta más pequeña, debajo de la de comuna. */
 function RealtorSecondaryCard({ listingId, agente, onContactWa }: { listingId: number; agente: ApiListingAgente; onContactWa: () => void }) {
+  const perfilHref = agentePerfilHref(agente, listingId);
   return (
     <div className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
-      <div className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#F3F0E8" }}>
+      <PerfilLinkWrap href={perfilHref} nombre={agente.nombre} className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#F3F0E8" }}>
         {agente.foto_url ? <img src={agente.foto_url} alt={agente.nombre} className="h-full w-full object-cover" /> : <User className="h-4 w-4" style={{ color: "#5B5F5C" }} />}
-      </div>
+      </PerfilLinkWrap>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-semibold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>
+        {perfilHref
+          ? <a href={perfilHref} className="block truncate text-[13px] font-semibold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
+          : <div className="truncate text-[13px] font-semibold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
         <div className="text-[11px]" style={{ color: "#6E726E" }}>Agente del barrio</div>
         <AgenteSellos a={agente} compact />
       </div>

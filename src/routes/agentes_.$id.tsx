@@ -2,7 +2,7 @@ import { Name } from "@/lib/i18n";
 import { seo, SITE_URL } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import {
   MapPin, MessageCircle, ShieldCheck, Calendar, Home, CheckCircle, ArrowRight,
   Bed, Bath, Maximize2, Briefcase, Clock, Star, Phone, Globe2, GraduationCap, ChevronDown,
@@ -53,6 +53,12 @@ export const Route = createFileRoute("/agentes_/$id")({
       scripts: [{ type: "application/ld+json", children: JSON.stringify(ld) }],
     };
   },
+  // ?listing=<map_id>&op=<venta|arriendo>: se llega desde el drawer de un inmueble →
+  // pre-redacta el mensaje de contacto con el link directo al inmueble.
+  validateSearch: (s: Record<string, unknown>): { listing?: number; op?: string } => ({
+    listing: s.listing != null && Number.isFinite(Number(s.listing)) ? Number(s.listing) : undefined,
+    op: typeof s.op === "string" ? s.op : undefined,
+  }),
   component: AgentePerfilPage,
 });
 
@@ -181,6 +187,23 @@ function AgentePerfilPage() {
   }, [p]);
 
   const scrollToContacto = () => document.getElementById("contacto")?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+  // Llegada desde un inmueble: mensaje pre-redactado con el link + salto al form.
+  const { listing: listingParam, op } = Route.useSearch();
+  // Nombre del inmueble = el título que le puso el agente (vive en sus listings del
+  // perfil, buscado por map_id). Si no lo tiene, el número. El link va en MARKDOWN
+  // para no pegar la URL cruda y larga en el mensaje.
+  const inmueble = p && listingParam != null
+    ? [...p.activos, ...p.cierres].find((l) => l.map_id === listingParam)
+    : undefined;
+  const nombreInmueble = inmueble?.titulo?.trim() || (listingParam != null ? String(listingParam) : "");
+  const mensajeInicial = p && listingParam != null
+    ? `Hola ${p.nombre}, me interesa este inmueble: [${nombreInmueble}](${SITE_URL}/map?listing=${listingParam}). ¿Podemos hablar?`
+    : undefined;
+  const interesInicial = op === "arriendo" ? "arrendar" : op === "venta" ? "comprar" : undefined;
+  useEffect(() => {
+    if (listingParam != null && p) scrollToContacto();
+  }, [listingParam, p]);
 
   return (
     <ComunidadLayout>
@@ -384,7 +407,7 @@ function AgentePerfilPage() {
                 <div id="contacto" className="scroll-mt-24 rounded-2xl p-5" style={{ background: "#FFFFFF", border: `1px solid ${K.line}` }}>
                   <h2 className="text-base font-bold" style={{ color: K.ink, fontFamily: K.serif }}>Contactar a {p.nombre.split(" ")[0]}</h2>
                   <p className="mb-3 mt-0.5 text-xs" style={{ color: K.muted }}>Déjale tu info y te contacta — o escríbele directo.</p>
-                  <ContactoAgenteForm agentId={p.id} agentNombre={p.nombre} />
+                  <ContactoAgenteForm agentId={p.id} agentNombre={p.nombre} mensajeInicial={mensajeInicial} interesInicial={interesInicial} />
                   {p.telefono && (
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <a href={`tel:${p.telefono}`} className="inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" style={{ color: K.muted }} /> Llamar</a>
