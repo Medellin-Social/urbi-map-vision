@@ -349,7 +349,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
             {!logged && (
               <a
-                href="/suscribirse"
+                href="/register"
                 className="k-subscribe"
                 style={{
                   background: K.teal, color: '#fff', fontSize: 13, fontWeight: 700,
@@ -446,7 +446,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
 
             {!logged && (
               <a
-                href="/suscribirse"
+                href="/register"
                 onClick={() => setMenuAbierto(false)}
                 style={{ display: 'block', marginTop: 12, color: K.amarillo, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}
               >
