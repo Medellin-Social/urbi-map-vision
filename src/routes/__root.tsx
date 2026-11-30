@@ -223,7 +223,9 @@ function PageViewTracker() {
 // localStorage → un no-logueado veía el panel renderizado. Esto cubre ese hueco: en el
 // cliente, si la ruta es protegida y no hay sesión, manda a /login. (La API igual gatea
 // 401 server-side; esto es la capa de UX.)
-const _RUTAS_PROTEGIDAS = /^\/(realtor|perfil|comparador|simulador|panel-x9k2)(\/|$|\?)|^\/agentes\/(registro|mi-programa|certificacion)(\/|$|\?)|^\/afiliado\/panel(\/|$|\?)/;
+// /agentes/registro es PÚBLICO: quien no tiene cuenta la crea ahí mismo (el form
+// pide correo+contraseña si no hay sesión). Solo mi-programa y certificacion exigen sesión.
+const _RUTAS_PROTEGIDAS = /^\/(realtor|perfil|comparador|simulador|panel-x9k2)(\/|$|\?)|^\/agentes\/(mi-programa|certificacion)(\/|$|\?)|^\/(afiliado|embajador)\/panel(\/|$|\?)/;
 function RouteGuard() {
   const path = useRouterState({ select: s => s.location.pathname });
   const navigate = useNavigate();
