@@ -45,7 +45,11 @@ function AgenteRegistroPage() {
   // corrige al montar → evita mismatch de hidratación y muestra los campos de cuenta
   // por defecto (caso común: visitante sin sesión).
   const [loggedIn, setLoggedIn] = useState(false);
-  useEffect(() => { setLoggedIn(!!auth.get()); }, []);
+  useEffect(() => {
+    const u = auth.get();
+    setLoggedIn(!!u);
+    if (u?.email) setEmail(u.email);  // logueado: muestra su correo de cuenta (solo lectura)
+  }, []);
   const [paso, setPaso] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -157,27 +161,32 @@ function AgenteRegistroPage() {
           <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: 20, display: "grid", gap: 14 }}>
             {paso === 0 && (
               <>
-                {!loggedIn && (
-                  <div style={{ display: "grid", gap: 14, paddingBottom: 14, borderBottom: `1px solid ${K.line}` }}>
-                    <div>
-                      <p style={{ fontWeight: 800, color: K.ink, fontSize: 14, margin: "0 0 2px" }}>{t("Crea tu cuenta", "Create your account")}</p>
-                      <p style={{ fontSize: 12, color: K.muted, margin: 0 }}>
-                        {t("No necesitas registrarte antes — tu cuenta se crea aquí.", "No need to sign up first — your account is created here.")}{" "}
-                        <Link to="/login" search={{ redirect: "/agentes/registro" } as never} style={{ color: K.teal, fontWeight: 700 }}>{t("¿Ya tienes cuenta? Inicia sesión", "Already have an account? Sign in")}</Link>
-                      </p>
-                    </div>
-                    <label style={label}>{t("Correo", "Email")}
-                      <input style={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={200} />
-                    </label>
-                    <label style={label}>{t("Contraseña (mín. 8 caracteres)", "Password (min. 8 characters)")}
-                      <input style={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" maxLength={200} />
-                    </label>
-                    <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: K.muted, fontWeight: 400 }}>
-                      <input type="checkbox" checked={habeas} onChange={(e) => setHabeas(e.target.checked)} style={{ accentColor: K.teal, marginTop: 2 }} />
-                      <span>{t("Autorizo el tratamiento de mis datos personales según la política de privacidad.", "I authorize the processing of my personal data per the privacy policy.")}</span>
-                    </label>
+                <div style={{ display: "grid", gap: 14, paddingBottom: 14, borderBottom: `1px solid ${K.line}` }}>
+                  <div>
+                    <p style={{ fontWeight: 800, color: K.ink, fontSize: 14, margin: "0 0 2px" }}>{loggedIn ? t("Tu cuenta", "Your account") : t("Crea tu cuenta", "Create your account")}</p>
+                    <p style={{ fontSize: 12, color: K.muted, margin: 0 }}>
+                      {loggedIn
+                        ? t("Tu perfil de agente quedará vinculado a esta cuenta.", "Your agent profile will be linked to this account.")
+                        : <>{t("No necesitas registrarte antes — tu cuenta se crea aquí.", "No need to sign up first — your account is created here.")}{" "}
+                            <Link to="/login" search={{ redirect: "/agentes/registro" } as never} style={{ color: K.teal, fontWeight: 700 }}>{t("¿Ya tienes cuenta? Inicia sesión", "Already have an account? Sign in")}</Link></>}
+                    </p>
                   </div>
-                )}
+                  <label style={label}>{t("Correo", "Email")}
+                    <input style={{ ...input, ...(loggedIn ? { background: K.surface, color: K.muted } : {}) }} type="email" value={email}
+                      onChange={(e) => setEmail(e.target.value)} readOnly={loggedIn} autoComplete="email" maxLength={200} />
+                  </label>
+                  {!loggedIn && (
+                    <>
+                      <label style={label}>{t("Contraseña (mín. 8 caracteres)", "Password (min. 8 characters)")}
+                        <input style={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" maxLength={200} />
+                      </label>
+                      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: K.muted, fontWeight: 400 }}>
+                        <input type="checkbox" checked={habeas} onChange={(e) => setHabeas(e.target.checked)} style={{ accentColor: K.teal, marginTop: 2 }} />
+                        <span>{t("Autorizo el tratamiento de mis datos personales según la política de privacidad.", "I authorize the processing of my personal data per the privacy policy.")}</span>
+                      </label>
+                    </>
+                  )}
+                </div>
                 <label style={label}>{t("Nombre completo", "Full name")}
                   <input style={input} value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" maxLength={120} />
                 </label>
