@@ -53,6 +53,7 @@ function AgenteRegistroPage() {
   const [paso, setPaso] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [password2, setPassword2] = useState("");
   const [habeas, setHabeas] = useState(false);
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
@@ -80,6 +81,7 @@ function AgenteRegistroPage() {
       if (!loggedIn) {
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setError(t("Ingresa un correo válido.", "Enter a valid email.")); return; }
         if (password.length < 8) { setError(t("La contraseña debe tener al menos 8 caracteres.", "Password must be at least 8 characters.")); return; }
+        if (password !== password2) { setError(t("Las contraseñas no coinciden.", "Passwords don't match.")); return; }
         if (!habeas) { setError(t("Debes aceptar el tratamiento de datos para crear tu cuenta.", "You must accept the data policy to create your account.")); return; }
       }
       if (!nombre.trim() || !telefono.trim()) { setError(t("Nombre y teléfono son obligatorios.", "Name and phone are required.")); return; }
@@ -179,6 +181,9 @@ function AgenteRegistroPage() {
                     <>
                       <label style={label}>{t("Contraseña (mín. 8 caracteres)", "Password (min. 8 characters)")}
                         <input style={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" maxLength={200} />
+                      </label>
+                      <label style={label}>{t("Confirmar contraseña", "Confirm password")}
+                        <input style={input} type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" maxLength={200} />
                       </label>
                       <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: K.muted, fontWeight: 400 }}>
                         <input type="checkbox" checked={habeas} onChange={(e) => setHabeas(e.target.checked)} style={{ accentColor: K.teal, marginTop: 2 }} />
