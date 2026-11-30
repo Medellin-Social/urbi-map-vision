@@ -562,7 +562,11 @@ function SavedSearches() {
     const sync = () => setSearches(getSearches());
     sync();
     window.addEventListener("search-history-changed", sync);
-    return () => window.removeEventListener("search-history-changed", sync);
+    window.addEventListener("medellin-social:user", sync);  // al cambiar de sesión, leer el historial del usuario actual
+    return () => {
+      window.removeEventListener("search-history-changed", sync);
+      window.removeEventListener("medellin-social:user", sync);
+    };
   }, []);
 
   if (searches.length === 0) return null;

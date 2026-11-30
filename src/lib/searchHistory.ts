@@ -2,19 +2,30 @@
 // Guarda el objeto SharedFilters completo — todo es serializable. El mapa captura
 // la búsqueda actual (debounced) y ofrece "Ver última búsqueda"; /perfil → Historial
 // lista todas. Para cross-device graduar a una fila `busqueda` en el historial server.
+//
+// La clave es POR USUARIO (sufijo con el correo de la sesión) — antes era una sola
+// clave global y todos los que compartían el navegador veían el historial del otro.
+// Anónimo tiene su propio balde ':anon'. Al cambiar de sesión, cada quien lee el suyo.
 import { EMPTY_SHARED_FILTERS, type SharedFilters } from "@/components/MapFilterBar";
 import { formatCOP } from "@/lib/format";
+import { auth } from "@/lib/auth";
 
 export type SavedSearch = { id: string; filters: SharedFilters; createdAt: number };
 
-const KEY = "medellin-social.search-history";
+const KEY_BASE = "medellin-social.search-history";
 const MAX = 15;
 const EVENT = "search-history-changed";
+
+// Clave por usuario: aísla el historial entre cuentas en el mismo navegador.
+function storageKey(): string {
+  const email = auth.get()?.email;
+  return email ? `${KEY_BASE}:${email.toLowerCase()}` : `${KEY_BASE}:anon`;
+}
 
 function read(): SavedSearch[] {
   if (typeof window === "undefined") return [];
   try {
-    const arr = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    const arr = JSON.parse(localStorage.getItem(storageKey()) ?? "[]");
     return Array.isArray(arr) ? arr : [];
   } catch {
     return [];
@@ -22,7 +33,7 @@ function read(): SavedSearch[] {
 }
 
 function write(list: SavedSearch[]) {
-  localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)));
+  localStorage.setItem(storageKey(), JSON.stringify(list.slice(0, MAX)));
   window.dispatchEvent(new CustomEvent(EVENT));
 }
 
