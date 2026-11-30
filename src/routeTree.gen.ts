@@ -48,6 +48,7 @@ import { Route as AgentesMiProgramaRouteImport } from './routes/agentes_.mi-prog
 import { Route as AgentesProgramaRouteImport } from './routes/agentes_.programa'
 import { Route as AgentesRegistroRouteImport } from './routes/agentes_.registro'
 import { Route as BarrioSlugRouteImport } from './routes/barrio.$slug'
+import { Route as EmbajadorPanelRouteImport } from './routes/embajador.panel'
 import { Route as EventosBarrio_slugRouteImport } from './routes/eventos/$barrio_slug'
 import { Route as EventosCrearRouteImport } from './routes/eventos/crear'
 import { Route as ListingIdRouteImport } from './routes/listing.$id'
@@ -261,6 +262,11 @@ const BarrioSlugRoute = BarrioSlugRouteImport.update({
   path: '/barrio/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EmbajadorPanelRoute = EmbajadorPanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
+  getParentRoute: () => EmbajadorRoute,
+} as any)
 const EventosBarrio_slugRoute = EventosBarrio_slugRouteImport.update({
   id: '/eventos/$barrio_slug',
   path: '/eventos/$barrio_slug',
@@ -357,7 +363,7 @@ export interface FileRoutesByFullPath {
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
-  '/embajador': typeof EmbajadorRoute
+  '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
@@ -388,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
   '/listing/$id': typeof ListingIdRoute
@@ -415,7 +422,7 @@ export interface FileRoutesByTo {
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
-  '/embajador': typeof EmbajadorRoute
+  '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
@@ -446,6 +453,7 @@ export interface FileRoutesByTo {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
   '/listing/$id': typeof ListingIdRoute
@@ -474,7 +482,7 @@ export interface FileRoutesById {
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
-  '/embajador': typeof EmbajadorRoute
+  '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
@@ -505,6 +513,7 @@ export interface FileRoutesById {
   '/agentes_/programa': typeof AgentesProgramaRoute
   '/agentes_/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
   '/listing/$id': typeof ListingIdRoute
@@ -565,6 +574,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
     | '/listing/$id'
@@ -623,6 +633,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
     | '/listing/$id'
@@ -681,6 +692,7 @@ export interface FileRouteTypes {
     | '/agentes_/programa'
     | '/agentes_/registro'
     | '/barrio/$slug'
+    | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
     | '/listing/$id'
@@ -709,7 +721,7 @@ export interface RootRouteChildren {
   ComparadorRoute: typeof ComparadorRoute
   ComunidadRoute: typeof ComunidadRoute
   ConectarAgenteRoute: typeof ConectarAgenteRoute
-  EmbajadorRoute: typeof EmbajadorRoute
+  EmbajadorRoute: typeof EmbajadorRouteWithChildren
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
   MapRoute: typeof MapRoute
@@ -1033,6 +1045,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BarrioSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/embajador/panel': {
+      id: '/embajador/panel'
+      path: '/panel'
+      fullPath: '/embajador/panel'
+      preLoaderRoute: typeof EmbajadorPanelRouteImport
+      parentRoute: typeof EmbajadorRoute
+    }
     '/eventos/$barrio_slug': {
       id: '/eventos/$barrio_slug'
       path: '/eventos/$barrio_slug'
@@ -1167,6 +1186,18 @@ const AfiliadoRouteWithChildren = AfiliadoRoute._addFileChildren(
   AfiliadoRouteChildren,
 )
 
+interface EmbajadorRouteChildren {
+  EmbajadorPanelRoute: typeof EmbajadorPanelRoute
+}
+
+const EmbajadorRouteChildren: EmbajadorRouteChildren = {
+  EmbajadorPanelRoute: EmbajadorPanelRoute,
+}
+
+const EmbajadorRouteWithChildren = EmbajadorRoute._addFileChildren(
+  EmbajadorRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AfiliadoRoute: AfiliadoRouteWithChildren,
@@ -1176,7 +1207,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComparadorRoute: ComparadorRoute,
   ComunidadRoute: ComunidadRoute,
   ConectarAgenteRoute: ConectarAgenteRoute,
-  EmbajadorRoute: EmbajadorRoute,
+  EmbajadorRoute: EmbajadorRouteWithChildren,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
   MapRoute: MapRoute,

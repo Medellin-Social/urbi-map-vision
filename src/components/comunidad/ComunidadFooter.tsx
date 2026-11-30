@@ -6,7 +6,7 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
   const t = (es: string, en: string) => lang === 'es' ? es : en
 
   const secciones = [
-    [t('Eventos', 'Events'), '/eventos/el-poblado'],
+    [t('Eventos', 'Events'), '/eventos/todos'],
     [t('Negocios', 'Businesses'), '/local-business/el-poblado'],
     ['Real Estate', '/map'],
     ['Blog', '/blog'],
@@ -15,6 +15,8 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
   const participa: [string, string][] = [
     [t('Suscribirte gratis', 'Subscribe free'), '/suscribirse'],
     [t('Lista tu negocio', 'List your business'), '/negocios/unirse'],
+    [t('Ingresa tu evento', 'Submit your event'), '/eventos/crear'],
+    [t('Vende o arrienda tu propiedad', 'List your property'), '/vender'],
     [t('Sé Embajador del Barrio', 'Become an Ambassador'), '/embajador'],
     [t('Programa de Afiliados', 'Affiliate Program'), '/afiliado'],
     [t('Registrarme como agente', 'Register as an agent'), '/agentes/programa'],

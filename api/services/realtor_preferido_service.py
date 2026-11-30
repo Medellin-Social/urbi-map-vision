@@ -253,10 +253,13 @@ async def procesar_pago_slot(pool, agent_id: str, zona_nivel: str, zona_codigo: 
             if pago_ref and pago_ref != "simulado":
                 await conn.execute("UPDATE realtor_preferido_pago SET slot_id = $1 WHERE pago_ref = $2",
                                    r["slot_id"], pago_ref)
-    # Atribución afiliado (best-effort, fuera de la transacción): si este realtor fue
-    # referido por un afiliado, su pago de slot confirma la comisión. Nunca levanta.
-    from api.services import afiliado_service
-    await afiliado_service.confirmar_pago_agente(agent_id, "realtor_slot", f"{zona_nivel}:{zona_codigo}")
+    # Atribución (best-effort, fuera de la transacción). Nunca levanta.
+    from api.services import afiliado_service, embajador_service
+    ref = f"{zona_nivel}:{zona_codigo}"
+    await afiliado_service.confirmar_pago_agente(agent_id, "realtor_slot", ref)        # afiliado directo
+    await embajador_service.confirmar_pago_directo_agente(agent_id, "realtor_slot", ref)  # embajador directo
+    if zona_nivel == "barrio" and str(zona_codigo).isdigit():
+        await embajador_service.confirmar_override(int(zona_codigo), "realtor_slot", ref)  # override del barrio
     return r
 
 

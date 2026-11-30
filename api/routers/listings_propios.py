@@ -398,6 +398,10 @@ async def crear_listing(
     # Sin patrocinador (zona huérfana) → 'en_revision', cae a la cola admin.
     if es_agente:
         estado_inicial = "publicado"
+    elif directo:
+        # Dueño directo: no entra al pool ni hay realtor que lo revise/publique →
+        # se publica de una (teléfono ya verificado) con la nota "directo con el dueño".
+        estado_inicial = "publicado"
     elif barrio_id is not None and await zona_cubierta(pool, barrio_id, solo_asignable=True):
         estado_inicial = "borrador"
     else:
@@ -553,18 +557,28 @@ async def crear_listing(
         nombre_contacto=nombre_contacto, email_contacto=email_contacto,
     )
 
-    if es_agente:
+    if es_agente or directo:
         # Publica directo → al mapa al instante (sin esperar el refresh horario).
+        # Cubre al agente (publica a su nombre) y al dueño directo (sin realtor).
         try:
             await insert_listing_into_cache(pool, listing_id)
         except Exception:
             logger.exception("crear_listing: insert_listing_into_cache falló para %s", listing_id)
+        # map_id: mismo hash md5(url=id) que /listings → el front deep-linkea
+        # /map?listing=<map_id> para volar al pin recién publicado.
+        map_id = await pool.fetchval(
+            "SELECT ('x'||substr(md5($1),1,8))::bit(32)::int", str(listing_id)
+        )
         return {
             "id": listing_id,
+            "map_id": map_id,
             "estado": "publicado",
             "verificado": True,
-            "es_agente": True,
-            "mensaje": "Tu propiedad ya está en el mapa.",
+            "es_agente": es_agente,
+            "directo": directo,
+            "publicado": True,
+            "mensaje": "Tu propiedad ya está en el mapa."
+                       + ("" if es_agente else " Aparece como “Directo con el dueño”."),
         }
     _MSG = {
         "borrador": "Tu propiedad la revisa el realtor de tu zona; aparece en el mapa cuando él confirme los datos.",

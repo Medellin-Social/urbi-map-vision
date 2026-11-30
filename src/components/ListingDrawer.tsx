@@ -1377,7 +1377,7 @@ function PerfilLinkWrap({ href, nombre, className, style, children }: {
  *  barrio (secundario) aparece discreto como un botón al lado, estilo agendar. */
 function RealtorPrimaryCard({
   listingId, agente, onSchedule, onContactWa,
-}: { listingId: number; agente: ApiListingAgente; onSchedule: () => void; onContactWa: () => void }) {
+}: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void }) {
   const esComuna = agente.zona_nivel === "comuna";
   // Agente de zona patrocinada con perfil → foto y nombre llevan a /agentes/<id> con
   // el inmueble en contexto (pre-llena el form + link al inmueble en el mensaje).
@@ -1412,7 +1412,7 @@ function RealtorPrimaryCard({
           <Phone className="h-4 w-4" /> Contactar
         </a>
         <button
-          onClick={onSchedule}
+          onClick={() => onSchedule()}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
           style={{ border: "1px solid #0F8A4F", color: "#0A5C36", background: "#E7F4EC" }}
         >
@@ -1424,7 +1424,7 @@ function RealtorPrimaryCard({
 }
 
 /** Fallback sin patrocinio: contacto genérico del equipo. */
-function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: () => void; onContactWa: () => void }) {
+function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void }) {
   return (
     <div className="overflow-hidden rounded-2xl" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
@@ -1448,7 +1448,7 @@ function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string
           <Phone className="h-4 w-4" /> Contactar
         </a>
         <button
-          onClick={onSchedule}
+          onClick={() => onSchedule()}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
           style={{ border: "1px solid #0F8A4F", color: "#0A5C36", background: "#E7F4EC" }}
         >
@@ -1462,7 +1462,7 @@ function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string
 /** Agente registrado que representa el anuncio (Programa de agentes): perfil, etiquetas
  *  de estado (enlazadas a la guía) y contacto. Reemplaza a los realtors de zona. */
 function RepresentanteCard({ listingId, rep, onSchedule, onContactWa }: {
-  listingId: number; rep: ApiListingRepresentante; onSchedule: () => void; onContactWa: () => void;
+  listingId: number; rep: ApiListingRepresentante; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void;
 }) {
   const { lang } = useLang();
   const en = lang === "en";
@@ -1490,7 +1490,7 @@ function RepresentanteCard({ listingId, rep, onSchedule, onContactWa }: {
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: "#0F8A4F" }}>
           <Phone className="h-4 w-4" /> {en ? "Contact" : "Contactar"}
         </a>
-        <button onClick={onSchedule} className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
+        <button onClick={() => onSchedule()} className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
           style={{ border: "1px solid #0F8A4F", color: "#0A5C36", background: "#E7F4EC" }}>
           <Calendar className="h-4 w-4" /> {en ? "Schedule a visit" : "Agendar visita"}
         </button>
@@ -1538,8 +1538,9 @@ function DirectoDuenoCard({ directo, listingId }: { directo: ApiListingDirecto; 
   );
 }
 
-/** Bloque 2 (barrio): tarjeta más pequeña, debajo de la de comuna. */
-function RealtorSecondaryCard({ listingId, agente, onContactWa }: { listingId: number; agente: ApiListingAgente; onContactWa: () => void }) {
+/** Bloque 2 (barrio): tarjeta más pequeña, debajo de la de comuna. Contactar +
+ *  Agendar (botón chico y discreto — secundario frente al de comuna). */
+function RealtorSecondaryCard({ listingId, agente, onSchedule, onContactWa }: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void }) {
   const perfilHref = agentePerfilHref(agente, listingId);
   return (
     <div className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
@@ -1553,10 +1554,16 @@ function RealtorSecondaryCard({ listingId, agente, onContactWa }: { listingId: n
         <div className="text-[11px]" style={{ color: "#6E726E" }}>Agente del barrio</div>
         <AgenteSellos a={agente} compact />
       </div>
-      <a href={waLink(agente, listingId)} target="_blank" rel="noopener noreferrer" onClick={onContactWa}
-        className="shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition hover:opacity-85" style={{ border: "1px solid #0F8A4F", color: "#0A5C36" }}>
-        Contactar
-      </a>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button type="button" onClick={() => onSchedule(agente)} aria-label={`Agendar visita con ${agente.nombre}`}
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition hover:bg-black/[0.04]" style={{ border: "0.5px solid #E5E0D5", color: "#5B5F5C" }}>
+          <Calendar className="h-3.5 w-3.5" /> Agendar
+        </button>
+        <a href={waLink(agente, listingId)} target="_blank" rel="noopener noreferrer" onClick={onContactWa}
+          className="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition hover:opacity-85" style={{ border: "1px solid #0F8A4F", color: "#0A5C36" }}>
+          Contactar
+        </a>
+      </div>
     </div>
   );
 }
@@ -1566,7 +1573,7 @@ function RealtorSecondaryCard({ listingId, agente, onContactWa }: { listingId: n
  *  registrado" en anuncios importados. */
 function RealtorColumn({
   listingId, agentes, waUrl, onSchedule, onContactWa, importado = false, onAgenteInfo,
-}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: () => void; onContactWa: () => void;
+}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void;
      importado?: boolean; onAgenteInfo?: () => void }) {
   const { lang } = useLang();
   // 1) Dueño directo (sin realtor) — gana sobre todo, sin X.
@@ -1584,7 +1591,7 @@ function RealtorColumn({
     card = (
       <div className="space-y-2">
         <RealtorPrimaryCard listingId={listingId} agente={comuna} onSchedule={onSchedule} onContactWa={onContactWa} />
-        {barrio && <RealtorSecondaryCard listingId={listingId} agente={barrio} onContactWa={onContactWa} />}
+        {barrio && <RealtorSecondaryCard listingId={listingId} agente={barrio} onSchedule={onSchedule} onContactWa={onContactWa} />}
       </div>
     );
   } else {
@@ -1630,6 +1637,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   const closedRef = useRef(false);
   const [showAlertModal, setShowAlertModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  // Agente elegido al abrir la agenda: null = usa agenteContacto (comuna/rep). El
+  // bloque de barrio lo setea para mostrar "Con <agente de barrio>". El ruteo del
+  // lead lo decide el servidor por zona (comuna tiene prioridad), igual que siempre.
+  const [scheduleAgente, setScheduleAgente] = useState<ApiListingAgente | null>(null);
   const [showReclamar, setShowReclamar] = useState(false);
   const [showAgenteInfo, setShowAgenteInfo] = useState(false);
 
@@ -2335,7 +2346,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                           listingId={listing.id}
                           agentes={agentes}
                           waUrl={waUrl}
-                          onSchedule={() => setShowScheduleModal(true)}
+                          onSchedule={(a) => { setScheduleAgente(a ?? null); setShowScheduleModal(true); }}
                           onContactWa={onContactWa}
                           importado={!esPropio}
                           onAgenteInfo={() => setShowAgenteInfo(true)}
@@ -2352,7 +2363,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           )}
         </AnimatePresence>
         {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-        {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null)} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
+        {showScheduleModal && <ScheduleVisitModal agente={scheduleAgente ?? agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null)} barrioId={listing?.barrio_id ?? null} onClose={() => { setShowScheduleModal(false); setScheduleAgente(null); }} />}
         {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
         {showAgenteInfo && listing && (
           <AgenteNoRegistradoModal listing={listing} barrio={listing.barrio_display ?? listing.barrio_nombre}
@@ -2371,7 +2382,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         listingId={listing.id}
         agentes={agentes}
         waUrl={waUrl}
-        onSchedule={() => setShowScheduleModal(true)}
+        onSchedule={(a) => { setScheduleAgente(a ?? null); setShowScheduleModal(true); }}
         onContactWa={onContactWa}
         importado={!esPropio}
         onAgenteInfo={() => setShowAgenteInfo(true)}

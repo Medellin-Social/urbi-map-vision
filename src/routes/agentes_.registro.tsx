@@ -12,6 +12,7 @@ import { useT } from "@/lib/i18n";
 import { useLogin, useRegister } from "@/hooks/useAuth";
 import { auth } from "@/lib/auth";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
+import { RegistroTourModal } from "@/components/RegistroTourModal";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 
@@ -137,6 +138,7 @@ function AgenteRegistroPage() {
 
   return (
     <ComunidadLayout>
+      <RegistroTourModal />
       <div style={{ background: K.paper, minHeight: "70vh" }}>
         <div style={{ maxWidth: 620, margin: "0 auto", padding: "36px 16px 72px" }}>
           <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: K.teal, margin: "0 0 8px" }}>
@@ -150,7 +152,7 @@ function AgenteRegistroPage() {
                "Registering is free. You go live right away and can link your listings — no limit, no cost.")}
           </p>
 
-          <ol aria-label={t("Pasos", "Steps")} style={{ display: "flex", gap: 8, listStyle: "none", padding: 0, margin: "0 0 20px" }}>
+          <ol data-tour="registro-pasos" aria-label={t("Pasos", "Steps")} style={{ display: "flex", gap: 8, listStyle: "none", padding: 0, margin: "0 0 20px" }}>
             {PASOS.map((s, i) => (
               <li key={s} aria-current={i === paso ? "step" : undefined}
                 style={{ flex: 1, textAlign: "center", fontSize: 12, fontWeight: 700, padding: "8px 4px", borderRadius: 999,
@@ -160,7 +162,7 @@ function AgenteRegistroPage() {
             ))}
           </ol>
 
-          <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: 20, display: "grid", gap: 14 }}>
+          <div data-tour="registro-form" style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: 20, display: "grid", gap: 14 }}>
             {paso === 0 && (
               <>
                 <div style={{ display: "grid", gap: 14, paddingBottom: 14, borderBottom: `1px solid ${K.line}` }}>

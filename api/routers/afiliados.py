@@ -7,7 +7,7 @@ from pydantic import BaseModel, EmailStr, Field
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
-from api.services import afiliado_service
+from api.services import afiliado_service, embajador_service
 from api.utils import ghl_client
 
 logger = logging.getLogger(__name__)
@@ -96,6 +96,10 @@ async def atribuir(request: Request, body: AtribuirIn = Body(...),
     Responde siempre 200 con el resultado (el front limpia la cookie sin importar el motivo)."""
     async with pool.acquire() as conn:
         res = await afiliado_service.atribuir_referido(conn, body.codigo, user["id"], manual=body.manual)
+        # El código puede ser de un afiliado O de un embajador — mismo campo en el front.
+        # Si no resolvió como afiliado, probamos embajador.
+        if not res["attributed"] and res["reason"] == "codigo_invalido":
+            res = await embajador_service.atribuir_directo(conn, body.codigo, user["id"], manual=body.manual)
     return res
 
 

@@ -1484,8 +1484,11 @@ async def crear_visita_manual(
     agent = await _agent_del_usuario(user, pool)
     async with pool.acquire() as conn:
         # Guardia de propiedad: el listing debe ser del realtor (no de otro agente).
+        # id::text (no id = $1): listing.id es UUID; comparar por texto evita un 500
+        # "invalid input"/cast si llega un id no-UUID (lead de zona scrapeada) y
+        # devuelve el 403 limpio de abajo.
         es_propio = await conn.fetchval(
-            "SELECT 1 FROM listing WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+            "SELECT 1 FROM listing WHERE id::text = $1 AND agent_id = $2 AND deleted_at IS NULL",
             req.listing_id, agent.id,
         )
         if not es_propio:

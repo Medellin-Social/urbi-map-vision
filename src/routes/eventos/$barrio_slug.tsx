@@ -14,7 +14,9 @@ import { K as TOKENS } from "@/design/tokens";
 export const Route = createFileRoute('/eventos/$barrio_slug')({
   component: EventosRoot,
   head: ({ params }) => ({
-    meta: [{ title: `Eventos en ${params.barrio_slug.replace(/-/g, ' ')} · Medellín Social` }],
+    meta: [{ title: params.barrio_slug === 'todos'
+      ? 'Todos los eventos · Medellín Social'
+      : `Eventos en ${params.barrio_slug.replace(/-/g, ' ')} · Medellín Social` }],
   }),
 })
 

@@ -152,7 +152,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
   // sub-páginas viven como bloques del hub). Decisión Ken 26-nov.
   const links: { href: string; label: string }[] = [
     { href: '/',                              label: t('HOME', 'HOME') },
-    { href: `/eventos/${barrio.slug}`,         label: t('EVENTOS', 'EVENTS') },
+    { href: '/eventos/todos',                  label: t('EVENTOS', 'EVENTS') },
     { href: `/local-business/${barrio.slug}`,  label: t('NEGOCIOS', 'BUSINESSES') },
     { href: '/real-estate',                    label: 'REAL ESTATE' },
     { href: '/blog',                           label: 'BLOG' },
@@ -275,10 +275,11 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
             {/* Tutorial pegado al logo (izquierda): fuera del flujo central, no empuja
                los nav links ni la sección derecha. Solo donde hay tour montado. */}
-            {(path === '/' || path === '/map' || path === '/realtor/dashboard' || path === '/agentes' || path === '/real-estate') && (
+            {/* /publicar solo con sesión: logged-out ve NotLoggedIn (sin tour que reproducir) */}
+            {(path === '/' || path === '/map' || path === '/realtor/dashboard' || path === '/agentes' || path === '/agentes/registro' || (path === '/publicar' && logged) || path === '/real-estate') && (
               <button
                 onClick={() => window.dispatchEvent(new CustomEvent('replay-tour'))}
-                data-tour={path === '/' ? 'tour-replay-home' : path === '/map' ? 'tour-replay' : path === '/realtor/dashboard' ? 'realtor-tour-replay' : path === '/agentes' ? 'agentes-tour-replay' : 'real-estate-tour-replay'}
+                data-tour={path === '/' ? 'tour-replay-home' : path === '/map' ? 'tour-replay' : path === '/realtor/dashboard' ? 'realtor-tour-replay' : path === '/agentes/registro' ? 'registro-tour-replay' : path === '/agentes' ? 'agentes-tour-replay' : path === '/publicar' ? 'publicar-tour-replay' : 'real-estate-tour-replay'}
                 aria-label={t('Ver tutorial', 'View tutorial')}
                 title={t('Ver tutorial', 'View tutorial')}
                 style={{
