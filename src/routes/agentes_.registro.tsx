@@ -1,21 +1,23 @@
-// Registro de agente — perfil profesional + agencia. El registro es GRATIS: la cuenta
-// se activa al registrarse (con el correo verificado) y el equipo solo modera a
-// posteriori (suspender/reactivar). Luego, en /agentes/mi-programa, el agente puede
-// vincular sus anuncios (gratis e ilimitado) y, si quiere, solicitar la certificación.
+// Registro de agente — perfil profesional + agencia. El registro es GRATIS. NO exige
+// tener cuenta previa: quien no está logueado crea su cuenta (correo + contraseña) en
+// el mismo formulario; la cuenta queda activa al instante (sin verificación de correo).
+// Luego, en /agentes/mi-programa, el agente vincula sus anuncios (gratis e ilimitado)
+// y, si quiere, solicita la certificación.
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { useT } from "@/lib/i18n";
+import { useLogin, useRegister } from "@/hooks/useAuth";
+import { auth } from "@/lib/auth";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 
 export const Route = createFileRoute("/agentes_/registro")({
   head: () => seo({ title: "Registro de agentes · Medellín Social", description: "Regístrate como agente inmobiliario en Medellín Social.", path: "/agentes/registro" }),
-  // Página pública: cualquiera puede VER el registro. Enviar sí exige sesión — se
-  // pide login al dar submit (ver enviar()), no al entrar.
+  // Página pública. No exige sesión previa: si no hay cuenta, se crea al enviar (ver enviar()).
   component: AgenteRegistroPage,
 });
 
@@ -37,7 +39,17 @@ const ESPECIALIDADES: [string, string][] = [
 function AgenteRegistroPage() {
   const t = useT();
   const navigate = useNavigate();
+  const register = useRegister();
+  const login = useLogin();
+  // Logueado se sabe solo en cliente; parte en false (= render SSR/primer paint) y se
+  // corrige al montar → evita mismatch de hidratación y muestra los campos de cuenta
+  // por defecto (caso común: visitante sin sesión).
+  const [loggedIn, setLoggedIn] = useState(false);
+  useEffect(() => { setLoggedIn(!!auth.get()); }, []);
   const [paso, setPaso] = useState(0);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [habeas, setHabeas] = useState(false);
   const [nombre, setNombre] = useState("");
   const [telefono, setTelefono] = useState("");
   const [titulo, setTitulo] = useState("");
@@ -61,6 +73,11 @@ function AgenteRegistroPage() {
   function siguiente() {
     setError("");
     if (paso === 0) {
+      if (!loggedIn) {
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setError(t("Ingresa un correo válido.", "Enter a valid email.")); return; }
+        if (password.length < 8) { setError(t("La contraseña debe tener al menos 8 caracteres.", "Password must be at least 8 characters.")); return; }
+        if (!habeas) { setError(t("Debes aceptar el tratamiento de datos para crear tu cuenta.", "You must accept the data policy to create your account.")); return; }
+      }
       if (!nombre.trim() || !telefono.trim()) { setError(t("Nombre y teléfono son obligatorios.", "Name and phone are required.")); return; }
       if (anios && (Number(anios) < 0 || Number(anios) > 80)) { setError(t("Años de experiencia inválidos.", "Invalid years of experience.")); return; }
       if (fotoUrl.trim() && !/^https:\/\//i.test(fotoUrl.trim())) { setError(t("La foto debe ser un enlace https://", "The photo must be an https:// link.")); return; }
@@ -72,14 +89,26 @@ function AgenteRegistroPage() {
   }
 
   async function enviar() {
-    // Vista pública, pero enviar crea el agente → exige sesión. Sin perder los datos
-    // del formulario en un 401, mandamos a login con retorno a esta página.
-    if (typeof window !== "undefined" && !localStorage.getItem("medellin-social.user")) {
-      navigate({ to: "/login", search: { redirect: "/agentes/registro" } as never });
-      return;
-    }
     setError(""); setLoading(true);
     try {
+      // Sin sesión: crear cuenta (correo+contraseña) e iniciar sesión en el acto, acá
+      // mismo — no se exige registrarse antes. register es no-op si el correo ya existe
+      // (anti-oracle); el login siguiente valida la contraseña. Con la sesión lista,
+      // sigue el alta del agente con el token recién emitido.
+      if (!loggedIn) {
+        await register.mutateAsync({
+          email: email.trim(), password, nombre: nombre.trim(), telefono: telefono.trim(),
+          origen: "agente", habeas_data: habeas,
+        });
+        try {
+          await login.mutateAsync({ email: email.trim(), password });
+        } catch {
+          setError(t("Ese correo ya tiene una cuenta. Inicia sesión o usa otro correo.",
+                     "That email already has an account. Sign in or use another email."));
+          setLoading(false);
+          return;
+        }
+      }
       await apiFetch<AgenteRegistroOut>(API_ENDPOINTS.agenteRegistro, {
         method: "POST",
         body: JSON.stringify({
@@ -128,6 +157,27 @@ function AgenteRegistroPage() {
           <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: 20, display: "grid", gap: 14 }}>
             {paso === 0 && (
               <>
+                {!loggedIn && (
+                  <div style={{ display: "grid", gap: 14, paddingBottom: 14, borderBottom: `1px solid ${K.line}` }}>
+                    <div>
+                      <p style={{ fontWeight: 800, color: K.ink, fontSize: 14, margin: "0 0 2px" }}>{t("Crea tu cuenta", "Create your account")}</p>
+                      <p style={{ fontSize: 12, color: K.muted, margin: 0 }}>
+                        {t("No necesitas registrarte antes — tu cuenta se crea aquí.", "No need to sign up first — your account is created here.")}{" "}
+                        <Link to="/login" search={{ redirect: "/agentes/registro" } as never} style={{ color: K.teal, fontWeight: 700 }}>{t("¿Ya tienes cuenta? Inicia sesión", "Already have an account? Sign in")}</Link>
+                      </p>
+                    </div>
+                    <label style={label}>{t("Correo", "Email")}
+                      <input style={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={200} />
+                    </label>
+                    <label style={label}>{t("Contraseña (mín. 8 caracteres)", "Password (min. 8 characters)")}
+                      <input style={input} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" maxLength={200} />
+                    </label>
+                    <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: K.muted, fontWeight: 400 }}>
+                      <input type="checkbox" checked={habeas} onChange={(e) => setHabeas(e.target.checked)} style={{ accentColor: K.teal, marginTop: 2 }} />
+                      <span>{t("Autorizo el tratamiento de mis datos personales según la política de privacidad.", "I authorize the processing of my personal data per the privacy policy.")}</span>
+                    </label>
+                  </div>
+                )}
                 <label style={label}>{t("Nombre completo", "Full name")}
                   <input style={input} value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="name" maxLength={120} />
                 </label>
