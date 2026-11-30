@@ -185,9 +185,10 @@ function AgenteRegistroPage() {
                       <label style={label}>{t("Confirmar contraseña", "Confirm password")}
                         <input style={input} type="password" value={password2} onChange={(e) => setPassword2(e.target.value)} autoComplete="new-password" maxLength={200} />
                       </label>
-                      <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 12, color: K.muted, fontWeight: 400 }}>
-                        <input type="checkbox" checked={habeas} onChange={(e) => setHabeas(e.target.checked)} style={{ accentColor: K.teal, marginTop: 2 }} />
-                        <span>{t("Autorizo el tratamiento de mis datos personales según la política de privacidad.", "I authorize the processing of my personal data per the privacy policy.")}</span>
+                      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, color: K.ink, fontWeight: 500,
+                        border: `1px solid ${habeas ? K.teal : K.line}`, background: habeas ? K.tealLight : "#fff", borderRadius: 10, padding: "12px 14px", cursor: "pointer" }}>
+                        <input type="checkbox" checked={habeas} onChange={(e) => setHabeas(e.target.checked)} style={{ accentColor: K.teal, marginTop: 1, width: 18, height: 18, flexShrink: 0 }} />
+                        <span>{t("Acepto el tratamiento de mis datos personales según la política de privacidad.", "I accept the processing of my personal data per the privacy policy.")}</span>
                       </label>
                     </>
                   )}
