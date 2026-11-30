@@ -102,11 +102,11 @@ function RealtorPreferidoPage() {
     t("Cupos limitados: 4 por barrio y 8 por comuna", "Limited spots: 4 per neighborhood and 8 per commune"),
   ];
 
-  // Programa de agentes (USD): registro y certificación se suman; preferente se paga por zona
-  // y NO exige certificación (se identifica por separado).
+  // Programa de agentes (USD): registrarse y vincular anuncios es gratis; la certificación
+  // es el único cobro ($99 único); preferente se paga por zona y NO exige certificación.
   const TIERS = [
-    { n: t("Agente registrado", "Registered agent"), p: t("$25 USD único · $5 USD por anuncio", "$25 USD one-time · $5 USD per listing"), f: [t("Perfil en el directorio", "Directory profile"), t("Tu nombre en los anuncios que inscribes", "Your name on the listings you enroll")], hi: false },
-    { n: t("Agente certificado", "Certified agent"), p: t("$99 USD único + $25 USD/mes", "$99 USD one-time + $25 USD/mo"), f: [t("Examen EASE y revisión de trayectoria", "EASE exam and track-record review"), t("5 anuncios incluidos", "5 listings included"), t("Insignia de certificado", "Certified badge")], hi: false },
+    { n: t("Agente registrado", "Registered agent"), p: t("Gratis", "Free"), f: [t("Perfil en el directorio", "Directory profile"), t("Tu nombre en los anuncios que inscribes", "Your name on the listings you enroll"), t("Anuncios gratis e ilimitados", "Free, unlimited listings")], hi: false },
+    { n: t("Agente certificado", "Certified agent"), p: t("$99 USD único", "$99 USD one-time"), f: [t("Examen EASE y revisión de trayectoria", "EASE exam and track-record review"), t("Insignia de certificado", "Certified badge")], hi: false },
     { n: t("Agente preferente", "Preferred agent"), p: t("Por zona, mensual", "Per zone, monthly"), f: [t("Requiere registro", "Requires registration"), t("Visibilidad destacada en tu zona", "Featured visibility in your zone"), t("Leads de tu zona", "Leads from your zone")], hi: true },
   ];
 
@@ -114,7 +114,7 @@ function RealtorPreferidoPage() {
     [t("Dónde te ven", "Where you're seen"), t("Avisos individuales entre miles", "Single listings among thousands"), t("Página de tu barrio y comuna, en la cima", "Your neighborhood and commune page, on top")],
     [t("Competencia en tu zona", "Competition in your zone"), t("Ilimitada", "Unlimited"), t("Máximo 4 por barrio / 8 por comuna", "At most 4 per neighborhood / 8 per commune")],
     [t("Datos del barrio", "Neighborhood data"), t("Precios de oferta", "Asking prices"), t("Precios, mapa y comunidad del barrio", "Prices, map and neighborhood community")],
-    [t("Exposición", "Exposure"), t("Depende de pagar más por aviso", "Depends on paying more per listing"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
+    [t("Exposición", "Exposure"), t("Sin posicionamiento destacado", "No featured placement"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
   ];
 
   const FAQ = [

@@ -131,8 +131,8 @@ _AMENIDADES_VARIANTS: dict[str, list[str]] = {
 #   preferred = slot de PAGO activo y vigente en realtor_preferido_slot
 #   certified = agent.certificado
 #   casa      = agent.es_realtor_casa (realtor de la casa, relleno gratis)
-#   member    = Agente registrado: registro pagado ($25, Programa de agentes) y
-#               ni certified ni preferred
+#   member    = Agente registrado: cuenta activa (registro gratis) y ni certified,
+#               ni preferred, ni casa
 AGENTE_TIPOS = ("member", "certified", "preferred", "casa")
 
 
@@ -144,7 +144,7 @@ def _agente_tipos_sql(a: str = "a") -> str:
     cert = f"COALESCE({a}.certificado, false)"
     return (
         f"CASE WHEN {a}.id IS NULL THEN NULL ELSE array_remove(ARRAY["
-        f"CASE WHEN NOT {cert} AND NOT {pref} AND {a}.registro_pagado_at IS NOT NULL THEN 'member' END, "
+        f"CASE WHEN NOT {cert} AND NOT {pref} AND NOT COALESCE({a}.es_realtor_casa, false) THEN 'member' END, "
         f"CASE WHEN {cert} THEN 'certified' END, "
         f"CASE WHEN {pref} THEN 'preferred' END, "
         f"CASE WHEN COALESCE({a}.es_realtor_casa, false) THEN 'casa' END"
@@ -1777,9 +1777,9 @@ LEFT JOIN LATERAL (
     FROM agency_member am2 JOIN agency ag ON ag.id = am2.agency_id
     WHERE am2.agent_id = a.id LIMIT 1
 ) agcy ON true
--- Programa de agentes: el directorio solo lista agentes registrados (registro pagado)
--- o realtors de la casa.
-WHERE a.estado = 'activo' AND (a.registro_pagado_at IS NOT NULL OR a.es_realtor_casa)
+-- Programa de agentes: el directorio lista a todo agente con cuenta activa
+-- (el registro es gratis; basta verificar el correo para quedar activo).
+WHERE a.estado = 'activo'
 GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
          agcy.agencia_nombre, agcy.agencia_verificada, rev.rating_promedio, rev.n_resenas
 ORDER BY a.nombre
@@ -2112,8 +2112,8 @@ LEFT JOIN LATERAL (
 WHERE a.id = $1 AND a.estado = 'activo'
 """.replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__PREFERENTE__", _preferente_zonas_sql("a"))
 
-# Anuncios importados que el agente representa (Programa de agentes): solo con
-# representación APROBADA y cobertura pagada/incluida — nunca un perfil inferido.
+# Anuncios importados que el agente representa (Programa de agentes): representación
+# APROBADA (vincular anuncios es gratis e ilimitado) — nunca un perfil inferido.
 _AGENTE_REPRESENTADOS_SQL = """
 SELECT ('x'||substr(md5(l.url),1,8))::bit(32)::int AS map_id, l.url, l.precio_cop::float8 AS precio,
        l.tipo_operacion AS operacion, l.tipo_inmueble, l.area_m2::float8 AS area_m2,
@@ -2121,7 +2121,7 @@ SELECT ('x'||substr(md5(l.url),1,8))::bit(32)::int AS map_id, l.url, l.precio_co
 FROM listing_representacion r
 JOIN staging.stg_listings_unificado l ON l.url = r.listing_url
 LEFT JOIN raw.barrios b ON b.id = l.barrio_id
-WHERE r.agent_id = $1::uuid AND r.estado = 'aprobado' AND r.cobertura <> 'ninguna'
+WHERE r.agent_id = $1::uuid AND r.estado = 'aprobado'
 ORDER BY r.updated_at DESC
 LIMIT 60
 """
@@ -2341,7 +2341,6 @@ SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
        __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
 FROM otros o
 JOIN agent a ON a.id = o.agent_id AND a.estado = 'activo'
-     AND (a.registro_pagado_at IS NOT NULL OR a.es_realtor_casa)
 LEFT JOIN sp  ON sp.agent_id = a.id
 LEFT JOIN rev ON rev.agent_id = a.id
 LEFT JOIN LATERAL (
@@ -2437,7 +2436,7 @@ class ListingAgentes(BaseModel):
     comuna: Optional[ListingAgente] = None
     barrio: Optional[ListingAgente] = None
     # Programa de agentes: agente registrado que representa ESTE anuncio (representación
-    # aprobada + cobertura). None = el anuncio no tiene agente registrado -> aviso.
+    # aprobada; vincular es gratis). None = el anuncio no tiene agente registrado -> aviso.
     representante: Optional[ListingRepresentante] = None
     # Dueño eligió "directo con el dueño" (sin realtor) → su contacto. Gana sobre todo.
     directo: Optional[ListingDirecto] = None
@@ -2449,8 +2448,8 @@ SELECT a.id::text, a.slug, a.nombre, a.telefono, a.foto_url,
         WHERE am.agent_id = a.id LIMIT 1) AS agencia_nombre,
        __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
 FROM staging.stg_listings_unificado l
-JOIN listing_representacion r ON r.listing_url = l.url AND r.estado = 'aprobado' AND r.cobertura <> 'ninguna'
-JOIN agent a ON a.id = r.agent_id AND a.estado = 'activo' AND a.registro_pagado_at IS NOT NULL
+JOIN listing_representacion r ON r.listing_url = l.url AND r.estado = 'aprobado'
+JOIN agent a ON a.id = r.agent_id AND a.estado = 'activo'
 WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1
 LIMIT 1
 """.replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__PREFERENTE__", _preferente_zonas_sql("a"))

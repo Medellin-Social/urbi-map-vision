@@ -5,19 +5,15 @@ import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { validateGhlUrl } from "@/config/ghl";
 
+// Único cobro del programa: la certificación ($99 único). El registro y vincular
+// anuncios son gratis; lo preferente de barrio/comuna se cobra en /planes.
 export const PRECIOS_USD = {
-  registro: 25,
-  anuncio: 5,
   cert_cuota: 99,
-  cert_mensual: 25,
-  cert_ilimitado: 99,
-  cupos_incluidos: 5,
-  umbral_ilimitado: 20,
 } as const;
 
 export const usd = (n: number) => `$${n} USD`;
 
-export type Producto = "registro" | "cert_cuota" | "cert_mensual" | "cert_ilimitado" | "anuncio";
+export type Producto = "cert_cuota";
 export type EstadoEval = "pendiente" | "enviado" | "aprobado" | "no_aprobado";
 
 export type Representacion = {
@@ -28,12 +24,8 @@ export type Representacion = {
 export type MiEstado = {
   id: string;
   estado: "pendiente" | "activo" | "rechazado" | "inactivo";
-  registrado: boolean;
-  registro_pagado_at: string | null;
+  registrado: boolean;  // true con la cuenta activa — el registro es gratis
   cert_cuota_pagada_at: string | null;
-  cert_plan: "estandar" | "ilimitado" | null;
-  cert_plan_vence: string | null;
-  plan_vigente: boolean;
   certificado: boolean;
   es_realtor_casa: boolean;
   certificacion: null | {
@@ -43,9 +35,6 @@ export type MiEstado = {
     aprobado_at: string | null; created_at: string;
   };
   representaciones: Representacion[];
-  cupos_incluidos: number;
-  cupos_usados: number;
-  anuncios_sin_cobertura: number;
   preferente: { zona_nivel: "barrio" | "comuna"; zona_codigo: string; fecha_fin: string | null }[];
   precios_usd: Record<Producto, number>;
   ease_exam_url: string | null;

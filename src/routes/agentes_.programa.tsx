@@ -98,8 +98,8 @@ function ProgramaAgentesPage() {
             <p style={txt}>{t("Crea tu perfil, proporciona tu información profesional y los datos de tu agencia e inscribe los inmuebles en los que quieras aparecer como Agente registrado.",
               "Create your profile, provide your professional and agency details and enroll the properties where you want to appear as a Registered agent.")}</p>
             <Tarifa>
-              <strong style={{ color: K.ink }}>{t("Tarifa única de registro", "One-time registration fee")}: {usd(P.registro)}</strong>
-              <strong style={{ color: K.ink }}>{t("Representación en anuncios", "Listing representation")}: {usd(P.anuncio)} {t("por anuncio", "per listing")}</strong>
+              <strong style={{ color: K.ink }}>{t("Registro", "Registration")}: {t("Gratis", "Free")}</strong>
+              <strong style={{ color: K.ink }}>{t("Anuncios que representes", "Listings you represent")}: {t("Gratis e ilimitados", "Free and unlimited")}</strong>
             </Tarifa>
             <p style={txt}>{t("Esta opción permite que tu nombre aparezca en los inmuebles inscritos y ofrece a los visitantes información sobre ti y tu agencia. La certificación requiere un proceso de evaluación independiente.",
               "This option lets your name appear on enrolled properties and gives visitors information about you and your agency. Certification requires a separate evaluation process.")}</p>
@@ -112,24 +112,16 @@ function ProgramaAgentesPage() {
               "Give visitors another reason to consider your profile by completing Medellín Social certification. Submit your professional track record, including years of experience and closed transactions, pass the exam on the EASE platform and complete our team's review of your track record.")}</p>
             <Tarifa>
               <strong style={{ color: K.ink }}>{t("Tarifa única de certificación", "One-time certification fee")}: {usd(P.cert_cuota)}</strong>
-              <strong style={{ color: K.ink }}>{t("Plan mensual", "Monthly plan")}: {usd(P.cert_mensual)}, {t(`con tus primeros ${P.cupos_incluidos} anuncios de agente certificado incluidos`, `with your first ${P.cupos_incluidos} certified-agent listings included`)}</strong>
-              <strong style={{ color: K.ink }}>{t("Anuncios adicionales de agente certificado", "Additional certified-agent listings")}: {usd(P.anuncio)} {t("cada uno", "each")}</strong>
+              <span style={{ fontSize: 12, color: K.muted }}>{t("Pago único, sin cuota mensual. Es el único cobro del programa de agentes.", "One-time payment, no monthly fee. It's the agent program's only charge.")}</span>
             </Tarifa>
             <p style={txt}>{t("El estado de Agente certificado se otorga después de cumplir los requisitos del examen y la evaluación de trayectoria. El pago por sí solo no concede la certificación.",
               "Certified agent status is granted after meeting the exam and track-record review requirements. Payment alone does not grant certification.")}</p>
-            <p style={{ ...txt, fontSize: 12, color: K.muted }}>{t("La tarifa de certificación se suma a la de registro.", "The certification fee is in addition to the registration fee.")}</p>
             <Link to="/agentes/certificacion" style={cta()}>{t("Solicitar certificación", "Apply for certification")}</Link>
           </section>
 
           <section>
             <h2 style={h2}>{t("Planes y pasos de inscripción", "Plans and enrollment steps")}</h2>
             <div style={{ display: "grid", gap: 14 }}>
-              <div id="ilimitado" style={card}>
-                <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 18, margin: "0 0 8px", color: K.ink }}>{t(`Más de ${P.umbral_ilimitado} anuncios`, `More than ${P.umbral_ilimitado} listings`)}</p>
-                <p style={txt}>{t(`Si tienes más de ${P.umbral_ilimitado} anuncios, puedes elegir la opción de anuncios ilimitados para Agentes certificados por ${usd(P.cert_ilimitado)} al mes. Así cuentas con una tarifa mensual fija mientras crece tu cartera de inmuebles.`,
-                  `If you have more than ${P.umbral_ilimitado} listings, you can choose unlimited listings for Certified agents for ${usd(P.cert_ilimitado)} per month. That gives you a fixed monthly fee as your portfolio grows.`)}</p>
-                <Link to="/agentes/certificacion" hash="planes" style={cta(false)}>{t("Explorar anuncios ilimitados", "Explore unlimited listings")}</Link>
-              </div>
               <div id="preferente" style={card}>
                 <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 18, margin: "0 0 8px", color: K.ink }}>{t("Agente preferente de barrio", "Neighborhood preferred agent")}</p>
                 <p style={txt}>{t("Concentra tu presencia en un barrio específico. Esta opción te ofrece una distinción geográfica y posicionamiento preferente vinculados al barrio elegido, para que los visitantes identifiquen la zona que cubre tu participación.",

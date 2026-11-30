@@ -601,11 +601,11 @@ async def _activar_slot_realtor_preferido(payload: dict) -> None:
 
 
 async def _pago_agent_program(payload: dict) -> None:
-    """Pago aprobado (GHL → Stripe) de un producto del Programa de agentes.
+    """Pago aprobado (GHL → Stripe) del Programa de agentes. Único producto cobrable:
+    cert_cuota (certificación, $99 único) — registro y anuncios son gratis.
 
-    Payload (workflow GHL "Pago aprobado"): {object_type:"agent_program", producto:
-    registro|cert_cuota|cert_mensual|cert_ilimitado|anuncio, agent_email | agent_id,
-    pago_ref (id de la orden/factura — distinto en cada cobro recurrente), listing_url?}.
+    Payload (workflow GHL "Pago aprobado"): {object_type:"agent_program",
+    producto:"cert_cuota", agent_email | agent_id, pago_ref (id de la orden/factura)}.
     Idempotente por pago_ref."""
     from api.services.agent_program_service import ProgramError, procesar_pago
 
@@ -620,7 +620,6 @@ async def _pago_agent_program(payload: dict) -> None:
         raise HTTPException(status_code=400, detail="falta producto, pago_ref o agent_id/agent_email")
     async with pool.acquire() as conn:
         if not agent_id:
-            # registro se paga antes de la aprobación: aceptar pendiente/activo
             agent_id = await conn.fetchval(
                 "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text IN ('pendiente','activo')",
                 email)

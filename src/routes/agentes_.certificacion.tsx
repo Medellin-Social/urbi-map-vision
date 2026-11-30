@@ -1,5 +1,5 @@
 // Solicitud de certificación (Programa de agentes): trayectoria → examen EASE (externo,
-// el agente sube su evidencia) → revisión del equipo → pagos ($99 único + plan mensual).
+// el agente sube su evidencia) → revisión del equipo → tarifa única $99 (sin plan mensual).
 // La insignia se activa solo con TODO aprobado y pagado; el pago no concede la certificación.
 import { seo } from "@/lib/seo";
 import { useState } from "react";
@@ -58,8 +58,8 @@ function CertificacionPage() {
             <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: K.teal, margin: "0 0 6px" }}>{t("Programa de agentes", "Agent program")}</p>
             <h1 style={{ fontFamily: K.serif, fontSize: "clamp(1.6rem,4vw,2.2rem)", fontWeight: 900, color: K.ink, margin: "0 0 6px" }}>{t("Certificación", "Certification")}</h1>
             <p style={{ fontSize: 14, color: K.muted, margin: 0 }}>
-              {t(`Tarifa única ${usd(P.cert_cuota)} + plan mensual ${usd(P.cert_mensual)} (${P.cupos_incluidos} anuncios incluidos) o ilimitado ${usd(P.cert_ilimitado)}/mes. Se suma al registro.`,
-                 `One-time fee ${usd(P.cert_cuota)} + monthly plan ${usd(P.cert_mensual)} (${P.cupos_incluidos} listings included) or unlimited ${usd(P.cert_ilimitado)}/mo. In addition to registration.`)}
+              {t(`Tarifa única de ${usd(P.cert_cuota)}, sin cuota mensual. Es el único cobro del programa de agentes (registrarte y vincular anuncios es gratis).`,
+                 `One-time ${usd(P.cert_cuota)} fee, no monthly charge. It's the agent program's only cost (registering and linking listings is free).`)}
             </p>
           </div>
           {e.estado !== "activo" ? (
@@ -85,7 +85,6 @@ function CertificacionPage() {
           ) : (
             <Avance e={e} />
           )}
-          <Planes e={e} />
         </div>
       </div>
     </ComunidadLayout>
@@ -206,11 +205,6 @@ function Avance({ e }: { e: MiEstado }) {
           </div>
         )}
       </Paso>
-      <Paso hecho={e.plan_vigente} actual={!e.plan_vigente}>
-        <strong>{t("Plan mensual", "Monthly plan")}</strong> — {e.plan_vigente
-          ? `${e.cert_plan === "ilimitado" ? t("ilimitado", "unlimited") : t("estándar", "standard")} · ${t("vigente hasta", "active until")} ${fecha(e.cert_plan_vence, lang)}`
-          : t("elige un plan abajo", "choose a plan below")}
-      </Paso>
       <Paso hecho={e.certificado}>
         <strong>{t("Insignia de Agente certificado", "Certified agent badge")}</strong> — {e.certificado ? t("activa", "active") : t("se activa al completar todos los pasos", "activates once every step is complete")}
       </Paso>
@@ -218,37 +212,3 @@ function Avance({ e }: { e: MiEstado }) {
   );
 }
 
-function Planes({ e }: { e: MiEstado }) {
-  const t = useT();
-  const puede = e.estado === "activo" && !!e.certificacion;
-  const planes = [
-    { id: "cert_mensual" as const, titulo: t("Estándar", "Standard"), precio: `${usd(P.cert_mensual)}/${t("mes", "mo")}`,
-      desc: t(`${P.cupos_incluidos} anuncios de agente certificado incluidos; ${usd(P.anuncio)} cada anuncio adicional.`, `${P.cupos_incluidos} certified-agent listings included; ${usd(P.anuncio)} per additional listing.`) },
-    { id: "cert_ilimitado" as const, titulo: t("Ilimitado", "Unlimited"), precio: `${usd(P.cert_ilimitado)}/${t("mes", "mo")}`,
-      desc: t(`Anuncios ilimitados. Conveniente si tienes más de ${P.umbral_ilimitado}.`, `Unlimited listings. Worth it if you have more than ${P.umbral_ilimitado}.`) },
-  ];
-  return (
-    <section id="planes" style={{ ...pCard, scrollMarginTop: 90 }}>
-      <h2 style={pH2}>{t("Planes de agente certificado", "Certified agent plans")}</h2>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 12 }}>
-        {planes.map((p) => {
-          const actual = e.plan_vigente && ((p.id === "cert_ilimitado") === (e.cert_plan === "ilimitado"));
-          return (
-            <div key={p.id} style={{ border: `${actual ? 2 : 1}px solid ${actual ? K.teal : K.line}`, borderRadius: 12, padding: 16, display: "grid", gap: 8 }}>
-              <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 17, margin: 0, color: K.ink }}>{p.titulo}</p>
-              <p style={{ fontWeight: 800, color: K.teal, margin: 0 }}>{p.precio}</p>
-              <p style={{ fontSize: 13, color: K.muted, margin: 0 }}>{p.desc}</p>
-              {actual ? <span style={{ fontSize: 12, fontWeight: 700, color: K.teal }}>{t("Tu plan actual", "Your current plan")}</span>
-                : puede ? <BotonPago producto={p.id} estado={e} primary={p.id === "cert_mensual"} label={t("Elegir este plan", "Choose this plan")} testId={`plan-${p.id}`} />
-                : <span style={{ fontSize: 12, color: K.muted }}>{t("Disponible tras enviar tu solicitud", "Available after you submit your application")}</span>}
-            </div>
-          );
-        })}
-      </div>
-      <p style={{ fontSize: 12, color: K.muted, margin: "12px 0 0" }}>
-        {t("Pagos en USD con tarjeta. El estado de Agente certificado se otorga después de aprobar el examen y la evaluación de trayectoria; el pago por sí solo no concede la certificación.",
-           "Payments in USD by card. Certified agent status is granted after passing the exam and the track-record review; payment alone does not grant certification.")}
-      </p>
-    </section>
-  );
-}

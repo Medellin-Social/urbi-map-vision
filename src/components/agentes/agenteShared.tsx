@@ -14,7 +14,7 @@ import { Name } from "@/lib/i18n";
 import { K } from "@/design/tokens";
 import { useLang } from "@/lib/i18n";
 import {
-  AGENTE_TIPO_ANCLA, AGENTE_TIPO_DESC, AGENTE_TIPO_STYLE, agenteTipoLabel, normalizarTipos, preferenteLabel,
+  AGENTE_TIPO_ANCLA, AGENTE_TIPO_DESC, tipoStyle, agenteTipoLabel, normalizarTipos, preferenteLabel,
   type AgenteTipo, type ZonaPreferente,
 } from "@/lib/agenteTipos";
 
@@ -34,11 +34,11 @@ export function AgenteTipoBadges({ tipos, preferente, size = "sm", className = "
   if (lista.length === 0) return null;
   const pad = size === "xs" ? "px-1.5 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]";
   const zonas = preferente?.filter((z) => z.nombre) ?? [];
-  const items: { key: string; tipo: AgenteTipo; label: string; ancla: string }[] = [];
+  const items: { key: string; tipo: AgenteTipo; nivel?: string; label: string; ancla: string }[] = [];
   for (const t of lista) {
     if (t === "preferred" && zonas.length > 0) {
       for (const z of zonas) {
-        items.push({ key: `pref-${z.nivel}-${z.nombre}`, tipo: t, label: preferenteLabel(z, lang),
+        items.push({ key: `pref-${z.nivel}-${z.nombre}`, tipo: t, nivel: z.nivel, label: preferenteLabel(z, lang),
           ancla: z.nivel === "comuna" ? "preferente-comuna" : "preferente-barrio" });
       }
     } else {
@@ -49,7 +49,7 @@ export function AgenteTipoBadges({ tipos, preferente, size = "sm", className = "
   return (
     <span className={`inline-flex flex-wrap gap-1 ${className}`} data-testid="agente-tipos" data-i18n-skip>
       {items.map((it) => {
-        const s = AGENTE_TIPO_STYLE[it.tipo];
+        const s = tipoStyle(it.tipo, it.nivel);
         const cls = `inline-flex items-center rounded-full font-bold uppercase tracking-wide ${pad}`;
         const style = { background: s.bg, color: s.fg, border: `1px solid ${s.border}` };
         return linked ? (

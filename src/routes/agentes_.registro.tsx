@@ -1,8 +1,7 @@
-// Registro de agente — paso 1 del Programa de agentes (docs/Medellin-Social-Programa-
-// Inmobiliario-ES.md §Cómo inscribirte): perfil profesional + agencia. Luego el agente
-// sigue en /agentes/mi-programa: pago del registro ($25 USD), vinculación de anuncios
-// y certificación. La cuenta se activa automáticamente al registrarse (con el correo
-// verificado); el equipo solo modera a posteriori (suspender/reactivar).
+// Registro de agente — perfil profesional + agencia. El registro es GRATIS: la cuenta
+// se activa al registrarse (con el correo verificado) y el equipo solo modera a
+// posteriori (suspender/reactivar). Luego, en /agentes/mi-programa, el agente puede
+// vincular sus anuncios (gratis e ilimitado) y, si quiere, solicitar la certificación.
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -12,7 +11,6 @@ import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
-import { PRECIOS_USD as P, usd } from "@/lib/agentProgram";
 
 export const Route = createFileRoute("/agentes_/registro")({
   head: () => seo({ title: "Registro de agentes · Medellín Social", description: "Regístrate como agente inmobiliario en Medellín Social.", path: "/agentes/registro" }),
@@ -113,8 +111,8 @@ function AgenteRegistroPage() {
             {t("Regístrate como agente", "Register as an agent")}
           </h1>
           <p style={{ fontSize: 14, color: K.muted, margin: "0 0 20px" }}>
-            {t(`Tarifa única de registro ${usd(P.registro)} · ${usd(P.anuncio)} por anuncio que representes. Pagas después de enviar tu perfil.`,
-               `One-time registration fee ${usd(P.registro)} · ${usd(P.anuncio)} per listing you represent. You pay after submitting your profile.`)}
+            {t("Registrarte es gratis. Al terminar quedas activo y puedes vincular tus anuncios, sin límite ni costo.",
+               "Registering is free. You go live right away and can link your listings — no limit, no cost.")}
           </p>
 
           <ol aria-label={t("Pasos", "Steps")} style={{ display: "flex", gap: 8, listStyle: "none", padding: 0, margin: "0 0 20px" }}>
@@ -224,10 +222,10 @@ function AgenteRegistroPage() {
                 {zonas && <p style={{ margin: 0 }}>{t("Zonas", "Areas")}: {zonas}</p>}
                 <p style={{ margin: 0 }}>{agenciaTipo === "agencia" ? `${t("Agencia", "Agency")}: ${agenciaNombre}` : t("Agente independiente", "Independent agent")}</p>
                 <div style={{ background: K.tealLight, borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.6 }}>
-                  <strong>{t("Cargos confirmados", "Confirmed fees")}</strong><br />
-                  {t("Registro", "Registration")}: {usd(P.registro)} ({t("único", "one-time")})<br />
-                  {t("Representación en anuncios", "Listing representation")}: {usd(P.anuncio)} {t("por anuncio, al vincularlo", "per listing, when linked")}<br />
-                  <span style={{ color: K.muted }}>{t("El pago se hace en el siguiente paso, en tu panel del programa.", "You'll pay in the next step, in your program panel.")}</span>
+                  <strong>{t("Tu registro es gratis", "Your registration is free")}</strong><br />
+                  {t("Al enviar este perfil quedas activo de inmediato y puedes vincular tus anuncios sin límite ni costo.",
+                     "When you submit this profile you go live right away and can link your listings — no limit, no cost.")}<br />
+                  <span style={{ color: K.muted }}>{t("La certificación (opcional) es el único cobro del programa.", "Certification (optional) is the program's only fee.")}</span>
                 </div>
                 <ReferralCodeField />
               </div>
@@ -243,7 +241,7 @@ function AgenteRegistroPage() {
               ) : <span />}
               <button type="button" onClick={paso < 2 ? siguiente : enviar} disabled={loading} data-testid="registro-siguiente"
                 style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 999, padding: "12px 24px", fontWeight: 800, cursor: loading ? "wait" : "pointer", fontFamily: "inherit" }}>
-                {loading ? t("Enviando…", "Sending…") : paso < 2 ? t("Continuar", "Continue") : t("Enviar y continuar al pago", "Submit and continue to payment")}
+                {loading ? t("Enviando…", "Sending…") : paso < 2 ? t("Continuar", "Continue") : t("Crear mi perfil de agente", "Create my agent profile")}
               </button>
             </div>
           </div>
