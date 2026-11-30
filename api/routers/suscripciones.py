@@ -158,19 +158,19 @@ async def registro_agente(
     body: AgenteRegistroIn,
     current_user: dict = Depends(get_current_user),
 ):
-    """Registro de agente independiente: un realtor con correo verificado queda
-    ACTIVO al registrarse (auto-activación — sin aprobación manual de admin). El
-    admin modera reactivamente (suspender/rechazar en admin_agentes.py). La agency
-    'independiente' se crea sola, más tarde, la primera vez que se le asigna una
-    zona (zona_sponsor_service.get_or_create_agency) — no acá."""
+    """Registro de agente independiente: el realtor queda ACTIVO al registrarse
+    (auto-activación — sin aprobación manual de admin). El admin modera reactivamente
+    (suspender/rechazar en admin_agentes.py). La agency 'independiente' se crea sola,
+    más tarde, la primera vez que se le asigna una zona
+    (zona_sponsor_service.get_or_create_agency) — no acá."""
     if not body.nombre.strip() or not body.telefono.strip():
         raise HTTPException(400, "Nombre y teléfono son obligatorios")
 
-    # Linking an agent row to a user is only allowed for a VERIFIED owner of the
-    # row's email (the caller's own, proven, account email).
-    if current_user.get("email_verificado") is not True:
-        raise HTTPException(403, "Debes verificar tu correo antes de registrarte como agente")
-
+    # ponytail: verificación de correo DESHABILITADA — aún no se envía correo de
+    # verificación, así que exigirla bloqueaba todo registro. Reponer este gate
+    # (email_verificado) cuando exista el flujo de verificación: hoy un correo sin
+    # verificar puede reclamar un perfil de agente importado (usuario_id NULL) del
+    # mismo email. El 409 de abajo igual protege contra reclamar el de OTRO usuario.
     pool = get_pool()
     # Never overwrite an existing usuario_id: a pre-existing (imported / invited)
     # agent row already linked to another account must not be re-pointed here.
@@ -457,6 +457,12 @@ async def _activar_plan(
     user = await pool.fetchrow("SELECT email, nombre FROM public.usuarios WHERE id = $1", usuario_id)
     if user:
         await _email_bienvenida_plan(user["email"], user["nombre"], plan)
+
+    # Atribución (best-effort): si este usuario fue referido (afiliado o embajador),
+    # su suscripción confirma la comisión directa. Sin barrio → sin override. Nunca levanta.
+    from api.services import afiliado_service, embajador_service
+    await afiliado_service.confirmar_pago_usuario(usuario_id, "suscripcion", plan)
+    await embajador_service.confirmar_pago_directo(usuario_id, "suscripcion", plan)
 
 
 async def _renovar_suscripcion(stripe_sub_id: str) -> None:

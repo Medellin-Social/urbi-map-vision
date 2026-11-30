@@ -40,6 +40,7 @@ import { Route as SuscribirseRouteImport } from './routes/suscribirse'
 import { Route as TerminosRouteImport } from './routes/terminos'
 import { Route as VenderRouteImport } from './routes/vender'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
+import { Route as AfiliadoPanelRouteImport } from './routes/afiliado.panel'
 import { Route as AgentesIdRouteImport } from './routes/agentes_.$id'
 import { Route as AgentesCertificacionRouteImport } from './routes/agentes_.certificacion'
 import { Route as AgentesEstadosRouteImport } from './routes/agentes_.estados'
@@ -47,6 +48,7 @@ import { Route as AgentesMiProgramaRouteImport } from './routes/agentes_.mi-prog
 import { Route as AgentesProgramaRouteImport } from './routes/agentes_.programa'
 import { Route as AgentesRegistroRouteImport } from './routes/agentes_.registro'
 import { Route as BarrioSlugRouteImport } from './routes/barrio.$slug'
+import { Route as EmbajadorPanelRouteImport } from './routes/embajador.panel'
 import { Route as EventosBarrio_slugRouteImport } from './routes/eventos/$barrio_slug'
 import { Route as EventosCrearRouteImport } from './routes/eventos/crear'
 import { Route as ListingIdRouteImport } from './routes/listing.$id'
@@ -220,6 +222,11 @@ const VerifyEmailRoute = VerifyEmailRouteImport.update({
   path: '/verify-email',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AfiliadoPanelRoute = AfiliadoPanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
+  getParentRoute: () => AfiliadoRoute,
+} as any)
 const AgentesIdRoute = AgentesIdRouteImport.update({
   id: '/agentes_/$id',
   path: '/agentes/$id',
@@ -254,6 +261,11 @@ const BarrioSlugRoute = BarrioSlugRouteImport.update({
   id: '/barrio/$slug',
   path: '/barrio/$slug',
   getParentRoute: () => rootRouteImport,
+} as any)
+const EmbajadorPanelRoute = EmbajadorPanelRouteImport.update({
+  id: '/panel',
+  path: '/panel',
+  getParentRoute: () => EmbajadorRoute,
 } as any)
 const EventosBarrio_slugRoute = EventosBarrio_slugRouteImport.update({
   id: '/eventos/$barrio_slug',
@@ -344,14 +356,14 @@ const SuscripcionExitoRoute = SuscripcionExitoRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/afiliado': typeof AfiliadoRoute
+  '/afiliado': typeof AfiliadoRouteWithChildren
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
   '/calculadora': typeof CalculadoraRoute
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
-  '/embajador': typeof EmbajadorRoute
+  '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
@@ -374,6 +386,7 @@ export interface FileRoutesByFullPath {
   '/terminos': typeof TerminosRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/afiliado/panel': typeof AfiliadoPanelRoute
   '/agentes/$id': typeof AgentesIdRoute
   '/agentes/certificacion': typeof AgentesCertificacionRoute
   '/agentes/estados': typeof AgentesEstadosRoute
@@ -381,6 +394,7 @@ export interface FileRoutesByFullPath {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
   '/listing/$id': typeof ListingIdRoute
@@ -401,14 +415,14 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/afiliado': typeof AfiliadoRoute
+  '/afiliado': typeof AfiliadoRouteWithChildren
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
   '/calculadora': typeof CalculadoraRoute
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
-  '/embajador': typeof EmbajadorRoute
+  '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
@@ -431,6 +445,7 @@ export interface FileRoutesByTo {
   '/terminos': typeof TerminosRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/afiliado/panel': typeof AfiliadoPanelRoute
   '/agentes/$id': typeof AgentesIdRoute
   '/agentes/certificacion': typeof AgentesCertificacionRoute
   '/agentes/estados': typeof AgentesEstadosRoute
@@ -438,6 +453,7 @@ export interface FileRoutesByTo {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
   '/listing/$id': typeof ListingIdRoute
@@ -459,14 +475,14 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/afiliado': typeof AfiliadoRoute
+  '/afiliado': typeof AfiliadoRouteWithChildren
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
   '/calculadora': typeof CalculadoraRoute
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
-  '/embajador': typeof EmbajadorRoute
+  '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
   '/map': typeof MapRoute
@@ -489,6 +505,7 @@ export interface FileRoutesById {
   '/terminos': typeof TerminosRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
+  '/afiliado/panel': typeof AfiliadoPanelRoute
   '/agentes_/$id': typeof AgentesIdRoute
   '/agentes_/certificacion': typeof AgentesCertificacionRoute
   '/agentes_/estados': typeof AgentesEstadosRoute
@@ -496,6 +513,7 @@ export interface FileRoutesById {
   '/agentes_/programa': typeof AgentesProgramaRoute
   '/agentes_/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
   '/listing/$id': typeof ListingIdRoute
@@ -548,6 +566,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/vender'
     | '/verify-email'
+    | '/afiliado/panel'
     | '/agentes/$id'
     | '/agentes/certificacion'
     | '/agentes/estados'
@@ -555,6 +574,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
     | '/listing/$id'
@@ -605,6 +625,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/vender'
     | '/verify-email'
+    | '/afiliado/panel'
     | '/agentes/$id'
     | '/agentes/certificacion'
     | '/agentes/estados'
@@ -612,6 +633,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
     | '/listing/$id'
@@ -662,6 +684,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/vender'
     | '/verify-email'
+    | '/afiliado/panel'
     | '/agentes_/$id'
     | '/agentes_/certificacion'
     | '/agentes_/estados'
@@ -669,6 +692,7 @@ export interface FileRouteTypes {
     | '/agentes_/programa'
     | '/agentes_/registro'
     | '/barrio/$slug'
+    | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
     | '/listing/$id'
@@ -690,14 +714,14 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AfiliadoRoute: typeof AfiliadoRoute
+  AfiliadoRoute: typeof AfiliadoRouteWithChildren
   AgentesRoute: typeof AgentesRoute
   BlogRoute: typeof BlogRoute
   CalculadoraRoute: typeof CalculadoraRoute
   ComparadorRoute: typeof ComparadorRoute
   ComunidadRoute: typeof ComunidadRoute
   ConectarAgenteRoute: typeof ConectarAgenteRoute
-  EmbajadorRoute: typeof EmbajadorRoute
+  EmbajadorRoute: typeof EmbajadorRouteWithChildren
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
   MapRoute: typeof MapRoute
@@ -965,6 +989,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VerifyEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/afiliado/panel': {
+      id: '/afiliado/panel'
+      path: '/panel'
+      fullPath: '/afiliado/panel'
+      preLoaderRoute: typeof AfiliadoPanelRouteImport
+      parentRoute: typeof AfiliadoRoute
+    }
     '/agentes_/$id': {
       id: '/agentes_/$id'
       path: '/agentes/$id'
@@ -1013,6 +1044,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/barrio/$slug'
       preLoaderRoute: typeof BarrioSlugRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/embajador/panel': {
+      id: '/embajador/panel'
+      path: '/panel'
+      fullPath: '/embajador/panel'
+      preLoaderRoute: typeof EmbajadorPanelRouteImport
+      parentRoute: typeof EmbajadorRoute
     }
     '/eventos/$barrio_slug': {
       id: '/eventos/$barrio_slug'
@@ -1136,16 +1174,40 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AfiliadoRouteChildren {
+  AfiliadoPanelRoute: typeof AfiliadoPanelRoute
+}
+
+const AfiliadoRouteChildren: AfiliadoRouteChildren = {
+  AfiliadoPanelRoute: AfiliadoPanelRoute,
+}
+
+const AfiliadoRouteWithChildren = AfiliadoRoute._addFileChildren(
+  AfiliadoRouteChildren,
+)
+
+interface EmbajadorRouteChildren {
+  EmbajadorPanelRoute: typeof EmbajadorPanelRoute
+}
+
+const EmbajadorRouteChildren: EmbajadorRouteChildren = {
+  EmbajadorPanelRoute: EmbajadorPanelRoute,
+}
+
+const EmbajadorRouteWithChildren = EmbajadorRoute._addFileChildren(
+  EmbajadorRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AfiliadoRoute: AfiliadoRoute,
+  AfiliadoRoute: AfiliadoRouteWithChildren,
   AgentesRoute: AgentesRoute,
   BlogRoute: BlogRoute,
   CalculadoraRoute: CalculadoraRoute,
   ComparadorRoute: ComparadorRoute,
   ComunidadRoute: ComunidadRoute,
   ConectarAgenteRoute: ConectarAgenteRoute,
-  EmbajadorRoute: EmbajadorRoute,
+  EmbajadorRoute: EmbajadorRouteWithChildren,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
   MapRoute: MapRoute,

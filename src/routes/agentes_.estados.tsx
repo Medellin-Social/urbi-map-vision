@@ -6,7 +6,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
-import { AGENTE_TIPO_STYLE } from "@/lib/agenteTipos";
+import { AGENTE_TIPO_STYLE, tipoStyle } from "@/lib/agenteTipos";
 
 export const Route = createFileRoute("/agentes_/estados")({
   head: () => seo({
@@ -26,8 +26,8 @@ const btn = (primary: boolean): React.CSSProperties => ({
   border: primary ? "none" : "1.5px solid rgba(255,255,255,0.7)",
 });
 
-function Pill({ tipo, children }: { tipo: keyof typeof AGENTE_TIPO_STYLE | "none"; children: React.ReactNode }) {
-  const s = tipo === "none" ? { bg: "#fff", fg: K.muted, border: K.line } : AGENTE_TIPO_STYLE[tipo];
+function Pill({ tipo, nivel, children }: { tipo: keyof typeof AGENTE_TIPO_STYLE | "none"; nivel?: "barrio" | "comuna"; children: React.ReactNode }) {
+  const s = tipo === "none" ? { bg: "#fff", fg: K.muted, border: K.line } : tipoStyle(tipo, nivel);
   return (
     <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: 999, fontSize: 11, fontWeight: 800, textTransform: "uppercase",
       letterSpacing: ".04em", background: s.bg, color: s.fg, border: `1px solid ${s.border}`, marginBottom: 10 }}>
@@ -39,7 +39,7 @@ function Pill({ tipo, children }: { tipo: keyof typeof AGENTE_TIPO_STYLE | "none
 function EstadosAgentePage() {
   const t = useT();
 
-  const ESTADOS: { id: string; tipo: keyof typeof AGENTE_TIPO_STYLE | "none"; titulo: string; parrafos: string[] }[] = [
+  const ESTADOS: { id: string; tipo: keyof typeof AGENTE_TIPO_STYLE | "none"; nivel?: "barrio" | "comuna"; titulo: string; parrafos: string[] }[] = [
     {
       id: "no-registrado", tipo: "none", titulo: t("Agente no registrado", "Unregistered agent"),
       parrafos: [
@@ -68,7 +68,7 @@ function EstadosAgentePage() {
       ],
     },
     {
-      id: "preferente-barrio", tipo: "preferred", titulo: t("Agente preferente de barrio", "Neighborhood preferred agent"),
+      id: "preferente-barrio", tipo: "preferred", nivel: "barrio", titulo: t("Agente preferente de barrio", "Neighborhood preferred agent"),
       parrafos: [
         t("Un Agente preferente de barrio participa en nuestro programa de agentes preferentes para un barrio específico. Consulta el nombre del barrio junto a la distinción para conocer la zona que cubre.",
           "A Neighborhood preferred agent takes part in our preferred agent program for a specific neighborhood. Check the neighborhood name next to the distinction to see the area it covers."),
@@ -77,7 +77,7 @@ function EstadosAgentePage() {
       ],
     },
     {
-      id: "preferente-comuna", tipo: "preferred", titulo: t("Agente preferente de comuna", "Commune preferred agent"),
+      id: "preferente-comuna", tipo: "preferred", nivel: "comuna", titulo: t("Agente preferente de comuna", "Commune preferred agent"),
       parrafos: [
         t("Un Agente preferente de comuna participa en nuestro programa para una comuna específica, un área más amplia que comprende varios barrios. La distinción identifica la comuna cubierta por su posicionamiento preferente.",
           "A Commune preferred agent takes part in our program for a specific commune, a wider area made up of several neighborhoods. The distinction identifies the commune covered by their preferred placement."),
@@ -141,7 +141,7 @@ function EstadosAgentePage() {
 
           {ESTADOS.map((e) => (
             <section key={e.id} id={e.id} style={card} data-testid={`estado-${e.id}`}>
-              <Pill tipo={e.tipo}>{e.titulo}</Pill>
+              <Pill tipo={e.tipo} nivel={e.nivel}>{e.titulo}</Pill>
               <h2 style={h2}>{e.titulo}</h2>
               {e.parrafos.map((x) => <p key={x} style={p}>{x}</p>)}
               {e.id === "no-registrado" && (

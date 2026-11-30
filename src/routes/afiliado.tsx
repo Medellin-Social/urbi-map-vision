@@ -1,6 +1,6 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { API_BASE_URL } from '@/config/api'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -8,7 +8,7 @@ import { K as TOKENS } from "@/design/tokens";
 
 export const Route = createFileRoute('/afiliado')({
   component: AfiliadoPage,
-  head: () => seo({ title: "Programa de Afiliados · Medellín Social", description: "Vende un producto que los negocios de Medellín realmente quieren. Comisión recurrente hasta 24 meses.", path: "/afiliado" }),
+  head: () => seo({ title: "Programa de Afiliados · Medellín Social", description: "Vende un producto que los negocios de Medellín realmente quieren. 50% del primer mes + 10% recurrente.", path: "/afiliado" }),
 })
 
 const K = TOKENS;
@@ -35,11 +35,11 @@ const WHY_ITEMS = [
 const COMP_CARDS = [
   {
     tier: 'La estructura central',
-    titulo: '15% + 5% en todo',
+    titulo: '50% + 10% recurrente',
     price: 'Cada producto · Cada nivel · Siempre',
     items: [
-      '15% comisión única sobre el primer pago de cualquier cuenta nueva que firmes',
-      '5% comisión recurrente los primeros 24 meses, luego 2.5% mientras el cliente siga pagando',
+      '50% del primer pago de cualquier cuenta nueva que firmes',
+      '10% comisión recurrente mientras el cliente siga pagando',
       'Una estructura simple — sin tabla de niveles que memorizar',
     ],
   },
@@ -48,9 +48,9 @@ const COMP_CARDS = [
     titulo: 'Featured Business',
     price: '~$410K COP/mes* · Exclusividad de categoría',
     items: [
-      '$61.5K COP único el mes que firman',
-      '$20.5K COP/mes recurrente cada mes que renuevan',
-      'Valor a 12 meses por cuenta: ~$287K COP',
+      '$205K COP único el mes que firman',
+      '$41K COP/mes recurrente cada mes que renuevan',
+      'Valor a 12 meses por cuenta: ~$656K COP',
     ],
   },
   {
@@ -58,7 +58,7 @@ const COMP_CARDS = [
     titulo: 'Hotspot / Oferta especial',
     price: 'desde $29 USD ($120K COP)',
     items: [
-      '$18K COP único por placement (15%)',
+      '$60K COP único por placement (50%)',
       'La mayoría hacen pedidos repetidos — relación recurrente',
       'La forma más rápida de abrir una cuenta nueva',
     ],
@@ -70,16 +70,16 @@ const COMP_CARDS = [
     items: [
       'Cuantos más negocios firmes, mayor tu cartera recurrente',
       'Especialízate por categoría: restaurantes, salud, servicios profesionales',
-      'Al Año 1: cartera de 104 clientes te paga $2.1M COP/mes passivo',
+      'Al Año 1: cartera de 104 clientes te paga ~$4.26M COP/mes pasivo',
     ],
   },
 ]
 
 const MATH = {
-  left: { label: '8.67 clientes nuevos/mes\n× 15% × $410K COP', value: '$535K COP' },
-  right: { label: '95 clientes recurrentes\n× 5% × $410K COP', value: '$1.95M COP' },
-  result: { label: 'Ingresos mensuales Mes 12', value: '~$2.5M COP' },
-  foot: 'Con 2 negocios/semana, tus ingresos totales del Año 1 = ~$16M COP. Cartera recurrente al final del Año 1 = $2.1M COP/mes — eso es $25M COP/año en ingresos pasivos incluso si dejaras de firmar nuevos. Sigue firmando y el Año 2 arranca con $3M+/mes.',
+  left: { label: '8.67 clientes nuevos/mes\n× 50% × $410K COP', value: '~$1.78M COP' },
+  right: { label: '95 clientes recurrentes\n× 10% × $410K COP', value: '~$3.9M COP' },
+  result: { label: 'Ingresos mensuales Mes 12', value: '~$5.7M COP' },
+  foot: 'Cifras ilustrativas (precio de Featured Business aún por confirmar). Con 2 negocios/semana, cartera recurrente al final del Año 1 ≈ $4.26M COP/mes — ingresos pasivos aunque dejes de firmar nuevos. Sigue firmando y la cartera crece sin tope.',
 }
 
 const WHO_TILES = [
@@ -114,7 +114,7 @@ const FAQS = [
   { q: '¿Tengo que trabajar exclusivamente para Medellín Social?', a: 'No. Es una relación de contratista independiente. La mayoría de afiliados tienen otro trabajo o negocio y corren el programa en paralelo.' },
   { q: '¿Hay una cuota mínima?', a: 'Sin cuota mínima. El modelo recurrente premia la consistencia. La mayoría de afiliados activos cierran 1–3 tratos por mes después de los primeros 30 días.' },
   { q: '¿Qué pasa si mi cliente cancela?', a: 'La comisión recurrente continúa mientras el cliente pague. Si cancela, la línea recurrente se detiene. No hay contracargo después de los primeros 30 días.' },
-  { q: '¿La comisión recurrente dura para siempre?', a: 'No — 5% los primeros 24 meses de esa cuenta, luego 2.5% mientras siga activa. El tope aplica por cuenta, no por afiliado: sigues sumando cuentas nuevas sin límite.' },
+  { q: '¿La comisión recurrente dura para siempre?', a: 'Ganas 10% recurrente mientras la cuenta siga activa y pagando — sin tope de tiempo. Y sigues sumando cuentas nuevas sin límite.' },
   { q: '¿Puedo especializarme por industria?', a: 'Sí — la mayoría lo hacen. Especializaciones comunes: gastronomía, ecosistema inmobiliario, salud y bienestar, servicios profesionales.' },
   { q: '¿Qué pasa si un prospecto pregunta algo que no puedo responder?', a: 'Incluye al Embajador de tu zona o al equipo de Medellín Social. Te respaldamos en tiempo real.' },
   { q: '¿Cuánto tiempo toma cerrar un trato?', a: 'Hotspot/Oferta: 7–14 días desde el primer contacto. Featured Business: 14–30 días. La cadencia automatizada acelera el ciclo.' },
@@ -127,9 +127,17 @@ function AfiliadoPage() {
   const [email, setEmail] = useState('')
   const [telefono, setTelefono] = useState('')
   const [canal, setCanal] = useState('')
+  const [codigoDeseado, setCodigoDeseado] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [codigo, setCodigo] = useState('')
+  const [copiado, setCopiado] = useState(false)
   const [error, setError] = useState('')
+  // window.* NO en render (rompe hidratación SSR vs cliente): se setea tras montar.
+  const [origin, setOrigin] = useState('')
+  useEffect(() => { setOrigin(window.location.origin) }, [])
+
+  const refLink = codigo && origin ? `${origin}/?ref=${codigo}` : ''
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -144,12 +152,18 @@ function AfiliadoPage() {
           email,
           telefono,
           canal,
+          codigo: codigoDeseado.trim().toLowerCase(),
         }),
       })
-      if (!res.ok) throw new Error()
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null)
+        throw new Error(detail?.detail || 'Error al enviar. Intenta de nuevo.')
+      }
+      const data = await res.json()
+      setCodigo(data.codigo || '')
       setSuccess(true)
-    } catch {
-      setError('Error al enviar. Intenta de nuevo.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al enviar. Intenta de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -226,7 +240,7 @@ function AfiliadoPage() {
               </a>
             </div>
             <p style={{ fontSize: '.85rem', color: K.muted, margin: 0 }}>
-              <strong style={{ color: K.ink }}>15% primer mes + 5% recurrente (24 meses, luego 2.5%)</strong> · Sin cuota mínima · Especialízate donde está tu red
+              <strong style={{ color: K.ink }}>50% primer mes + 10% recurrente</strong> · Sin cuota mínima · Especialízate donde está tu red
             </p>
           </div>
 
@@ -244,21 +258,21 @@ function AfiliadoPage() {
               </span>
             </div>
             <div style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '2.4rem', color: K.teal, letterSpacing: '-1px', marginBottom: 4 }}>
-              ~$2.5M COP / mes
+              ~$5.7M COP / mes
             </div>
             <div style={{ fontSize: '.8rem', color: K.muted, marginBottom: 20 }}>
-              Mes 12 con 2 cuentas/semana · $16M COP acumulados Año 1 · $2.1M COP/mes de cartera recurrente pura al final del Año 1
+              Mes 12 con 2 cuentas/semana · ~$45M COP acumulados Año 1 · ~$4.26M COP/mes de cartera recurrente pura al final del Año 1
             </div>
             <div style={{ fontSize: '.7rem', color: K.coral, marginBottom: 4, fontWeight: 600 }}>
               *Cifras ilustrativas — precio de Featured Business aún por confirmar.
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {[
-                { label: 'Mes 1 — 8.67 clientes nuevos', sub: '15% × 8.67 × $410K COP', am: '~$535K' },
-                { label: 'Mes 3 — 8.67 nuevas + 17 recurrentes', sub: '$535K primer mes + $350K recurrente', am: '~$885K' },
-                { label: 'Mes 6 — 8.67 nuevas + 43 recurrentes', sub: '$535K primer mes + $885K recurrente', am: '~$1.4M' },
-                { label: 'Mes 9 — 8.67 nuevas + 69 recurrentes', sub: '$535K primer mes + $1.4M recurrente', am: '~$1.9M' },
-                { label: 'Mes 12 — 8.67 nuevas + 95 recurrentes', sub: '$535K primer mes + $1.95M recurrente', am: '~$2.5M' },
+                { label: 'Mes 1 — 8.67 clientes nuevos', sub: '50% × 8.67 × $410K COP', am: '~$1.78M' },
+                { label: 'Mes 3 — 8.67 nuevas + 17 recurrentes', sub: '$1.78M primer mes + $0.7M recurrente', am: '~$2.47M' },
+                { label: 'Mes 6 — 8.67 nuevas + 43 recurrentes', sub: '$1.78M primer mes + $1.76M recurrente', am: '~$3.54M' },
+                { label: 'Mes 9 — 8.67 nuevas + 69 recurrentes', sub: '$1.78M primer mes + $2.83M recurrente', am: '~$4.61M' },
+                { label: 'Mes 12 — 8.67 nuevas + 95 recurrentes', sub: '$1.78M primer mes + $3.9M recurrente', am: '~$5.7M' },
               ].map(row => (
                 <div key={row.label} style={{
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -273,7 +287,7 @@ function AfiliadoPage() {
               ))}
             </div>
             <p style={{ fontSize: '.72rem', color: K.muted, marginTop: 14, lineHeight: 1.4 }}>
-              Basado en Featured Business <strong>$410K COP/mes</strong> · <strong>15% primer mes + 5% recurrente</strong> (24 meses, luego 2.5%) · 2 nuevas cuentas/semana.
+              Basado en Featured Business <strong>$410K COP/mes</strong> · <strong>50% primer mes + 10% recurrente</strong> · 2 nuevas cuentas/semana.
             </p>
           </div>
         </div>
@@ -497,12 +511,55 @@ function AfiliadoPage() {
           }}>
             {success ? (
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
-                <div style={{ fontSize: 48, marginBottom: 16 }}>💰</div>
+                <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
                 <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: K.ink, margin: '0 0 12px' }}>
-                  ¡Solicitud recibida!
+                  ¡Ya eres Afiliado!
                 </h2>
-                <p style={{ color: K.muted, lineHeight: 1.6 }}>
-                  Revisamos cada aplicación personalmente. Los Afiliados aprobados se incorporan la misma semana.
+                <p style={{ color: K.muted, lineHeight: 1.6, marginBottom: 24 }}>
+                  Comparte este enlace. Cada persona que se registre a través de él queda atribuida a ti.
+                </p>
+
+                {codigo && (
+                  <div style={{
+                    background: '#fff', border: `1px solid ${K.line}`, borderRadius: 12,
+                    padding: '16px 18px', margin: '0 auto 24px', maxWidth: 520,
+                  }}>
+                    <div style={{ fontSize: '.72rem', fontWeight: 700, color: K.muted, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
+                      Tu enlace de referido
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input
+                        readOnly value={refLink}
+                        onFocus={e => e.currentTarget.select()}
+                        style={{ flex: 1, padding: '10px 12px', border: `1px solid ${K.line}`, borderRadius: 8, fontSize: '.86rem', color: K.ink, background: K.paper, outline: 'none', boxSizing: 'border-box' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(refLink).then(() => {
+                            setCopiado(true); setTimeout(() => setCopiado(false), 2000)
+                          })
+                        }}
+                        style={{ background: K.teal, color: '#fff', border: 'none', fontWeight: 700, padding: '10px 16px', borderRadius: 8, cursor: 'pointer', fontSize: '.86rem', whiteSpace: 'nowrap' }}
+                      >
+                        {copiado ? '¡Copiado!' : 'Copiar'}
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '.8rem', color: K.muted, marginTop: 10 }}>
+                      Código: <strong style={{ color: K.ink }}>{codigo}</strong>
+                    </div>
+                  </div>
+                )}
+
+                <a href="/login" style={{
+                  display: 'inline-block', background: K.ink, color: '#fff',
+                  fontWeight: 800, padding: '14px 32px', borderRadius: 10,
+                  textDecoration: 'none', fontSize: '1rem',
+                }}>
+                  Entrar a mi panel →
+                </a>
+                <p style={{ fontSize: '.78rem', color: K.muted, margin: '14px 0 0' }}>
+                  Inicia sesión con <strong style={{ color: K.ink }}>{email}</strong> (te enviamos un enlace mágico) para ver tus referidos.
                 </p>
               </div>
             ) : (
@@ -538,6 +595,22 @@ function AfiliadoPage() {
                         <option value="">Selecciona…</option>
                         {CANALES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
                       </select>
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={labelStyle}>Tu código de referido (tu nombre o marca)</label>
+                      <input
+                        required minLength={3} maxLength={30} value={codigoDeseado}
+                        onChange={e => setCodigoDeseado(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                        placeholder="ej: vera-zuluaga"
+                        style={inputStyle}
+                      />
+                      <p style={{ fontSize: '.78rem', color: K.muted, margin: '6px 0 0' }}>
+                        Tu enlace será{' '}
+                        <strong style={{ color: K.ink }}>
+                          {(origin || 'https://medellinsocial').replace(/^https?:\/\//, '')}/?ref={codigoDeseado || 'tu-codigo'}
+                        </strong>
+                        . Letras, números y guiones.
+                      </p>
                     </div>
                     <div style={{ gridColumn: '1 / -1', textAlign: 'center', marginTop: 8 }}>
                       {error && <p style={{ color: K.coral, fontSize: '.88rem', marginBottom: 12 }}>{error}</p>}

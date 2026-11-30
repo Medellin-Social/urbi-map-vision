@@ -23,11 +23,16 @@ export function SpotlightTour({
   storageKey,
   onSection,
   replayEvent = "replay-tour",
+  autoShow = true,
 }: {
   steps: TourStep[];
   storageKey: string;
   onSection?: (s: string) => void;
   replayEvent?: string;
+  // autoShow=false → nunca aparece solo en la primera visita; solo por replayEvent.
+  // Lo usa un segundo tour en una página que ya tiene su tour auto-show (p.ej.
+  // el tour de Herramientas convive con RealtorTourModal en /realtor/dashboard).
+  autoShow?: boolean;
 }) {
   const [step, setStep] = useState(0);
   const [show, setShow] = useState(false);
@@ -40,10 +45,11 @@ export function SpotlightTour({
   const tt = (es: string, en: string) => (lang === "es" ? es : en);
 
   useEffect(() => {
+    if (!autoShow) return;
     if (localStorage.getItem(storageKey) === "true") return;
     const t = setTimeout(() => setShow(true), 600);
     return () => clearTimeout(t);
-  }, [storageKey]);
+  }, [storageKey, autoShow]);
 
   // Botón "Tutorial" del navbar — escucha su evento para repetir la guía.
   useEffect(() => {

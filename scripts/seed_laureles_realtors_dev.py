@@ -117,6 +117,32 @@ def ensure_sponsorship(agency_id, nivel, codigo, precio):
     return cur.fetchone()[0], cleared
 
 
+def ensure_slot(agent_id, nivel, codigo):
+    """realtor_preferido_slot = lo VISIBLE (carrusel del mapa + agente rotando en el
+    listing + drawer). Sin esto el realtor no aparece aunque tenga sponsorship (eso
+    solo rutea leads server-side). tipo='pago' → entra a la rotación de listings.
+    Idempotente: borra el slot de ESTE agente en la zona y lo recrea en la pos libre."""
+    cap = 8 if nivel == "comuna" else 4
+    cur.execute(
+        "DELETE FROM realtor_preferido_slot WHERE zona_nivel=%s AND zona_codigo=%s AND agent_id=%s::uuid",
+        (nivel, codigo, agent_id),
+    )
+    cur.execute(
+        "SELECT COALESCE(array_agg(posicion), '{}') FROM realtor_preferido_slot "
+        "WHERE zona_nivel=%s AND zona_codigo=%s AND estado='activo'",
+        (nivel, codigo),
+    )
+    ocupadas = set(cur.fetchone()[0])
+    pos = next(p for p in range(1, cap + 1) if p not in ocupadas)
+    cur.execute(
+        "INSERT INTO realtor_preferido_slot (zona_nivel, zona_codigo, posicion, agent_id, tipo, estado, "
+        "fecha_inicio, fecha_fin) VALUES (%s,%s,%s,%s::uuid,'pago','activo',CURRENT_DATE,CURRENT_DATE + 365) "
+        "RETURNING id",
+        (nivel, codigo, pos, agent_id),
+    )
+    return pos
+
+
 def assign_listings(prefix, agency_id, agent_id, where_sql, params):
     """Clona 10 listings reales del staging a `listing` con agent_id. Slug
     determinista (prefix-1..10) → ON CONFLICT estable entre corridas."""
@@ -157,6 +183,7 @@ a_agency = ensure_agency("Laura Comuna (independiente)")
 a_agent = ensure_agent(a_uid, A_EMAIL, "Laura Comuna (Laureles)", "3001100011")
 ensure_member(a_agency, a_agent)
 a_sid, a_cleared = ensure_sponsorship(a_agency, "comuna", COMUNA_LAURELES, PRECIO_COMUNA)
+a_pos = ensure_slot(a_agent, "comuna", COMUNA_LAURELES)
 a_n = assign_listings("seed-laureles-comuna", a_agency, a_agent, "bc.cd_comuna = %s", (int(COMUNA_LAURELES),))
 
 # ── 2) Realtor BARRIO ────────────────────────────────────────────────────────
@@ -166,6 +193,7 @@ b_agency = ensure_agency("Bruno Barrio (independiente)")
 b_agent = ensure_agent(b_uid, B_EMAIL, "Bruno Barrio (Laureles)", "3002200022")
 ensure_member(b_agency, b_agent)
 b_sid, b_cleared = ensure_sponsorship(b_agency, "barrio", BARRIO_LAURELES, PRECIO_BARRIO)
+b_pos = ensure_slot(b_agent, "barrio", BARRIO_LAURELES)
 b_n = assign_listings("seed-laureles-barrio", b_agency, b_agent, "s.barrio_id = %s", (int(BARRIO_LAURELES),))
 
 # ── 3) Suscriptor normal (pro, sin agent) ────────────────────────────────────
@@ -176,6 +204,6 @@ conn.commit()
 conn.close()
 
 print("OK seed Laureles (DEV):")
-print(f"  Realtor COMUNA  {A_EMAIL} / {PW_REALTOR}  sponsorship=comuna/11   listings={a_n}  (canceladas ajenas={a_cleared})")
-print(f"  Realtor BARRIO  {B_EMAIL} / {PW_REALTOR}  sponsorship=barrio/270  listings={b_n}  (canceladas ajenas={b_cleared})")
+print(f"  Realtor COMUNA  {A_EMAIL} / {PW_REALTOR}  sponsorship=comuna/11   slot pos={a_pos}   listings={a_n}  (canceladas ajenas={a_cleared})")
+print(f"  Realtor BARRIO  {B_EMAIL} / {PW_REALTOR}  sponsorship=barrio/270  slot pos={b_pos}   listings={b_n}  (canceladas ajenas={b_cleared})")
 print(f"  Suscriptor PRO  {S_EMAIL} / {PW_SUB}   plan=pro (agenda visitas + publica propio)")

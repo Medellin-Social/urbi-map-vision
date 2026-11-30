@@ -1,16 +1,16 @@
-// Panel del agente en el Programa: estado de la cuenta, pago del registro, plan de
-// certificación, anuncios vinculados (cobertura: incluido / $5 / ilimitado) y preferente.
+// Panel del agente en el Programa: estado de la cuenta (registro gratis), anuncios
+// vinculados (gratis e ilimitado), certificación (único cobro) y zona preferente.
 import { seo } from "@/lib/seo";
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
-import { useLang, useT } from "@/lib/i18n";
+import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
-import { PRECIOS_USD as P, usd, type Representacion } from "@/lib/agentProgram";
-import { BotonPago, Paso, fecha, pBtn, pCard, pH2, pInput, useMiEstado } from "@/components/agentes/ProgramaUI";
+import { type Representacion } from "@/lib/agentProgram";
+import { Paso, pBtn, pCard, pH2, pInput, useMiEstado } from "@/components/agentes/ProgramaUI";
 
 export const Route = createFileRoute("/agentes_/mi-programa")({
   validateSearch: (s: Record<string, unknown>) => ({ nuevo: s.nuevo ? 1 : undefined }),
@@ -26,7 +26,6 @@ export const Route = createFileRoute("/agentes_/mi-programa")({
 
 function MiProgramaPage() {
   const t = useT();
-  const { lang } = useLang();
   const { nuevo } = Route.useSearch();
   const { data: e, isLoading, error } = useMiEstado();
 
@@ -46,7 +45,6 @@ function MiProgramaPage() {
 
   const activo = e.estado === "activo";
   const cert = e.certificacion;
-  const planTxt = e.cert_plan === "ilimitado" ? t("Ilimitado", "Unlimited") : e.cert_plan === "estandar" ? t("Estándar (5 anuncios incluidos)", "Standard (5 listings included)") : null;
 
   return (
     <ComunidadLayout>
@@ -58,48 +56,27 @@ function MiProgramaPage() {
           </div>
           {nuevo && (
             <div role="status" style={{ ...pCard, background: K.tealLight, border: "none", fontSize: 14, color: K.tealDeep }}>
-              {t("Tu cuenta ya quedó activa. Paga tu registro para aparecer en el directorio y vincular tus anuncios.", "Your account is already active. Pay your registration to appear in the directory and link your listings.")}
+              {t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas — es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent — it's free and unlimited.")}
             </div>
           )}
 
           {/* Estado general */}
           <section style={pCard} data-testid="mi-estado">
             <h2 style={pH2}>{t("Tu estado", "Your status")}</h2>
-            <Paso hecho={!!e.registro_pagado_at} actual={!e.registro_pagado_at}>
-              <strong>{t("Registro", "Registration")}</strong> — {e.registro_pagado_at
-                ? t(`pagado el ${fecha(e.registro_pagado_at, lang)}`, `paid on ${fecha(e.registro_pagado_at, lang)}`)
-                : t(`pendiente de pago (${usd(P.registro)}, único)`, `payment pending (${usd(P.registro)}, one-time)`)}
-              {!e.registro_pagado_at && (
-                <div style={{ marginTop: 8 }}>
-                  <BotonPago producto="registro" estado={e} label={t(`Pagar registro · ${usd(P.registro)}`, `Pay registration · ${usd(P.registro)}`)} testId="pagar-registro" />
-                </div>
-              )}
-            </Paso>
             <Paso hecho={activo} actual={!activo}>
-              <strong>{t("Cuenta activa", "Account active")}</strong> — {activo ? t("se activó automáticamente al registrarte", "activated automatically when you registered")
+              <strong>{t("Cuenta activa", "Account active")}</strong> — {activo ? t("tu registro es gratis y ya estás activo; apareces en el directorio y en tus anuncios", "registration is free and you're already active; you appear in the directory and on your listings")
                 : e.estado === "pendiente" ? t("verifica tu correo para activarla", "verify your email to activate it")
                 : t("cuenta no habilitada; escríbenos a hola@medellin.social", "account not enabled; write to hola@medellin.social")}
             </Paso>
-            <Paso hecho={e.registrado}>
-              <strong>{t("Agente registrado", "Registered agent")}</strong> — {e.registrado
-                ? t("tu perfil aparece en el directorio y en tus anuncios cubiertos", "your profile appears in the directory and on your covered listings")
-                : t("se activa al pagar el registro", "activates when you pay the registration")}
-            </Paso>
             <Paso hecho={e.certificado} actual={!!cert && !e.certificado}>
               <strong>{t("Agente certificado", "Certified agent")}</strong> — {e.certificado ? t("insignia activa", "badge active")
-                : cert ? t("solicitud en curso", "application in progress") : t("opcional", "optional")}
+                : cert ? t("solicitud en curso", "application in progress") : t("opcional — tarifa única, el único cobro del programa", "optional — one-time fee, the program's only charge")}
               <div style={{ marginTop: 6 }}>
                 <Link to="/agentes/certificacion" style={{ fontSize: 13, fontWeight: 700, color: K.teal }}>
                   {cert ? t("Ver mi certificación →", "View my certification →") : t("Solicitar certificación →", "Apply for certification →")}
                 </Link>
               </div>
             </Paso>
-            {planTxt && (
-              <p style={{ fontSize: 13, color: K.muted, margin: "8px 0 0" }}>
-                {t("Plan", "Plan")}: <strong style={{ color: K.ink }}>{planTxt}</strong>
-                {e.cert_plan_vence && ` · ${e.plan_vigente ? t("vigente hasta", "active until") : t("venció el", "expired on")} ${fecha(e.cert_plan_vence, lang)}`}
-              </p>
-            )}
           </section>
 
           <Anuncios e={e} />
@@ -123,15 +100,6 @@ function MiProgramaPage() {
   );
 }
 
-function coberturaLabel(r: Representacion, t: (es: string, en: string) => string) {
-  switch (r.cobertura) {
-    case "incluido": return t("Incluido en tu plan", "Included in your plan");
-    case "pago": return t(`Pagado (${usd(P.anuncio)})`, `Paid (${usd(P.anuncio)})`);
-    case "ilimitado": return t("Plan ilimitado", "Unlimited plan");
-    default: return t("Sin cobertura", "Not covered");
-  }
-}
-
 function Anuncios({ e }: { e: NonNullable<ReturnType<typeof useMiEstado>["data"]> }) {
   const t = useT();
   const qc = useQueryClient();
@@ -139,7 +107,7 @@ function Anuncios({ e }: { e: NonNullable<ReturnType<typeof useMiEstado>["data"]
   const [relacion, setRelacion] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const puede = e.estado === "activo" && !!e.registro_pagado_at;
+  const puede = e.estado === "activo";
 
   async function vincular(ev: React.FormEvent) {
     ev.preventDefault();
@@ -174,11 +142,8 @@ function Anuncios({ e }: { e: NonNullable<ReturnType<typeof useMiEstado>["data"]
     <section style={pCard} data-testid="mis-anuncios">
       <h2 style={pH2}>{t("Mis anuncios", "My listings")}</h2>
       <p style={{ fontSize: 13, color: K.muted, margin: "0 0 12px" }}>
-        {e.cert_plan && e.plan_vigente
-          ? e.cert_plan === "ilimitado"
-            ? t("Tu plan ilimitado cubre todos tus anuncios.", "Your unlimited plan covers all your listings.")
-            : t(`Usas ${e.cupos_usados} de ${e.cupos_incluidos} anuncios incluidos. Cada anuncio adicional cuesta ${usd(P.anuncio)} (único).`, `You're using ${e.cupos_usados} of ${e.cupos_incluidos} included listings. Each additional listing costs ${usd(P.anuncio)} (one-time).`)
-          : t(`Cada anuncio que representes cuesta ${usd(P.anuncio)} (único). Con la certificación, tu plan incluye ${P.cupos_incluidos}.`, `Each listing you represent costs ${usd(P.anuncio)} (one-time). With certification, your plan includes ${P.cupos_incluidos}.`)}
+        {t("Vincula todos los anuncios que representes — es gratis y sin límite. El equipo verifica tu relación con cada inmueble antes de mostrarte como representante.",
+           "Link every listing you represent — it's free and unlimited. Our team verifies your relationship to each property before showing you as the representative.")}
       </p>
 
       {puede ? (
@@ -192,7 +157,7 @@ function Anuncios({ e }: { e: NonNullable<ReturnType<typeof useMiEstado>["data"]
         </form>
       ) : (
         <p style={{ fontSize: 13, color: K.ink, background: K.surface, borderRadius: 10, padding: 10 }}>
-          {t("Podrás vincular anuncios cuando tu registro esté pagado y tu cuenta aprobada.", "You'll be able to link listings once your registration is paid and your account approved.")}
+          {t("Podrás vincular anuncios cuando tu cuenta esté activa (verifica tu correo).", "You'll be able to link listings once your account is active (verify your email).")}
         </p>
       )}
 
@@ -205,17 +170,12 @@ function Anuncios({ e }: { e: NonNullable<ReturnType<typeof useMiEstado>["data"]
               <div style={{ minWidth: 0, flex: "1 1 240px" }}>
                 <a href={r.listing_url} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: K.tealDeep, wordBreak: "break-all" }}>{r.listing_url}</a>
                 <div style={{ fontSize: 12, color: K.muted, marginTop: 2 }}>
-                  {EST[r.estado]} · {coberturaLabel(r, t)}{r.motivo ? ` · ${r.motivo}` : ""}
+                  {EST[r.estado]}{r.motivo ? ` · ${r.motivo}` : ""}
                 </div>
               </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {r.cobertura === "ninguna" && r.estado !== "rechazado" && (
-                  <BotonPago producto="anuncio" listingUrl={r.listing_url} estado={e} label={t(`Pagar ${usd(P.anuncio)}`, `Pay ${usd(P.anuncio)}`)} testId="pagar-anuncio" />
-                )}
-                {r.estado !== "rechazado" && (
-                  <button type="button" onClick={() => retirar(r.id)} style={{ ...pBtn(false), borderColor: K.line, color: K.muted }}>{t("Retirar", "Remove")}</button>
-                )}
-              </div>
+              {r.estado !== "rechazado" && (
+                <button type="button" onClick={() => retirar(r.id)} style={{ ...pBtn(false), borderColor: K.line, color: K.muted }}>{t("Retirar", "Remove")}</button>
+              )}
             </div>
           ))}
         </div>

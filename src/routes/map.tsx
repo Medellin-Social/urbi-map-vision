@@ -205,7 +205,11 @@ function MapPageInner() {
     const sync = () => setLastSearch(getSearches()[0] ?? null);
     sync();
     window.addEventListener("search-history-changed", sync);
-    return () => window.removeEventListener("search-history-changed", sync);
+    window.addEventListener("medellin-social:user", sync);  // al cambiar de sesión, leer el historial del usuario actual
+    return () => {
+      window.removeEventListener("search-history-changed", sync);
+      window.removeEventListener("medellin-social:user", sync);
+    };
   }, []);
 
   // Mobile: Zillow-style toggle between two FULL-SCREEN views (map ⟷ list).

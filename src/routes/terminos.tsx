@@ -2,6 +2,7 @@ import { seo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
+import { AutoTranslate } from "@/lib/i18n";
 
 export const Route = createFileRoute("/terminos")({
   head: () =>
@@ -138,14 +139,14 @@ function TerminosPage() {
 
           {SECCIONES.map((s) => (
             <section key={s.titulo} style={{ marginBottom: 26 }}>
-              <h2 style={{ fontSize: "1.05rem", fontWeight: 800, margin: "0 0 8px" }}>{s.titulo}</h2>
+              <h2 style={{ fontSize: "1.05rem", fontWeight: 800, margin: "0 0 8px" }}><AutoTranslate text={s.titulo} /></h2>
               {s.bloques.map((b, i) =>
                 b.tipo === "p" ? (
-                  <p key={i} style={{ fontSize: 14, lineHeight: 1.65, color: "#3a3f3c", margin: "0 0 10px" }}>{b.texto}</p>
+                  <p key={i} style={{ fontSize: 14, lineHeight: 1.65, color: "#3a3f3c", margin: "0 0 10px" }}><AutoTranslate text={b.texto} /></p>
                 ) : (
                   <ul key={i} style={{ margin: "0 0 10px", paddingLeft: 20 }}>
                     {b.items.map((it, j) => (
-                      <li key={j} style={{ fontSize: 14, lineHeight: 1.6, color: "#3a3f3c", marginBottom: 5 }}>{it}</li>
+                      <li key={j} style={{ fontSize: 14, lineHeight: 1.6, color: "#3a3f3c", marginBottom: 5 }}><AutoTranslate text={it} /></li>
                     ))}
                   </ul>
                 ),

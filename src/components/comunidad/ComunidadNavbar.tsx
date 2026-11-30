@@ -152,7 +152,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
   // sub-páginas viven como bloques del hub). Decisión Ken 26-nov.
   const links: { href: string; label: string }[] = [
     { href: '/',                              label: t('HOME', 'HOME') },
-    { href: `/eventos/${barrio.slug}`,         label: t('EVENTOS', 'EVENTS') },
+    { href: '/eventos/todos',                  label: t('EVENTOS', 'EVENTS') },
     { href: `/local-business/${barrio.slug}`,  label: t('NEGOCIOS', 'BUSINESSES') },
     { href: '/real-estate',                    label: 'REAL ESTATE' },
     { href: '/blog',                           label: 'BLOG' },
@@ -212,13 +212,18 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         @media (prefers-reduced-motion: reduce) {
           .k-ticker-inner, .k-tricolor > i, .masthead-logo, .masthead-tag { animation: none !important; }
         }
-        @media (max-width: 767px) {
+        /* Colapsa a hamburger <1100px: el nav completo (links centrados + fecha +
+           tutorial + Dashboard de agente + cuenta + Suscríbete + idioma) no cabe
+           bajo ~1020px y la sección derecha desbordaba sobre los nav links (BLOG).
+           Peor caso = logged-OUT (Iniciar sesión + Suscríbete), no el agente. El
+           dropdown móvil ya trae todo (incl. Dashboard) → no se pierde nada. */
+        @media (max-width: 1099px) {
           .mobile-menu-btn { display: flex !important; align-items: center; justify-content: center; }
           .desktop-nav-links { display: none !important; }
           .desktop-only { display: none !important; }
           .desktop-nav-right { display: none !important; }
         }
-        @media (min-width: 769px) {
+        @media (min-width: 1100px) {
           .mobile-menu-btn { display: none !important; }
           .mobile-only { display: none !important; }
         }
@@ -256,7 +261,9 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         }}>
 
           {/* LEFT: logo (compact always) or date+barrio (desktop only — masthead has logo on mobile) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0 }}>
+          {/* overflow:hidden → si falta espacio, clipa la fecha/tutorial (decorativo)
+             en vez de que la sección derecha desborde sobre los nav links centrados */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0, overflow: 'hidden' }}>
             {compact ? (
               <a data-i18n-skip href="/" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1 }}>
                 <Wordmark coral={K.coral} />
@@ -268,10 +275,11 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
             {/* Tutorial pegado al logo (izquierda): fuera del flujo central, no empuja
                los nav links ni la sección derecha. Solo donde hay tour montado. */}
-            {(path === '/' || path === '/map' || path === '/realtor/dashboard' || path === '/agentes' || path === '/real-estate') && (
+            {/* /publicar solo con sesión: logged-out ve NotLoggedIn (sin tour que reproducir) */}
+            {(path === '/' || path === '/map' || path === '/realtor/dashboard' || path === '/agentes' || path === '/agentes/registro' || (path === '/publicar' && logged) || path === '/real-estate') && (
               <button
                 onClick={() => window.dispatchEvent(new CustomEvent('replay-tour'))}
-                data-tour={path === '/' ? 'tour-replay-home' : path === '/map' ? 'tour-replay' : path === '/realtor/dashboard' ? 'realtor-tour-replay' : path === '/agentes' ? 'agentes-tour-replay' : 'real-estate-tour-replay'}
+                data-tour={path === '/' ? 'tour-replay-home' : path === '/map' ? 'tour-replay' : path === '/realtor/dashboard' ? 'realtor-tour-replay' : path === '/agentes/registro' ? 'registro-tour-replay' : path === '/agentes' ? 'agentes-tour-replay' : path === '/publicar' ? 'publicar-tour-replay' : 'real-estate-tour-replay'}
                 aria-label={t('Ver tutorial', 'View tutorial')}
                 title={t('Ver tutorial', 'View tutorial')}
                 style={{
@@ -302,7 +310,10 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           </div>
 
           {/* RIGHT: login/account + subscribe + ES/EN — desktop only */}
-          <div className="desktop-nav-right" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, justifyContent: 'flex-end' }}>
+          {/* SIN minWidth:0 → piso = min-content: la derecha nunca se encoge bajo su
+             contenido (nombre largo del realtor), así no desborda a la izquierda sobre
+             BLOG. El déficit lo absorbe la IZQUIERDA (flex:1 minWidth:0 overflow:hidden). */}
+          <div className="desktop-nav-right" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, justifyContent: 'flex-end' }}>
             {isAgente && path !== '/realtor/dashboard' && (
               <a
                 href="/realtor/dashboard"
@@ -317,7 +328,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
             {logged ? (
               <a
-                href="/perfil"
+                href={isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil'}
                 aria-label={t('Mi cuenta', 'My account')}
                 style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 200, color: '#fff', textDecoration: 'none' }}
               >
@@ -418,7 +429,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
 
             <a
-              href={logged ? '/perfil' : '/login'}
+              href={logged ? (isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil') : '/login'}
               onClick={() => setMenuAbierto(false)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: 500,

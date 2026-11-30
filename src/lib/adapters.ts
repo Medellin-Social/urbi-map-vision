@@ -241,6 +241,8 @@ export type ApiBarrio = {
 };
 
 export type ApiListingAgente = {
+  id?: string | null;   // agent.id → link a /agentes/<id> (sponsored comuna/barrio); null en fuentes sin perfil
+  slug?: string | null;
   nombre: string;
   telefono: string;
   foto_url?: string | null;

@@ -80,7 +80,7 @@ async def _get_user_from_token(token: str) -> dict:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token revocado")
 
     row = await pool.fetchrow(
-        """SELECT id, email, nombre, apellido, activo, plan, email_verificado, token_version,
+        """SELECT id, email, nombre, apellido, telefono, activo, plan, email_verificado, token_version,
                   perfil_busqueda, onboarding_completado, origen_registro,
                   EXISTS(SELECT 1 FROM agent a
                          WHERE a.usuario_id = usuarios.id

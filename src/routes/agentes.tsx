@@ -258,10 +258,15 @@ function DirectorioPage() {
             <div className="flex flex-col justify-center rounded-2xl p-6" style={{ background: K.tealLight, border: `1px solid ${K.teal}` }}>
               <div className="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-full" style={{ background: "#FFFFFF" }}><HelpCircle className="h-6 w-6" style={{ color: K.teal }} /></div>
               <h2 className="text-center text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>¿Eres agente?</h2>
-              <p className="mx-auto mt-1 max-w-xs text-center text-sm" style={{ color: K.muted }}>Reclama la exclusividad de tu zona y aparece primero ante compradores de tu barrio.</p>
-              <Link to="/planes" className="mx-auto mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.tealDeep }}>
-                Reclama tu zona <ArrowRight className="h-4 w-4" />
-              </Link>
+              <p className="mx-auto mt-1 max-w-xs text-center text-sm" style={{ color: K.muted }}>Crea tu perfil en la red de agentes y aparece ante compradores de tu barrio. Luego puedes reclamar la exclusividad de tu zona.</p>
+              <div className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <Link to="/agentes/registro" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.tealDeep }}>
+                  Regístrate como agente <ArrowRight className="h-4 w-4" />
+                </Link>
+                <Link to="/planes" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:opacity-80" style={{ background: '#fff', color: K.tealDeep, border: `1px solid ${K.teal}` }}>
+                  Reclama tu zona
+                </Link>
+              </div>
             </div>
           </div>
         </div>

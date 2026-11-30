@@ -115,7 +115,7 @@ const STEPS: TourStep[] = [
     selector: "#subpanel-simulador",
   },
 
-  // ── Resultados + Servicios + repaso ───────────────────────────────
+  // ── Resultados + repaso ───────────────────────────────
   {
     title: { es: "Resultados", en: "Results" },
     body: {
@@ -124,15 +124,6 @@ const STEPS: TourStep[] = [
     },
     section: "inicio",
     selector: "#tab-inicio",
-  },
-  {
-    title: { es: "Servicios", en: "Services" },
-    body: {
-      es: "Tu configuración, en tres pestañas. «Perfil público»: foto y descripción con las que te ven en el directorio de agentes (botón Guardar). «Horario de visitas»: prende los días y fija las horas en que te pueden agendar (Guardar horario). «Zonas patrocinadas»: elige nivel (comuna o barrio), la zona y los meses, y toca Comprar zona para ser el agente exclusivo de ahí.",
-      en: "Your settings, in three tabs. «Public profile»: photo and bio shown in the agent directory (Save button). «Visit hours»: switch on the days and set the hours buyers can book you (Save hours). «Sponsored zones»: pick level (comuna or neighborhood), the zone and the months, then Buy zone to become its exclusive agent.",
-    },
-    section: "servicios",
-    selector: "#tab-servicios",
   },
   {
     title: { es: "¿Repasar después?", en: "Review later?" },

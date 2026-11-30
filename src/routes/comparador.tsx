@@ -492,7 +492,7 @@ function priceBadgeColor(pct: number | null | undefined): string {
   return "#CE1126";
 }
 
-function TableRow({
+export function TableRow({
   label,
   vals,
   dir,
@@ -539,7 +539,7 @@ function TableRow({
   );
 }
 
-function SectionHeader({ label, colSpan }: { label: string; colSpan: number }) {
+export function SectionHeader({ label, colSpan }: { label: string; colSpan: number }) {
   return (
     <tr>
       <td colSpan={colSpan} className="py-2.5" style={{ background: "#F3F0E8", borderBottom: "1px solid #EFEADF" }}>

@@ -396,6 +396,9 @@ async def mis_listings(user: dict = Depends(get_current_user), pool=Depends(get_
                    l.tipo_inmueble::text AS tipo_inmueble, l.operacion::text AS operacion,
                    l.precio, COALESCE(l.barrio, '') AS barrio, l.estado::text AS estado,
                    l.updated_at,
+                   -- id numérico del mapa (md5 del url=id, igual que /listings) → el front
+                   -- enlaza /map?listing=<map_id> para abrir el drawer + resaltar el pin.
+                   ('x'||substr(md5(l.id::text),1,8))::bit(32)::int AS map_id,
                    -- Ficha completa para pre-llenar el editor (editar todo, no solo unas cosas).
                    l.descripcion, l.area_m2, l.habitaciones, l.banos, l.parqueaderos,
                    l.estrato, l.antiguedad_anios, l.direccion_aprox, l.nombre_edificio,
@@ -1481,8 +1484,11 @@ async def crear_visita_manual(
     agent = await _agent_del_usuario(user, pool)
     async with pool.acquire() as conn:
         # Guardia de propiedad: el listing debe ser del realtor (no de otro agente).
+        # id::text (no id = $1): listing.id es UUID; comparar por texto evita un 500
+        # "invalid input"/cast si llega un id no-UUID (lead de zona scrapeada) y
+        # devuelve el 403 limpio de abajo.
         es_propio = await conn.fetchval(
-            "SELECT 1 FROM listing WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+            "SELECT 1 FROM listing WHERE id::text = $1 AND agent_id = $2 AND deleted_at IS NULL",
             req.listing_id, agent.id,
         )
         if not es_propio:

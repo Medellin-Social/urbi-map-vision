@@ -9,6 +9,8 @@ import {
   History, Flame, Clock, Phone, Mail, Check, KeyRound, Sun, ShieldCheck, TrainFront, BarChart2, Sparkles, Briefcase, User, AlertTriangle,
 } from "@/lib/icons";
 import { RealtorTourModal } from "@/components/RealtorTourModal";
+import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
+import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { PieChart, Pie, Cell } from "recharts";
@@ -23,6 +25,8 @@ import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
 import { formatCOP } from "@/lib/format";
 import { Name } from "@/lib/i18n";
+import { auth } from "@/lib/auth";
+import { CuentaTab, FavoritosTab } from "@/components/perfil/account-tabs";
 import {
   datosMinimosCompletos,
   realtorApi,
@@ -86,7 +90,7 @@ export const Route = createFileRoute("/realtor/dashboard")({
 // (falla AA texto normal); #0C7A45 da 5.4:1 → pasa AA. Usado en sub-nav/badges activos.
 const BRAND_DEEP = "#0C7A45";
 
-type Section = "inicio" | "listings" | "bandeja" | "mercado" | "herramientas" | "servicios";
+type Section = "inicio" | "listings" | "bandeja" | "mercado" | "herramientas" | "cuenta";
 
 // Navegación entre secciones desde cualquier hijo (p.ej. "Reportar un cierre" en
 // Mercado lleva a Mis listings).
@@ -103,9 +107,9 @@ const SECTIONS: { id: Section; label: string }[] = [
   // Componente (MercadoSection) se deja en el archivo por si se repurposea.
   { id: "herramientas", label: "Herramientas" },
   { id: "inicio",       label: "Resultados" },
-  // Servicios (perfil público, horario, zonas patrocinadas): config de cuenta, no
-  // herramienta de asesoría. Sección propia; antes era sub-tab de Herramientas.
-  { id: "servicios",    label: "Servicios" },
+  // Cuenta + Favoritos (movido desde /perfil): los suscriptores usan /perfil,
+  // los agentes su propia cuenta aquí dentro del dashboard.
+  { id: "cuenta",       label: "Cuenta" },
 ];
 
 // Deep-link: ids viejos de ?tab= → sección nueva (no romper enlaces del navbar/listing).
@@ -114,7 +118,8 @@ const TAB_TO_SECTION: Record<string, Section> = {
   listings: "listings",
   inbox: "bandeja", agenda: "bandeja",
   resultados: "inicio", inteligencia: "inicio",  // Mercado oculto → viejos deep-links caen en Inicio
-  simulador: "herramientas", comparador: "herramientas", config: "servicios",
+  simulador: "herramientas", comparador: "herramientas",
+  config: "cuenta", servicios: "cuenta",  // viejos deep-links de Servicios → Cuenta
 };
 
 // El viejo ?tab= también fija el sub-tab de la sección (p.ej. /realtor/dashboard?tab=comparador
@@ -190,7 +195,7 @@ function RealtorDashboardPage() {
         {section === "listings"     && <ListingsTab />}
         {section === "bandeja"      && <BandejaSection />}
         {section === "herramientas" && <HerramientasSection />}
-        {section === "servicios"    && <ConfiguracionTab />}
+        {section === "cuenta"       && <CuentaSection />}
       </main>
     </div>
     </GoToSection.Provider>
@@ -500,16 +505,28 @@ function HerramientasSection() {
     tabParam() === "simulador" ? "simulador" : "comparador");
   return (
     <div>
-      <SubNav
-        label="Herramientas"
-        value={sub}
-        onChange={setSub}
-        items={[
-          { id: "comparador", label: "Comparador" },
-          { id: "simulador", label: "Simulador" },
-        ]}
-      />
-      <p className="-mt-2 mb-5 text-[13px]" style={{ color: C.sub }}>
+      <RealtorToolsTourModal />
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <SubNav
+          label="Herramientas"
+          value={sub}
+          onChange={setSub}
+          items={[
+            { id: "comparador", label: "Comparador" },
+            { id: "simulador", label: "Simulador" },
+          ]}
+        />
+        <button
+          type="button"
+          data-tour="tools-tour-replay"
+          onClick={() => window.dispatchEvent(new CustomEvent("replay-tools"))}
+          className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold"
+          style={{ background: C.card, color: C.brand, border: `1px solid ${C.line}` }}
+        >
+          <Info size={14} /> Cómo funcionan
+        </button>
+      </div>
+      <p className="mb-5 text-[13px]" style={{ color: C.sub }}>
         {sub === "simulador" && "Proyecta la rentabilidad de una inversión en cualquier barrio para mostrársela a tu cliente."}
         {sub === "comparador" && "Pon hasta 4 barrios o listings lado a lado para comparar."}
       </p>
@@ -1647,6 +1664,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
   const [registrarInit, setRegistrarInit] = useState<RegistrarInit | null>(null);
   const [cerrandoListing, setCerrandoListing] = useState<MiListing | null>(null);
   const { data: misListings = [] } = useMisListings();
+  const goTo = useContext(GoToSection);
   const visitas = data.visitas;
 
   // Acciones del embudo tras el resultado de una visita (pasos siguientes):
@@ -1825,7 +1843,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
       )}
 
       {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
-      {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} />}
+      {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} onDone={() => goTo("listings")} />}
     </div>
   );
 }
@@ -1837,21 +1855,35 @@ function RegistrarVisitaModal({ onClose, initial }: { onClose: () => void; initi
   const dialogRef = useModalA11y(onClose);
   const crear = useCrearVisitaManual();
   const { data: listings = [] } = useMisListings();
-  const editables = listings.filter((l) => l.es_propio && l.estado !== "cerrado");
+  // Registrable = cualquier listing del realtor no cerrado. NO filtramos es_propio:
+  // el backend solo valida propiedad (agent_id), así que los listings que vienen de
+  // un lead (es_propio=false) también son válidos — antes quedaban fuera del combo.
+  const editables = listings.filter((l) => l.estado !== "cerrado");
   const esSeguimiento = !!(initial?.nombre || initial?.listingId);
+  // Preselección bloqueada: "Agendar otra visita" ya sabe el inmueble. Solo se fija
+  // si es uno de los listings propios registrables; si el lead era de zona scrapeada
+  // (no es un inmueble propio) no se puede registrar visita manual → se limpia para
+  // que el realtor elija uno válido (evita mandar un id inválido al backend).
+  const preListing = editables.find((l) => l.id === initial?.listingId);
   const [listingId, setListingId] = useState(initial?.listingId ?? "");
   const [nombre, setNombre] = useState(initial?.nombre ?? "");
   const [telefono, setTelefono] = useState(initial?.telefono ?? "");
-  const [fecha, setFecha] = useState("");
+  const [fecha, setFecha] = useState("");  // ISO (datetime) del picker
   const [estado, setEstado] = useState<"confirmada" | "realizada">("confirmada");
   const [resultado, setResultado] = useState<"interesado" | "oferta" | "descartado" | "">("");
   const [nota, setNota] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  const puedeEnviar = !!listingId && nombre.trim().length > 0 && !crear.isPending;
+  // Al cargar mis listings: si el id preseleccionado no es un propio registrable, límpialo.
+  useEffect(() => {
+    if (listingId && listings.length && !editables.some((l) => l.id === listingId)) setListingId("");
+  }, [listings.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Solo deja enviar con un inmueble propio válido → nunca manda un id scrapeado/ajeno.
+  const puedeEnviar = editables.some((l) => l.id === listingId) && nombre.trim().length > 0 && !crear.isPending;
 
   async function enviar() {
-    if (!listingId) { setErr("Elige a cuál de tus inmuebles."); return; }
+    if (!editables.some((l) => l.id === listingId)) { setErr("Elige a cuál de tus inmuebles."); return; }
     if (!nombre.trim()) { setErr("Escribe el nombre del comprador."); return; }
     setErr(null);
     try {
@@ -1859,7 +1891,7 @@ function RegistrarVisitaModal({ onClose, initial }: { onClose: () => void; initi
         listing_id: listingId,
         nombre: nombre.trim(),
         telefono: telefono.trim() || undefined,
-        fecha_visita: localInputToIso(fecha),
+        fecha_visita: fecha || undefined,
         estado,
         resultado: estado === "realizada" && resultado ? resultado : undefined,
         nota: nota.trim() || undefined,
@@ -1897,16 +1929,25 @@ function RegistrarVisitaModal({ onClose, initial }: { onClose: () => void; initi
           <div className="rounded-xl border p-4 sm:p-5" style={{ borderColor: C.line, background: C.card, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}>
             <div className="grid gap-3">
               <Field label="Inmueble">
-                <select value={listingId} onChange={(e) => setListingId(e.target.value)} className={edInputCls}>
-                  <option value="">Elige uno de tus inmuebles…</option>
-                  {editables.map((l) => <option key={l.id} value={l.id}>{l.titulo}{l.barrio ? ` · ${l.barrio}` : ""}</option>)}
-                </select>
+                {preListing ? (
+                  /* Seguimiento: el inmueble ya se conoce (misma visita) → fijo, no se elige. */
+                  <div className="flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm" style={{ borderColor: C.line, background: C.soft, color: C.ink }}>
+                    <Home className="h-4 w-4 shrink-0" style={{ color: C.brand }} />
+                    <span className="truncate">{preListing.titulo}{preListing.barrio ? ` · ${preListing.barrio}` : ""}</span>
+                    <span className="ml-auto shrink-0 text-[11px]" style={{ color: C.muted }}>mismo inmueble</span>
+                  </div>
+                ) : (
+                  <select value={listingId} onChange={(e) => setListingId(e.target.value)} className={edInputCls}>
+                    <option value="">Elige uno de tus inmuebles…</option>
+                    {editables.map((l) => <option key={l.id} value={l.id}>{l.titulo}{l.barrio ? ` · ${l.barrio}` : ""}</option>)}
+                  </select>
+                )}
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Nombre del comprador"><input value={nombre} maxLength={120} onChange={(e) => setNombre(e.target.value)} className={edInputCls} placeholder="Ej: Andrés Gómez" /></Field>
                 <Field label="Teléfono" hint="(opc.)"><input value={telefono} inputMode="tel" maxLength={40} onChange={(e) => setTelefono(e.target.value)} className={edInputCls} placeholder="300 000 0000" /></Field>
               </div>
-              <Field label="Fecha y hora" hint="(opc.)"><input type="datetime-local" value={fecha} onChange={(e) => setFecha(e.target.value)} className={edInputCls} /></Field>
+              <Field label="Fecha y hora" hint="(opc.)"><CalendarDateTimePicker value={fecha} onChange={setFecha} /></Field>
               <Field label="Estado">
                 <SegGroup value={estado} onChange={(v) => setEstado(v as "confirmada" | "realizada")} options={[{ v: "confirmada", l: "Agendada" }, { v: "realizada", l: "Ya la hice" }]} />
               </Field>
@@ -1985,19 +2026,6 @@ function leadPills(v: VisitaSolicitud): string[] {
   return out;
 }
 
-// ISO ⇆ valor de <input type="datetime-local"> (hora local, sin zona).
-function isoToLocalInput(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-function localInputToIso(val: string): string | undefined {
-  if (!val) return undefined;
-  const d = new Date(val);
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
-}
-
 function VisitaCard({
   visita: v,
   first,
@@ -2010,7 +2038,7 @@ function VisitaCard({
   onEstado: (estado: "confirmada" | "realizada" | "cancelada" | "no_asistio", opts?: { resultado?: "interesado" | "oferta" | "descartado"; fecha_visita?: string; nota?: string }) => void;
 }) {
   const [nota, setNota] = useState("");                               // #4: nota opcional del resultado
-  const [fechaEdit, setFechaEdit] = useState(() => isoToLocalInput(v.fecha_visita)); // #3: fecha acordada
+  const [fechaEdit, setFechaEdit] = useState(() => v.fecha_visita ?? ""); // #3: fecha acordada (ISO)
   const vencido = slaVencido(v);
   const fecha = v.fecha_visita
     ? new Date(v.fecha_visita).toLocaleString("es-CO", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
@@ -2116,20 +2144,16 @@ function VisitaCard({
             <div className="mt-3">
               {/* #3: fija/ajusta la fecha acordada al confirmar (prellena la propuesta) */}
               <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Fecha y hora acordada</label>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="datetime-local"
-                  value={fechaEdit}
-                  onChange={(e) => setFechaEdit(e.target.value)}
-                  className="rounded-lg border px-3 py-2 text-[13px]"
-                  style={{ borderColor: C.line, background: C.card, color: C.ink }}
-                />
-                <button onClick={() => onEstado("confirmada", { fecha_visita: localInputToIso(fechaEdit) })} disabled={pending} className={`${btn} font-bold text-white`} style={{ background: C.brand }}>
-                  <Check className="mr-1 h-3.5 w-3.5" /> Confirmar visita
-                </button>
-                <button onClick={() => onEstado("cancelada")} disabled={pending} className={btn} style={ghost}>
-                  Cancelar
-                </button>
+              <div className="flex flex-col gap-2">
+                <CalendarDateTimePicker value={fechaEdit} onChange={setFechaEdit} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button onClick={() => onEstado("confirmada", { fecha_visita: fechaEdit || undefined })} disabled={pending} className={`${btn} font-bold text-white`} style={{ background: C.brand }}>
+                    <Check className="mr-1 h-3.5 w-3.5" /> Confirmar visita
+                  </button>
+                  <button onClick={() => onEstado("cancelada")} disabled={pending} className={btn} style={ghost}>
+                    Cancelar
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -2487,7 +2511,7 @@ function CierreErr({ msg }: { msg: string }) {
   return <p className="mt-1 flex items-center gap-1 text-[11px]" style={{ color: C.bad }}><XCircle className="h-3 w-3 shrink-0" />{msg}</p>;
 }
 
-function CerrarVendidoModal({ listing, onClose }: { listing: MiListing; onClose: () => void }) {
+function CerrarVendidoModal({ listing, onClose, onDone }: { listing: MiListing; onClose: () => void; onDone?: () => void }) {
   const cerrar = useCerrarListing();
   const dialogRef = useModalA11y(onClose);
   const [precio, setPrecio] = useState("");
@@ -2532,6 +2556,7 @@ function CerrarVendidoModal({ listing, onClose }: { listing: MiListing; onClose:
         },
       });
       onClose();
+      onDone?.();  // p.ej. desde la agenda: tras reportar la venta, ir a Mis listings
     } catch {
       /* el hook ya hace toast.error */
     }
@@ -2784,6 +2809,16 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
           <span className="mr-auto text-[11px]" style={{ color: C.muted }}>Actualizado {relativeTime(l.updated_at)}</span>
           {l.estado !== "cerrado" && (
             <RowAction onClick={onEditar} disabled={busy} variant="primary" title="Editar la ficha completa">Editar</RowAction>
+          )}
+          {l.estado === "publicado" && l.map_id != null && (
+            <a
+              href={`/map?listing=${l.map_id}`}
+              title="Ver este listing en el mapa, donde está ubicado"
+              className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11.5px] font-semibold transition hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+              style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}
+            >
+              <MapPinned className="h-3.5 w-3.5" /> Ver en el mapa
+            </a>
           )}
           {l.estado === "publicado" && (
             <RowAction onClick={onPausar} disabled={busy} title="Ocultar temporalmente este listing">Pausar</RowAction>
@@ -3268,6 +3303,38 @@ function relativeTime(iso: string): string {
 
 // ── Horario / disponibilidad del agente (slots de visita, sin Google) ─────────
 // ══ TAB 6: Configuración — horario de visitas + zonas patrocinadas ═════════════
+
+// ── Sección: Cuenta (Cuenta + Favoritos, reusadas de /perfil) ─────────────────
+function CuentaSection() {
+  const [sub, setSub] = useState<"cuenta" | "favoritos">("cuenta");
+  // Usuario de auth (no el perfil de realtor): CuentaTab/FavoritosTab operan
+  // sobre la cuenta logueada. Mismo patrón de sync que /perfil.
+  const [user, setUser] = useState(() => auth.get());
+  useEffect(() => {
+    const sync = () => setUser(auth.get());
+    window.addEventListener("medellin-social:user", sync);
+    return () => window.removeEventListener("medellin-social:user", sync);
+  }, []);
+  if (!user) return null;
+
+  return (
+    <section className="perfil-light">
+      <div className="mb-5">
+        <FilterTabs
+          label="Cuenta"
+          value={sub}
+          onChange={setSub}
+          options={[
+            { v: "cuenta", label: "Cuenta" },
+            { v: "favoritos", label: "Favoritos" },
+          ]}
+        />
+      </div>
+      {sub === "cuenta" && <CuentaTab user={user} />}
+      {sub === "favoritos" && <FavoritosTab user={user} />}
+    </section>
+  );
+}
 
 type ConfigSub = "perfil" | "horario" | "zonas";
 

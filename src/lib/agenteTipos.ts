@@ -41,6 +41,21 @@ export const AGENTE_TIPO_STYLE: Record<AgenteTipo, { bg: string; fg: string; bor
   casa:      { bg: "#FFFFFF", fg: "#1A1A1A", border: "#1A1A1A" },
 };
 
+/** Preferente: barrio vs comuna comparten la familia dorada (misma distinción del
+ *  programa) pero se diferencian por intensidad — comuna es el tier más alto (5× el
+ *  precio del barrio) y va en oro pleno, más llamativo; barrio en ámbar suave. */
+export const PREFERENTE_STYLE: Record<"barrio" | "comuna", { bg: string; fg: string; border: string }> = {
+  barrio: { bg: "#FEF4D6", fg: "#7A5A00", border: "#EBC868" },
+  comuna: { bg: "#FCD116", fg: "#3D3000", border: "#E0B800" },
+};
+
+/** Estilo de insignia por tipo; para `preferred` con zona conocida usa el color por
+ *  nivel (barrio/comuna). Único punto de verdad del color — todos los render pasan por acá. */
+export function tipoStyle(tipo: AgenteTipo, nivel?: string): { bg: string; fg: string; border: string } {
+  if (tipo === "preferred" && (nivel === "barrio" || nivel === "comuna")) return PREFERENTE_STYLE[nivel];
+  return AGENTE_TIPO_STYLE[tipo];
+}
+
 export type ZonaPreferente = { nivel: "barrio" | "comuna" | string; nombre: string };
 
 export function agenteTipoLabel(t: AgenteTipo, lang: string): string {

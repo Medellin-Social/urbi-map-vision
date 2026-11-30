@@ -30,13 +30,11 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 leads_router = APIRouter()
 
-Producto = Literal["registro", "cert_cuota", "cert_mensual", "cert_ilimitado", "anuncio"]
+# Único cobro del programa: la certificación ($99 único). Registro y anuncios son
+# gratis; lo preferente de barrio/comuna se cobra en otro servicio (realtor_preferido).
+Producto = Literal["cert_cuota"]
 _LINK_ENV = {
-    "registro": "GHL_LINK_REGISTRO",
     "cert_cuota": "GHL_LINK_CERT_CUOTA",
-    "cert_mensual": "GHL_LINK_CERT_MENSUAL",
-    "cert_ilimitado": "GHL_LINK_CERT_ILIMITADO",
-    "anuncio": "GHL_LINK_ANUNCIO",
 }
 APP_URL = os.getenv("APP_URL", "https://medellin.social")
 
@@ -56,7 +54,7 @@ def _https(v: Optional[str]) -> Optional[str]:
 
 async def _agente(user: dict, pool, exigir_activo: bool = False) -> dict:
     row = await pool.fetchrow(
-        "SELECT id::text AS id, email, nombre, estado::text AS estado, registro_pagado_at "
+        "SELECT id::text AS id, email, nombre, estado::text AS estado "
         "FROM agent WHERE usuario_id = $1", user.get("id"))
     if not row:
         raise HTTPException(status_code=403, detail="No eres agente")
@@ -101,11 +99,7 @@ class CheckoutIn(BaseModel):
 
 
 def _validar_checkout(producto: str, ag: dict, est: dict, listing_url: Optional[str]) -> None:
-    """Reglas de orden del flujo (el doc: mostrar cargos solo cuando aplican)."""
-    if producto == "registro":
-        if est["registro_pagado_at"]:
-            raise HTTPException(status_code=409, detail="Tu registro ya está pagado")
-        return
+    """Reglas de orden del flujo. Único cobro: la certificación ($99 único)."""
     if ag["estado"] != "activo":
         raise HTTPException(status_code=403, detail="Tu cuenta de agente debe estar aprobada para este pago")
     if producto == "cert_cuota":
@@ -113,15 +107,6 @@ def _validar_checkout(producto: str, ag: dict, est: dict, listing_url: Optional[
             raise HTTPException(status_code=409, detail="Primero envía tu solicitud de certificación")
         if est["cert_cuota_pagada_at"]:
             raise HTTPException(status_code=409, detail="La tarifa de certificación ya está pagada")
-    if producto in ("cert_mensual", "cert_ilimitado") and not est["certificacion"]:
-        raise HTTPException(status_code=409, detail="Primero envía tu solicitud de certificación")
-    if producto == "anuncio":
-        rep = next((r for r in est["representaciones"] if r["listing_url"] == listing_url
-                    and r["estado"] in ("solicitado", "aprobado")), None)
-        if not rep:
-            raise HTTPException(status_code=409, detail="Primero solicita la vinculación de ese anuncio")
-        if rep["cobertura"] != "ninguna":
-            raise HTTPException(status_code=409, detail="Ese anuncio ya tiene cobertura")
 
 
 @router.post("/checkout")
@@ -242,8 +227,6 @@ async def solicitar_representacion(request: Request, body: RepresentacionIn,
     """El agente solicita aparecer como representante de un anuncio. Queda 'solicitado'
     hasta que el equipo verifique la relación (el doc: evitar reclamaciones no autorizadas)."""
     ag = await _agente(user, pool, exigir_activo=True)
-    if not ag["registro_pagado_at"]:
-        raise HTTPException(status_code=403, detail="Completa el pago de tu registro antes de vincular anuncios")
     url = await _resolver_listing_url(pool, body.listing_id, body.listing_url)
     async with pool.acquire() as conn:
         async with conn.transaction():

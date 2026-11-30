@@ -19,9 +19,7 @@ async def ctx(client, monkeypatch):
     pool = get_pool()
     tag = uuid.uuid4().hex[:8]
     monkeypatch.setenv("ENABLE_SIMULATED_PAYMENTS", "1")
-    for k in ("GHL_LINK_REGISTRO", "GHL_LINK_CERT_CUOTA", "GHL_LINK_CERT_MENSUAL",
-              "GHL_LINK_CERT_ILIMITADO", "GHL_LINK_ANUNCIO"):
-        monkeypatch.delenv(k, raising=False)
+    monkeypatch.delenv("GHL_LINK_CERT_CUOTA", raising=False)  # único producto cobrable
     pw = bcrypt.hashpw(ADMIN_PW.encode(), bcrypt.gensalt()).decode()
     uid = await pool.fetchval(
         "INSERT INTO usuarios (email, password_hash, email_verificado) VALUES ($1, 'x', true) RETURNING id",
@@ -62,26 +60,25 @@ async def test_flujo_completo(client, ctx):
     assert len(urls) >= 7, "la DB local necesita anuncios en staging.stg_listings_unificado"
     pre = "/api/v1/agent-program"
 
-    # 1) pendiente: solo puede pagar registro
+    # 1) cuenta pendiente: aún no puede pagar certificación; registro ya no es cobrable
     r = await client.post(f"{pre}/checkout", json={"producto": "cert_cuota"})
     assert r.status_code == 403
-    await _pagar(client, "registro")
     r = await client.post(f"{pre}/checkout", json={"producto": "registro"})
-    assert r.status_code == 409  # no se cobra dos veces
+    assert r.status_code == 422  # registro es gratis — producto inválido
 
-    # 2) admin aprueba la cuenta
+    # 2) cuenta activa → registrado gratis
     await pool.execute("UPDATE agent SET estado = 'activo' WHERE id = $1::uuid", aid)
     est = (await client.get(f"{pre}/mi-estado")).json()
-    assert est["registrado"] is True and est["precios_usd"]["registro"] == 25
+    assert est["registrado"] is True and est["precios_usd"]["cert_cuota"] == 99
 
-    # 3) vincular 6 anuncios
+    # 3) vincular anuncios: gratis e ilimitado (6 sin tope ni cargo)
     for u in urls[:6]:
         r = await client.post(f"{pre}/representacion", json={"listing_url": u, "relacion": "Exclusiva de venta"})
         assert r.status_code == 201, r.text
     r = await client.post(f"{pre}/representacion", json={"listing_url": urls[0], "relacion": "otra vez"})
     assert r.status_code == 409
 
-    # 4) certificación: solicitud → evidencia → admin aprueba → pagos → insignia
+    # 4) certificación: solicitud → evidencia → admin aprueba → cuota única → insignia
     r = await client.post(f"{pre}/certificacion", json={"anios_experiencia": 6, "n_transacciones": 40,
                                                          "documentos": ["https://drive.example.com/cv"]})
     assert r.status_code == 201 and "Solicitud recibida" in r.json()["mensaje"]
@@ -98,20 +95,11 @@ async def test_flujo_completo(client, ctx):
         r = await client.post(f"{pre}/admin/certificaciones/{cid}/resolver",
                               json={"campo": campo, "decision": "aprobado", "password": ADMIN_PW})
         assert r.status_code == 200, r.text
-    assert r.json()["certificado"] is False  # sin pagos no hay insignia
-    await _pagar(client, "cert_cuota")
-    res = await _pagar(client, "cert_mensual")
-    assert res["certificado"] is True
+    assert r.json()["certificado"] is False  # sin pagar la cuota no hay insignia
+    res = await _pagar(client, "cert_cuota")
+    assert res["certificado"] is True  # cuota única $99, sin plan mensual
 
-    # 5) cobertura: 5 incluidos, el 6º pide $5
-    est = (await client.get(f"{pre}/mi-estado")).json()
-    assert est["cupos_usados"] == 5 and est["anuncios_sin_cobertura"] == 1
-    sexto = next(x for x in est["representaciones"] if x["cobertura"] == "ninguna")["listing_url"]
-    await _pagar(client, "anuncio", sexto)
-    est = (await client.get(f"{pre}/mi-estado")).json()
-    assert est["anuncios_sin_cobertura"] == 0
-
-    # 6) admin aprueba la representación; un segundo agente no puede tomar el mismo anuncio
+    # 5) admin aprueba la representación; un segundo agente no puede tomar el mismo anuncio
     reps = (await client.get(f"{pre}/admin/representaciones")).json()
     mia = next(x for x in reps if x["agent_id"] == aid)
     r = await client.post(f"{pre}/admin/representaciones/{mia['id']}/resolver", json={"decision": "aprobado"})
@@ -119,7 +107,7 @@ async def test_flujo_completo(client, ctx):
     r = await client.post(f"{pre}/admin/representaciones/{mia['id']}/resolver", json={"decision": "aprobado"})
     assert r.status_code == 404
 
-    # 7) el anuncio muestra al representante; el directorio lo lista como certificado
+    # 6) el anuncio muestra al representante; el directorio lo lista como certificado
     map_id = await pool.fetchval("SELECT ('x'||substr(md5($1::text),1,8))::bit(32)::int", mia["listing_url"])
     r = await client.get(f"/api/v1/listings/{map_id}/agente")
     rep = r.json()["representante"]
@@ -148,7 +136,8 @@ async def test_registro_con_agencia(client, ctx, monkeypatch):
             "anios_experiencia": 4, "zonas_servicio": ["Laureles", "El Poblado"],
             "agencia_tipo": "agencia", "agencia_nombre": f"Agencia {ctx['tag']}"})
         assert r.status_code == 200, r.text
-        assert r.json()["estado"] == "pendiente"
+        # Registro gratis: con el correo verificado la cuenta queda activa al instante.
+        assert r.json()["estado"] == "activo"
         row = await pool.fetchrow(
             "SELECT a.bio, a.zonas_servicio, ag.nombre, ag.verificada FROM agent a "
             "JOIN agency_member am ON am.agent_id = a.id JOIN agency ag ON ag.id = am.agency_id "

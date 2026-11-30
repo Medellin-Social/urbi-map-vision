@@ -12,7 +12,9 @@ import { auth } from "@/lib/auth";
 import { MAPBOX_TOKEN } from "@/lib/mapboxToken";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { BarrioEstimador } from "@/components/BarrioEstimador";
+import { CalendarDatePicker } from "@/components/CalendarDatePicker";
 import { K as TOKENS } from "@/design/tokens";
+import { PublicarTourModal } from "@/components/PublicarTourModal";
 
 export const Route = createFileRoute("/publicar")({
   component: PublicarRoot,
@@ -953,12 +955,10 @@ function Step2({
             </Field>
           </div>
           <Field label="Disponible desde" hint="(opcional)" info="La fecha a partir de la cual se puede habitar. Clave para quien necesita mudarse pronto.">
-            <input
-              type="date"
-              className={inputCls}
-              style={inputStyle}
+            <CalendarDatePicker
               value={data.disponible_desde}
-              onChange={(e) => setData({ disponible_desde: e.target.value })}
+              onChange={(v) => setData({ disponible_desde: v })}
+              placeholder="Elige una fecha"
             />
           </Field>
           <Field label="Requisitos para arrendar" info="Codeudor, fiador o seguro: decirlo de entrada ahorra tiempo y filtra interesados serios.">
@@ -1624,7 +1624,7 @@ function Step4({
 
 // ── Success screens ────────────────────────────────────────────────────────────
 
-function SuccessAgente({ listingId: _listingId }: { listingId: string }) {
+function SuccessAgente({ listingId: _listingId, mapId }: { listingId: string; mapId: number | null }) {
   return (
     <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }}>
       <div style={{ fontSize: 52, marginBottom: 16 }}>✅</div>
@@ -1635,15 +1635,17 @@ function SuccessAgente({ listingId: _listingId }: { listingId: string }) {
         Ya aparece en el mapa de Medellín Social con tu badge de agente verificado.
       </p>
       <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-        <Link
-          to="/map"
+        {/* href plano (no <Link>): /map lee ?listing= de window.location, no de search
+            tipado; vuela al pin del inmueble recién publicado. */}
+        <a
+          href={mapId != null ? `/map?listing=${mapId}` : "/map"}
           style={{
             background: K.teal, color: "#fff", padding: "11px 24px",
             borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none",
           }}
         >
           Ver en el mapa →
-        </Link>
+        </a>
         <Link
           to="/publicar"
           style={{
@@ -1651,6 +1653,37 @@ function SuccessAgente({ listingId: _listingId }: { listingId: string }) {
             borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none",
             border: `1.5px solid ${K.teal}`,
           }}
+          onClick={() => window.location.reload()}
+        >
+          Publicar otra →
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// Dueño directo (sin realtor): se publica de una. Mismo CTA de mapa que el agente,
+// pero con copy de "directo con el dueño".
+function SuccessDirecto({ listingId: _listingId, mapId }: { listingId: string; mapId: number | null }) {
+  return (
+    <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }}>
+      <div style={{ fontSize: 52, marginBottom: 16 }}>🏡</div>
+      <h2 style={{ fontFamily: K.serif, color: K.ink, fontSize: "1.5rem", fontWeight: 800, marginBottom: 12 }}>
+        Tu propiedad ya está en el mapa
+      </h2>
+      <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 28 }}>
+        Aparece como <strong>“Directo con el dueño”</strong> con tu contacto. No participa ningún realtor.
+      </p>
+      <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+        <a
+          href={mapId != null ? `/map?listing=${mapId}` : "/map"}
+          style={{ background: K.teal, color: "#fff", padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none" }}
+        >
+          Ver en el mapa →
+        </a>
+        <Link
+          to="/publicar"
+          style={{ background: "#fff", color: K.teal, padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none", border: `1.5px solid ${K.teal}` }}
           onClick={() => window.location.reload()}
         >
           Publicar otra →
@@ -1926,7 +1959,7 @@ function PublicarPage() {
   const [photos, setPhotos]   = useState<PhotoEntry[]>([]);
   const [error, setError]     = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [done, setDone]       = useState<{ id: string; es_agente: boolean } | null>(null);
+  const [done, setDone]       = useState<{ id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean } | null>(null);
   const [esAgente, setEsAgente] = useState(false);
 
   const setData = (p: Partial<FormData>) => setFormRaw((f) => ({ ...f, ...p }));
@@ -1946,9 +1979,9 @@ function PublicarPage() {
 
   if (!user) return <NotLoggedIn />;
   if (done) {
-    return done.es_agente
-      ? <SuccessAgente listingId={done.id} />
-      : <SuccessPropietario listingId={done.id} />;
+    if (done.es_agente) return <SuccessAgente listingId={done.id} mapId={done.map_id ?? null} />;
+    if (done.directo)   return <SuccessDirecto listingId={done.id} mapId={done.map_id ?? null} />;
+    return <SuccessPropietario listingId={done.id} />;
   }
 
   const next = () => {
@@ -2083,7 +2116,7 @@ function PublicarPage() {
         throw new Error((body as { detail?: string }).detail ?? `Error ${res.status}`);
       }
 
-      const result = await res.json() as { id: string; es_agente: boolean };
+      const result = await res.json() as { id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean };
       setDone(result);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Error al publicar. Intenta de nuevo.";
@@ -2101,6 +2134,7 @@ function PublicarPage() {
 
   return (
     <div style={{ background: K.paper, minHeight: "100dvh", padding: "0 0 60px" }}>
+      <PublicarTourModal />
       {/* Header */}
       <div
         style={{
@@ -2144,10 +2178,12 @@ function PublicarPage() {
 
       {/* Form + vista previa en vivo */}
       <div className="mx-auto" style={{ maxWidth: 1040, padding: "32px 24px" }}>
-        <StepperBar step={step} />
+        <div data-tour="publicar-stepper">
+          <StepperBar step={step} />
+        </div>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-7 lg:items-start">
-        <div className="min-w-0">
+        <div className="min-w-0" data-tour="publicar-form">
 
         {!esAgente && user?.plan !== "pro" && user?.plan !== "agente" && (
           <div
@@ -2271,6 +2307,7 @@ function PublicarPage() {
           )}
 
           <div
+            data-tour="publicar-nav"
             style={{
               display: "flex",
               gap: 12,

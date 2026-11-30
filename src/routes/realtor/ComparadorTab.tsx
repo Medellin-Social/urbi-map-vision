@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useBarriosComunas, useBarriosPorComuna, useComparar } from "@/hooks/useBarrios";
 import { useMisListings, useCrearVista } from "@/hooks/useRealtorDashboard";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
-import { TabInmuebles, ComparisonTable, type ComparadorListing } from "@/routes/comparador";
+import { TabInmuebles, ComparisonTable, TableRow, SectionHeader, type ComparadorListing } from "@/routes/comparador";
 import type { Neighborhood } from "@/lib/adapters";
 import { C, fmtCOP, fmtCOPd, Card } from "./_kit";
 import { VistasTabla } from "./-VistasTabla";
@@ -36,42 +36,53 @@ const GRUPOS: { id: "negocio" | "zona"; label: string }[] = [
   { id: "zona", label: "📍 Precio & zona" },
 ];
 
-// Una métrica con barras por ítem; reusada en barrio y mis-listings.
-// compact = caja más chica (menos padding, barras finas) para mis-listings.
-function MetricCard({ label, vals, fmtVal, higherBetter, compact }: {
-  label: string; vals: { nombre: string; v: number | null }[]; fmtVal: (v: number) => string; higherBetter: boolean; compact?: boolean;
+// Comparación por barrio en la MISMA tabla que "Por listing" (reusa TableRow /
+// SectionHeader de comparador.tsx): columna de métrica fija a la izquierda, una
+// columna por barrio, resaltado de "mejor valor". Filas = métricas de barrio.
+function BarrioComparisonTable({ sel, comp }: {
+  sel: { id: number; nombre: string }[];
+  comp: Neighborhood[];
 }) {
-  const nums = vals.map((x) => x.v).filter((x): x is number => x != null);
-  const max = Math.max(...nums, 1);
-  const best = nums.length ? (higherBetter ? Math.max(...nums) : Math.min(...nums)) : null;
-  const rows = (
-    <div className="flex flex-col gap-1.5">
-      {vals.map((x, i) => {
-        const w = x.v == null ? 0 : Math.max(5, (x.v / max) * 100);
-        const isBest = x.v != null && x.v === best;
-        return (
-          <div key={i} className="flex items-center gap-2">
-            <div className={`${compact ? "w-16 text-[10.5px]" : "w-24 text-[11.5px]"} shrink-0 truncate`} style={{ color: C.sub }} title={x.nombre}>{x.nombre}</div>
-            <div className={`${compact ? "h-4" : "h-6"} flex-1 overflow-hidden rounded`} style={{ background: C.soft }}>
-              <div className="h-full rounded" style={{ width: `${w}%`, background: C.cat[i % C.cat.length], opacity: isBest ? 1 : 0.55 }} />
-            </div>
-            <div className={`${compact ? "w-16 text-[11px]" : "w-24 text-[12px]"} shrink-0 text-right font-semibold tabular-nums`} style={{ color: isBest ? C.brand : C.ink }}>
-              {x.v == null ? "—" : fmtVal(x.v)}{isBest && " ★"}
-            </div>
-          </div>
-        );
-      })}
+  const n = sel.length;
+  const nFor = (id: number) => comp.find((x) => x.id === id) ?? null;
+  return (
+    <div className="rounded-2xl" style={{ border: "1px solid #E7E2D6", background: "#FFFFFF", boxShadow: "0 18px 40px -16px rgba(17,20,24,.28), 0 3px 10px rgba(17,20,24,.06)" }}>
+      <div className="overflow-x-auto rounded-2xl">
+        <table className="w-full min-w-[520px] text-sm" style={{ background: "#FFFFFF" }}>
+          <thead>
+            <tr style={{ borderBottom: "1px solid #EFEADF" }}>
+              <th className="sticky left-0 z-[2] py-3 pl-4 pr-4 text-left align-middle" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF", minWidth: 150 }}>
+                <div className="text-[13px] font-bold" style={{ color: "#111418" }}>Comparativa</div>
+                <div className="mt-0.5 text-[11px]" style={{ color: "#6E726E" }}>{n} barrio{n !== 1 ? "s" : ""}</div>
+                <div className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: "#0A5C36" }}>
+                  <span className="h-2 w-2 rounded-full" style={{ background: "#0F8A4F" }} /> Mejor valor
+                </div>
+              </th>
+              {sel.map((s, i) => (
+                <th key={s.id} className="px-3 pb-3 pt-3 text-left align-top font-normal" style={{ width: 160 }}>
+                  <div className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: C.cat[i % C.cat.length] }} />
+                    <span className="truncate text-[12.5px] font-bold" style={{ color: "#111418" }} title={s.nombre}>{s.nombre}</span>
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {GRUPOS.map((g) => (
+              <Fragment key={g.id}>
+                <SectionHeader label={g.label} colSpan={n + 1} />
+                {METRICS.filter((m) => m.grupo === g.id).map((m) => (
+                  <TableRow key={m.key} label={m.label} dir={m.higherBetter ? "↑" : "↓"} fmt={m.fmtVal}
+                    vals={sel.map((s) => { const nb = nFor(s.id); return nb ? m.get(nb) : null; })} />
+                ))}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
-  if (compact) {
-    return (
-      <div className="rounded-xl p-3.5" style={{ background: C.card, border: `1px solid ${C.line}`, boxShadow: "0 6px 16px -10px rgba(17,20,24,.25), 0 1px 2px rgba(17,20,24,.04)" }}>
-        <div className="mb-2.5 text-[11px] font-semibold tracking-tight" style={{ color: C.ink }}>{label}</div>
-        {rows}
-      </div>
-    );
-  }
-  return <Card title={label}>{rows}</Card>;
 }
 
 function Pills<T extends string>({ value, onChange, items }: {
@@ -214,17 +225,10 @@ function BarrioCompare() {
       ) : comp && comp.length > 0 ? (
         <div className="flex flex-col gap-6">
           <RentaCortaPotCard sel={sel} comp={comp} />
-          {GRUPOS.map((g) => (
-            <div key={g.id}>
-              <div className="mb-2 text-[12px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>{g.label}</div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {METRICS.filter((m) => m.grupo === g.id).map((m) => (
-                  <MetricCard key={m.key} label={m.label} higherBetter={m.higherBetter} fmtVal={m.fmtVal}
-                    vals={sel.map((s) => { const n = comp.find((x) => x.id === s.id); return { nombre: s.nombre, v: n ? m.get(n) : null }; })} />
-                ))}
-              </div>
-            </div>
-          ))}
+          {/* Misma tabla que "Por listing" (ComparisonTable): columna de métrica fija,
+              una columna por barrio, "mejor valor" resaltado. Las métricas son las de
+              barrio (yield/seguridad/verde…), no las de inmueble. */}
+          <BarrioComparisonTable sel={sel} comp={comp} />
         </div>
       ) : (
         <div className="py-10 text-center text-[13px]" style={{ color: C.muted }}>Cargando comparación…</div>

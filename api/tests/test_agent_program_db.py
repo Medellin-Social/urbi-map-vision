@@ -1,4 +1,5 @@
-"""Programa de agentes contra DB real (migración 0131). Corre con: pytest -m require_db"""
+"""Programa de agentes contra DB real. Registro y anuncios son gratis; el único
+cobro es la certificación ($99 único). Corre con: pytest -m require_db"""
 import asyncio
 import os
 import uuid
@@ -16,77 +17,67 @@ def run(c):
 
 
 async def _with_agent(fn):
+    # Un agente ACTIVO exige usuario_id (chk_agent_activo_requires_usuario, migr 0045),
+    # así que creamos y enlazamos un usuario para poder activar la cuenta en los tests.
     pool = await asyncpg.create_pool(os.environ["DATABASE_URL"], min_size=1, max_size=2)
     email = f"test-prog-{uuid.uuid4().hex[:8]}@example.com"
+    uid = None
     try:
+        uid = await pool.fetchval(
+            "INSERT INTO usuarios (email, password_hash, email_verificado) VALUES ($1, 'x', true) RETURNING id", email)
         aid = await pool.fetchval(
-            "INSERT INTO agent (email, nombre, telefono) VALUES ($1, 'Test Prog', '3000000000') RETURNING id::text",
-            email)
+            "INSERT INTO agent (usuario_id, email, nombre, telefono) VALUES ($1, $2, 'Test Prog', '3000000000') RETURNING id::text",
+            uid, email)
         return await fn(pool, aid)
     finally:
         await pool.execute("DELETE FROM agent WHERE email = $1", email)
+        if uid is not None:
+            await pool.execute("DELETE FROM usuarios WHERE id = $1", uid)
         await pool.close()
 
 
-def test_registro_idempotente_por_pago_ref():
+def test_cert_cuota_idempotente_por_pago_ref():
     async def fn(pool, aid):
-        r1 = await svc.procesar_pago(pool, aid, "registro", "ref-reg-" + aid)
-        r2 = await svc.procesar_pago(pool, aid, "registro", "ref-reg-" + aid)
+        r1 = await svc.procesar_pago(pool, aid, "cert_cuota", "ref-cert-" + aid)
+        r2 = await svc.procesar_pago(pool, aid, "cert_cuota", "ref-cert-" + aid)
         n = await pool.fetchval("SELECT count(*) FROM agent_program_pago WHERE agent_id = $1::uuid", aid)
-        pagado = await pool.fetchval("SELECT registro_pagado_at IS NOT NULL FROM agent WHERE id = $1::uuid", aid)
+        pagado = await pool.fetchval("SELECT cert_cuota_pagada_at IS NOT NULL FROM agent WHERE id = $1::uuid", aid)
         return r1["accion"], r2["accion"], n, pagado
     assert run(_with_agent(fn)) == ("aplicado", "duplicado", 1, True)
 
 
 def test_pago_no_certifica_sin_evaluacion():
+    # Pagar la cuota sin examen+revisión aprobados NO otorga la insignia.
     async def fn(pool, aid):
-        await svc.procesar_pago(pool, aid, "cert_cuota", f"c-{aid}")
-        r = await svc.procesar_pago(pool, aid, "cert_mensual", f"m-{aid}")
+        r = await svc.procesar_pago(pool, aid, "cert_cuota", f"c-{aid}")
         return r["certificado"]
     assert run(_with_agent(fn)) is False
 
 
-def test_certificado_con_todo_y_vence_sin_plan():
+def test_certificado_con_cuota_y_evaluacion():
+    # Examen + revisión aprobados + cuota pagada → insignia activa (sin plan mensual).
     async def fn(pool, aid):
         await pool.execute(
             "INSERT INTO agent_certificacion (agent_id, anios_experiencia, n_transacciones, examen_estado, "
             "revision_estado) VALUES ($1::uuid, 5, 20, 'aprobado', 'aprobado')", aid)
-        await svc.procesar_pago(pool, aid, "cert_cuota", f"c-{aid}")
-        r = await svc.procesar_pago(pool, aid, "cert_mensual", f"m-{aid}")
-        # plan vence → el cron baja la insignia
-        await pool.execute("UPDATE agent SET cert_plan_vence = now() - interval '1 day' WHERE id = $1::uuid", aid)
-        async with pool.acquire() as conn:
-            await svc.vencer_planes(conn)
-        despues = await pool.fetchval("SELECT certificado FROM agent WHERE id = $1::uuid", aid)
-        return r["certificado"], despues
-    assert run(_with_agent(fn)) == (True, False)
+        r = await svc.procesar_pago(pool, aid, "cert_cuota", f"c-{aid}")
+        return r["certificado"]
+    assert run(_with_agent(fn)) is True
 
 
-def test_cinco_incluidos_sexto_pide_pago():
+def test_registrado_con_cuenta_activa_sin_pago():
+    # El registro es gratis: con la cuenta activa, mi_estado.registrado = True sin pagar nada.
     async def fn(pool, aid):
-        for i in range(6):
-            await pool.execute(
-                "INSERT INTO listing_representacion (listing_url, agent_id, estado, created_at) "
-                "VALUES ($1, $2::uuid, 'aprobado', now() + make_interval(secs => $3))",
-                f"https://ej.test/{aid}/{i}", aid, i)
-        await svc.procesar_pago(pool, aid, "cert_mensual", f"m-{aid}")
-        cob = [r["cobertura"] for r in await pool.fetch(
-            "SELECT cobertura FROM listing_representacion WHERE agent_id = $1::uuid ORDER BY created_at", aid)]
-        await svc.procesar_pago(pool, aid, "anuncio", f"a-{aid}", listing_url=f"https://ej.test/{aid}/5")
-        sexto = await pool.fetchval(
-            "SELECT cobertura FROM listing_representacion WHERE listing_url = $1", f"https://ej.test/{aid}/5")
-        await svc.procesar_pago(pool, aid, "cert_ilimitado", f"u-{aid}")
-        todos = {r["cobertura"] for r in await pool.fetch(
-            "SELECT cobertura FROM listing_representacion WHERE agent_id = $1::uuid", aid)}
-        return cob, sexto, todos
-    cob, sexto, todos = run(_with_agent(fn))
-    assert cob == ["incluido"] * 5 + ["ninguna"]
-    assert sexto == "pago"
-    assert todos == {"ilimitado", "pago"}
+        await pool.execute("UPDATE agent SET estado = 'activo' WHERE id = $1::uuid", aid)
+        async with pool.acquire() as conn:
+            est = await svc.mi_estado(conn, aid)
+        return est["registrado"]
+    assert run(_with_agent(fn)) is True
 
 
-def test_producto_invalido():
-    with pytest.raises(svc.ProgramError):
-        svc.validar_producto("gratis")
-    with pytest.raises(svc.ProgramError):
-        svc.validar_producto("anuncio")
+def test_productos_removidos_invalidos():
+    # Único producto cobrable: cert_cuota. Registro y anuncios son gratis.
+    for p in ("gratis", "registro", "anuncio", "cert_mensual", "cert_ilimitado"):
+        with pytest.raises(svc.ProgramError):
+            svc.validar_producto(p)
+    svc.validar_producto("cert_cuota")  # no lanza
