@@ -576,12 +576,12 @@ export function MapView({
       clearTimeout(failTimer);
       setMapFailed(false);
       map.resize();
-      // Punto azul "dónde estoy" al entrar (estilo Google Maps). Se dispara siempre en
-      // la vista default; maxBounds (abajo) impide que el mapa salga del Valle, así que
-      // un GPS lejano (inversionista exterior) no deja el mapa vacío — solo no se ve el
-      // punto. El navegador pide permiso; si lo niega, queda el botón de ubicación.
-      // GeolocateControl ya está en el mapa (addControl arriba) → trigger() es seguro acá.
-      if (fitValleRef.current) {
+      // Punto azul "dónde estoy" al entrar a /map (estilo Google Maps). SOLO en el mapa
+      // interactivo (fitValle=false); en el hero del home (fitValle=true) NO pedimos GPS.
+      // maxBounds impide que un GPS lejano deje el mapa vacío (solo no se ve el punto).
+      // El navegador pide permiso; si lo niega, queda el botón de ubicación. trigger()
+      // es seguro acá: GeolocateControl ya se agregó (addControl) antes de este load.
+      if (!fitValleRef.current) {
         try { geolocate.trigger(); } catch { /* el botón de ubicación queda disponible */ }
       }
       // Min zoom floor = whatever shows the whole pan box on THIS screen (a fixed 11
