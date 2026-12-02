@@ -28,7 +28,6 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
 import { track } from "@/lib/tracking";
 import { auth } from "@/lib/auth";
-import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
 import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
@@ -1064,10 +1063,8 @@ function ScheduleVisitModal({
   const [page, setPage] = useState(0);
   const [diaIdx, setDiaIdx] = useState(0);
   const [hora, setHora] = useState("");
-  // Autofill por cuenta: nombre del usuario logueado; teléfono = el último que usó
-  // esta cuenta al agendar (no viene en el perfil). Aislado por email (lastContact).
-  const [nombre, setNombre] = useState(() => auth.get()?.name ?? getLastContact().nombre ?? "");
-  const [telefono, setTelefono] = useState(() => getLastContact().telefono ?? "");
+  const [nombre, setNombre] = useState(() => auth.get()?.name ?? "");
+  const [telefono, setTelefono] = useState("");
   // Calificación del lead (Zillow paso 2) — opcional, colapsada: no frena el envío.
   const [mostrarMas, setMostrarMas] = useState(false);
   const [intencion, setIntencion] = useState("");
@@ -1122,8 +1119,6 @@ function ScheduleVisitModal({
           agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
         }),
       });
-      // Recuerda el contacto para la próxima vez (por cuenta) → autofill del teléfono.
-      saveLastContact({ nombre: nombre.trim(), telefono: telefono.trim() });
       // Confirmación SOLO tras POST exitoso. El agente la ve en su agenda y
       // contacta al interesado. El usuario cierra con "Listo".
       setEnviado(cuando);

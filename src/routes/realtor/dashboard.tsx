@@ -11,6 +11,7 @@ import {
 import { RealtorTourModal } from "@/components/RealtorTourModal";
 import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
 import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
+import { LocationPicker } from "@/components/LocationPicker";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { PieChart, Pie, Cell } from "recharts";
@@ -1039,6 +1040,8 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
   const [antiguedad, setAntiguedad] = useState(num(listing.antiguedad_anios));
   const [edificio, setEdificio] = useState(listing.nombre_edificio ?? "");
   const [direccion, setDireccion] = useState(listing.direccion_aprox ?? "");
+  const [lat, setLat] = useState<number | null>(listing.lat ?? null);
+  const [lon, setLon] = useState<number | null>(listing.lon ?? null);
   const [descripcion, setDescripcion] = useState(listing.descripcion ?? "");
   const [amenidades, setAmenidades] = useState<string[]>(listing.amenidades ?? []);
   const [amoblado, setAmoblado] = useState(yn(listing.amoblado));
@@ -1093,6 +1096,10 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     diffNum(antiguedad, listing.antiguedad_anios, "antiguedad_anios");
     diffStr(edificio, listing.nombre_edificio, "nombre_edificio");
     diffStr(direccion, listing.direccion_aprox, "direccion_aprox");
+    // Ubicación exacta (pin): el backend convierte lat/lon → geom.
+    if (lat != null && lon != null && (lat !== listing.lat || lon !== listing.lon)) {
+      campos.lat = lat; campos.lon = lon;
+    }
     diffStr(descripcion, listing.descripcion, "descripcion");
     diffStr(tourUrl, listing.tour_url, "tour_url");
     diffStr(videoUrl, listing.video_url, "video_url");
@@ -1229,6 +1236,12 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
             <Field label="Dirección aproximada" className="col-span-2">
               <input value={direccion} maxLength={FICHA_LIMITES.direccionMax} onChange={(e) => setDireccion(e.target.value)} className={edInputCls} placeholder="Cra. 34 # 7 Sur" />
             </Field>
+            <div className="col-span-2">
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>
+                Ubicación exacta en el mapa · arrastra el pin
+              </p>
+              <LocationPicker lat={lat} lon={lon} onChange={(la, lo) => { setLat(la); setLon(lo); }} height={280} />
+            </div>
           </EdSection>
 
           <EdSection icon={Home} title="Amenidades" grid={false}>
