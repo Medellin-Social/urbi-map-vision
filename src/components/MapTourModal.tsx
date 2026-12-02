@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "@/lib/icons";
 import { SCORE_PALETTES } from "@/config/mapColors";
+import { useTourTooltipStyle } from "@/lib/tourTooltipPosition";
 
 const LS_KEY = "map_tour_seen";
 const PAD = 8; // spotlight ring padding around target rect
@@ -251,18 +252,7 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
 
   // Wrapper positions the tooltip (plain div, no transform) so Framer Motion's
   // own scale/opacity transform on the card never collides with a centering one.
-  const wrapperStyle: React.CSSProperties = rect
-    ? {
-        position: "fixed",
-        left: Math.min(Math.max(rect.left, 16), window.innerWidth - 336),
-        top: rect.bottom + PAD * 2 + 12 < window.innerHeight - 160
-          ? rect.bottom + PAD * 2 + 12
-          : Math.max(rect.top - 12 - 220, 16),
-      }
-    : {
-        position: "fixed", inset: 0,
-        display: "flex", alignItems: "center", justifyContent: "center",
-      };
+  const wrapperStyle = useTourTooltipStyle(rect, tooltipRef, step);
 
   const card = (
     <motion.div
