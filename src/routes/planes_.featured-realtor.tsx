@@ -143,7 +143,7 @@ function RealtorPreferidoPage() {
       </div>
 
       <div style={{ background: K.paper }}>
-        <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gap: 36 }}>
+        <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 36 }}>
 
           {/* Video */}
           <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
