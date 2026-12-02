@@ -126,18 +126,18 @@ export function RealtorsZonaCarousel({
         data-testid="realtors-zona-vacia"
         onClick={() => track("realtor_zona_cta_preferente", { metadata: { zona_nivel: nivelVacio, zona: zonaNombre } })}
         style={{
-          display: "block", width: "clamp(200px, 64vw, 278px)", maxWidth: "calc(100vw - 24px)", borderRadius: 16, padding: "14px 15px", textDecoration: "none",
+          display: "block", width: "clamp(176px, 52vw, 234px)", maxWidth: "calc(100vw - 24px)", borderRadius: 14, padding: "9px 12px", textDecoration: "none",
           background: "rgba(255,255,255,0.97)", border: `1px dashed ${ORO_BORDE}`,
-          boxShadow: "0 10px 28px rgba(20,32,29,0.16)", backdropFilter: "blur(6px)",
+          boxShadow: "0 8px 22px rgba(20,32,29,0.14)", backdropFilter: "blur(6px)",
         }}
       >
-        <span style={{ fontFamily: K.manrope, fontSize: 9.5, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: ORO }}>
+        <span style={{ fontFamily: K.manrope, fontSize: 9, fontWeight: 800, letterSpacing: ".07em", textTransform: "uppercase", color: ORO }}>
           {lang === "en" ? "Are you a realtor?" : "¿Sos realtor?"}
         </span>
-        <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 15, color: K.ink, margin: "4px 0 2px" }}>
+        <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 13, lineHeight: 1.2, color: K.ink, margin: "2px 0 1px" }}>
           {lang === "en" ? `Be the preferred agent in ${zonaNombre ?? "this area"}` : `Sé el preferente de ${zonaNombre ?? "esta zona"}`}
         </p>
-        <span style={{ fontFamily: K.manrope, fontSize: 12, color: K.muted }}>
+        <span style={{ fontFamily: K.manrope, fontSize: 11, color: K.muted }}>
           {(lang === "en" ? "Show up first when buyers search here →" : "Aparecé primero cuando busquen acá →")}
         </span>
       </a>
