@@ -126,7 +126,7 @@ export function RealtorsZonaCarousel({
         data-testid="realtors-zona-vacia"
         onClick={() => track("realtor_zona_cta_preferente", { metadata: { zona_nivel: nivelVacio, zona: zonaNombre } })}
         style={{
-          display: "block", width: 278, maxWidth: "calc(100vw - 24px)", borderRadius: 16, padding: "14px 15px", textDecoration: "none",
+          display: "block", width: "clamp(200px, 64vw, 278px)", maxWidth: "calc(100vw - 24px)", borderRadius: 16, padding: "14px 15px", textDecoration: "none",
           background: "rgba(255,255,255,0.97)", border: `1px dashed ${ORO_BORDE}`,
           boxShadow: "0 10px 28px rgba(20,32,29,0.16)", backdropFilter: "blur(6px)",
         }}
@@ -168,7 +168,7 @@ export function RealtorsZonaCarousel({
       data-nivel={nivel ?? ""}
       {...pulso}
       style={{
-        width: 278,
+        width: "clamp(200px, 64vw, 278px)",
         maxWidth: "calc(100vw - 24px)",
         borderRadius: 16,
         padding: 13,
