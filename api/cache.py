@@ -215,9 +215,10 @@ WITH todas_fuentes_raw AS (
            NULL::text                                AS nombre_edificio
     FROM raw.listings_habi WHERE activo = true AND precio > 0 AND area_m2 > 0
     UNION ALL
-    -- Socio patrocinado: todos sus listings entran como agencia_premium (prioridad
-    -- de sort + badge dorado ya cableados en frontend, tier hasta ahora sin ocupante).
-    SELECT id::text || '_cdc', 'casadolcecasa', 'agencia_premium',
+    -- Agencia raspada → 'standard'. NO se auto-destaca: el tier 'agencia_premium'
+    -- (gold pin + ★ Destacado + sort-first) se gana por sponsorship/preferente o
+    -- admin, nunca por raspar la web de una agencia.
+    SELECT id::text || '_cdc', 'casadolcecasa', 'standard',
            tipo_operacion, tipo_inmueble,
            precio::bigint                            AS precio_cop,
            NULL::bigint                             AS precio_usd,
@@ -233,7 +234,9 @@ WITH todas_fuentes_raw AS (
            NULL::text                                AS nombre_edificio
     FROM raw.listings_casadolcecasa WHERE activo = true AND precio > 0 AND area_m2 > 0
     UNION ALL
-    SELECT id::text || '_pr', fuente, COALESCE(fuente_tipo,'standard'), tipo_operacion,
+    -- fuente_tipo='agencia_premium' (Medellin Living) NO auto-destaca: mismo criterio
+    -- que casadolcecasa. Premium se gana por sponsorship/admin, no por raspado.
+    SELECT id::text || '_pr', fuente, 'standard', tipo_operacion,
            tipo_inmueble, precio_cop, precio_usd, area_m2, habitaciones, banos, barrio_raw,
            barrio_id, direccion_raw, lat::double precision, lon::double precision,
            CASE WHEN lat IS NOT NULL AND lon IS NOT NULL
