@@ -2,7 +2,7 @@ import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
 import { observeImpression } from "@/lib/impressions";
 import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { MapView } from '@/components/MapView'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { BARRIOS, comunaRep } from '@/components/comunidad/BarrioContext'
@@ -16,6 +16,13 @@ import { API_ENDPOINTS } from '@/config/api'
 import { safeHref } from '@/lib/utils'
 import { K as TOKENS } from "@/design/tokens";
 import { CATEGORIA_COLORS, CATEGORIA_EMOJI, categoriaNegocioLabel } from "@/lib/categorias_comunidad";
+
+// Slider del hero (Ken): fotos coloridas con licencia libre (Wikimedia Commons). Créditos en el pie del hero.
+const HERO_SLIDES = [
+  { src: '/hero/silleta-flores.jpg',        pos: 'center 55%', credit: 'Feria de las Flores — © Iván Erre Jota, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:DESFILE_DE_SILLETEROS_-_2014_-_Flickr_-_%5EIv%C3%A1n_Erre_Jota.jpg' },
+  { src: '/hero/parques-rio-panorama.jpg',  pos: 'center 55%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_57.jpg' },
+  { src: '/hero/parques-rio-luces.jpg',     pos: 'center 60%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_52.jpg' },
+]
 
 export const Route = createFileRoute('/')({
   component: HomePage,
@@ -47,6 +54,11 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 function HomeContent() {
   const { lang } = useLang()
   const isMobile = useIsMobile()
+  const [slide, setSlide] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => setSlide(n => (n + 1) % HERO_SLIDES.length), 6000)
+    return () => clearInterval(id)
+  }, [])
   const t = useT()
   const catLabel = (cat: string) => categoriaNegocioLabel(cat, lang)
 
@@ -99,14 +111,17 @@ function HomeContent() {
         <div style={{
           position: 'relative', maxWidth: 1240, margin: '0 auto', borderRadius: isMobile ? 18 : 26, overflow: 'hidden',
           minHeight: isMobile ? 460 : 560, display: 'flex', alignItems: 'flex-end',
-          backgroundImage: `linear-gradient(180deg, rgba(17,20,24,.05) 0%, rgba(17,20,24,.35) 45%, rgba(17,20,24,.88) 100%), url('https://images.unsplash.com/photo-1697082390861-9f5186b44431?auto=format&fit=crop&w=1800&q=80')`,
-          backgroundSize: 'cover', backgroundPosition: 'center 40%',
+          backgroundColor: '#111418',
           boxShadow: '0 20px 60px rgba(17,20,24,.22)',
         }}>
-          <div style={{ display: 'flex', height: 6, position: 'absolute', top: 0, left: 0, right: 0 }} aria-hidden>
+          {HERO_SLIDES.map((sl, k) => (
+            <div key={sl.src} aria-hidden style={{ position: 'absolute', inset: 0, backgroundImage: `url('${sl.src}')`, backgroundSize: 'cover', backgroundPosition: sl.pos, opacity: k === slide ? 1 : 0, transition: 'opacity 1.2s ease' }} />
+          ))}
+          <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(17,20,24,.05) 0%, rgba(17,20,24,.30) 45%, rgba(17,20,24,.85) 100%)' }} />
+          <div style={{ display: 'flex', height: 6, position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2 }} aria-hidden>
             <div style={{ flex: 2, background: K.amarillo }} /><div style={{ flex: 1, background: K.azul }} /><div style={{ flex: 1, background: K.rojo }} />
           </div>
-          <div style={{ padding: isMobile ? '28px 20px 30px' : '56px 56px 54px', color: '#fff', maxWidth: 860 }}>
+          <div style={{ position: 'relative', zIndex: 1, padding: isMobile ? '28px 20px 30px' : '56px 56px 54px', color: '#fff', maxWidth: 860 }}>
             <span style={{ display: 'inline-block', fontSize: 11, fontWeight: 800, letterSpacing: '.18em', textTransform: 'uppercase', background: K.amarillo, color: K.ink, padding: '6px 12px', borderRadius: 999, marginBottom: 18 }}>
               {t('La revista de tu barrio', 'Your neighborhood magazine')}
             </span>
@@ -126,6 +141,14 @@ function HomeContent() {
               <a href="#explorar" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
                 {t('Explora tu barrio ↓', 'Explore your barrio ↓')}
               </a>
+            </div>
+          </div>
+          <div style={{ position: 'absolute', right: isMobile ? 12 : 22, bottom: isMobile ? 10 : 16, zIndex: 2, display: 'flex', alignItems: 'center', gap: 10 }}>
+            <a href={HERO_SLIDES[slide].href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, color: 'rgba(255,255,255,.7)', textDecoration: 'none', maxWidth: isMobile ? 150 : 320, textAlign: 'right' }}>{HERO_SLIDES[slide].credit}</a>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {HERO_SLIDES.map((sl, k) => (
+                <button key={sl.src} aria-label={`Foto ${k + 1}`} onClick={() => setSlide(k)} style={{ width: 8, height: 8, borderRadius: 99, border: 0, padding: 0, cursor: 'pointer', background: k === slide ? '#fff' : 'rgba(255,255,255,.4)' }} />
+              ))}
             </div>
           </div>
         </div>
