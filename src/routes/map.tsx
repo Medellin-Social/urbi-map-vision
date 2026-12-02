@@ -871,6 +871,7 @@ function MapPageInner() {
             barrioId={mlsBarrio?.id ?? null}
             cdComuna={mlsBarrio?.cd_comuna ?? activeComunaCd ?? null}
             zonaNombre={mlsBarrio?.nombre ?? activeComuna ?? activeMunicipio ?? null}
+            isMobile={isMobile}
           />
         </div>
       )}
