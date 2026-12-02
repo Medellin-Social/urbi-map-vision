@@ -235,13 +235,13 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
 
       {/* ── Masthead (hidden in compact mode) ───────── */}
       {!compact && (
-        <header style={{ borderBottom: `1px solid ${K.line}`, background: K.paper, textAlign: 'center', padding: '24px 26px 16px' }}>
+        <header style={{ borderBottom: `1px solid ${K.line}`, background: K.paper, textAlign: 'center', padding: 'clamp(13px,3.5vw,24px) 26px clamp(10px,2.5vw,16px)' }}>
           <a href="/" style={{ textDecoration: 'none', color: K.ink }}>
-            <div data-i18n-skip className="masthead-logo" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.6rem,7.5vw,4.5rem)', letterSpacing: -2, lineHeight: .92 }}>
+            <div data-i18n-skip className="masthead-logo" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,7.5vw,4.5rem)', letterSpacing: -2, lineHeight: .92 }}>
               <Wordmark coral={K.coral} />
             </div>
           </a>
-          <div className="masthead-tag" style={{ marginTop: 10, fontSize: 12, textTransform: 'uppercase', color: K.muted, fontWeight: 600 }}>
+          <div className="masthead-tag" style={{ marginTop: 'clamp(5px,1.5vw,10px)', fontSize: 12, textTransform: 'uppercase', color: K.muted, fontWeight: 600 }}>
             {t('TU CIUDAD · TU BARRIO · TU HISTORIA', 'YOUR CITY · YOUR BARRIO · YOUR STORY')}
           </div>
         </header>
