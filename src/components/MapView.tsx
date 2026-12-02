@@ -576,21 +576,13 @@ export function MapView({
       clearTimeout(failTimer);
       setMapFailed(false);
       map.resize();
-      // "Dónde estoy" al entrar (como Google Maps): auto-centra en la ubicación real del
-      // usuario — SOLO en la vista default (sin deep-link) y SOLO si cae dentro del Valle
-      // de Aburrá. Un inversionista desde el exterior no debe aterrizar en un mapa vacío.
-      if (fitValleRef.current && typeof navigator !== "undefined" && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const lo = pos.coords.longitude, la = pos.coords.latitude;
-            const [[w, s], [e2, n]] = VALLE_BOUNDS_WIDE;
-            if (lo >= w && lo <= e2 && la >= s && la <= n) {
-              try { geolocate.trigger(); } catch { /* el botón queda disponible igual */ }
-            }
-          },
-          () => { /* permiso denegado / no disponible: queda la vista del valle */ },
-          { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
-        );
+      // Punto azul "dónde estoy" al entrar (estilo Google Maps). Se dispara siempre en
+      // la vista default; maxBounds (abajo) impide que el mapa salga del Valle, así que
+      // un GPS lejano (inversionista exterior) no deja el mapa vacío — solo no se ve el
+      // punto. El navegador pide permiso; si lo niega, queda el botón de ubicación.
+      // GeolocateControl ya está en el mapa (addControl arriba) → trigger() es seguro acá.
+      if (fitValleRef.current) {
+        try { geolocate.trigger(); } catch { /* el botón de ubicación queda disponible */ }
       }
       // Min zoom floor = whatever shows the whole pan box on THIS screen (a fixed 11
       // could not show the valley on a 360 px phone).
