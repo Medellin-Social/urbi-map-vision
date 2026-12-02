@@ -2,7 +2,9 @@
 // Twitter tags. The root route only sets site-wide defaults; every public page
 // passes its own text here so shared links do not all show the home page card.
 export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined) || "https://medellinsocial.com").replace(/\/+$/, "");
-export const OG_IMAGE = `${SITE_URL}/og-image.png`;
+// ?v bustea el cache de OG de las plataformas (WhatsApp/FB cachean por URL) al
+// cambiar la imagen. Subir el número cuando se reemplace og-image.png.
+export const OG_IMAGE = `${SITE_URL}/og-image.png?v=2`;
 
 interface SeoInput {
   title: string;
