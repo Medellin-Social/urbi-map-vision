@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "@/lib/icons";
 import { useLang } from "@/lib/i18n";
+import { useTourTooltipStyle } from "@/lib/tourTooltipPosition";
 
 // Motor genérico de tour con spotlight. Lo usan RealtorTourModal (dashboard) y
 // AgentesTourModal (directorio público). Cada paso resalta un elemento y explica
@@ -108,18 +109,7 @@ export function SpotlightTour({
   const s = steps[step];
   const isLast = step === steps.length - 1;
 
-  const wrapperStyle: React.CSSProperties = rect
-    ? {
-        position: "fixed",
-        left: Math.min(Math.max(rect.left, 16), window.innerWidth - 336),
-        top: rect.bottom + PAD * 2 + 12 < window.innerHeight - 160
-          ? rect.bottom + PAD * 2 + 12
-          : Math.max(rect.top - 12 - 220, 16),
-      }
-    : {
-        position: "fixed", inset: 0,
-        display: "flex", alignItems: "center", justifyContent: "center",
-      };
+  const wrapperStyle = useTourTooltipStyle(rect, tooltipRef, step);
 
   const card = (
     <motion.div
