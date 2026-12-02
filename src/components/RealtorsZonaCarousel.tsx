@@ -99,14 +99,18 @@ export function RealtorsZonaCarousel({
   barrioId,
   cdComuna,
   zonaNombre,
+  isMobile = false,
 }: {
   barrioId?: number | null;
   cdComuna?: number | null;
   zonaNombre?: string | null;
+  isMobile?: boolean;
 }) {
   const { lang } = useLang();
   const reduce = useReducedMotion();
   const { realtor: cur, nivel, loading } = useRealtorZonaSiguiente(barrioId, cdComuna);
+  // Tamaños FIJOS por plataforma (no compartidos): escritorio = original, móvil = más compacto.
+  const cardW = isMobile ? 250 : 278;
 
   const zonaSel = (barrioId != null && barrioId > 0) || (cdComuna != null && cdComuna > 0);
 
@@ -126,18 +130,18 @@ export function RealtorsZonaCarousel({
         data-testid="realtors-zona-vacia"
         onClick={() => track("realtor_zona_cta_preferente", { metadata: { zona_nivel: nivelVacio, zona: zonaNombre } })}
         style={{
-          display: "block", width: "clamp(176px, 52vw, 234px)", maxWidth: "calc(100vw - 24px)", borderRadius: 14, padding: "9px 12px", textDecoration: "none",
+          display: "block", width: cardW, maxWidth: "calc(100vw - 24px)", borderRadius: isMobile ? 14 : 16, padding: isMobile ? "11px 13px" : "14px 15px", textDecoration: "none",
           background: "rgba(255,255,255,0.97)", border: `1px dashed ${ORO_BORDE}`,
-          boxShadow: "0 8px 22px rgba(20,32,29,0.14)", backdropFilter: "blur(6px)",
+          boxShadow: isMobile ? "0 8px 22px rgba(20,32,29,0.14)" : "0 10px 28px rgba(20,32,29,0.16)", backdropFilter: "blur(6px)",
         }}
       >
-        <span style={{ fontFamily: K.manrope, fontSize: 9, fontWeight: 800, letterSpacing: ".07em", textTransform: "uppercase", color: ORO }}>
+        <span style={{ fontFamily: K.manrope, fontSize: isMobile ? 9 : 9.5, fontWeight: 800, letterSpacing: isMobile ? ".07em" : ".08em", textTransform: "uppercase", color: ORO }}>
           {lang === "en" ? "Are you a realtor?" : "¿Sos realtor?"}
         </span>
-        <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 13, lineHeight: 1.2, color: K.ink, margin: "2px 0 1px" }}>
+        <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: isMobile ? 13.5 : 15, lineHeight: 1.2, color: K.ink, margin: isMobile ? "3px 0 2px" : "4px 0 2px" }}>
           {lang === "en" ? `Be the preferred agent in ${zonaNombre ?? "this area"}` : `Sé el preferente de ${zonaNombre ?? "esta zona"}`}
         </p>
-        <span style={{ fontFamily: K.manrope, fontSize: 11, color: K.muted }}>
+        <span style={{ fontFamily: K.manrope, fontSize: isMobile ? 11 : 12, color: K.muted }}>
           {(lang === "en" ? "Show up first when buyers search here →" : "Aparecé primero cuando busquen acá →")}
         </span>
       </a>
@@ -168,10 +172,10 @@ export function RealtorsZonaCarousel({
       data-nivel={nivel ?? ""}
       {...pulso}
       style={{
-        width: "clamp(200px, 64vw, 278px)",
+        width: cardW,
         maxWidth: "calc(100vw - 24px)",
         borderRadius: 16,
-        padding: 13,
+        padding: isMobile ? 12 : 13,
         backdropFilter: "blur(6px)",
         background: "rgba(255,255,255,0.97)",
         border: `1px solid ${premium ? ORO_BORDE : K.line}`,
