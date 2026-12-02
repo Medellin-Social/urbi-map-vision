@@ -371,13 +371,13 @@ function ListingCard({
       {specs && <div className="mt-1 text-xs text-[#5B5F5C]">{specs}</div>}
       {m2 && <div className="text-[11px] text-[#5B5F5C]">{m2}</div>}
 
-      {(listing.pct_bajo_mediana ?? 0) > 5 && (
+      {isRealtor && (listing.pct_bajo_mediana ?? 0) > 5 && (
         <div className="mt-1.5 text-[11px] font-medium text-[#0A5C36]">
           {listing.pct_bajo_mediana?.toFixed(0)}% bajo la mediana del barrio
         </div>
       )}
 
-      {diasLabel(listing.dias_en_mercado) && (
+      {isRealtor && diasLabel(listing.dias_en_mercado) && (
         <div
           className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium"
           title={listing.fecha_publicacion ? `Publicado el ${listing.fecha_publicacion}` : undefined}

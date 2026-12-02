@@ -28,6 +28,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
 import { track } from "@/lib/tracking";
 import { auth } from "@/lib/auth";
+import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
 import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
@@ -1063,8 +1064,10 @@ function ScheduleVisitModal({
   const [page, setPage] = useState(0);
   const [diaIdx, setDiaIdx] = useState(0);
   const [hora, setHora] = useState("");
-  const [nombre, setNombre] = useState(() => auth.get()?.name ?? "");
-  const [telefono, setTelefono] = useState("");
+  // Autofill por cuenta: nombre del usuario logueado; teléfono = el último que usó
+  // esta cuenta al agendar (no viene en el perfil). Aislado por email (lastContact).
+  const [nombre, setNombre] = useState(() => auth.get()?.name ?? getLastContact().nombre ?? "");
+  const [telefono, setTelefono] = useState(() => getLastContact().telefono ?? "");
   // Calificación del lead (Zillow paso 2) — opcional, colapsada: no frena el envío.
   const [mostrarMas, setMostrarMas] = useState(false);
   const [intencion, setIntencion] = useState("");
@@ -1119,6 +1122,8 @@ function ScheduleVisitModal({
           agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
         }),
       });
+      // Recuerda el contacto para la próxima vez (por cuenta) → autofill del teléfono.
+      saveLastContact({ nombre: nombre.trim(), telefono: telefono.trim() });
       // Confirmación SOLO tras POST exitoso. El agente la ve en su agenda y
       // contacta al interesado. El usuario cierra con "Listo".
       setEnviado(cuando);
@@ -1336,17 +1341,24 @@ function licLabel(l: string | { entidad?: string | null; numero?: string | null 
 /** Sellos del agente en los bloques de zona: "Verificado" (si lo es) + los
  *  CERTIFICADOS que tiene (licencias, uno por chip). NO un badge genérico
  *  "Certificado". Se muestra en AMBOS bloques (comuna y barrio). */
-function AgenteSellos({ a, compact }: { a: ApiListingAgente; compact?: boolean }) {
-  const lics = (a.licencias ?? []).map(licLabel).filter(Boolean);
-  if (!a.verificado && lics.length === 0) return null;
+/** Badge "Verificado" compacto para ponerlo AL LADO DEL NOMBRE del agente. */
+function VerificadoBadge({ compact }: { compact?: boolean }) {
+  const sz = compact ? "px-1.5 py-0.5 text-[9.5px]" : "px-2 py-0.5 text-[10px]";
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full font-bold ${sz}`} style={{ background: "#E7F4EC", color: "#0A5C36" }}>
+      <Shield className="h-2.5 w-2.5" /> Verificado
+    </span>
+  );
+}
+
+// Certificados del agente (licencias, uno por chip). "Verificado" ya va al lado del
+// nombre (VerificadoBadge), así que acá solo los certificados. Se muestra en ambos bloques.
+function AgenteSellos({ licencias, compact }: { licencias?: ApiListingAgente["licencias"]; compact?: boolean }) {
+  const lics = (licencias ?? []).map(licLabel).filter(Boolean);
+  if (lics.length === 0) return null;
   const sz = compact ? "px-1.5 py-0.5 text-[9.5px]" : "px-2 py-0.5 text-[10px]";
   return (
     <div className="mt-1 flex flex-wrap gap-1">
-      {a.verificado && (
-        <span className={`inline-flex items-center gap-1 rounded-full font-bold ${sz}`} style={{ background: "#E7F4EC", color: "#0A5C36" }}>
-          <Shield className="h-2.5 w-2.5" /> Verificado
-        </span>
-      )}
       {lics.map((l) => (
         <span key={l} className={`inline-flex items-center gap-1 rounded-full font-semibold ${sz}`} style={{ background: "#F3F0E8", color: "#5B5F5C" }}>
           <GraduationCap className="h-2.5 w-2.5" /> {l}
@@ -1391,13 +1403,16 @@ function RealtorPrimaryCard({
             : <User className="h-7 w-7" style={{ color: "#0F8A4F" }} />}
         </PerfilLinkWrap>
         <div className="min-w-0">
-          {perfilHref
-            ? <a href={perfilHref} className="block truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
-            : <div className="truncate text-base font-bold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
+          <div className="flex items-center gap-1.5">
+            {perfilHref
+              ? <a href={perfilHref} className="min-w-0 truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
+              : <div className="min-w-0 truncate text-base font-bold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
+            {agente.verificado && <VerificadoBadge />}
+          </div>
           <div className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: "#0A5C36" }}>
             <Shield className="h-3 w-3" /> Agente de la {esComuna ? "comuna" : "zona"}
           </div>
-          <AgenteSellos a={agente} />
+          <AgenteSellos licencias={agente.licencias} />
         </div>
       </div>
       <div className="space-y-2 px-4 pb-4">
@@ -1477,11 +1492,15 @@ function RepresentanteCard({ listingId, rep, onSchedule, onContactWa }: {
           {rep.foto_url ? <img src={rep.foto_url} alt={rep.nombre} className="h-full w-full object-cover" /> : <User className="h-7 w-7" style={{ color: "#0F8A4F" }} />}
         </a>
         <div className="min-w-0">
-          <a href={perfilHref} className="block truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{rep.nombre}</Name></a>
+          <div className="flex items-center gap-1.5">
+            <a href={perfilHref} className="min-w-0 truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{rep.nombre}</Name></a>
+            {(rep.verificado || certificado) && <VerificadoBadge />}
+          </div>
           {rep.agencia_nombre && <div className="truncate text-[11px]" style={{ color: "#5B5F5C" }}><Name>{rep.agencia_nombre}</Name></div>}
           <div className="text-[11px] font-semibold" style={{ color: "#0A5C36" }}>
             {certificado ? (en ? "Listed by a certified agent" : "Publicado por un agente certificado") : (en ? "Representing agent" : "Agente representante")}
           </div>
+          <AgenteSellos licencias={rep.licencias} />
         </div>
       </div>
       <div className="px-4 pb-2"><AgenteTipoBadges tipos={rep.tipos} preferente={rep.preferente} size="xs" linked /></div>
@@ -1548,11 +1567,14 @@ function RealtorSecondaryCard({ listingId, agente, onSchedule, onContactWa }: { 
         {agente.foto_url ? <img src={agente.foto_url} alt={agente.nombre} className="h-full w-full object-cover" /> : <User className="h-4 w-4" style={{ color: "#5B5F5C" }} />}
       </PerfilLinkWrap>
       <div className="min-w-0 flex-1">
-        {perfilHref
-          ? <a href={perfilHref} className="block truncate text-[13px] font-semibold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
-          : <div className="truncate text-[13px] font-semibold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
+        <div className="flex items-center gap-1.5">
+          {perfilHref
+            ? <a href={perfilHref} className="min-w-0 truncate text-[13px] font-semibold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
+            : <div className="min-w-0 truncate text-[13px] font-semibold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
+          {agente.verificado && <VerificadoBadge compact />}
+        </div>
         <div className="text-[11px]" style={{ color: "#6E726E" }}>Agente del barrio</div>
-        <AgenteSellos a={agente} compact />
+        <AgenteSellos licencias={agente.licencias} compact />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <button type="button" onClick={() => onSchedule(agente)} aria-label={`Agendar visita con ${agente.nombre}`}
@@ -1575,7 +1597,6 @@ function RealtorColumn({
   listingId, agentes, waUrl, onSchedule, onContactWa, importado = false, onAgenteInfo,
 }: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void;
      importado?: boolean; onAgenteInfo?: () => void }) {
-  const { lang } = useLang();
   // 1) Dueño directo (sin realtor) — gana sobre todo, sin X.
   if (agentes?.directo) return <DirectoDuenoCard directo={agentes.directo} listingId={listingId} />;
   // 2) Agente representante del anuncio.
@@ -1598,17 +1619,8 @@ function RealtorColumn({
     // Solo barrio → sube a principal.
     card = <RealtorPrimaryCard listingId={listingId} agente={barrio!} onSchedule={onSchedule} onContactWa={onContactWa} />;
   }
-  if (!importado || !onAgenteInfo) return card;
-  return (
-    <div className="space-y-2">
-      {card}
-      <button type="button" onClick={onAgenteInfo} data-testid="info-agente"
-        className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold transition hover:opacity-80"
-        style={{ border: "1px dashed #C9C4B8", color: "#5B5F5C", background: "#FFFFFF" }}>
-        <User className="h-3.5 w-3.5" /> {lang === "en" ? "Agent information" : "Información del agente"}
-      </button>
-    </div>
-  );
+  // Botón "Información del agente" eliminado por pedido: el card de realtor basta.
+  return card;
 }
 
 // ─── main component ────────────────────────────────────────────────────────────
@@ -1926,59 +1938,60 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     </button>
   ) : null;
 
+  // Comparar + Simular (solo realtors) — arriba, junto al corazón/compartir (igual
+  // que la tarjeta del listado). Antes vivían enterrados abajo en ctaButtons.
+  const realtorTopActions = listing && isRealtor ? (
+    <>
+      <button
+        onClick={() => {
+          const inComp = isInComparador(listing.id);
+          if (inComp) { removeListing(listing.id); toast.success("Quitado del comparador"); }
+          else if (canAddToComparador) { addListing(listing as any); toast.success("Agregado al comparador"); }
+          else { toast.info("Máximo 5 inmuebles en el comparador"); }
+        }}
+        title={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}
+        aria-label={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-105"
+        style={isInComparador(listing.id)
+          ? { background: "#E7F4EC", color: "#0A5C36", border: "1px solid #0F8A4F" }
+          : { border: "0.5px solid #0F8A4F", color: "#0F8A4F", background: "#FFFFFF" }}
+      >
+        {isInComparador(listing.id) ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+      </button>
+      {listing.tipo_operacion === "venta" && (
+        <button
+          onClick={() => { onClose(); navigate({ to: "/simulador", search: { listing_id: listing.id } }); }}
+          title="Simular esta propiedad"
+          aria-label="Simular esta propiedad"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-105"
+          style={{ border: "0.5px solid #0F8A4F", color: "#0A5C36", background: "#FFFFFF" }}
+        >
+          <BarChart2 className="h-5 w-5" />
+        </button>
+      )}
+    </>
+  ) : null;
+
+  // Descripción — subida bajo la ubicación (antes enterrada en analysisContent).
+  const descriptionBlock = listing?.descripcion ? (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold text-[#111418]">Descripción</h3>
+      <CollapsibleDescription
+        text={listing.descripcion_src_lang && listing.descripcion_src_lang !== lang && listing.descripcion_trad
+          ? listing.descripcion_trad
+          : cleanDescripcion(listing.descripcion)}
+      />
+    </div>
+  ) : null;
+
   // Contactar/agendar viven en la columna de realtores. ctaButtons = acciones secundarias.
   const ctaButtons = listing ? (
     <div className="space-y-2.5">
-      <div className="flex gap-2">
-        {isRealtor && (
-          <button
-            onClick={() => {
-              const inComp = isInComparador(listing.id);
-              if (inComp) {
-                removeListing(listing.id);
-                toast.success("Quitado del comparador");
-              } else if (canAddToComparador) {
-                addListing(listing as any);
-                toast.success("Agregado al comparador");
-              } else {
-                toast.info("Máximo 5 inmuebles en el comparador");
-              }
-            }}
-            title={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}
-            className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-3 text-xs font-semibold transition"
-            style={isInComparador(listing.id)
-              ? { background: "#E7F4EC", color: "#0A5C36", border: "1px solid #0F8A4F" }
-              : { border: "0.5px solid #0F8A4F", color: "#0F8A4F", background: "#FFFFFF" }
-            }
-          >
-            {isInComparador(listing.id)
-              ? <><Check className="h-3.5 w-3.5" /></>
-              : <><Plus className="h-3.5 w-3.5" /> Comparar</>
-            }
-          </button>
-        )}
-      </div>
       <p className="text-[10px] leading-relaxed" style={{ color: "#9A8B76" }}>
         Información publicada por fuentes externas y propietarios. Medellín Social no
         garantiza la exactitud de precios, disponibilidad ni detalles — verifica con el
         agente antes de decidir.
       </p>
-      {!esPropio && (
-        <button
-          onClick={() => {
-            if (!auth.get()) {
-              localStorage.setItem("registro_origen", "reclamo");
-              window.location.href = "/register";
-              return;
-            }
-            setShowReclamar(true);
-          }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition hover:opacity-90"
-          style={{ border: "0.5px solid #0F8A4F", background: "#E7F4EC", color: "#0A5C36" }}
-        >
-          ¿Este inmueble es tuyo? Reclámalo
-        </button>
-      )}
       {/* ponytail: notificador de alertas no existe (ningún cron lee alertas_precio);
           botón escondido para no prometer avisos que nunca llegan. Flip a true cuando
           salga el cron de match + canal de envío (email/GHL). */}
@@ -1990,19 +2003,6 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         >
           <Bell className="h-3.5 w-3.5" />
           Alertarme cuando baje de precio
-        </button>
-      )}
-      {isRealtor && listing.tipo_operacion === "venta" && (
-        <button
-          onClick={() => {
-            onClose();
-            navigate({ to: "/simulador", search: { listing_id: listing.id } });
-          }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition hover:opacity-90"
-          style={{ border: "0.5px solid #0F8A4F", background: "transparent", color: "#0A5C36" }}
-        >
-          <BarChart2 className="h-3.5 w-3.5" />
-          Simular esta propiedad
         </button>
       )}
     </div>
@@ -2019,19 +2019,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         <Amenidades items={listing.amenidades} />
       )}
 
-      {/* Description — solo si existe */}
-      {listing.descripcion && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-[#111418]">Descripción</h3>
-          {/* Traducción offline bidireccional: si el idioma del source != idioma
-              elegido y hay traducción, muéstrala; si no, el source (limpio). */}
-          <CollapsibleDescription
-            text={listing.descripcion_src_lang && listing.descripcion_src_lang !== lang && listing.descripcion_trad
-              ? listing.descripcion_trad
-              : cleanDescripcion(listing.descripcion)}
-          />
-        </div>
-      )}
+      {/* Descripción: ahora se pinta arriba (descriptionBlock), bajo la ubicación. */}
 
       {/* Historial de precio — todos los targets */}
       {(() => {
@@ -2321,10 +2309,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                                 </div>
                               )}
                             </div>
-                            <div className="flex items-start gap-2">
+                            <div className="flex flex-wrap items-start justify-end gap-2">
                               {badgesRow}
                               {shareButton}
                               {favButton}
+                              {realtorTopActions}
                             </div>
                           </div>
                           <OriginalListingLink listing={listing} className="w-full" />
@@ -2339,6 +2328,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                             </div>
                           )}
                         </div>
+                        {descriptionBlock}
                         {specsInline}
                         {factsTable}
                         {activityLine}
@@ -2409,10 +2399,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                   </div>
                 )}
               </div>
-              <div className="flex shrink-0 items-start gap-2 pt-1.5">
+              <div className="flex shrink-0 flex-wrap items-start justify-end gap-2 pt-1.5">
                 {specsInline}
                 {shareButton}
                 {favButton}
+                {realtorTopActions}
               </div>
             </div>
             <OriginalListingLink listing={listing} className="mt-3 w-full" />
@@ -2432,6 +2423,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
               )}
             </div>
           </div>
+          {descriptionBlock}
           {factsTable}
           {tourSection}
           {activityLine}

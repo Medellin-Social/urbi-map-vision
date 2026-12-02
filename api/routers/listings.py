@@ -2422,6 +2422,9 @@ class ListingRepresentante(BaseModel):
     agencia_nombre: Optional[str] = None
     tipos: list[str] = []
     preferente: list[dict] = []
+    verificado: bool = False    # identidad verificada (= certificado) → "Verificado" al lado del nombre
+    certificado: bool = False   # agente certificado (examen EASE + revisión)
+    licencias: list = []        # certificados/licencias que tiene [{entidad,numero} | str]
 
 
 class ListingDirecto(BaseModel):
@@ -2446,6 +2449,7 @@ _LISTING_REPRESENTANTE_SQL = """
 SELECT a.id::text, a.slug, a.nombre, a.telefono, a.foto_url,
        (SELECT ag.nombre FROM agency_member am JOIN agency ag ON ag.id = am.agency_id
         WHERE am.agent_id = a.id LIMIT 1) AS agencia_nombre,
+       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias,
        __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
 FROM staging.stg_listings_unificado l
 JOIN listing_representacion r ON r.listing_url = l.url AND r.estado = 'aprobado'
@@ -2462,6 +2466,7 @@ _LISTING_AGENTE_PROPIO_SQL = """
 SELECT a.id::text, a.slug, a.nombre, a.telefono, a.foto_url,
        (SELECT ag.nombre FROM agency_member am JOIN agency ag ON ag.id = am.agency_id
         WHERE am.agent_id = a.id LIMIT 1) AS agencia_nombre,
+       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias,
        __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
 FROM staging.stg_listings_unificado l
 JOIN public.listing lp ON lp.id::text = l.url AND l.fuente = 'propio' AND lp.agent_id IS NOT NULL
@@ -2545,6 +2550,15 @@ async def get_listing_agente(request: Request, listing_id: int, contexto: str = 
         d = dict(rep)
         d["tipos"] = list(d["tipos"] or [])
         d["preferente"] = _parse_preferente(d.pop("preferente_json", None))
+        lic = d.get("licencias")
+        if isinstance(lic, str):
+            try:
+                lic = json.loads(lic)
+            except (ValueError, TypeError):
+                lic = []
+        d["licencias"] = lic or []
+        d["verificado"] = bool(d.get("verificado"))
+        d["certificado"] = bool(d.get("certificado"))
         out.representante = ListingRepresentante(**d)
         return out
 

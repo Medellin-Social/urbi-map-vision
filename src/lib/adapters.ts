@@ -264,6 +264,9 @@ export type ApiListingRepresentante = {
   agencia_nombre?: string | null;
   tipos: string[];
   preferente: { nivel: string; nombre: string }[];
+  verificado?: boolean | null;  // identidad verificada → label "Verificado" al lado del nombre
+  certificado?: boolean | null;
+  licencias?: (string | { entidad?: string | null; numero?: string | null })[] | null;
 };
 
 /** Dueño que publicó SIN realtor ("directo con el dueño") → su contacto. */

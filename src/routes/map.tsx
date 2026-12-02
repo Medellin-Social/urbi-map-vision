@@ -728,6 +728,17 @@ function MapPageInner() {
     if (listing.lat && listing.lon) {
       flyToListingRef.current?.(listing.lat, listing.lon);
     }
+    // Entrar a la zona del listing (barrio → comuna) para que aparezca el realtor
+    // que paga por esa zona (RealtorsZonaCarousel). Antes el click solo volaba +
+    // abría el popup, sin scopear la zona → el carrusel de realtor no salía.
+    const bZona = (barriosRaw ?? []).find((x) => x.barrio_id === listing.barrio_id);
+    if (bZona) {
+      const nZona = barrioToNeighborhood(bZona);
+      applyGeoSelection(geoSelectionForBarrio(nZona));
+      setMlsBarrio(nZona);
+      setGlobalSearch(false);
+      setMapView("listings");
+    }
     track('listing_preview', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     track('card_click', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     if (listing.fuente_display === "propio_pro" || listing.fuente_display === "agente_verificado") {
@@ -900,6 +911,7 @@ function MapPageInner() {
         activeMunicipio={activeMunicipio}
         selectedBarrioId={mlsBarrio?.id ?? null}
         onComunaSelect={handleComunaSelect}
+        listWidthPct={showSplit ? 45 : 0}
       />
       <ProfileChipMobile />
       {/* El gate de segmento filtra el MAPA; no debe taparse sobre un inmueble

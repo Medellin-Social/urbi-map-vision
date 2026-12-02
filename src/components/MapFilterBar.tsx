@@ -16,6 +16,7 @@ import { useIsTablet } from "@/hooks/use-mobile";
 import { useBarrioSearch } from "@/hooks/useBarrioSearch";
 import { TIPOS_POR_SEGMENTO, type Segmento } from "@/lib/segmento";
 import type { SearchOption } from "@/lib/barrioSearch";
+import { normSearch } from "@/lib/barrioSearch";
 import type { MapTab } from "./MapNavbar";
 import type { BarrioOption } from "@/lib/adapters";
 
@@ -118,6 +119,9 @@ type MapFilterBarProps = {
   activeMunicipio?: string | null;
   selectedBarrioId?: number | null;
   onComunaSelect?: (cd: number | null, nombre: string | null, municipio?: string | null) => void;
+  // En split-view la lista ocupa este % a la izquierda; el backdrop del dropdown
+  // arranca ahí (solo tapa el mapa) para no bloquear el scroll de la lista.
+  listWidthPct?: number;
 };
 
 function titleCase(s: string): string {
@@ -1017,7 +1021,7 @@ function PanelShell({ innerRef, style, onDone, en, children }: {
 
 export function MapFilterBar({
   activeTab, onTabChange, filters, onFiltersChange, onResetAll, allBarrios, onBarrioNavigate, onBarrioClear,
-  activeComunaCd, activeMunicipio, selectedBarrioId, onComunaSelect,
+  activeComunaCd, activeMunicipio, selectedBarrioId, onComunaSelect, listWidthPct = 0,
 }: MapFilterBarProps) {
   const isPro = useIsPro();
   const { lang } = useLang();
@@ -1051,7 +1055,11 @@ export function MapFilterBar({
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchSelected, setSearchSelected] = useState<BarrioOption | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const suggestionsRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // Commit de `busqueda` al padre DIFERIDO: escribir sharedFilters en cada tecla
+  // re-renderiza todo el mapa y le roba el foco al input (solo entraba 1 letra).
+  const busquedaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sync when busqueda cleared externally (Reset All)
   useEffect(() => {
@@ -1060,7 +1068,22 @@ export function MapFilterBar({
 
   const suggestions = useBarrioSearch(searchQ, allBarrios);
 
+  // Buscar también por COMUNA/municipio: seleccionar la zona completa (no solo un
+  // barrio). Aparecen arriba en el dropdown y enrutan a onComunaSelect.
+  const comunaMatches = useMemo(() => {
+    const nq = normSearch(searchQ);
+    if (nq.length < 2) return [];
+    const comunas = groupComunas(allBarrios)
+      .filter((c) => c.cd != null && normSearch(c.nombre).includes(nq))
+      .map((c) => ({ cd: c.cd as number, nombre: c.nombre, municipio: null as string | null }));
+    const muns = groupMunicipios(allBarrios)
+      .filter((m) => normSearch(m.nombre).includes(nq))
+      .map((m) => ({ cd: null as number | null, nombre: m.nombre, municipio: m.municipio ?? null }));
+    return [...comunas, ...muns].slice(0, 5);
+  }, [searchQ, allBarrios]);
+
   const handleSearchSelect = useCallback((opt: SearchOption) => {
+    if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
     setSearchSelected(opt);
     setSearchQ(opt.label);
     setSearchOpen(false);
@@ -1068,7 +1091,17 @@ export function MapFilterBar({
     onBarrioNavigate?.(opt);
   }, [onBarrioNavigate, onFiltersChange]);
 
+  const handleComunaFromSearch = useCallback((m: { cd: number | null; nombre: string; municipio: string | null }) => {
+    if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
+    setSearchSelected(null);
+    setSearchQ(titleCase(m.nombre));
+    setSearchOpen(false);
+    onFiltersChange({ busqueda: null });
+    onComunaSelect?.(m.cd, m.nombre, m.municipio ?? undefined);
+  }, [onComunaSelect, onFiltersChange]);
+
   const handleSearchClear = useCallback(() => {
+    if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
     setSearchQ("");
     setSearchSelected(null);
     setSearchOpen(false);
@@ -1105,7 +1138,7 @@ export function MapFilterBar({
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!searchRef.current?.contains(t)) setSearchOpen(false);
+      if (!searchRef.current?.contains(t) && !suggestionsRef.current?.contains(t)) setSearchOpen(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -1174,7 +1207,10 @@ export function MapFilterBar({
             setSearchQ(v);
             setSearchSelected(null);
             setSearchOpen(!!v.trim());
-            onFiltersChange({ busqueda: v || null });
+            // Diferido (350ms): no reescribir sharedFilters en cada tecla → el padre
+            // no re-renderiza el mapa entero por letra y el input conserva el foco.
+            if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
+            busquedaTimer.current = setTimeout(() => onFiltersChange({ busqueda: v || null }), 350);
           }}
           onFocus={() => {
             if (searchQ.trim()) setSearchOpen(true);
@@ -1986,9 +2022,9 @@ export function MapFilterBar({
       </div>
 
       {/* Search suggestions — position:fixed so it floats above map/WebGL */}
-      {searchOpen && suggestions.length > 0 && searchInputRef.current && (
+      {searchOpen && (suggestions.length > 0 || comunaMatches.length > 0) && searchInputRef.current && (
         <div
-          ref={searchRef}
+          ref={suggestionsRef}
           style={{
             position: "fixed",
             top: searchInputRef.current.getBoundingClientRect().bottom + 4,
@@ -2000,6 +2036,25 @@ export function MapFilterBar({
             minWidth: 240, maxHeight: 280, overflowY: "auto",
           }}
         >
+          {comunaMatches.map((m) => (
+            <button
+              key={`comuna-${m.cd ?? m.municipio}`}
+              onMouseDown={(e) => { e.preventDefault(); handleComunaFromSearch(m); }}
+              style={{
+                display: "block", width: "100%", textAlign: "left",
+                padding: "9px 14px", background: C.surface, border: "none",
+                cursor: "pointer", fontSize: 13, color: C.ink,
+                borderBottom: `1px solid ${C.border}`,
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "#E7F4EC")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = C.surface)}
+            >
+              <span data-i18n-skip style={{ fontWeight: 700 }}>{titleCase(m.nombre)}</span>
+              <span data-i18n-skip style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>
+                → {m.municipio ? "Municipio completo" : "Comuna completa"}
+              </span>
+            </button>
+          ))}
           {suggestions.map((opt) => (
             <button
               key={`${opt.id}-${opt.label}`}
@@ -2033,7 +2088,7 @@ export function MapFilterBar({
         // Capa transparente bajo el pop-up: un click afuera SOLO lo cierra y no llega
         // al mapa (antes seleccionaba otra zona y cambiaba la búsqueda). Empieza bajo
         // la barra, así clickear otra pill sigue cambiando de filtro directo.
-        <div aria-hidden onClick={close} style={{ position: "fixed", left: 0, right: 0, bottom: 0, top: barRef.current?.getBoundingClientRect().bottom ?? 0, zIndex: 199 }} />
+        <div aria-hidden onClick={close} style={{ position: "fixed", left: `${listWidthPct}%`, right: 0, bottom: 0, top: barRef.current?.getBoundingClientRect().bottom ?? 0, zIndex: 199 }} />
       )}
       {activePanel}
       {mobileSheet}
