@@ -23,8 +23,10 @@ from api.db import get_pool
 from api.dependencies import get_current_user
 from api.schemas.intake_cuestionario import DECLARACIONES_KEYS, cuestionario_para
 from api.services.asignador_service import asignar_intake
+from api.services.due_diligence_service import generar_checklist
 from api.services.intake_service import _aplica, get_or_create_owner
 from api.services.listing_service import datos_minimos_completos
+from api.services.sponsorship_service import zona_cubierta
 from api.utils import ghl_client
 from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
 from api.utils.storage import read_upload_bounded, upload_file
@@ -48,6 +50,34 @@ def _to_bool(v: Optional[str]) -> Optional[bool]:
         return True
     if v in ("no", "false", "False", "0"):
         return False
+    return None
+
+
+# El form manda `antiguedad` como BUCKET ('0-5'/'5-10'/'10-20'/'+20'/'remodelado')
+# más un `ano_construccion` exacto opcional. La columna antiguedad_anios es SMALLINT
+# (edad en años) → pasar el bucket string reventaba el INSERT ("str no es integer" /
+# "valor numérico fuera de rango"). Convierte a int: prefiere el año exacto; si no,
+# punto medio del bucket; 'remodelado'/vacío/no-numérico → None.
+_ANTIGUEDAD_BUCKET_ANIOS = {"0-5": 3, "5-10": 7, "10-20": 15, "+20": 25}
+
+
+def _antiguedad_anios(antiguedad: Optional[str], ano_construccion=None) -> Optional[int]:
+    from datetime import date
+    try:
+        if ano_construccion is not None:
+            y = int(float(ano_construccion))
+            if 1850 < y <= date.today().year:
+                return date.today().year - y
+    except (ValueError, TypeError):
+        pass
+    if antiguedad:
+        a = antiguedad.strip()
+        if a in _ANTIGUEDAD_BUCKET_ANIOS:
+            return _ANTIGUEDAD_BUCKET_ANIOS[a]
+        try:
+            return int(float(a))  # tolera un número directo
+        except (ValueError, TypeError):
+            return None
     return None
 
 
@@ -118,7 +148,11 @@ async def barrios_form():
             id,
             nombre,
             municipio,
-            COALESCE(NULLIF(TRIM(comuna), ''), municipio) AS comuna
+            COALESCE(NULLIF(TRIM(comuna), ''), municipio) AS comuna,
+            -- Punto dentro del polígono (no centroide: cae fuera en barrios cóncavos).
+            -- El form lo usa como pin inicial cuando la dirección no se geocodifica.
+            ROUND(ST_Y(ST_PointOnSurface(geometry))::numeric, 6)::float AS lat,
+            ROUND(ST_X(ST_PointOnSurface(geometry))::numeric, 6)::float AS lon
         FROM raw.barrios
         WHERE nombre IS NOT NULL
           AND municipio IS NOT NULL
@@ -259,6 +293,10 @@ async def crear_listing(
     acepta_terminos:   bool            = Form(...),
     acepta_propietario: bool           = Form(...),
     acepta_comision:   Optional[bool]  = Form(None),
+    # Dueño eligió vender SIN realtor ("directo con el dueño"): no entra al pool/bridge
+    # y el listing muestra su contacto. Solo aplica a no-agentes (un agente que publica
+    # ES el agente del inmueble). Se persiste en listing.directo_dueno.
+    directo_dueno:     Optional[bool]  = Form(False),
     # Files
     fotos: Optional[List[UploadFile]]  = File(None),
     current_user: dict = Depends(get_current_user),
@@ -269,10 +307,9 @@ async def crear_listing(
         raise HTTPException(400, "Falta la ubicación (pin en el mapa)")
     if not (direccion or "").strip():
         raise HTTPException(400, "La dirección exacta es obligatoria")
-    # #11: matrícula obligatoria solo en VENTAS nuevas (identidad de propiedad +
-    # dedup ORIP). En arriendo no aplica. Los existentes no se tocan.
-    if tipo_operacion == "venta" and not (matricula_inmobiliaria or "").strip():
-        raise HTTPException(400, "La matrícula inmobiliaria es obligatoria para publicar en venta")
+    # Matrícula inmobiliaria (ORIP): OPCIONAL al publicar (venta o arriendo).
+    # Sigue siendo obligatoria para el sello Verificada y para reportar el cierre
+    # (ver realtor.py: cierre). Se guarda como NULL si no la dan.
 
     pool = get_pool()
     operacion = _OPERACION_MAP.get(tipo_operacion)
@@ -291,6 +328,9 @@ async def crear_listing(
     agente_id = await _get_agente_id(pool, current_user["id"])
     es_agente = await _es_agente_activo(pool, current_user["id"])
     owner_id = await get_or_create_owner(current_user, pool)
+    # "Directo con el dueño": solo para no-agentes. No entra al pool/bridge y el
+    # listing mostrará su contacto en vez de un realtor.
+    directo = bool(directo_dueno) and not es_agente
 
     # Anti-spam (equivalente a la llamada de verificación de Zillow FSBO):
     # un owner no publica sin teléfono verificado. Los agentes ya pasaron
@@ -353,6 +393,20 @@ async def crear_listing(
     listing_id = str(uuid.uuid4())
     slug = f"{(municipio_nom or 'med')[:6]}-{listing_id[:8]}".lower().replace(" ", "-")
 
+    # Estado inicial. Agente publica directo. Owner: si su zona tiene patrocinador
+    # (barrio o comuna) → 'borrador', lo revisa y publica el realtor de la zona.
+    # Sin patrocinador (zona huérfana) → 'en_revision', cae a la cola admin.
+    if es_agente:
+        estado_inicial = "publicado"
+    elif directo:
+        # Dueño directo: no entra al pool ni hay realtor que lo revise/publique →
+        # se publica de una (teléfono ya verificado) con la nota "directo con el dueño".
+        estado_inicial = "publicado"
+    elif barrio_id is not None and await zona_cubierta(pool, barrio_id, solo_asignable=True):
+        estado_inicial = "borrador"
+    else:
+        estado_inicial = "en_revision"
+
     async with pool.acquire() as conn:
         async with conn.transaction():
             # Realtor (sistema nuevo `agent`): el listing queda a su nombre.
@@ -380,7 +434,7 @@ async def crear_listing(
                     published_at, created_at, updated_at
                 ) VALUES (
                     $1, $2, $3, $39, $40,
-                    CASE WHEN $34 THEN 'publicado'::listing_estado ELSE 'en_revision'::listing_estado END,
+                    $41::listing_estado,
                     $34,
                     ST_SetSRID(ST_MakePoint($4, $5), 4326), $6, $7, $8, FALSE,
                     $9, $10, 'COP', $11,
@@ -396,19 +450,25 @@ async def crear_listing(
                 lon, lat, municipio_nom, barrio_nom, direccion,
                 operacion, precio_cop, administracion_cop,
                 tipo_inmueble, area_m2, area_lote_m2, habitaciones, banos,
-                parqueaderos, estrato, antiguedad,
+                parqueaderos, estrato,
+                _antiguedad_anios(antiguedad, caracteristicas_obj.get("ano_construccion")),  # $19
                 amoblado, amenidades_arr,
                 _to_bool(mascotas), _to_bool(permite_airbnb),
                 titulo, descripcion,
                 nombre_contacto, telefono, email_contacto, horario_contacto,
-                json.dumps(declaraciones_obj), es_agente,
+                # $31 destacado: FALSE. "Featured" es una promoción deliberada
+                # (pagada/admin), NO un efecto de publicar siendo agente.
+                json.dumps(declaraciones_obj), False,
                 _safe_embed_url(tour_url), _safe_embed_url(video_url),
-                es_agente,  # $34: estado/verificado CASE
+                # $34 verificado: SIEMPRE FALSE al publicar. El sello «Verificada»
+                # se gana con el due diligence (DD), nunca por ser agente/agencia.
+                False,
                 nombre_edificio,  # $35
                 (matricula_inmobiliaria or "").strip() or None,  # $36
                 (cedula_catastral or "").strip() or None,        # $37
                 json.dumps(caracteristicas_obj) if caracteristicas_obj else None,  # $38
                 nuevo_agent_id, nuevo_agency_id,  # $39, $40
+                estado_inicial,  # $41
             )
             for i, url in enumerate(foto_urls):
                 await conn.execute(
@@ -417,10 +477,15 @@ async def crear_listing(
                     listing_id, url, i, i == 0,
                 )
 
+    # "Directo con el dueño": persistir el flag (la columna default es FALSE).
+    if directo:
+        await pool.execute("UPDATE listing SET directo_dueno = TRUE WHERE id = $1", listing_id)
+
     ghl_client.spawn(ghl_client.sync_listing(listing_id))
     # Puente al inbox del realtor: la publicación del owner crea un intake y el
     # asignador lo entrega (zona patrocinada → realtor; sin patrocinador → pool).
-    if not es_agente:
+    # Si el dueño eligió "directo" (sin realtor) → NO entra al pool/bridge.
+    if not es_agente and not directo:
         try:
             intake_id = str(uuid.uuid4())
             zona_codigo = str(barrio_id) if barrio_id is not None else None
@@ -453,6 +518,38 @@ async def crear_listing(
         except Exception:
             # El listing ya está publicado; la asignación no puede tumbar el flujo.
             logger.exception("crear_listing: intake/asignación falló para listing %s", listing_id)
+    elif nuevo_agent_id is not None:
+        # Agente auto-publica: NO va al pool (es suyo), pero igual necesita un
+        # intake 'aceptado' a su nombre para colgar el checklist DD y poder GANAR
+        # el sello «Verificada» (verificado ya no se regala por ser agente).
+        try:
+            intake_id = str(uuid.uuid4())
+            zona_codigo = str(barrio_id) if barrio_id is not None else None
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO intake (
+                        id, owner_id, listing_id, agent_id, estado, operacion, tipo_inmueble,
+                        geom, municipio, barrio, zona_nivel, zona_codigo,
+                        direccion_aprox, precio_esperado, area_m2, habitaciones,
+                        banos, declaraciones
+                    ) VALUES (
+                        $1, $2, $3, $4, 'aceptado', $5, $6,
+                        ST_SetSRID(ST_MakePoint($7, $8), 4326), $9, $10, 'barrio', $11,
+                        $12, $13, $14, $15, $16, $17::jsonb
+                    )
+                    """,
+                    intake_id, owner_id, listing_id, nuevo_agent_id, operacion, tipo_inmueble,
+                    lon, lat, municipio_nom, barrio_nom, zona_codigo,
+                    direccion, precio_cop, area_m2, habitaciones, banos,
+                    json.dumps(declaraciones_obj),
+                )
+            await generar_checklist(
+                SimpleNamespace(id=intake_id, declaraciones=declaraciones_obj), pool
+            )
+        except Exception:
+            # El listing ya está publicado; el checklist DD no puede tumbar el flujo.
+            logger.exception("crear_listing: intake/DD de agente falló para listing %s", listing_id)
 
     await _notify_admin_new_listing(
         listing_id=listing_id, tipo_inmueble=tipo_inmueble,
@@ -460,25 +557,39 @@ async def crear_listing(
         nombre_contacto=nombre_contacto, email_contacto=email_contacto,
     )
 
-    if es_agente:
+    if es_agente or directo:
         # Publica directo → al mapa al instante (sin esperar el refresh horario).
+        # Cubre al agente (publica a su nombre) y al dueño directo (sin realtor).
         try:
             await insert_listing_into_cache(pool, listing_id)
         except Exception:
             logger.exception("crear_listing: insert_listing_into_cache falló para %s", listing_id)
+        # map_id: mismo hash md5(url=id) que /listings → el front deep-linkea
+        # /map?listing=<map_id> para volar al pin recién publicado.
+        map_id = await pool.fetchval(
+            "SELECT ('x'||substr(md5($1),1,8))::bit(32)::int", str(listing_id)
+        )
         return {
             "id": listing_id,
+            "map_id": map_id,
             "estado": "publicado",
             "verificado": True,
-            "es_agente": True,
-            "mensaje": "Tu propiedad ya está en el mapa.",
+            "es_agente": es_agente,
+            "directo": directo,
+            "publicado": True,
+            "mensaje": "Tu propiedad ya está en el mapa."
+                       + ("" if es_agente else " Aparece como “Directo con el dueño”."),
         }
+    _MSG = {
+        "borrador": "Tu propiedad la revisa el realtor de tu zona; aparece en el mapa cuando él confirme los datos.",
+        "en_revision": "Tu propiedad está en revisión. La publicaremos en el mapa una vez verificada.",
+    }
     return {
         "id": listing_id,
-        "estado": "en_revision",
+        "estado": estado_inicial,
         "verificado": False,
         "es_agente": False,
-        "mensaje": "Tu propiedad está en revisión. La publicaremos en el mapa una vez verificada.",
+        "mensaje": _MSG.get(estado_inicial, _MSG["en_revision"]),
     }
 
 
@@ -494,7 +605,11 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
         return []
     rows = await pool.fetch(
         """
-        SELECT l.id::text AS id, l.operacion AS tipo_operacion, l.tipo_inmueble,
+        SELECT l.id::text AS id,
+               -- id numérico del mapa (hash md5 del url=id, igual que /listings) →
+               -- el front enlaza /map?listing=<map_id> para abrir el drawer.
+               ('x'||substr(md5(l.id::text),1,8))::bit(32)::int AS map_id,
+               l.operacion AS tipo_operacion, l.tipo_inmueble,
                l.precio AS precio_cop, l.area_m2, l.habitaciones, l.estado,
                l.verificado, l.destacado, l.created_at, l.descripcion,
                l.direccion_aprox AS direccion, l.barrio, l.municipio,

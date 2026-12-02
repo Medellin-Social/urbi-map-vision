@@ -74,6 +74,28 @@ async def slots_activos(conn, zona_nivel: str, zona_codigo: str):
     )
 
 
+async def realtors_de_zona(conn, zona_nivel: str, zona_codigo: str):
+    """Lista enriquecida de preferidos activos de la zona, en orden de posición.
+    Solo lectura — NO avanza la rotación (a diferencia de siguiente_realtor). La usa
+    el carrusel del mapa para mostrarlos deslizando uno por uno."""
+    _validar_zona(zona_nivel)
+    return await conn.fetch(
+        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
+        "       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias, a.anios_experiencia, "
+        "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, s.tipo "
+        "FROM realtor_preferido_slot s "
+        "JOIN agent a ON a.id = s.agent_id AND a.estado::text = 'activo' "
+        "LEFT JOIN agency_member am ON am.agent_id = a.id "
+        "LEFT JOIN agency ag ON ag.id = am.agency_id "
+        "LEFT JOIN LATERAL ("
+        "  SELECT ROUND(AVG(calificacion)::numeric, 1)::float8 AS rating_promedio, COUNT(*)::int AS n_resenas "
+        "  FROM agent_review WHERE agent_id = a.id) rev ON true "
+        "WHERE s.zona_nivel = $1 AND s.zona_codigo = $2 AND s.estado = 'activo' "
+        "AND (s.fecha_fin IS NULL OR s.fecha_fin >= CURRENT_DATE) ORDER BY s.posicion",
+        zona_nivel, zona_codigo,
+    )
+
+
 async def asignar_slot(conn, agent_id: str, zona_nivel: str, zona_codigo: str,
                        tipo: str = "pago", meses: int = 1, pago_ref: str | None = None) -> dict:
     """Asigna o renueva un slot. Correr dentro de una transacción.
@@ -150,7 +172,39 @@ async def siguiente_realtor(conn, zona_nivel: str, zona_codigo: str):
     )
     elegido = activos[contador % len(activos)]
     return await conn.fetchrow(
-        "SELECT a.id::text AS id, a.nombre, a.foto_url, "
+        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
+        "       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias, a.anios_experiencia, "
+        "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, $1::text AS tipo "
+        "FROM agent a "
+        "LEFT JOIN agency_member am ON am.agent_id = a.id "
+        "LEFT JOIN agency ag ON ag.id = am.agency_id "
+        "LEFT JOIN LATERAL ("
+        "  SELECT ROUND(AVG(calificacion)::numeric, 1)::float8 AS rating_promedio, COUNT(*)::int AS n_resenas "
+        "  FROM agent_review WHERE agent_id = a.id) rev ON true "
+        "WHERE a.id = $2 LIMIT 1",
+        elegido["tipo"], elegido["agent_id"],
+    )
+
+
+async def actual_realtor(conn, zona_nivel: str, zona_codigo: str):
+    """El realtor que toca AHORA sin avanzar el puntero (peek). Para congruencia:
+    el carrusel avanza con `siguiente_realtor`; el listing lee con éste para mostrar
+    EL MISMO agente que el usuario ya vio afuera. None si la zona no tiene preferidos."""
+    _validar_zona(zona_nivel)
+    activos = await slots_activos(conn, zona_nivel, zona_codigo)
+    if not activos:
+        return None
+    contador = await conn.fetchval(
+        "SELECT contador FROM realtor_preferido_rotacion WHERE zona_nivel = $1 AND zona_codigo = $2",
+        zona_nivel, zona_codigo,
+    ) or 0
+    # siguiente_realtor devuelve el índice (contador-1) al avanzar → el "actual" es ese.
+    # Sin avances aún (contador 0 o 1) → el primero (índice 0).
+    idx = (max(contador, 1) - 1) % len(activos)
+    elegido = activos[idx]
+    return await conn.fetchrow(
+        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
+        "       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias, a.anios_experiencia, "
         "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, $1::text AS tipo "
         "FROM agent a "
         "LEFT JOIN agency_member am ON am.agent_id = a.id "
@@ -199,7 +253,14 @@ async def procesar_pago_slot(pool, agent_id: str, zona_nivel: str, zona_codigo: 
             if pago_ref and pago_ref != "simulado":
                 await conn.execute("UPDATE realtor_preferido_pago SET slot_id = $1 WHERE pago_ref = $2",
                                    r["slot_id"], pago_ref)
-            return r
+    # Atribución (best-effort, fuera de la transacción). Nunca levanta.
+    from api.services import afiliado_service, embajador_service
+    ref = f"{zona_nivel}:{zona_codigo}"
+    await afiliado_service.confirmar_pago_agente(agent_id, "realtor_slot", ref)        # afiliado directo
+    await embajador_service.confirmar_pago_directo_agente(agent_id, "realtor_slot", ref)  # embajador directo
+    if zona_nivel == "barrio" and str(zona_codigo).isdigit():
+        await embajador_service.confirmar_override(int(zona_codigo), "realtor_slot", ref)  # override del barrio
+    return r
 
 
 def elegir_rotados(activos: list, k: int = 2, ahora: float | None = None) -> list:

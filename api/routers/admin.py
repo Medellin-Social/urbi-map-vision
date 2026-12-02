@@ -1,3 +1,4 @@
+import json
 import os
 from datetime import datetime, timezone
 from typing import Optional
@@ -1201,7 +1202,85 @@ async def editar_evento(request: Request, evento_id: int, body: DestacadoPatch =
         raise HTTPException(status_code=404, detail="Evento no encontrado")
     await _audit(pool, admin, "editar_evento", "evento", str(evento_id),
                  {"destacado": row["destacado"], "nivel": row["destacado_nivel"], "zona": row["destacado_zona_codigo"]}, request)
+    ghl_client.spawn(ghl_client.sync_evento(evento_id))  # bidireccional, best-effort
+    # Atribución (best-effort): destacar un evento = su producto pago. Nunca levanta.
+    if row["destacado"]:
+        e = await pool.fetchrow("SELECT subido_por, barrio_id FROM eventos WHERE id = $1", evento_id)
+        from api.services import afiliado_service, embajador_service
+        if e and e["subido_por"]:
+            await afiliado_service.confirmar_pago_usuario(e["subido_por"], "evento_destacado", str(evento_id))
+            await embajador_service.confirmar_pago_directo(e["subido_por"], "evento_destacado", str(evento_id))
+        await embajador_service.confirmar_override(e["barrio_id"] if e else None, "evento_destacado", str(evento_id))
     return dict(row)
+
+
+# ── Afiliados: lista de payout (a quién pagarle comisión) ──────────────────────
+
+@router.get("/afiliados/comisiones")
+async def afiliados_comisiones(admin: dict = Depends(require_admin)):
+    """Worklist de pago: cada afiliado con ventas CONFIRMADAS (referidos 'pagado'),
+    el producto que gatilló cada una y su comision_pct. El monto $ lo aplica quien
+    paga (GHL Affiliate Manager) sobre el precio vigente — acá va la ATRIBUCIÓN, no
+    el monto (los precios aún no están confirmados)."""
+    pool = get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT a.id AS afiliado_id, a.codigo_referido, a.comision_pct,
+               uaf.nombre AS afiliado_nombre, uaf.email AS afiliado_email,
+               count(*) FILTER (WHERE r.estado = 'pagado')   AS ventas_pagadas,
+               count(*) FILTER (WHERE r.estado = 'pendiente') AS referidos_pendientes,
+               coalesce(
+                 json_agg(json_build_object(
+                     'producto', r.producto_tipo, 'ref', r.producto_ref, 'fecha', r.created_at)
+                   ORDER BY r.created_at DESC
+                 ) FILTER (WHERE r.estado = 'pagado'),
+                 '[]'
+               ) AS ventas
+        FROM public.afiliados a
+        JOIN usuarios uaf ON uaf.id = a.usuario_id
+        LEFT JOIN public.afiliado_referido r ON r.afiliado_id = a.id
+        GROUP BY a.id, a.codigo_referido, a.comision_pct, uaf.nombre, uaf.email
+        HAVING count(*) FILTER (WHERE r.estado = 'pagado') > 0
+        ORDER BY ventas_pagadas DESC
+        """
+    )
+    return [
+        {**{k: v for k, v in dict(r).items() if k != "ventas"}, "ventas": json.loads(r["ventas"])}
+        for r in rows
+    ]
+
+
+@router.get("/embajadores/comisiones")
+async def embajadores_comisiones(admin: dict = Depends(require_admin)):
+    """Worklist de pago de embajadores: cada embajador con sus ventas DIRECTAS confirmadas
+    y sus OVERRIDE territoriales (ventas cerradas en su barrio). El monto lo aplica GHL."""
+    pool = get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT e.id AS embajador_id, e.codigo, e.comision_pct, e.barrio_id,
+               ue.nombre AS embajador_nombre, ue.email AS embajador_email,
+               count(*) FILTER (WHERE c.estado = 'pagado' AND c.origen = 'directo')  AS directos_pagados,
+               count(*) FILTER (WHERE c.estado = 'pendiente' AND c.origen = 'directo') AS directos_pendientes,
+               count(*) FILTER (WHERE c.origen = 'override')                          AS overrides,
+               coalesce(
+                 json_agg(json_build_object(
+                     'origen', c.origen, 'producto', c.producto_tipo, 'ref', c.producto_ref, 'fecha', c.created_at)
+                   ORDER BY c.created_at DESC
+                 ) FILTER (WHERE c.estado = 'pagado'),
+                 '[]'
+               ) AS ventas
+        FROM public.embajadores e
+        JOIN usuarios ue ON ue.id = e.usuario_id
+        LEFT JOIN public.embajador_comision c ON c.embajador_id = e.id
+        GROUP BY e.id, e.codigo, e.comision_pct, e.barrio_id, ue.nombre, ue.email
+        HAVING count(*) FILTER (WHERE c.estado = 'pagado') > 0
+        ORDER BY directos_pagados DESC, overrides DESC
+        """
+    )
+    return [
+        {**{k: v for k, v in dict(r).items() if k != "ventas"}, "ventas": json.loads(r["ventas"])}
+        for r in rows
+    ]
 
 
 # ── Eventos subidos por usuario, pendientes de aprobación ──────────────────────
@@ -1246,6 +1325,7 @@ async def aprobar_evento(request: Request, evento_id: int, admin: dict = Depends
     if not row:
         raise HTTPException(status_code=404, detail="Evento no encontrado o ya activo")
     await _audit(pool, admin, "aprobar_evento", "evento", str(evento_id), None, request)
+    ghl_client.spawn(ghl_client.sync_evento(evento_id))  # bidireccional, best-effort
     return {"id": evento_id, "activo": True}
 
 
@@ -1397,6 +1477,14 @@ async def editar_tienda(request: Request, tienda_id: int, body: DestacadoPatch =
     await _audit(pool, admin, "editar_tienda", "tienda", str(tienda_id),
                  {"destacado": row["destacado"], "nivel": row["destacado_nivel"], "zona": row["destacado_zona_codigo"]}, request)
     ghl_client.spawn(ghl_client.sync_tienda(tienda_id))
+    # Atribución (best-effort): destacar un negocio = su producto pago. Nunca levanta.
+    if row["destacado"]:
+        t = await pool.fetchrow("SELECT subido_por, barrio_id FROM tiendas WHERE id = $1", tienda_id)
+        from api.services import afiliado_service, embajador_service
+        if t and t["subido_por"]:
+            await afiliado_service.confirmar_pago_usuario(t["subido_por"], "negocio_featured", str(tienda_id))
+            await embajador_service.confirmar_pago_directo(t["subido_por"], "negocio_featured", str(tienda_id))
+        await embajador_service.confirmar_override(t["barrio_id"] if t else None, "negocio_featured", str(tienda_id))
     return dict(row)
 
 

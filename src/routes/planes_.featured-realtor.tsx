@@ -7,12 +7,13 @@ import { API_BASE_URL } from "@/config/api";
 import { validateGhlUrl } from "@/config/ghl";
 import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
+import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 
 type Nivel = "barrio" | "comuna";
 type Zona = {
   zona_nivel: Nivel; zona_codigo: string; nombre: string; nivel: string;
-  precio_mensual: number; cupos: number; municipio?: string;
+  precio_mensual: number; cupos: number; municipio?: string; moneda?: string;
 };
 type ZonasOut = { barrios: Zona[]; comunas: Zona[]; capacidad: Record<Nivel, number> };
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
@@ -33,6 +34,9 @@ export const Route = createFileRoute("/planes_/featured-realtor")({
 });
 
 const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO") + " COP";
+// La tabla de precios mezcla zonas reales (USD) y de ejemplo (COP); formatea por zona.
+const money = (n: number, moneda?: string) =>
+  moneda === "USD" ? "$" + Math.round(n).toLocaleString("en-US") + " USD" : cop(n);
 
 function RealtorPreferidoPage() {
   const t = useT();
@@ -80,7 +84,7 @@ function RealtorPreferidoPage() {
     } catch (e) {
       const m = e instanceof Error ? e.message : "";
       if (/No eres agente/i.test(m)) {
-        setMsg({ ok: false, text: t("Necesitas un perfil de agente verificado para comprar un lugar.", "You need a verified agent profile to buy a spot.") });
+        setMsg({ ok: false, text: t("Necesitas un perfil de agente registrado y aprobado para comprar un lugar.", "You need an approved registered agent profile to buy a spot.") });
       } else {
         setMsg({ ok: false, text: m || t("No pudimos iniciar el pago.", "We couldn't start the payment.") });
       }
@@ -94,21 +98,23 @@ function RealtorPreferidoPage() {
     t("Apareces en la página de tu barrio y comuna, arriba de todo", "You appear on your neighborhood and commune page, at the very top"),
     t("Rotación justa y fija: todos los preferidos de la zona rotan por igual", "Fair, fixed rotation: every preferred realtor in the zone rotates equally"),
     t("Los contactos de compradores y vendedores de tu zona llegan a ti", "Buyer and seller contacts from your zone come to you"),
-    t("Insignia «Preferred» en tu perfil y en el directorio de agentes", "“Preferred” badge on your profile and in the agent directory"),
+    t("Distinción «Agente preferente» con tu zona en tu perfil y en el directorio", "“Preferred agent” distinction with your zone on your profile and in the directory"),
     t("Cupos limitados: 4 por barrio y 8 por comuna", "Limited spots: 4 per neighborhood and 8 per commune"),
   ];
 
+  // Programa de agentes (USD): registrarse y vincular anuncios es gratis; la certificación
+  // es el único cobro ($99 único); preferente se paga por zona y NO exige certificación.
   const TIERS = [
-    { n: "Member", p: t("Gratis", "Free"), f: [t("Perfil en el directorio", "Directory profile"), t("Reseñas de clientes", "Client reviews")], hi: false },
-    { n: "Certified", p: t("Por verificación", "By verification"), f: [t("Todo Member", "Everything in Member"), t("Insignia de verificado", "Verified badge")], hi: false },
-    { n: "Preferred", p: t("Por zona, mensual", "Per zone, monthly"), f: [t("Todo Certified", "Everything in Certified"), t("Visibilidad destacada en tu zona", "Featured visibility in your zone"), t("Leads de tu zona", "Leads from your zone")], hi: true },
+    { n: t("Agente registrado", "Registered agent"), p: t("Gratis", "Free"), f: [t("Perfil en el directorio", "Directory profile"), t("Tu nombre en los anuncios que inscribes", "Your name on the listings you enroll"), t("Anuncios gratis e ilimitados", "Free, unlimited listings")], hi: false },
+    { n: t("Agente certificado", "Certified agent"), p: t("$99 USD único", "$99 USD one-time"), f: [t("Examen EASE y revisión de trayectoria", "EASE exam and track-record review"), t("Insignia de certificado", "Certified badge")], hi: false },
+    { n: t("Agente preferente", "Preferred agent"), p: t("Por zona, mensual", "Per zone, monthly"), f: [t("Requiere registro", "Requires registration"), t("Visibilidad destacada en tu zona", "Featured visibility in your zone"), t("Leads de tu zona", "Leads from your zone")], hi: true },
   ];
 
   const COMP: [string, string, string][] = [
     [t("Dónde te ven", "Where you're seen"), t("Avisos individuales entre miles", "Single listings among thousands"), t("Página de tu barrio y comuna, en la cima", "Your neighborhood and commune page, on top")],
     [t("Competencia en tu zona", "Competition in your zone"), t("Ilimitada", "Unlimited"), t("Máximo 4 por barrio / 8 por comuna", "At most 4 per neighborhood / 8 per commune")],
     [t("Datos del barrio", "Neighborhood data"), t("Precios de oferta", "Asking prices"), t("Precios, mapa y comunidad del barrio", "Prices, map and neighborhood community")],
-    [t("Exposición", "Exposure"), t("Depende de pagar más por aviso", "Depends on paying more per listing"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
+    [t("Exposición", "Exposure"), t("Sin posicionamiento destacado", "No featured placement"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
   ];
 
   const FAQ = [
@@ -137,7 +143,7 @@ function RealtorPreferidoPage() {
       </div>
 
       <div style={{ background: K.paper }}>
-        <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gap: 36 }}>
+        <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 36 }}>
 
           {/* Video */}
           <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
@@ -181,7 +187,7 @@ function RealtorPreferidoPage() {
           </section>
 
           <section>
-            <h2 style={h2}>{t("Tres niveles", "Three tiers")}</h2>
+            <h2 style={h2}>{t("Estados de agente", "Agent statuses")}</h2>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
               {TIERS.map((x) => (
                 <div key={x.n} style={{ ...card, border: x.hi ? `2px solid ${K.teal}` : card.border }}>
@@ -219,7 +225,7 @@ function RealtorPreferidoPage() {
                       style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "11px 14px", border: "none", borderBottom: `1px solid ${K.line}`, background: on ? K.tealLight : "#fff", cursor: lleno ? "not-allowed" : "pointer", opacity: lleno ? 0.5 : 1, textAlign: "left", fontFamily: "inherit" }}>
                       <span style={{ fontSize: 14, fontWeight: 600, color: K.ink }}>{z.nombre}{z.municipio && z.municipio !== "MEDELLIN" ? ` · ${z.municipio.charAt(0) + z.municipio.slice(1).toLowerCase()}` : ""}</span>
                       <span style={{ fontSize: 12, color: K.muted, whiteSpace: "nowrap" }}>
-                        {cop(z.precio_mensual)}/{t("mes", "mo")} · {lleno ? t("lleno", "full") : `${z.cupos} ${z.cupos === 1 ? t("cupo", "spot") : t("cupos", "spots")}`}
+                        {money(z.precio_mensual, z.moneda)}/{t("mes", "mo")} · {lleno ? t("lleno", "full") : `${z.cupos} ${z.cupos === 1 ? t("cupo", "spot") : t("cupos", "spots")}`}
                       </span>
                     </button>
                   );
@@ -235,8 +241,9 @@ function RealtorPreferidoPage() {
                     </select>
                   </label>
                   <p style={{ fontSize: 14, color: K.ink, margin: 0 }}>
-                    <strong>{zona.nombre}</strong> — {cop(zona.precio_mensual * meses)} {t("en total", "total")}
+                    <strong>{zona.nombre}</strong> — {money(zona.precio_mensual * meses, zona.moneda)} {t("en total", "total")}
                   </p>
+                  <ReferralCodeField />
                   <button onClick={comprar} disabled={busy}
                     style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 999, padding: "13px 24px", fontWeight: 800, fontSize: 15, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
                     {busy ? t("Un momento…", "One moment…") : getToken() ? t("Pagar y activar →", "Pay and activate →") : t("Inicia sesión para continuar →", "Sign in to continue →")}
@@ -250,7 +257,7 @@ function RealtorPreferidoPage() {
               )}
               {msg && <p role="status" style={{ marginTop: 12, fontSize: 13, color: msg.ok ? K.teal : K.rojo }}>{msg.text}</p>}
               <p style={{ fontSize: 11, color: K.tertiary, marginTop: 14 }}>
-                {t("Precios mensuales en pesos colombianos. Pago seguro con Stripe.", "Monthly prices in Colombian pesos. Secure payment via Stripe.")}
+                {t("Pago mensual seguro con Stripe. La moneda se indica junto a cada zona.", "Secure monthly payment via Stripe. The currency is shown next to each zone.")}
               </p>
             </div>
           </section>

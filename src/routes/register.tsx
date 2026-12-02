@@ -1,7 +1,7 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useRegister, useResendVerification } from "@/hooks/useAuth";
+import { useRegister } from "@/hooks/useAuth";
 import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "./login";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { ConsentFields } from "@/components/ConsentFields";
@@ -30,12 +30,11 @@ function RegisterPage() {
   const t = useT();
   const navigate = useNavigate();
   const register = useRegister();
-  const resend = useResendVerification();
-  const [sentTo, setSentTo] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [origen, setOrigen] = useState<"mls" | "comunidad">("comunidad");
   const [habeasData, setHabeasData] = useState(false);
@@ -47,8 +46,12 @@ function RegisterPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !telefono || !password) {
+    if (!name || !email || !telefono || !password || !confirmPassword) {
       setError("Completa todos los campos.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError(t("Las contraseñas no coinciden.", "Passwords don't match."));
       return;
     }
     if (!habeasData) {
@@ -58,42 +61,15 @@ function RegisterPage() {
     setError("");
     try {
       await register.mutateAsync({ email, password, nombre: name, telefono, origen, habeas_data: habeasData, consent_whatsapp: consentWhatsapp });
-      // No session yet: the account only works after the emailed link is confirmed.
+      // Cuenta activa al instante (sin verificación de correo): va a /login a ingresar con sus credenciales.
       localStorage.removeItem("registro_origen");
       localStorage.removeItem("onboarding_complete");
       localStorage.setItem("onboarding_origen", origen);
-      setSentTo(email);
+      navigate({ to: "/login" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al crear la cuenta.");
     }
   };
-
-  if (sentTo) {
-    return (
-      <AuthShell
-        title={t("Revisa tu correo", "Check your email")}
-        subtitle={t(`Te enviamos un enlace de confirmación a ${sentTo}`, `We sent a confirmation link to ${sentTo}`)}
-        editorial={t("Únete a la comunidad que\nestá construyendo Medellín.", "Join the community that's\nbuilding Medellín.")}
-      >
-        <div style={{ display: "flex", flexDirection: "column", gap: 16, fontFamily: "'Inter', system-ui, sans-serif", fontSize: 14, color: "#5B5F5C" }}>
-          <p style={{ margin: 0 }}>
-            {t("Confirma tu correo para activar tu cuenta y luego inicia sesión. Si no llega en unos minutos, revisa spam o pide otro enlace.", "Confirm your email to activate your account, then sign in. If it doesn't arrive in a few minutes, check spam or request another link.")}
-          </p>
-          <button
-            type="button"
-            disabled={resend.isPending}
-            onClick={() => resend.mutate({ email: sentTo })}
-            style={{ background: "none", border: "none", color: "#0F8A4F", fontWeight: 700, cursor: "pointer", padding: 0, textAlign: "left" }}
-          >
-            {resend.isSuccess ? "Enlace reenviado" : "Reenviar enlace"}
-          </button>
-          <Link to="/login" style={{ color: "#0F8A4F", fontWeight: 700, textDecoration: "none" }}>
-            {t("Ir a iniciar sesión", "Go to sign in")}
-          </Link>
-        </div>
-      </AuthShell>
-    );
-  }
 
   return (
     <AuthShell
@@ -139,6 +115,18 @@ function RegisterPage() {
             className="auth-input"
             style={inputStyle}
             placeholder="Mínimo 8 caracteres"
+            autoComplete="new-password"
+          />
+        </Field>
+        <Field label={t("Confirmar contraseña", "Confirm password")}>
+          <input
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            className="auth-input"
+            style={inputStyle}
+            placeholder={t("Repite tu contraseña", "Re-enter your password")}
+            autoComplete="new-password"
           />
         </Field>
         <ConsentFields

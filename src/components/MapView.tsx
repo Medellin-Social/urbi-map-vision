@@ -525,7 +525,8 @@ export function MapView({
     }
 
     map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
-    map.addControl(new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserLocation: true }), "bottom-right");
+    const geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserLocation: true });
+    map.addControl(geolocate, "bottom-right");
     // Atribución compacta: solo una ⓘ que expande al tocar (colapsa "OpenStreetMap ·
     // Improve this map"). Mapbox/OSM exigen mostrarla — compact es el mínimo permitido.
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-right");
@@ -575,6 +576,14 @@ export function MapView({
       clearTimeout(failTimer);
       setMapFailed(false);
       map.resize();
+      // Punto azul "dónde estoy" al entrar a /map (estilo Google Maps). SOLO en el mapa
+      // interactivo (fitValle=false); en el hero del home (fitValle=true) NO pedimos GPS.
+      // maxBounds impide que un GPS lejano deje el mapa vacío (solo no se ve el punto).
+      // El navegador pide permiso; si lo niega, queda el botón de ubicación. trigger()
+      // es seguro acá: GeolocateControl ya se agregó (addControl) antes de este load.
+      if (!fitValleRef.current) {
+        try { geolocate.trigger(); } catch { /* el botón de ubicación queda disponible */ }
+      }
       // Min zoom floor = whatever shows the whole pan box on THIS screen (a fixed 11
       // could not show the valley on a 360 px phone).
       try {

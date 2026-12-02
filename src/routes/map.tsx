@@ -11,8 +11,10 @@ import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { SegmentGate } from "@/components/SegmentGate";
 import { getStoredSegmento, setStoredSegmento, pruneTiposForSegmento, mapTourReady, type Segmento } from "@/lib/segmento";
 import { MapFilterBar, EMPTY_SHARED_FILTERS, TAB_TIPO_OP, type SharedFilters } from "@/components/MapFilterBar";
+import { saveSearch, getSearches, describeSearch, hasAnyFilter, type SavedSearch } from "@/lib/searchHistory";
 import { MapView } from "@/components/MapView";
 import { OpportunitiesPanel } from "@/components/OpportunitiesPanel";
+import { useIsAgente } from "@/components/LockedField";
 import type { Neighborhood } from "@/lib/adapters";
 import type { ApiListing } from "@/lib/adapters";
 import { auth } from "@/lib/auth";
@@ -24,6 +26,7 @@ import { useMemo } from "react";
 import { ListingMiniPopup } from "@/components/ListingMiniPopup";
 import { ListingPopup } from "@/components/listing-popup/ListingPopup";
 import { ComparadorBadge } from "@/components/ComparadorBadge";
+import { RealtorsZonaCarousel } from "@/components/RealtorsZonaCarousel";
 import { MapTourModal } from "@/components/MapTourModal";
 import { useIsMobile, useIsTablet } from "@/hooks/use-mobile";
 import { List, Map as MapIcon } from "@/lib/icons";
@@ -132,9 +135,13 @@ function MapPageInner() {
     }
   }, []);
   const [selected, setSelected] = useState<Neighborhood | null>(null);
-  const [mostrarOportunidades, setMostrarOportunidades] = useState(
+  const isAgente = useIsAgente();
+  const [mostrarOportunidadesPref, setMostrarOportunidades] = useState(
     () => auth.get()?.mostrarOportunidades ?? false
   );
+  // Oportunidad detectada = KPI inversor → solo realtors. Gate cliente (el server
+  // además nullea barrio.oportunidad y 403ea /oportunidades para no-agentes).
+  const mostrarOportunidades = isAgente && mostrarOportunidadesPref;
   const [perfil, setPerfil] = useState<string | undefined>(
     () => GOAL_TO_PERFIL[auth.get()?.goal ?? ""] as string | undefined,
   );
@@ -191,6 +198,20 @@ function MapPageInner() {
 
   const [globalSearch, setGlobalSearch] = useState(false);
 
+  // Historial de búsquedas (localStorage). `lastSearch` alimenta el chip "Ver
+  // última búsqueda"; se hidrata post-mount para no romper SSR.
+  const [lastSearch, setLastSearch] = useState<SavedSearch | null>(null);
+  useEffect(() => {
+    const sync = () => setLastSearch(getSearches()[0] ?? null);
+    sync();
+    window.addEventListener("search-history-changed", sync);
+    window.addEventListener("medellin-social:user", sync);  // al cambiar de sesión, leer el historial del usuario actual
+    return () => {
+      window.removeEventListener("search-history-changed", sync);
+      window.removeEventListener("medellin-social:user", sync);
+    };
+  }, []);
+
   // Mobile: Zillow-style toggle between two FULL-SCREEN views (map ⟷ list).
   // Desktop ignores it — map + right panel show together. Full-screen map means the
   // screen center IS the real center, so camera auto-select (FIX 1d) needs no offset.
@@ -207,6 +228,15 @@ function MapPageInner() {
     sharedFilters.banos, sharedFilters.antiguedad,
     sharedFilters.busqueda,
   ].filter((v) => v !== null).length;
+
+  // Captura la búsqueda actual al historial, debounced, cuando hay filtros reales.
+  // ponytail: estados intermedios "asentados" (1.5s) pueden crear varias entradas;
+  // el dedup exacto colapsa repetidos. Upgrade: capturar solo on-commit explícito.
+  useEffect(() => {
+    if (!hasAnyFilter(sharedFilters)) return;
+    const id = setTimeout(() => saveSearch(sharedFilters), 1500);
+    return () => clearTimeout(id);
+  }, [sharedFilters]);
 
   // API-level filters derived from sharedFilters — trigger refetch when changed
   const apiFilters = useMemo<ListingsApiFilters>(() => ({
@@ -545,6 +575,26 @@ function MapPageInner() {
     setSharedFilters((f) => ({ ...EMPTY_SHARED_FILTERS, segmento: f.segmento, tipoOp: TAB_TIPO_OP[activeTab] }));
   }
 
+  // Aplica una búsqueda guardada: re-sincroniza tab por tipoOp, carga filtros y
+  // salta directo a resultados. Usado por el chip y por el deep-link ?restore=.
+  function restoreSearch(s: SavedSearch) {
+    setActiveTab(s.filters.tipoOp === "arriendo" ? "rent" : "buy");
+    setSharedFilters(s.filters);
+    setSegmentoGate("done");
+    setGlobalSearch(true);
+    setMapView("listings");
+  }
+
+  // Deep-link desde /perfil → Historial: /map?restore=<id>. Aplica y limpia el param.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("restore");
+    if (!id) return;
+    const s = getSearches().find((x) => x.id === id);
+    if (s) restoreSearch(s);
+    window.history.replaceState({}, "", "/map");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Called from barrio popup "Ver inversiones"
   function handleGoToMLS(barrio: Neighborhood) {
     const resolvedId = (barrio as Neighborhood & { barrio_id?: number }).barrio_id ?? barrio.id;
@@ -678,6 +728,17 @@ function MapPageInner() {
     if (listing.lat && listing.lon) {
       flyToListingRef.current?.(listing.lat, listing.lon);
     }
+    // Entrar a la zona del listing (barrio → comuna) para que aparezca el realtor
+    // que paga por esa zona (RealtorsZonaCarousel). Antes el click solo volaba +
+    // abría el popup, sin scopear la zona → el carrusel de realtor no salía.
+    const bZona = (barriosRaw ?? []).find((x) => x.barrio_id === listing.barrio_id);
+    if (bZona) {
+      const nZona = barrioToNeighborhood(bZona);
+      applyGeoSelection(geoSelectionForBarrio(nZona));
+      setMlsBarrio(nZona);
+      setGlobalSearch(false);
+      setMapView("listings");
+    }
     track('listing_preview', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     track('card_click', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     if (listing.fuente_display === "propio_pro" || listing.fuente_display === "agente_verificado") {
@@ -802,6 +863,18 @@ function MapPageInner() {
       {/* Gradiente superior */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[108px] bg-gradient-to-b from-background/40 to-transparent" />
 
+      {/* Realtors de la zona (carrusel, esquina sup-derecha): al clickear comuna/barrio
+          muestra sus preferidos deslizando uno a uno. Barrio vacío → cae a comuna. */}
+      {(mlsBarrio || activeComunaCd != null) && (
+        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + 56px)" }}>
+          <RealtorsZonaCarousel
+            barrioId={mlsBarrio?.id ?? null}
+            cdComuna={mlsBarrio?.cd_comuna ?? activeComunaCd ?? null}
+            zonaNombre={mlsBarrio?.nombre ?? activeComuna ?? activeMunicipio ?? null}
+          />
+        </div>
+      )}
+
       {/* Botón volver a comunas — solo en vista de barrios y cuando no estamos en listings.
           En split lo reemplaza el breadcrumb de la columna izquierda. */}
       {!showSplit && viewLevel === "barrios" && mapView === "zonas" && (
@@ -821,7 +894,7 @@ function MapPageInner() {
           z-index propio: el canvas del mapa (absolute, z-0) pinta por encima de
           elementos static sin esto — el ticker quedaba tapado. */}
       <div ref={headerRef} style={{ position: "relative", zIndex: 41 }}>
-        <ComunidadNavbar hideTicker />
+        <ComunidadNavbar hideTicker compact />
       </div>
       <MapFilterBar
         activeTab={activeTab}
@@ -836,13 +909,34 @@ function MapPageInner() {
         hasActiveScope={!!mlsBarrio || !!activePanelName}
         activeComunaCd={activeComunaCd}
         activeMunicipio={activeMunicipio}
+        selectedBarrioId={mlsBarrio?.id ?? null}
         onComunaSelect={handleComunaSelect}
+        listWidthPct={showSplit ? 45 : 0}
       />
       <ProfileChipMobile />
       {/* El gate de segmento filtra el MAPA; no debe taparse sobre un inmueble
           abierto (popup/drawer). Si hay uno abierto (p.ej. deep-link /map?listing=),
           su z-120 bloqueaba clics del drawer — el corazón "no se podía activar". */}
       {segmentoGate === "open" && !listingDetailId && miniPopupData == null && <SegmentGate onChoose={handleChooseSegmento} />}
+
+      {/* Ver última búsqueda — al reabrir el mapa en limpio (sin filtros activos),
+          ofrece retomar la búsqueda anterior sin auto-aplicarla. */}
+      {lastSearch && !hasAnyFilter(sharedFilters) && !mlsBarrio && !globalSearch && activeTab !== "agent" && !listingDetailId && segmentoGate !== "open" && (
+        <button
+          onClick={() => restoreSearch(lastSearch)}
+          title={describeSearch(lastSearch.filters)}
+          style={{
+            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            zIndex: 24, background: "#FAF8F3", color: "#1e3a5f",
+            borderRadius: 999, padding: "6px 16px", fontSize: 12, fontWeight: 600,
+            border: "1px solid #1e3a5f", cursor: "pointer", whiteSpace: "nowrap",
+            maxWidth: "min(90vw, 420px)", overflow: "hidden", textOverflow: "ellipsis",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+          }}
+        >
+          ↩ Ver última búsqueda · <span style={{ fontWeight: 400, opacity: 0.8 }}>{describeSearch(lastSearch.filters)}</span>
+        </button>
+      )}
 
       {/* Buscar en el Valle — filtros activos pero sin barrio/zona seleccionada.
           En split la lista ya muestra el baseline del Valle → innecesario. */}

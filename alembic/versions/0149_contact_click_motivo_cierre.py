@@ -5,13 +5,13 @@
 - listing.motivo_cierre: al cerrar/dar de baja se pregunta "¿vendiste o la bajaste?"
   ('vendida' | 'bajada'); NULL = cierres anteriores a esta pregunta.
 
-Revision ID: 0136
-Revises: 0135
+Revision ID: 0149
+Revises: 0148
 """
 from alembic import op
 
-revision = "0136"
-down_revision = "0135"
+revision = "0149"
+down_revision = "0148"
 branch_labels = None
 depends_on = None
 

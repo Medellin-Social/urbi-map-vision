@@ -8,6 +8,7 @@ type UserBasic = {
   email: string;
   nombre: string | null;
   apellido: string | null;
+  telefono?: string | null;
   plan?: string | null;
   es_agente?: boolean | null;
   perfil_busqueda?: string | null;

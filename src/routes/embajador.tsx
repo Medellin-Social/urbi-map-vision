@@ -1,6 +1,6 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { API_BASE_URL } from '@/config/api'
 import { BARRIOS } from '@/components/comunidad/BarrioContext'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
@@ -35,7 +35,7 @@ const TOOLS = [
 ]
 
 const PERKS = [
-  { ico: '$', titulo: 'Comisión pagada — ~$270M COP el Año 1', desc: '50% primer mes + 15% recurrente (24 meses, luego 7.5%) sobre clientes que inscribas directo. 5% residual (24 meses, luego 2.5%) del resto de negocios en tu barrio — nunca se suman en la misma cuenta. Mes 12: ~$44M COP/mes.' },
+  { ico: '$', titulo: 'Comisión por desempeño — ejemplo ~US$34K el Año 1', desc: '50% primer mes + 15% recurrente (24 meses, luego 7.5%) sobre clientes que inscribas directo. 5% residual (24 meses, luego 2.5%) del resto de negocios en tu barrio — nunca se suman en la misma cuenta. Cifra ilustrativa, no una promesa: tus resultados dependen de tu cadencia y tu zona.' },
   { ico: '★', titulo: 'Reconocimiento en tu comunidad', desc: 'Te conviertes en la voz reconocida de tu barrio. Los negocios, líderes cívicos y vecinos te conocen por nombre.' },
   { ico: '📚', titulo: 'Capacitación editorial real', desc: 'Experiencia práctica con IA, SEO, AEO, MEO, distribución social y CRM. Habilidades que se acumulan.' },
   { ico: '🤝', titulo: 'Una red que puedes usar', desc: 'Relaciones directas con negocios Featured, cámaras, organizaciones y líderes cívicos — redes que pagan por años.' },
@@ -75,14 +75,31 @@ function EmbajadorPage() {
   const [email, setEmail] = useState('')
   const [telefono, setTelefono] = useState('')
   const [barrioId, setBarrioId] = useState<number | null>(null)
+  const [codigoDeseado, setCodigoDeseado] = useState('')
   const [experiencia, setExperiencia] = useState('')
   const [motivacion, setMotivacion] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
+  const [codigo, setCodigo] = useState('')
+  const [copiado, setCopiado] = useState(false)
   const [error, setError] = useState('')
+  // window.* NO en render (rompe hidratación): se setea tras montar.
+  const [origin, setOrigin] = useState('')
+  const [ocupados, setOcupados] = useState<number[]>([])
+  useEffect(() => {
+    setOrigin(window.location.origin)
+    // barrios ya tomados (first-come) → se marcan en el selector
+    fetch(`${API_BASE_URL}/embajadores/barrios-ocupados`)
+      .then(r => r.ok ? r.json() : { barrio_ids: [] })
+      .then(d => setOcupados(d.barrio_ids || []))
+      .catch(() => {})
+  }, [])
+
+  const refLink = codigo && origin ? `${origin}/?ref=${codigo}` : ''
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!barrioId) { setError('Elige tu barrio.'); return }
     setLoading(true)
     setError('')
     try {
@@ -94,14 +111,20 @@ function EmbajadorPage() {
           email,
           telefono,
           barrio_id: barrioId,
+          codigo: codigoDeseado.trim().toLowerCase(),
           experiencia,
           motivacion,
         }),
       })
-      if (!res.ok) throw new Error()
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null)
+        throw new Error(detail?.detail || 'Error al enviar. Intenta de nuevo.')
+      }
+      const data = await res.json()
+      setCodigo(data.codigo || '')
       setSuccess(true)
-    } catch {
-      setError('Error al enviar. Intenta de nuevo.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error al enviar. Intenta de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -152,7 +175,7 @@ function EmbajadorPage() {
               padding: '6px 14px', borderRadius: 999, fontWeight: 700, fontSize: '.75rem',
               letterSpacing: '.6px', textTransform: 'uppercase', marginBottom: 18,
             }}>
-              Contratando ahora · 100% comisión · ~$270M COP Año 1
+              Contratando ahora · 100% comisión · ejemplo ~US$34K Año 1
             </span>
             <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.2rem,5vw,3.4rem)', color: K.ink, margin: '0 0 18px', lineHeight: 1.05, letterSpacing: '-1px' }}>
               Sé la <span style={{ color: K.teal }}>voz</span> de tu barrio<br />
@@ -205,14 +228,14 @@ function EmbajadorPage() {
                   display: 'inline-block', background: K.teal, color: '#fff',
                   fontSize: '.65rem', fontWeight: 800, padding: '3px 8px',
                   borderRadius: 4, letterSpacing: '.5px', marginTop: 6,
-                }}>PROYECTADO</span>
+                }}>EJEMPLO</span>
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
               {[
-                { n: '~$5M', l: 'Mes 1' },
-                { n: '~$19M', l: 'Mes 6' },
-                { n: '~$44M', l: 'Mes 12' },
+                { n: '~$2.5M', l: 'Mes 1' },
+                { n: '~$10M', l: 'Mes 6' },
+                { n: '~$22M', l: 'Mes 12' },
               ].map(s => (
                 <div key={s.l} style={{ background: K.surface, padding: '10px', borderRadius: 8, textAlign: 'center' }}>
                   <span style={{ display: 'block', fontWeight: 800, color: K.teal, fontSize: '1.1rem' }}>{s.n}</span>
@@ -221,9 +244,9 @@ function EmbajadorPage() {
               ))}
             </div>
             {[
-              { t: '💰 Total Año 1: ~$270M COP', m: 'Comisión pura · Sin base fija · Crece con tu cartera' },
-              { t: '📈 Año 2: $44M+ COP/mes al madurar', m: 'Cartera recurrente de 100+ clientes directos × 15%' },
-              { t: '🎯 Los mejores duplican la cadencia, duplican los ingresos', m: '2 negocios/semana es la meta base, no el techo' },
+              { t: '💰 Ejemplo Año 1: ~US$34K (~$139M COP)', m: 'Comisión pura · Sin base fija · Cifra ilustrativa, no garantizada' },
+              { t: '📈 Año 2: ~$22M+ COP/mes al madurar', m: 'Cartera recurrente de 100+ clientes directos × 15%' },
+              { t: '🎯 Más cadencia, más ingresos', m: 'Ejemplo con 2 negocios/semana; tus resultados dependen de tu zona y constancia' },
             ].map(row => (
               <div key={row.t} style={{ padding: '11px 14px', background: K.surface, borderRadius: 8, marginBottom: 8 }}>
                 <div style={{ fontWeight: 700, color: K.ink, fontSize: '.88rem' }}>{row.t}</div>
@@ -397,10 +420,37 @@ function EmbajadorPage() {
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
                 <div style={{ fontSize: 48, marginBottom: 16 }}>🏘️</div>
                 <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: K.ink, margin: '0 0 12px' }}>
-                  ¡Recibimos tu aplicación!
+                  ¡Ya eres el embajador de tu barrio!
                 </h2>
-                <p style={{ color: K.muted, lineHeight: 1.6 }}>
-                  Revisamos cada aplicación personalmente. Te contactamos en 2 días hábiles.
+                <p style={{ color: K.muted, lineHeight: 1.6, marginBottom: 24 }}>
+                  Comparte este enlace. Cada persona que se registre a través de él queda atribuida a ti.
+                </p>
+
+                {codigo && (
+                  <div style={{ background: '#fff', border: `1px solid ${K.line}`, borderRadius: 12, padding: '16px 18px', margin: '0 auto 24px', maxWidth: 520 }}>
+                    <div style={{ fontSize: '.72rem', fontWeight: 700, color: K.muted, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
+                      Tu enlace de embajador
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input readOnly value={refLink} onFocus={e => e.currentTarget.select()}
+                        style={{ flex: 1, padding: '10px 12px', border: `1px solid ${K.line}`, borderRadius: 8, fontSize: '.86rem', color: K.ink, background: K.paper, outline: 'none', boxSizing: 'border-box' }} />
+                      <button type="button"
+                        onClick={() => navigator.clipboard?.writeText(refLink).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000) })}
+                        style={{ background: K.teal, color: '#fff', border: 'none', fontWeight: 700, padding: '10px 16px', borderRadius: 8, cursor: 'pointer', fontSize: '.86rem', whiteSpace: 'nowrap' }}>
+                        {copiado ? '¡Copiado!' : 'Copiar'}
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '.8rem', color: K.muted, marginTop: 10 }}>
+                      Código: <strong style={{ color: K.ink }}>{codigo}</strong>
+                    </div>
+                  </div>
+                )}
+
+                <a href="/login" style={{ display: 'inline-block', background: K.ink, color: '#fff', fontWeight: 800, padding: '14px 32px', borderRadius: 10, textDecoration: 'none', fontSize: '1rem' }}>
+                  Entrar a mi panel →
+                </a>
+                <p style={{ fontSize: '.78rem', color: K.muted, margin: '14px 0 0' }}>
+                  Inicia sesión con <strong style={{ color: K.ink }}>{email}</strong> (te enviamos un enlace mágico) para ver tu barrio y tus referidos.
                 </p>
               </div>
             ) : (
@@ -409,7 +459,7 @@ function EmbajadorPage() {
                   Aplica como Embajador de Barrio
                 </h2>
                 <p style={{ color: K.muted, fontSize: '.96rem', textAlign: 'center', marginBottom: 32 }}>
-                  Un embajador por barrio. Cupos limitados. Respondemos en 2 días hábiles.
+                  Un embajador por barrio, por orden de llegada. Si tu barrio está libre, quedas activo al instante.
                 </p>
 
                 <form onSubmit={handleSubmit}>
@@ -434,10 +484,31 @@ function EmbajadorPage() {
                       <label style={labelStyle}>Barrio que quieres representar</label>
                       <select required value={barrioId ?? ''} onChange={e => setBarrioId(e.target.value ? Number(e.target.value) : null)} style={{ ...inputStyle, cursor: 'pointer' }}>
                         <option value="">Selecciona tu barrio…</option>
-                        {BARRIOS.filter(b => b.barrio_id !== null).map(b => (
-                          <option data-i18n-skip key={b.slug} value={b.barrio_id!}>{b.nombre}</option>
-                        ))}
+                        {BARRIOS.filter(b => b.barrio_id !== null).map(b => {
+                          const taken = ocupados.includes(b.barrio_id!)
+                          return (
+                            <option data-i18n-skip key={b.slug} value={b.barrio_id!} disabled={taken}>
+                              {b.nombre}{taken ? ' — ocupado' : ''}
+                            </option>
+                          )
+                        })}
                       </select>
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={labelStyle}>Tu código de embajador (tu nombre o tu barrio)</label>
+                      <input
+                        required minLength={3} maxLength={30} value={codigoDeseado}
+                        onChange={e => setCodigoDeseado(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                        placeholder="ej: laura-poblado"
+                        style={inputStyle}
+                      />
+                      <p style={{ fontSize: '.78rem', color: K.muted, margin: '6px 0 0' }}>
+                        Tu enlace será{' '}
+                        <strong style={{ color: K.ink }}>
+                          {(origin || 'https://medellinsocial').replace(/^https?:\/\//, '')}/?ref={codigoDeseado || 'tu-codigo'}
+                        </strong>
+                        . Letras, números y guiones.
+                      </p>
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
                       <label style={labelStyle}>Cuéntanos sobre tu comunidad en 2–3 oraciones</label>

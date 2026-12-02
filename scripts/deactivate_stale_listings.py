@@ -26,7 +26,7 @@ from collections import defaultdict
 
 import psycopg2
 
-STALE_DAYS = int(os.getenv("STALE_DAYS", "10"))
+STALE_DAYS = int(os.getenv("STALE_DAYS", "1"))
 MAX_PCT = float(os.getenv("STALE_MAX_PCT", "30"))
 STRIKES = 2
 
