@@ -525,7 +525,8 @@ export function MapView({
     }
 
     map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
-    map.addControl(new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserLocation: true }), "bottom-right");
+    const geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserLocation: true });
+    map.addControl(geolocate, "bottom-right");
     // Atribución compacta: solo una ⓘ que expande al tocar (colapsa "OpenStreetMap ·
     // Improve this map"). Mapbox/OSM exigen mostrarla — compact es el mínimo permitido.
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-right");
@@ -575,6 +576,22 @@ export function MapView({
       clearTimeout(failTimer);
       setMapFailed(false);
       map.resize();
+      // "Dónde estoy" al entrar (como Google Maps): auto-centra en la ubicación real del
+      // usuario — SOLO en la vista default (sin deep-link) y SOLO si cae dentro del Valle
+      // de Aburrá. Un inversionista desde el exterior no debe aterrizar en un mapa vacío.
+      if (fitValleRef.current && typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lo = pos.coords.longitude, la = pos.coords.latitude;
+            const [[w, s], [e2, n]] = VALLE_BOUNDS_WIDE;
+            if (lo >= w && lo <= e2 && la >= s && la <= n) {
+              try { geolocate.trigger(); } catch { /* el botón queda disponible igual */ }
+            }
+          },
+          () => { /* permiso denegado / no disponible: queda la vista del valle */ },
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 },
+        );
+      }
       // Min zoom floor = whatever shows the whole pan box on THIS screen (a fixed 11
       // could not show the valley on a 360 px phone).
       try {
