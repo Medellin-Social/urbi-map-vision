@@ -1037,7 +1037,7 @@ function CampoSelect({
   );
 }
 
-function ScheduleVisitModal({
+export function ScheduleVisitModal({
   agente, listingId, listingUrl, barrioId, onClose,
 }: { agente?: ApiListingAgente | null; listingId?: number | null; listingUrl?: string | null; barrioId?: number | string | null; onClose: () => void }) {
   const { lang } = useLang();
