@@ -183,15 +183,18 @@ function AfiliadoPage() {
     textTransform: 'uppercase', letterSpacing: '.4px',
   }
 
+  // En móvil la sub-nav scrollea horizontal dentro de su propio contenedor (no
+  // desborda la página): items flexShrink:0 + overflowX:auto. Desktop queda igual.
+  const navLink: React.CSSProperties = { color: K.muted, fontSize: '.85rem', textDecoration: 'none', fontWeight: 500, flexShrink: 0, whiteSpace: 'nowrap' }
   const subNav = (
-    <div style={{ background: K.paper, borderBottom: `1px solid ${K.line}`, padding: '0 26px' }}>
-      <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', gap: 24, alignItems: 'center', height: 44 }}>
-        <a href="#por-que" style={{ color: K.muted, fontSize: '.85rem', textDecoration: 'none', fontWeight: 500 }}>Por qué funciona</a>
-        <a href="#compensacion" style={{ color: K.muted, fontSize: '.85rem', textDecoration: 'none', fontWeight: 500 }}>Compensación</a>
-        <a href="#kit" style={{ color: K.muted, fontSize: '.85rem', textDecoration: 'none', fontWeight: 500 }}>Lo que recibes</a>
+    <div style={{ background: K.paper, borderBottom: `1px solid ${K.line}`, padding: isMobile ? '0 14px' : '0 26px' }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', gap: isMobile ? 14 : 24, alignItems: 'center', height: 44, overflowX: isMobile ? 'auto' : 'visible', scrollbarWidth: 'none' }}>
+        <a href="#por-que" style={navLink}>Por qué funciona</a>
+        <a href="#compensacion" style={navLink}>Compensación</a>
+        <a href="#kit" style={navLink}>Lo que recibes</a>
         <a href="#aplicar" style={{
-          marginLeft: 'auto', background: K.coral, color: '#fff', fontWeight: 700,
-          padding: '6px 16px', borderRadius: 8, fontSize: '.85rem', textDecoration: 'none',
+          marginLeft: isMobile ? 0 : 'auto', background: K.coral, color: '#fff', fontWeight: 700,
+          padding: '6px 16px', borderRadius: 8, fontSize: '.85rem', textDecoration: 'none', flexShrink: 0, whiteSpace: 'nowrap',
         }}>Aplicar →</a>
       </div>
     </div>
