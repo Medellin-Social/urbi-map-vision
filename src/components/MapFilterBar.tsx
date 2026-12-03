@@ -285,7 +285,7 @@ export function tipoOptionsFor(segmento: Segmento) {
   return TIPO_OPTIONS.filter((o) => TIPOS_POR_SEGMENTO[segmento].includes(o.value));
 }
 
-type DropdownId = "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
+type DropdownId = "operacion" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
 
 function countActive(f: SharedFilters): number {
   let n = 0;
@@ -1761,6 +1761,28 @@ export function MapFilterBar({
             />
           </div>
         );
+      case "operacion":
+        return (
+          <div ref={dropdownRef} style={{ ...wrapStyle, maxWidth: undefined, width: 190 }}>
+            <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, padding: 6, boxShadow: "0 12px 30px rgba(26,18,8,0.14)" }}>
+              {(["buy", "rent"] as const).map((id) => (
+                <button
+                  key={id}
+                  onClick={() => { onTabChange?.(id); close(); }}
+                  style={{
+                    display: "flex", width: "100%", alignItems: "center", gap: 8,
+                    padding: "11px 12px", borderRadius: 8, border: "none",
+                    background: activeTab === id ? "#E7F4EC" : "transparent",
+                    color: C.ink, fontSize: 14, fontWeight: activeTab === id ? 700 : 500,
+                    cursor: "pointer", textAlign: "left",
+                  }}
+                >
+                  <span data-i18n-skip>{id === "buy" ? (lang === "en" ? "Buy" : "Comprar") : (lang === "en" ? "Rent" : "Arrendar")}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
       case "filtros": {
         const proTeasers = isRent
           ? [
@@ -1940,22 +1962,16 @@ export function MapFilterBar({
 
   // Comprar/Arrendar — vivía en el header (MapNavbar), ahora en el borde
   // izquierdo de esta barra al traer ComunidadNavbar como header nuevo.
+  // Comprar/Arrendar = dropdown (estilo Zillow "For sale ▾"), no un toggle de 2 botones.
   const opToggle = onTabChange && activeTab !== "sell" && (
-    <div data-tour="tabs-comprar-arrendar" style={{ display: "flex", border: `1px solid ${C.border}`, borderRadius: 8, overflow: "hidden", flexShrink: 0 }}>
-      {(["buy", "rent"] as const).map((id) => (
-        <button
-          key={id}
-          onClick={() => onTabChange(id)}
-          style={{
-            border: "none", background: activeTab === id ? C.teal : "transparent",
-            color: activeTab === id ? "#fff" : C.muted, padding: "5px 12px",
-            minHeight: isMobile ? 36 : 30,
-            fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
-          }}
-        >
-          {id === "buy" ? "Comprar" : "Arrendar"}
-        </button>
-      ))}
+    <div data-tour="tabs-comprar-arrendar" style={{ position: "relative", flexShrink: 0 }}>
+      <FilterPill
+        label={activeTab === "buy" ? (lang === "en" ? "Buy" : "Comprar") : (lang === "en" ? "Rent" : "Arrendar")}
+        active={false}
+        onClick={(a) => toggle("operacion", a)}
+        isOpen={open === "operacion"}
+        computedLabel
+      />
     </div>
   );
 
@@ -1991,12 +2007,9 @@ export function MapFilterBar({
           {opToggle}
           {activeTab === "sell" ? sellContent : (
             <>
-              {/* Pills rápidos estilo Zillow — scroll horizontal; cada uno abre su
-                  popover (fixed/clamp, ya mobile-friendly). */}
-              <div style={{ display: "flex", alignItems: "center", gap: 7, overflowX: "auto", flex: 1, minWidth: 0, paddingBottom: 2, scrollbarWidth: "none" }}>
-                {quickPills}
-              </div>
-              {/* "Filtros" = resto (zona, orden, área, estrato, amenidades, etc.) en el panel completo */}
+              {/* Móvil condensado estilo Zillow: Comprar/Arrendar (dropdown) + un solo
+                  botón "Filtros" con TODO adentro (zona, precio, hab, tipo, orden, …). */}
+              <div style={{ flex: 1 }} />
               <button
                 onClick={() => setMobileOpen(true)}
                 style={{
