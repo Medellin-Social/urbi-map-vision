@@ -370,7 +370,7 @@ function AfiliadoPage() {
             background: '#fff', borderRadius: 16, padding: '36px 32px',
             border: `2px solid ${K.teal}`, boxShadow: '0 4px 24px rgba(29,158,117,.12)',
           }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto 1fr', gap: 20, alignItems: 'center', marginBottom: 24 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr auto 1fr auto 1fr', gap: isMobile ? 10 : 20, alignItems: 'center', marginBottom: 24 }}>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontSize: '.75rem', color: K.muted, textTransform: 'uppercase', letterSpacing: '.5px', marginBottom: 8, whiteSpace: 'pre-line' }}>
                   {MATH.left.label}
