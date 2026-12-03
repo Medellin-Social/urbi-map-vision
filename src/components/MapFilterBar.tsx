@@ -1190,6 +1190,41 @@ export function MapFilterBar({
   ].filter(Boolean).length;
   const amenCount = filters.amenidades?.length ?? 0;
 
+  // Pills rápidos (Precio / Hab-Baños / Tipo) — compartidos por la fila desktop y la
+  // barra móvil scrollable, para que el look Zillow (pills) exista en ambas.
+  const quickPills = (
+    <>
+      <div style={{ position: "relative", flexShrink: 0 }}>
+        <FilterPill
+          label={precioLabel(filters, isRent, lang, pf.formatPriceCompact)}
+          active={precioActive}
+          onClear={() => onFiltersChange({ precioMin: null, precioMax: null })}
+          onClick={(a) => toggle("precio", a)}
+          isOpen={open === "precio"}
+          computedLabel
+        />
+      </div>
+      <div style={{ position: "relative", flexShrink: 0 }}>
+        <FilterPill
+          label={habBanosLabel(filters)}
+          active={habBanosActive}
+          onClear={habBanosActive ? () => onFiltersChange({ habitaciones: null, banos: null }) : undefined}
+          onClick={(a) => toggle("habBanos", a)}
+          isOpen={open === "habBanos"}
+        />
+      </div>
+      <div style={{ position: "relative", flexShrink: 0 }}>
+        <FilterPill
+          label={tipoLabel(filters)}
+          active={tipoActive}
+          onClear={tipoActive ? () => onFiltersChange({ tipoInmueble: null }) : undefined}
+          onClick={(a) => toggle("tipo", a)}
+          isOpen={open === "tipo"}
+        />
+      </div>
+    </>
+  );
+
   const desktopContent = (
     <div style={{ display: "flex", alignItems: "center", gap: 7, overflowX: "auto", paddingBottom: 2 }}>
 
@@ -1246,39 +1281,8 @@ export function MapFilterBar({
       {/* Separador visual */}
       <div style={{ width: 1, height: 20, background: C.border, flexShrink: 0, margin: "0 2px" }} />
 
-      {/* Precio */}
-      <div style={{ position: "relative", flexShrink: 0 }}>
-        <FilterPill
-          label={precioLabel(filters, isRent, lang, pf.formatPriceCompact)}
-          active={precioActive}
-          onClear={() => onFiltersChange({ precioMin: null, precioMax: null })}
-          onClick={(a) => toggle("precio", a)}
-          isOpen={open === "precio"}
-          computedLabel
-        />
-      </div>
-
-      {/* Habitaciones y Baños */}
-      <div style={{ position: "relative", flexShrink: 0 }}>
-        <FilterPill
-          label={habBanosLabel(filters)}
-          active={habBanosActive}
-          onClear={habBanosActive ? () => onFiltersChange({ habitaciones: null, banos: null }) : undefined}
-          onClick={(a) => toggle("habBanos", a)}
-          isOpen={open === "habBanos"}
-        />
-      </div>
-
-      {/* Tipo de inmueble */}
-      <div style={{ position: "relative", flexShrink: 0 }}>
-        <FilterPill
-          label={tipoLabel(filters)}
-          active={tipoActive}
-          onClear={tipoActive ? () => onFiltersChange({ tipoInmueble: null }) : undefined}
-          onClick={(a) => toggle("tipo", a)}
-          isOpen={open === "tipo"}
-        />
-      </div>
+      {/* Precio / Hab-Baños / Tipo (pills compartidos con móvil) */}
+      {quickPills}
 
       {/* Ordenar por & filtros */}
       <div style={{ position: "relative", flexShrink: 0 }} data-i18n-skip>
@@ -1980,24 +1984,31 @@ export function MapFilterBar({
           {activeTab === "sell" ? sellContent : desktopContent}
         </div>
 
-        {/* Compacta (Buy/Rent + botón Filtros) para <1180px */}
-        <div className="flex min-[1180px]:hidden w-full items-center justify-between" style={{ gap: 8 }}>
+        {/* Compacta (Buy/Rent + pills scrollables + botón Filtros) para <1180px */}
+        <div className="flex min-[1180px]:hidden w-full items-center" style={{ gap: 8 }}>
           {opToggle}
           {activeTab === "sell" ? sellContent : (
             <>
+              {/* Pills rápidos estilo Zillow — scroll horizontal; cada uno abre su
+                  popover (fixed/clamp, ya mobile-friendly). */}
+              <div style={{ display: "flex", alignItems: "center", gap: 7, overflowX: "auto", flex: 1, minWidth: 0, paddingBottom: 2, scrollbarWidth: "none" }}>
+                {quickPills}
+              </div>
+              {/* "Filtros" = resto (zona, orden, área, estrato, amenidades, etc.) en el panel completo */}
               <button
                 onClick={() => setMobileOpen(true)}
                 style={{
-                  display: "flex", alignItems: "center", gap: 6,
+                  display: "flex", alignItems: "center", gap: 5, flexShrink: 0,
                   background: activeCount > 0 ? C.teal : C.white,
                   color: activeCount > 0 ? "#fff" : C.ink,
                   border: `1px solid ${activeCount > 0 ? C.teal : C.border}`,
-                  borderRadius: 8, padding: "0 14px", height: 44,
+                  borderRadius: 8, padding: "0 12px", height: 44,
                   fontSize: 12, fontWeight: 600, cursor: "pointer",
                 }}
+                aria-label={lang === "en" ? "All filters" : "Todos los filtros"}
               >
                 <SlidersHorizontal size={13} />
-                <span data-i18n-skip>{sortFiltersLabel(lang)}</span>
+                <span data-i18n-skip>{lang === "en" ? "Filters" : "Filtros"}</span>
                 {activeCount > 0 && (
                   <span style={{
                     background: "#fff", color: C.teal,
@@ -2008,14 +2019,6 @@ export function MapFilterBar({
                   </span>
                 )}
               </button>
-              {activeCount > 0 && (
-                <button
-                  onClick={onResetAll}
-                  style={{ background: "none", border: "none", color: C.teal, fontSize: 12, fontWeight: 600, cursor: "pointer", minHeight: 44, padding: "0 8px" }}
-                >
-                  Limpiar
-                </button>
-              )}
             </>
           )}
         </div>
