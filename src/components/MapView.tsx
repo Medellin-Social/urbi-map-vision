@@ -527,7 +527,10 @@ export function MapView({
     map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true, showCompass: true }), "bottom-right");
     // showAccuracyCircle:false → en desktop la geoloc es por IP (precisión de km) y el
     // círculo de precisión pintaba TODO el mapa de azul. Dejamos solo el punto azul.
-    const geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: true, showUserLocation: true, showAccuracyCircle: false });
+    // trackUserLocation:false → NO active-lock: muestra el punto y centra UNA vez, no
+    // sigue al usuario. Con true + geoloc por IP (jitter de km en desktop) el mapa
+    // re-encuadraba en cada update → zoom in/out errático. Falso = punto estable.
+    const geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showUserLocation: true, showAccuracyCircle: false });
     map.addControl(geolocate, "bottom-right");
     // Atribución compacta: solo una ⓘ que expande al tocar (colapsa "OpenStreetMap ·
     // Improve this map"). Mapbox/OSM exigen mostrarla — compact es el mínimo permitido.
