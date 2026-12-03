@@ -52,6 +52,19 @@ const NEW_POPUP = true;
 // Móvil/tablet conservan el toggle de pantalla completa en ambos casos.
 const SPLIT_LAYOUT = true;
 
+// Municipios del Valle (sin comunas propias) → pseudo-código de "comuna", igual que el
+// backend (_MUNICIPIO_A_PSEUDO_COMUNA). Sin esto, el agente preferencial por zona solo
+// salía por barrio en Envigado/Bello/Sabaneta/etc., no a nivel municipio.
+const MUNICIPIO_PSEUDO_COMUNA: Record<string, number> = {
+  BELLO: 101, ENVIGADO: 102, ITAGUI: 103, SABANETA: 104, "LA ESTRELLA": 105,
+  CALDAS: 106, COPACABANA: 107, GIRARDOTA: 108, BARBOSA: 109,
+};
+function pseudoComunaMunicipio(m?: string | null): number | null {
+  if (!m) return null;
+  const k = m.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+  return MUNICIPIO_PSEUDO_COMUNA[k] ?? null;
+}
+
 // Capa 2 (Interés): metadata normalizada del listing. tipo_inmueble revive
 // user_interests.tipo_inmueble_top (el cron lo lee) y da dimensiones al funnel.
 function listingInteresMeta(listing: ApiListing) {
@@ -355,6 +368,10 @@ function MapPageInner() {
 
   // Panel zone label — real barrio > active commune > active municipality > Medellín default
   const activePanelName = activeComuna ?? activeMunicipio;
+  // Código de "comuna" para el agente preferencial por zona: comuna real (Medellín) o
+  // pseudo-comuna del municipio (Envigado/Bello/Sabaneta/…) — así la card sale a nivel
+  // municipio, no solo por barrio.
+  const zonaComunaCd = activeComunaCd ?? pseudoComunaMunicipio(activeMunicipio);
   const panelBarrio: Neighborhood | null = mlsBarrio ?? (globalSearch ? {
     id: -1,
     nombre: "Valle de Aburrá",
@@ -865,11 +882,11 @@ function MapPageInner() {
 
       {/* Realtors de la zona (carrusel, esquina sup-derecha): al clickear comuna/barrio
           muestra sus preferidos deslizando uno a uno. Barrio vacío → cae a comuna. */}
-      {(mlsBarrio || activeComunaCd != null) && (
+      {(mlsBarrio || zonaComunaCd != null) && (
         <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + 56px)" }}>
           <RealtorsZonaCarousel
             barrioId={mlsBarrio?.id ?? null}
-            cdComuna={mlsBarrio?.cd_comuna ?? activeComunaCd ?? null}
+            cdComuna={mlsBarrio?.cd_comuna ?? zonaComunaCd ?? null}
             zonaNombre={mlsBarrio?.nombre ?? activeComuna ?? activeMunicipio ?? null}
             isMobile={isMobile}
           />
