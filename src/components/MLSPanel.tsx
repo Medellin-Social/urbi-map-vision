@@ -184,13 +184,13 @@ function ListingCard({
   ]
     .filter(Boolean)
     .join(" · ");
+  const zona = [listing.barrio_display ?? listing.barrio_nombre, listing.municipio_display]
+    .filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ");
 
   // Mobile: tarjeta estilo Zillow — foto grande + precio + zona + specs + fila CTA
   // (Llamar + Ver disponibilidad). El cuerpo/foto abre el drawer; los CTA no.
   if (isMobile) {
     const dias = diasLabel(listing.dias_en_mercado);
-    const zona = [listing.barrio_display ?? listing.barrio_nombre, listing.municipio_display]
-      .filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ");
     return (
       <div
         ref={mergedRef}
@@ -275,7 +275,7 @@ function ListingCard({
       }}
     >
       {/* Photo */}
-      <div className="relative h-[140px] w-full overflow-hidden" style={{ background: '#F3F0E8' }}>
+      <div className="relative h-[172px] w-full overflow-hidden" style={{ background: '#F3F0E8' }}>
         {listing.foto_principal ? (
           <img
             src={listing.foto_principal}
@@ -373,15 +373,6 @@ function ListingCard({
             AMOBLADO
           </span>
         )}
-        <span
-          className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-          style={{
-            background: listing.tipo_operacion === "arriendo" ? "#0F8A4F" : "#CE1126",
-            color:      "#FFFFFF",
-          }}
-        >
-          {tipo}
-        </span>
         {tipoInmueble && (
           <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={getTipoInmuebleBadgeStyle(tipoInmueble)}>
             {TIPO_LABELS[tipoInmueble] ?? tipoInmueble}
@@ -389,9 +380,12 @@ function ListingCard({
         )}
       </div>
 
-      <div data-i18n-skip="true" className="text-base font-bold leading-tight text-[#111418]">{precio}</div>
-      {precioSub && <div data-i18n-skip="true" className="text-[11px] text-[#5B5F5C]">{precioSub}</div>}
-      {specs && <div className="mt-1 text-xs text-[#5B5F5C]">{specs}</div>}
+      <div className="flex items-baseline gap-2">
+        <span data-i18n-skip="true" className="text-lg font-bold leading-none text-[#111418]">{precio}</span>
+        {precioSub && <span data-i18n-skip="true" className="text-[11px] text-[#5B5F5C]">{precioSub}</span>}
+      </div>
+      {zona && <div className="mt-1 truncate text-[13px] font-semibold text-[#111418]">{zona}</div>}
+      {specs && <div className="mt-0.5 text-xs text-[#5B5F5C]">{specs}</div>}
       {m2 && <div className="text-[11px] text-[#5B5F5C]">{m2}</div>}
 
       {isRealtor && (listing.pct_bajo_mediana ?? 0) > 5 && (
