@@ -1718,7 +1718,9 @@ export function MapFilterBar({
   const wrapStyle: React.CSSProperties | null = anchor ? {
     position: "fixed",
     top: anchor.bottom + 4,
-    left: Math.max(8, Math.min(anchor.left, vw - 300)),
+    // En móvil (angosto) el panel es casi full-width (maxWidth=100vw-16) → anclarlo al
+    // pill lo desborda por la derecha; se alinea a la izquierda con 8px de margen.
+    left: vw < 640 ? 8 : Math.max(8, Math.min(anchor.left, vw - 300)),
     maxWidth: "calc(100vw - 16px)",
     maxHeight: "calc(100dvh - 120px)",
     overflowY: "auto",
