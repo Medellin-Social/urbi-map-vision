@@ -28,7 +28,7 @@ Fuente de hallazgos: `docs/audit-2026-12-04/00-CONSOLIDADO.md` y los reportes 01
 - [ ] Reporte mensual (un solo cron, sin duplicado 13:00/14:00) y señal para quien no tuvo tráfico.
 
 ### G4 — Legal/fiscal mínimo para cobrar
-- [ ] Habeas data (Ley 1581): consentimiento en TODOS los formularios y en magic link; newsletter con confirmación y baja. **Texto/datos legales (razón social, NIT, domicilio) los da Israel.**
+- [~] Habeas data (Ley 1581): **newsletter ✔** (doble opt-in `GET /api/v1/usuario/newsletter/confirmar` + baja `/newsletter/baja` con HMAC; `newsletter_baja_url(email)` listo para pegar en cada envío; DEV: suscribir → inactivo → confirmar → activo + habeas sellado → baja → inactivo, test `test_g4_newsletter.py`). **PENDIENTE**: consentimiento en el resto de formularios (afiliados/embajadores/pasantías `aplicar`, `business/aplicar`, `visitas`, magic link) y quién envía el newsletter (no hay sender en el repo: va por GHL, añadir `newsletter_baja_url` al prompt WF). **Texto/datos legales (razón social, NIT, domicilio) los da Israel.**
 - [ ] T&C de slots/zonas, política de reembolsos, factura DIAN/IVA y medio de pago en Colombia definidos. **Decisión humana.**
 - [ ] Política de contenido scrapeado (resumen + link a fuente) y "avalúo catastral" en todo el sitio.
 
