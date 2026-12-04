@@ -1058,7 +1058,9 @@ SELECT
     COALESCE(g.lon, l.lon) AS lon,
     g.url_activa AS disponible_actualmente,
     CASE WHEN _llh.url_status IS NULL OR _llh.url_status = 'blocked' THEN 'unknown' ELSE _llh.url_status END AS link_status,
-    g.estrato_real,
+    -- estrato: preferir el de stg (cobertura ~89%) sobre el georef `g` (más disperso,
+    -- NULL en varias fuentes) — lo necesita la gráfica de tendencia de zona del detalle.
+    COALESCE(l.estrato_real, g.estrato_real) AS estrato_real,
     g.uso_suelo_pot,
     g.estrato_manzana,
     l.barrio_id,
