@@ -8,7 +8,7 @@ import {
 import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
-  X, Heart, Phone, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
+  X, Heart, Phone, MessageCircle, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
   MapPin, Clock, Building2, Bed, Bath, Maximize2, Share2,
   Shield, Bell, BellRing, User, BarChart2, Plus, Check, Calendar,
   Home, Car, Layers, Map,
@@ -1786,6 +1786,72 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     void copyText(url).then((ok) => (ok ? toast.success("Link copiado ✅") : toast.error("No se pudo copiar el link")));
   }
 
+  // Barra de contacto FIJA inferior en móvil (siempre visible, sin scroll): Llamar +
+  // Mensaje. Mismo destino y atribución que la tarjeta del cuerpo (RealtorColumn):
+  // dueño directo → representante → agente de zona (comuna→barrio) → línea central.
+  const telNorm = (t?: string | null) => {
+    const d = (t ?? "").replace(/\D/g, "");
+    return d.startsWith("57") ? d : `57${d}`;
+  };
+  const onContactCall = () => track("listing_contact_call", {
+    entity_type: "listing", entity_id: listing?.url ?? undefined,
+    barrio_id: listing?.barrio_id ?? undefined,
+    metadata: { tipo_inmueble: listing?.tipo_inmueble ?? null, operacion: listing?.tipo_operacion ?? null },
+  });
+  const contacto = (() => {
+    const directo = agentes?.directo ?? null;
+    const zona = agentes?.comuna ?? agentes?.barrio ?? null;  // comuna tiene prioridad
+    const msg = (ID: number | null | undefined) => `Hola, me interesa este inmueble (ID: ${ID}).`;
+    if (directo) {
+      const num = telNorm(directo.telefono);
+      return {
+        call: directo.telefono ? `tel:${directo.telefono}` : "tel:+573122502394",
+        wa: directo.telefono ? `https://wa.me/+${num}?text=${encodeURIComponent(msg(listingId))}` : waUrl,
+        onWa: () => onContactWa(),  // dueño: no es agente de zona, sin atribución
+      };
+    }
+    if (rep) {
+      return {
+        call: `tel:+${telNorm(rep.telefono)}`,
+        wa: listingId != null ? waLink({ nombre: rep.nombre, telefono: rep.telefono, zona_nivel: "barrio" }, listingId) : waUrl,
+        onWa: () => onContactWa(),  // representante del anuncio: sin atribución de zona
+      };
+    }
+    if (zona) {
+      return {
+        call: `tel:+${telNorm(zona.telefono)}`,
+        wa: listingId != null ? waLink(zona, listingId) : waUrl,
+        onWa: () => onContactWa(zona.zona_nivel as "barrio" | "comuna", zona.id),  // atribución al agente de zona (reporte mensual)
+      };
+    }
+    return { call: "tel:+573122502394", wa: waUrl, onWa: () => onContactWa() };
+  })();
+  const mobileContactBar = listing ? (
+    <div
+      className="flex shrink-0 items-stretch gap-2.5 border-t px-4 pt-3"
+      style={{ borderColor: "#E5E0D5", background: "#FFFFFF", paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}
+    >
+      <a
+        href={contacto.call}
+        onClick={onContactCall}
+        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-bold transition active:scale-[0.98]"
+        style={{ border: "1.5px solid #0F8A4F", color: "#0A5C36", background: "#FFFFFF" }}
+      >
+        <Phone className="h-[18px] w-[18px]" /> {lang === "en" ? "Call agent" : "Llamar agente"}
+      </a>
+      <a
+        href={contacto.wa}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={contacto.onWa}
+        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-bold text-white transition active:scale-[0.98]"
+        style={{ background: "#0F8A4F" }}
+      >
+        <MessageCircle className="h-[18px] w-[18px]" /> {lang === "en" ? "Message" : "Mensaje"}
+      </a>
+    </div>
+  ) : null;
+
   // ─── Reusable fragments ────────────────────────────────────────────────────
 
   const tourSrc = toEmbedSrc(listing?.tour_url) ?? toEmbedSrc(listing?.video_url);
@@ -2359,6 +2425,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                     )}
                   </div>
                 </div>
+                {mobileContactBar}
               </motion.div>
             </>
           )}
