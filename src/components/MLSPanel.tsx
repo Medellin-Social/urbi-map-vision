@@ -569,8 +569,10 @@ export function MLSPanel({
           />,
           document.body,
         )}
-        {/* Header — desktop clears the navbar+filterbar (104px); mobile list sits below them */}
-        <div className={`${embedded ? "" : "border-b border-border"} px-4 pb-3 ${isMobile ? "pt-2" : embedded ? "pt-3" : "pt-[104px]"}`}>
+        {/* Header — desktop clears navbar+filterbar vía la altura real de la barra
+            (--filter-bar-h: 48 en ≥1180, ~96 en el rango 768-1180 donde la barra es
+            de 2 filas); mobile list sits below them */}
+        <div className={`${embedded ? "" : "border-b border-border"} px-4 pb-3 ${isMobile ? "pt-2" : embedded ? "pt-3" : "pt-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+3px)]"}`}>
           {isAtTopLevel ? (
             embedded ? null : (
             <button
@@ -738,7 +740,7 @@ export function MLSPanel({
         exit={{ x: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 280 }}
         className="fixed inset-x-0 bottom-0 z-20 flex flex-col"
-        style={{ top: 'calc(var(--map-header-h, 53px) + 48px)', background: '#FAF8F3', ...panelVars }}
+        style={{ top: 'calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))', background: '#FAF8F3', ...panelVars }}
       >
         {body}
       </motion.div>

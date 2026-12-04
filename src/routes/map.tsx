@@ -799,7 +799,7 @@ function MapPageInner() {
     <div className="relative h-dvh w-full max-w-full overflow-hidden bg-background">
       <div
         className={showSplit ? "absolute z-0 overflow-hidden" : "absolute inset-0 z-0"}
-        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + 48px)", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
+        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
         data-tour="map-canvas"
       >
         <MapView
@@ -841,7 +841,7 @@ function MapPageInner() {
       {showSplit && (
         <div
           className="absolute left-0 z-10 overflow-hidden"
-          style={{ top: "calc(var(--map-header-h, 53px) + 48px)", bottom: 0, width: "45%", background: "#FAF8F3" }}
+          style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", bottom: 0, width: "45%", background: "#FAF8F3" }}
         >
           <Suspense fallback={null}>
             <MLSPanel
@@ -883,7 +883,7 @@ function MapPageInner() {
       {/* Realtors de la zona (carrusel, esquina sup-derecha): al clickear comuna/barrio
           muestra sus preferidos deslizando uno a uno. Barrio vacío → cae a comuna. */}
       {(mlsBarrio || zonaComunaCd != null) && (
-        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + 56px)" }}>
+        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)" }}>
           <RealtorsZonaCarousel
             barrioId={mlsBarrio?.id ?? null}
             cdComuna={mlsBarrio?.cd_comuna ?? zonaComunaCd ?? null}
@@ -898,7 +898,7 @@ function MapPageInner() {
       {!showSplit && viewLevel === "barrios" && mapView === "zonas" && (
         <button
           onClick={handleBack}
-          className="absolute left-4 top-[calc(var(--map-header-h,53px)+56px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
+          className="absolute left-4 top-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+8px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
             <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -944,7 +944,7 @@ function MapPageInner() {
           onClick={() => restoreSearch(lastSearch)}
           title={describeSearch(lastSearch.filters)}
           style={{
-            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
             zIndex: 24, background: "#FAF8F3", color: "#1e3a5f",
             borderRadius: 999, padding: "6px 16px", fontSize: 12, fontWeight: 600,
             border: "1px solid #1e3a5f", cursor: "pointer", whiteSpace: "nowrap",
@@ -963,7 +963,7 @@ function MapPageInner() {
           onClick={() => { setGlobalSearch(true); setMapView("listings"); }}
           style={{
             // Mobile: the "Tutorial de la página" pill sits on this row (right side) — go one row lower.
-            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
             zIndex: 24, background: "#1e3a5f", color: "#FAF8F3",
             borderRadius: 8, padding: "6px 16px", fontSize: 12, fontWeight: 600,
             border: "none", cursor: "pointer", whiteSpace: "nowrap",

@@ -160,7 +160,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
         className={`fixed z-40 ${isMobile ? "bg-black/30" : ""}`}
         onClick={onClose}
         style={splitLayout && !isMobile
-          ? { left: "45%", right: 0, top: "calc(var(--map-header-h, 53px) + 48px)", bottom: 0 }
+          ? { left: "45%", right: 0, top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", bottom: 0 }
           : { inset: 0 }}
       />
 
