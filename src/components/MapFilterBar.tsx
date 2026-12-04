@@ -1269,7 +1269,9 @@ export function MapFilterBar({
         style={{
           height: narrow ? 38 : 32, paddingLeft: 28, paddingRight: (searchQ || searchSelected) ? 26 : 10,
           border: `1px solid ${searchSelected ? C.teal : searchQ ? C.teal : C.border}`,
-          borderRadius: 8, fontSize: narrow ? 14 : 12, color: C.ink, background: C.white,
+          // fontSize ≥16 en móvil: iOS Safari auto-zoomea al enfocar un input <16px
+          // y no vuelve atrás (el user queda haciendo zoom-out a mano). 16 lo evita.
+          borderRadius: 8, fontSize: narrow ? 16 : 12, color: C.ink, background: C.white,
           outline: "none", width: narrow ? "100%" : 210, flexShrink: 0,
         }}
       />
