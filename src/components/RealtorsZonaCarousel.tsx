@@ -6,6 +6,7 @@ import { useLang } from "@/lib/i18n";
 import { track } from "@/lib/tracking";
 import { Stars, iniciales } from "@/components/agentes/agenteShared";
 import { K } from "@/design/tokens";
+import { ChevronDown, ChevronUp } from "@/lib/icons";
 
 export type RealtorZona = {
   id: string;
@@ -108,6 +109,8 @@ export function RealtorsZonaCarousel({
 }) {
   const { lang } = useLang();
   const reduce = useReducedMotion();
+  // Móvil: colapsada por default (barra ~60px); se expande al tocar. Escritorio: completa.
+  const [open, setOpen] = useState(false);
   const { realtor: cur, nivel, loading } = useRealtorZonaSiguiente(barrioId, cdComuna);
   // Tamaños FIJOS por plataforma (no compartidos): escritorio = original, móvil = más compacto.
   const cardW = isMobile ? 250 : 278;
@@ -166,6 +169,68 @@ export function RealtorsZonaCarousel({
       }
     : {};
 
+  const expanded = !isMobile || open;
+
+  const avatar = (size: number) => (
+    <span style={{ position: "relative", flexShrink: 0, width: size, height: size }}>
+      {cur.foto_url ? (
+        <img src={cur.foto_url} alt={cur.nombre} style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }} />
+      ) : (
+        <span style={{ width: size, height: size, borderRadius: "50%", background: premium ? ORO_CHIP : K.tealLight, color: premium ? ORO : K.tealDeep, display: "grid", placeItems: "center", fontFamily: K.manrope, fontWeight: 800, fontSize: Math.round(size * 0.33), boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }}>
+          {iniciales(cur.nombre)}
+        </span>
+      )}
+    </span>
+  );
+
+  const waBtn = wa ? (
+    <a
+      href={wa} target="_blank" rel="noopener noreferrer" data-testid="realtor-contactar"
+      onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "whatsapp", zona_nivel: nivel } })}
+      aria-label="WhatsApp"
+      style={{ flexShrink: 0, display: "grid", placeItems: "center", width: 38, height: 38, borderRadius: 10, background: WA_VERDE, color: "#fff", textDecoration: "none" }}
+    >
+      <WhatsAppIcon />
+    </a>
+  ) : null;
+
+  // ─── Móvil colapsada: una fila (foto + nombre + ★Preferente·zona + WhatsApp + ⌄) ───
+  if (!expanded) {
+    return (
+      <motion.div
+        data-testid="realtors-zona-carousel"
+        data-nivel={nivel ?? ""}
+        {...pulso}
+        style={{
+          width: cardW, maxWidth: "calc(100vw - 24px)", borderRadius: 14, padding: 9,
+          backdropFilter: "blur(6px)", background: "rgba(255,255,255,0.97)",
+          border: `1px solid ${premium ? ORO_BORDE : K.line}`,
+          ...(pulso.animate ? {} : { boxShadow: "0 10px 28px rgba(20,32,29,0.16)" }),
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+          <button
+            onClick={() => setOpen(true)}
+            aria-label={lang === "en" ? "Show agent details" : "Ver detalles del agente"}
+            style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 9, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}
+          >
+            {avatar(40)}
+            <span style={{ minWidth: 0, flex: 1 }}>
+              <span style={{ display: "block", fontFamily: K.serif, fontWeight: 800, fontSize: 14, color: K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {cur.nombre}
+              </span>
+              <span style={{ display: "block", fontFamily: K.manrope, fontSize: 10.5, fontWeight: 700, color: premium ? ORO : K.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {premium ? "★ " : ""}{premium ? (lang === "en" ? "Preferred" : "Preferente") : (lang === "en" ? "Agent" : "Agente")}{zonaNombre ? " · " + zonaNombre : ""}
+              </span>
+            </span>
+            <ChevronDown size={16} style={{ flexShrink: 0, color: K.muted }} />
+          </button>
+          {waBtn}
+        </div>
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
       data-testid="realtors-zona-carousel"
@@ -182,9 +247,9 @@ export function RealtorsZonaCarousel({
         ...(pulso.animate ? {} : { boxShadow: "0 10px 28px rgba(20,32,29,0.16)" }),
       }}
     >
-      <div style={{ marginBottom: 9, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9, minWidth: 0 }}>
         {premium ? (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, minWidth: 0 }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, minWidth: 0, flex: 1 }}>
             <span style={{ flexShrink: 0, fontFamily: K.manrope, fontSize: 9.5, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: ORO, background: ORO_CHIP, border: `1px solid ${ORO_BORDE}`, borderRadius: 999, padding: "3px 8px" }}>
               ★ {lang === "en" ? "Preferred" : "Preferente"}
             </span>
@@ -193,9 +258,15 @@ export function RealtorsZonaCarousel({
             </span>
           </span>
         ) : (
-          <span style={{ display: "block", fontFamily: K.manrope, fontSize: 10, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          <span style={{ flex: 1, display: "block", fontFamily: K.manrope, fontSize: 10, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {(lang === "en" ? "Agent in " : "Agente en ") + (zonaNombre ?? "")}
           </span>
+        )}
+        {isMobile && (
+          <button onClick={() => setOpen(false)} aria-label={lang === "en" ? "Collapse" : "Colapsar"}
+            style={{ flexShrink: 0, display: "grid", placeItems: "center", width: 26, height: 26, borderRadius: 8, border: "none", background: "transparent", color: K.muted, cursor: "pointer" }}>
+            <ChevronUp size={16} />
+          </button>
         )}
       </div>
 
