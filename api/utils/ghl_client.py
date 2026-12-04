@@ -34,7 +34,7 @@ _GHL_PRIVATE_TOKEN = os.getenv("GHL_PRIVATE_TOKEN")
 _GHL_LOCATION_ID = os.getenv("GHL_LOCATION_ID")
 GHL_WEBHOOK_SECRET = os.getenv("GHL_WEBHOOK_SECRET")
 
-_BASE_URL = "https://services.leadconnectorhq.com"
+_BASE_URL = os.getenv("GHL_BASE_URL", "https://services.leadconnectorhq.com")  # override solo para mock local
 _VERSION = "2021-07-28"
 _LISTING_OBJECT_KEY = "custom_objects.real_estate_listing"
 
