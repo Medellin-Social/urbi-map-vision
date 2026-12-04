@@ -87,3 +87,22 @@ Límites: no tocar el puerto 8011 ni producción; no escribir en el GHL real sin
 - Razón social, NIT, domicilio y texto legal; reembolsos; facturación DIAN.
 - Conectar ClickUp (marcar hechos / crear tareas).
 - Pegar los prompts de GHL y avisar.
+
+## ClickUp: pendientes oficiales (lista pegada por Israel el 2026-12-04; ClickUp manda sobre este archivo)
+
+**BLOQUEADOR #1 (decisión de Israel): modelo de precio del realtor — slots, tiers ABC o subasta.** Precios, checkout y pagos Colombia (G1) esperan esa decisión. Hasta que la tome, el loop NO construye checkout ni cambia precios; avanza con lo demás.
+
+Cubierto por los gates G1–G12: pago/checkout 501, precio oficial y limpieza de precios duplicados en GHL, PSE/Nequi/DIAN, webhook GHL→sitio, WhatsApp leads, calendarios, `agent_status` + regla de display, campos de embajador, inglés en GHL (traducir últimos textos, desplegar, renombrar tags), Habeas Data en embajador/afiliado/pasantías/newsletter, "POR COMPLETAR" de la política.
+
+**Ítems de ClickUp que los gates NO cubrían (agregados):**
+- [ ] Paquetes de precio para propietarios que publican su propia propiedad (Ken) — define si existe "Listing Destacado".
+- [ ] Notificar al cliente cuando se crea su listing y definir la distribución de listings (Israel) — cruza G9/G2.
+- [ ] Ruteo de leads de listings scrapeados al realtor del barrio: verificar (nunca se probó).
+- [ ] Vistas de listings y de agentes por estado de agente (GHL/sitio).
+- [ ] Revisar los custom fields de GHL, incluida la razón por la que las preguntas de la encuesta en español están ahí (Ken, Israel).
+- [ ] Política de contenido scrapeado (resumen + link a la fuente): verificar y redactar.
+- [ ] Certificación: curso, badge en la página del realtor y membresía.
+- [ ] Flujo de registro de agente (Israel) — cruza G3.
+- [ ] Guía Postman para Edward; QA de la lista de bugs del 13 oct; escaneo de seguridad profundo del sitio (Israel).
+
+**Fuera del alcance de lanzamiento (no trabajar):** decisión de la ruta de la app, fix del App Store, community manager de GHL, canal de YouTube y cuentas sociales de comuna, notas de Vertiex, página de certificaciones profesionales.
