@@ -975,7 +975,9 @@ async def push_deal_to_ghl(deal_id: int, campos: dict) -> Optional[str]:
 
 # Tags en GHL van en inglés; los valores internos de la DB siguen en español.
 _TIPO_REFERRER = {"embajador": "ambassador", "afiliado": "affiliate"}
-_AGENT_ESTADO_TAG = {"activo": "active", "pendiente": "pending", "rechazado": "rejected"}
+_AGENT_ESTADO_TAG = {"activo": "active", "pendiente": "pending", "rechazado": "rejected", "inactivo": "inactive"}
+_INTAKE_ESTADO_TAG = {"nuevo": "new", "en_pool": "in-pool", "asignado": "assigned",
+                      "en_verificacion": "in-verification", "aceptado": "accepted", "descartado": "discarded"}
 
 
 async def push_referidor_to_ghl(referidor_id: int, campos: dict) -> Optional[str]:
@@ -1079,10 +1081,10 @@ async def sync_agent(agent_id: str) -> Optional[str]:
         "SELECT zona_nivel, zona_codigo FROM public.realtor_preferido_slot "
         "WHERE agent_id = $1 AND estado = 'activo'", agent_id)
     if slots:
-        extra.append("realtor-preferido")
-        extra += [f"zona-{x['zona_nivel']}-{x['zona_codigo']}" for x in slots]
+        extra.append("preferred-realtor")
+        extra += [f"zone-{x['zona_nivel']}-{x['zona_codigo']}" for x in slots]
     if campos.pop("es_realtor_casa", False):
-        extra.append("realtor-casa")
+        extra.append("house-realtor")
     campos["tags_extra"] = extra
     return await push_agent_to_ghl(agent_id, campos)
 
@@ -1108,7 +1110,7 @@ async def sync_owner_intake(intake_id: str) -> Optional[str]:
             return None
         contact_id = await upsert_contact(
             email=row["email"], nombre=row["nombre"], phone=row["telefono"],
-            tags=["owner", f"owner-intake-{row['estado']}"])
+            tags=["owner", f"owner-intake-{_INTAKE_ESTADO_TAG.get(row['estado'], row['estado'])}"])
         await _record_sync_result("owner_intake", str(intake_id), contact_id, "synced", None)
         return contact_id
     except Exception as e:  # noqa: BLE001
@@ -1122,7 +1124,7 @@ async def sync_owner_intake(intake_id: str) -> Optional[str]:
 
 
 async def sync_contact_safe(email, nombre=None, phone=None, tags=None, source: str = "sitio") -> Optional[str]:
-    """Contact genérico con tags (buyer, pasante, negocio-local...). Best-effort, nunca levanta."""
+    """Contact genérico con tags (buyer, intern, local-business...). Best-effort, nunca levanta."""
     if not is_configured() or not email:
         return None
     try:

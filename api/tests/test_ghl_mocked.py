@@ -347,3 +347,36 @@ async def test_tags_emitted_in_english(monkeypatch):
         ["agent", "agent-active"], ["agent", "agent-pending"], ["agent", "agent-rejected"],
         ["local-business"], ["visit-requested"],
     ]
+
+
+async def test_sync_agent_and_owner_tags_in_english(monkeypatch):
+    sent = []
+
+    class P:
+        async def fetchrow(self, sql, *a):
+            if "intake" in sql:
+                return {"estado": "en_verificacion", "email": "o@x.co", "nombre": "O", "telefono": None}
+            return {"nombre": "A", "email": "a@x.co", "telefono": None, "estado": "activo",
+                    "motivo_estado": None, "foto_url": None, "es_realtor_casa": True}
+
+        async def fetch(self, sql, *a):
+            return [{"zona_nivel": "barrio", "zona_codigo": "7"}]
+
+    async def fake_upsert(**kw):
+        sent.append(kw["tags"])
+        return "c1"
+
+    async def noop(*a, **k):
+        return None
+
+    monkeypatch.setattr(G, "get_pool", lambda: P())
+    monkeypatch.setattr(G, "is_configured", lambda: True)
+    monkeypatch.setattr(G, "upsert_contact", fake_upsert)
+    monkeypatch.setattr(G, "upsert_opportunity", noop)
+    monkeypatch.setattr(G, "_record_sync_result", noop)
+    await G.sync_agent("a1")
+    await G.sync_owner_intake("i1")
+    assert sent == [
+        ["agent", "agent-active", "preferred-realtor", "zone-barrio-7", "house-realtor"],
+        ["owner", "owner-intake-in-verification"],
+    ]
