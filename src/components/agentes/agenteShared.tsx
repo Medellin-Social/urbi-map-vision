@@ -170,7 +170,7 @@ function StarPicker({ value, onChange }: { value: number; onChange: (n: number) 
           onMouseLeave={() => setHover(0)}
           className="p-0.5"
         >
-          <Star width={22} height={22} fill={shown >= i ? K.teal : "none"} stroke={shown >= i ? K.teal : "#C9C4B8"} strokeWidth={1.5} />
+          <Star width={28} height={28} fill={shown >= i ? K.teal : "none"} stroke={shown >= i ? K.teal : K.ink} strokeWidth={1.8} />
         </button>
       ))}
     </span>
@@ -349,8 +349,10 @@ export function ResenaForm({ agentId, onDone }: { agentId: string; onDone: () =>
         method: "POST",
         body: JSON.stringify({ calificacion, comentario: comentario.trim() || null }),
       });
+      // Prefijo (sin id): la página se keyea por el PARAM de URL (puede ser slug ≠ p.id),
+      // así el refetch dispara aunque el key no sea exactamente agentId → reseña al instante.
       await qc.invalidateQueries({ queryKey: ["agentes-directorio"] });
-      await qc.invalidateQueries({ queryKey: ["agente-perfil", agentId] });
+      await qc.invalidateQueries({ queryKey: ["agente-perfil"] });
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo enviar la reseña");
