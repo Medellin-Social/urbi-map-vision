@@ -1014,6 +1014,7 @@ function MapPageInner() {
           onPremiumExpand={setPremiumExpand}
           externalFilters={sharedFilters}
           onClearFilters={handleResetFilters}
+          onSortChange={(orden) => handleFiltersChange({ orden })}
           activeComuna={activeComuna}
           activeMunicipio={activeMunicipio}
           comunaBarrios={comunaBarriosList}

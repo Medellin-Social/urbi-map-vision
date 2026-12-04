@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useImpression } from "@/lib/impressions";
 import { motion, AnimatePresence } from "framer-motion";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ArrowLeft, Plus, Check, Heart, Phone } from "@/lib/icons";
+import { ArrowLeft, Plus, Check, Heart, Phone, X, ArrowUpDown } from "@/lib/icons";
 import { ScheduleVisitModal } from "@/components/ListingDrawer";
 
 // Línea central de contacto (misma que usa el drawer para "Contactar" por WhatsApp).
@@ -13,7 +13,7 @@ import type { ApiListing, BarrioOption, Neighborhood } from "@/lib/adapters";
 import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
 import { getToken } from "@/lib/apiClient";
 import { useTarget, targetTipoOperacion } from "@/contexts/TargetContext";
-import { type SharedFilters, type SortKey, EMPTY_SHARED_FILTERS } from "@/components/MapFilterBar";
+import { type SharedFilters, type SortKey, EMPTY_SHARED_FILTERS, SORT_OPTIONS } from "@/components/MapFilterBar";
 import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
 import { usePriceFormat } from "@/hooks/usePriceFormat";
@@ -46,6 +46,8 @@ type Props = {
   externalFilters?: SharedFilters;
   /** Resets all filters (empty-state button). */
   onClearFilters?: () => void;
+  /** Cambia el orden (sort) desde la lista — hoja estilo Zillow en móvil. */
+  onSortChange?: (orden: SortKey) => void;
   // Commune drill-down
   activeComuna?: string | null;
   activeMunicipio?: string | null;
@@ -402,6 +404,7 @@ export function MLSPanel({
   onPremiumExpand,
   externalFilters,
   onClearFilters,
+  onSortChange,
   activeComuna,
   activeMunicipio,
   onBackToComuna,
@@ -425,6 +428,8 @@ export function MLSPanel({
   // nivel panel (portal a body) — no dentro de la card: evita el clip de la foto
   // (overflow-hidden) y del transform de la animación de entrada.
   const [visitListing, setVisitListing] = useState<ApiListing | null>(null);
+  // Hoja de orden (sort) estilo Zillow en móvil — abierta desde el header de la lista.
+  const [sortOpen, setSortOpen] = useState(false);
   const { isFav, toggle: toggleFav } = useFavoritosListings();
   const { target } = useTarget();
   const { lang } = useLang();
@@ -569,6 +574,48 @@ export function MLSPanel({
           />,
           document.body,
         )}
+        {/* Hoja de orden estilo Zillow (móvil): título + opciones ancho completo, la
+            activa resaltada. Portal a body → flota sobre la lista y el mapa. */}
+        {isMobile && onSortChange && sortOpen && typeof document !== "undefined" && createPortal(
+          <div className="fixed inset-0 z-[60] flex flex-col justify-end" onClick={() => setSortOpen(false)}>
+            <div className="absolute inset-0 bg-black/40" />
+            <div
+              className="relative rounded-t-2xl"
+              style={{ background: "#FFFFFF", paddingBottom: "env(safe-area-inset-bottom)" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b px-5 pb-3 pt-4" style={{ borderColor: "#E5E0D5" }}>
+                <h3 className="text-base font-bold" style={{ color: "#111418" }} data-i18n-skip>
+                  {lang === "en" ? "Sort results by" : "Ordenar resultados por"}
+                </h3>
+                <button onClick={() => setSortOpen(false)} aria-label={lang === "en" ? "Close" : "Cerrar"}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-[#5B5F5C] transition hover:bg-[#F3F0E8]">
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="space-y-1.5 p-3">
+                {SORT_OPTIONS.map((o) => {
+                  const active = o.key === sortBy;
+                  return (
+                    <button
+                      key={o.key}
+                      type="button"
+                      onClick={() => { onSortChange(o.key); setSortOpen(false); }}
+                      className="flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-[15px] font-semibold transition"
+                      style={active
+                        ? { background: "#E7F4EC", border: "1.5px solid #0F8A4F", color: "#0A5C36" }
+                        : { background: "#FFFFFF", border: "1px solid #E5E0D5", color: "#111418" }}
+                    >
+                      <span data-i18n-skip>{lang === "en" ? o.en : o.es}</span>
+                      {active && <Check size={18} style={{ color: "#0F8A4F" }} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
         {/* Header — desktop clears navbar+filterbar vía la altura real de la barra
             (--filter-bar-h: 48 en ≥1180, ~96 en el rango 768-1180 donde la barra es
             de 2 filas); mobile list sits below them */}
@@ -643,7 +690,7 @@ export function MLSPanel({
           </div>
         )}
 
-        {/* Contador de resultados (el orden se elige en "Ordenar por & filtros") */}
+        {/* Contador de resultados + botón Ordenar (móvil, estilo Zillow "Sort") */}
         {!isLoading && (
           <div className={`flex items-center justify-between gap-2 px-4 py-2 ${embedded ? "" : "border-b border-border"}`}>
             <span className="text-xs font-medium text-muted-foreground">
@@ -654,6 +701,25 @@ export function MLSPanel({
                 return `${count} ${lang === "en" ? (count === 1 ? "property" : "properties") : (count === 1 ? "propiedad" : "propiedades")}`;
               })()}
             </span>
+            {isMobile && onSortChange && (
+              <button
+                type="button"
+                onClick={() => setSortOpen(true)}
+                aria-label={lang === "en" ? "Sort results" : "Ordenar resultados"}
+                className="flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-semibold"
+                style={{ borderColor: "#E5E0D5", color: "#111418", background: "#FFFFFF" }}
+              >
+                <ArrowUpDown size={13} />
+                <span data-i18n-skip>
+                  {lang === "en" ? "Sort" : "Ordenar"}
+                  {sortBy !== "destacados" && (
+                    <span style={{ color: "#5B5F5C", fontWeight: 500 }}>
+                      {" · "}{(SORT_OPTIONS.find((o) => o.key === sortBy) ?? SORT_OPTIONS[0])[lang === "en" ? "en" : "es"]}
+                    </span>
+                  )}
+                </span>
+              </button>
+            )}
           </div>
         )}
 
