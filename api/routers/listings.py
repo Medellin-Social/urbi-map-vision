@@ -190,7 +190,7 @@ def _norm_agente_tipos(tipos: Optional[list[str]]) -> Optional[list[str]]:
 # Join listing propio → owner (plan) + agente (tipos). LEFT en owner/agente: un
 # listing de agente puede no tener owner y viceversa; sigue siendo 1 fila por listing.
 _LP_JOIN_SELECT = (
-    "SELECT lo.id::text AS lp_url, u.plan AS owner_plan, "
+    "SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.destacado_nivel AS destacado_nivel, "
     + _agente_tipos_sql("a") + " AS agente_tipos\n"
     "    FROM public.listing lo\n"
     "    LEFT JOIN public.owner o ON o.id = lo.owner_id\n"
@@ -267,6 +267,9 @@ class ListingFull(BaseModel):
     # Tipos vigentes del agente que publicó el listing (solo listings propios con
     # agente; null en scrapeados). Multi y en vivo — ver _agente_tipos_sql.
     agente_tipos: Optional[list[str]] = None
+    # Alcance del destacado (barrio|comuna) del inmueble propio featured; null si no
+    # destacado o scrapeado. Para el tag "★ Destacado · {zona}" y orden comuna-first.
+    destacado_nivel: Optional[str] = None
     # Barrio context — always included (from analytics.barrios_contexto JOIN)
     barrio_score: Optional[float] = None   # ctx.score_corto
     barrio_yield: Optional[float] = None   # ctx.yield_bruto_pct
@@ -471,7 +474,8 @@ SELECT
     -- original hasta que R2 esté realmente poblado; re-añadir COALESCE(mm.portada_r2,…) ahí.
     l.foto_principal AS foto_principal,
     l.nombre_edificio,
-    _lp_owner.agente_tipos
+    _lp_owner.agente_tipos,
+    _lp_owner.destacado_nivel
 FROM lraw l
 LEFT JOIN raw.barrios b                ON b.id = l.barrio_id
 LEFT JOIN analytics.listings_georef g  ON g.url = l.url
@@ -1058,6 +1062,8 @@ SELECT
     COALESCE(g.lon, l.lon) AS lon,
     g.url_activa AS disponible_actualmente,
     CASE WHEN _llh.url_status IS NULL OR _llh.url_status = 'blocked' THEN 'unknown' ELSE _llh.url_status END AS link_status,
+    -- estrato: preferir el de stg (cobertura ~89%) sobre el georef `g` (más disperso,
+    -- NULL en varias fuentes) — lo necesita la gráfica de tendencia de zona del detalle.
     COALESCE(l.estrato_real, g.estrato_real) AS estrato_real,
     g.uso_suelo_pot,
     g.estrato_manzana,

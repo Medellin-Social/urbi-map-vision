@@ -14,6 +14,7 @@ import asyncpg
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from api.services import realtor_preferido_service as svc  # noqa: E402
 from api.services import agent_program_service as prog  # noqa: E402
+from api.services import listing_featured_service as feat  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("realtor_slots")
@@ -66,9 +67,14 @@ async def main() -> int:
         await _sync_ghl(conn)
         planes = await prog.vencer_planes(conn)
         tiers = await svc.sincronizar_tier(conn)
+        # Inmueble destacado (listing featured): correr DESPUÉS de vencer_slots —
+        # sincronizar_gratis baja el gratis de quien ya no es preferente (estado fresco).
+        feat_venc = await feat.vencer_destacados(conn)
+        feat_gratis = await feat.sincronizar_gratis(conn)
         avisos = await svc.por_vencer(conn)
         enviados = await _avisar(avisos)
-        log.info("vencidos=%s seed=%s planes=%s tiers=%s avisos=%s/%s", vencidos, seed, planes, tiers, enviados, len(avisos))
+        log.info("vencidos=%s seed=%s planes=%s tiers=%s feat_venc=%s feat_gratis=%s avisos=%s/%s",
+                 vencidos, seed, planes, tiers, feat_venc, feat_gratis, enviados, len(avisos))
     finally:
         await conn.close()
     return 0

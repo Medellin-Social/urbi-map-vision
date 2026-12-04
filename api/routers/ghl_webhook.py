@@ -675,9 +675,50 @@ async def _pago_sponsorship(payload: dict) -> None:
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
 
 
+async def _pago_listing_featured(payload: dict) -> None:
+    """Pago aprobado (GHL → Stripe) de un INMUEBLE DESTACADO (listing featured).
+
+    Payload: {object_type:"listing_featured", agent_email | agent_id, listing_id,
+    nivel:"barrio"|"comuna", meses (def. 1), pago_ref (id de la orden)}.
+    Idempotente por pago_ref. 409 si no queda cupo de pago en la zona (dinero cobrado
+    sin destacar → acción humana: reembolsar o liberar)."""
+    from api.services.listing_featured_service import FeaturedError, procesar_pago_featured
+
+    props = payload.get("properties") or payload
+    agent_id = props.get("agent_id")
+    email = (props.get("agent_email") or "").strip().lower()
+    listing_id = str(props.get("listing_id") or "").strip()
+    nivel = props.get("nivel")
+    pago_ref = str(props.get("pago_ref") or "").strip()
+    if not pago_ref or pago_ref == "simulado":
+        raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
+    if nivel not in ("barrio", "comuna") or not listing_id or (not agent_id and not email):
+        raise HTTPException(status_code=400, detail="falta nivel, listing_id o agent_id/agent_email")
+    try:
+        meses = max(1, min(12, int(props.get("meses") or 1)))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="meses inválido")
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        if not agent_id:
+            agent_id = await conn.fetchval(
+                "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text = 'activo'", email)
+        if not agent_id:
+            raise HTTPException(status_code=404, detail="agente activo no encontrado")
+    try:
+        r = await procesar_pago_featured(pool, str(agent_id), listing_id, nivel, meses, pago_ref)
+        logger.info("listing_featured pago %s listing=%s nivel=%s agent=%s → %s",
+                    pago_ref, listing_id, nivel, agent_id, r.get("accion"))
+    except FeaturedError as e:
+        logger.error("listing_featured PAGO SIN DESTACAR pago_ref=%s agent=%s listing=%s: %s",
+                     pago_ref, agent_id, listing_id, e)
+        raise HTTPException(status_code=409, detail=str(e))
+
+
 _HANDLERS = {
     "agent_program": _pago_agent_program,
     "sponsorship": _pago_sponsorship,
+    "listing_featured": _pago_listing_featured,
     "listing": _upsert_listing_from_ghl,
     "deal": _upsert_deal_from_ghl,
     "evento": _upsert_evento_from_ghl,

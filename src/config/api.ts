@@ -118,10 +118,41 @@ export const API_ENDPOINTS = {
   adminListingsEnRevision: `${API_BASE_URL}/admin/listings/en-revision`,
   adminListingAprobar: (id: string) => `${API_BASE_URL}/admin/listings/${id}/aprobar`,
   adminListingRechazar: (id: string) => `${API_BASE_URL}/admin/listings/${id}/rechazar`,
+
+  // Consola — seguridad de entrada (step-up unlock)
+  adminUnlock: `${API_BASE_URL}/admin/unlock`,
+  adminUnlockConfig: `${API_BASE_URL}/admin/unlock-config`,
+
+  // Consola — colas de aprobación (bandeja)
+  adminPostsPendientes: `${API_BASE_URL}/admin/posts/pendientes`,
+  adminPostAprobar: (id: number) => `${API_BASE_URL}/admin/posts/${id}/aprobar`,
+  adminPostRechazar: (id: number) => `${API_BASE_URL}/admin/posts/${id}/rechazar`,
+  adminEventosPendientes: `${API_BASE_URL}/admin/eventos/pendientes`,
+  adminEventoAprobar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}/aprobar`,
+  adminTiendasPendientes: `${API_BASE_URL}/admin/tiendas/pendientes`,
+  adminTiendaAprobar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}/aprobar`,
+  adminLinkHealthSummary: `${API_BASE_URL}/admin/link-health/summary`,
+
+  // Consola — embajadores & afiliados (gestión: listar, ver, activar/desactivar)
+  adminEmbajadores: `${API_BASE_URL}/admin/embajadores`,
+  adminEmbajador: (id: number) => `${API_BASE_URL}/admin/embajadores/${id}`,
+  adminEmbajadoresAssurance: `${API_BASE_URL}/admin/embajadores/assurance`,
+  adminEmbajadoresComisiones: `${API_BASE_URL}/admin/embajadores/comisiones`,
+  adminAfiliados: `${API_BASE_URL}/admin/afiliados`,
+  adminAfiliado: (id: number) => `${API_BASE_URL}/admin/afiliados/${id}`,
+  adminAfiliadosComisiones: `${API_BASE_URL}/admin/afiliados/comisiones`,
   // Compra de zonas (realtor self-serve)
   zonasDisponibles: `${API_BASE_URL}/zonas/disponibles`,
   zonasCheckout: `${API_BASE_URL}/zonas/checkout`,
   zonasConfirmarSimulado: `${API_BASE_URL}/zonas/confirmar-simulado`,
+
+  // Inmueble destacado (listing featured) — self-serve del realtor
+  featuredOpciones: (listingId: string) =>
+    `${API_BASE_URL}/listing-featured/opciones?listing_id=${encodeURIComponent(listingId)}`,
+  featuredRedeem: `${API_BASE_URL}/listing-featured/redeem`,
+  featuredCheckout: `${API_BASE_URL}/listing-featured/checkout`,
+  featuredConfirmarSimulado: `${API_BASE_URL}/listing-featured/confirmar-simulado`,
+  featuredQuitar: (listingId: string) => `${API_BASE_URL}/listing-featured/${encodeURIComponent(listingId)}`,
 
   // Listings propios
   listingsPropios: `${API_BASE_URL}/listings-propios/`,

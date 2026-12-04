@@ -448,6 +448,11 @@ export function MLSPanel({
   const RENDER_STEP = 30;
   const [visibleCount, setVisibleCount] = useState(RENDER_STEP);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  // Rotación de destacados: ventana de 10 min, estable durante la vista (useRef capta
+  // una vez → no se re-baraja mientras scrolleás) pero cambia entre visitas → cada
+  // featured pasa por los slots de arriba con el tiempo (exposición pareja, no solo
+  // los primeros del pool). Mismo espíritu que elegir_rotados del backend.
+  const rotWindow = useRef(Math.floor(Date.now() / 600000)).current;
   useEffect(() => { setVisibleCount(RENDER_STEP); listContainerRef.current?.scrollTo({ top: 0 }); }, [listings, sortBy, activeBarrioName]);
 
 
@@ -520,16 +525,40 @@ export function MLSPanel({
 
   const panelVars = { '--background': '#FFFFFF', '--foreground': '#111418', '--surface': '#FAF8F3', '--surface-elevated': '#F3F0E8', '--muted': '#F3F0E8', '--muted-foreground': '#5B5F5C', '--border': 'rgb(184 164 138 / 50%)', '--input': '#FAF8F3', '--card': '#FFFFFF', '--card-foreground': '#111418' } as React.CSSProperties;
 
-  // Destacados (visibilidad pagada) arriba en su propia sección; el resto abajo.
-  // filtered ya viene ordenado pro-first del API; el split solo agrega los encabezados.
   const ordenados = sortListings(filtered, sortBy);
-  // "Ocultar destacados": no pinned section, and featured rows (if any slip through) rank like the rest.
-  // Destacados: comuna antes que barrio (cobertura > local). Orden estable dentro de cada grupo.
-  const destacados = ef.ocultarDestacados ? [] : ordenados.filter(esDestacado);
-  const resto = ef.ocultarDestacados ? ordenados : ordenados.filter((l) => !esDestacado(l));
-  // Solo renderiza los primeros `visibleCount` del resto; crece al scrollear.
-  const restoVisible = resto.slice(0, Math.max(0, visibleCount - destacados.length));
-  const hayMas = restoVisible.length < resto.length;
+  // Destacados: NO en un bloque arriba. Se SALPICAN entre los orgánicos (patrón Zillow
+  // móvil) → la lista se ve natural, no un muro de dorados. Comuna antes que barrio en el
+  // pool featured (cobertura > local). "Ocultar destacados" → sin salpicar, lista pura.
+  // La compuerta de filtro se respeta: el pool ya está filtrado por el server.
+  const _rankNivel = (l: ApiListing) => (l.destacado_nivel === "comuna" ? 0 : l.destacado_nivel === "barrio" ? 1 : 2);
+  // Pool featured, comuna-first como orden base; luego ROTADO por la ventana → distinto
+  // featured arranca arriba en cada visita (los de más abajo del pool igual se ven).
+  const _pool = ef.ocultarDestacados
+    ? []
+    : ordenados.filter(esDestacado).sort((a, b) => _rankNivel(a) - _rankNivel(b));
+  const destacados = _pool.length
+    ? _pool.map((_, i) => _pool[(i + (rotWindow % _pool.length)) % _pool.length])
+    : _pool;
+  const organicos = ef.ocultarDestacados ? ordenados : ordenados.filter((l) => !esDestacado(l));
+  // Entreteje: los primeros FEATURED_FIRST slots quedan ORGÁNICOS (como Zillow) — el
+  // top es el de más confianza/engagement; abrir con un sponsored lee como anuncio y
+  // mata la sensación de resultados relevantes. Recién ahí mete un destacado y luego
+  // cada EVERY. La rotación reparte el resto del pool en visitas siguientes. Tuneable.
+  const FEATURED_FIRST = 3, FEATURED_EVERY = 3;
+  const entretejidos = (() => {
+    if (destacados.length === 0) return organicos;
+    const out: ApiListing[] = [];
+    let f = 0;
+    for (let idx = 0; idx < organicos.length; idx++) {
+      if (f < destacados.length && idx >= FEATURED_FIRST && (idx - FEATURED_FIRST) % FEATURED_EVERY === 0) out.push(destacados[f++]);
+      out.push(organicos[idx]);
+    }
+    while (f < destacados.length) out.push(destacados[f++]);  // sobrantes (lista corta) al final
+    return out;
+  })();
+  // Render progresivo sobre la lista ya entretejida; crece al scrollear.
+  const visibles = entretejidos.slice(0, visibleCount);
+  const hayMas = visibles.length < entretejidos.length;
 
   // IntersectionObserver: al acercarse al final, muestra el siguiente lote.
   useEffect(() => {
@@ -541,7 +570,7 @@ export function MLSPanel({
     );
     io.observe(s);
     return () => io.disconnect();
-  }, [hayMas, restoVisible.length]);
+  }, [hayMas, visibles.length]);
   const renderCard = (l: ApiListing, i: number) => (
     <ListingCard
       key={`${l.fuente ?? "x"}-${l.id}`}
@@ -749,26 +778,9 @@ export function MLSPanel({
               )}
             </div>
           )}
-          {destacados.length > 0 && (
-            <>
-              <div className={`${spanAll} flex items-center gap-2 px-1 pt-1 pb-0.5`}>
-                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: DESTACADO_COLOR }}>
-                  ★ {lang === "en" ? "Featured in this area" : "Destacados en esta zona"}
-                </span>
-                <span className="h-px flex-1" style={{ background: "#E5E0D5" }} />
-              </div>
-              {destacados.map(renderCard)}
-              {resto.length > 0 && (
-                <div className={`${spanAll} flex items-center gap-2 px-1 pt-2 pb-0.5`}>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {lang === "en" ? "All properties" : "Todas las propiedades"}
-                  </span>
-                  <span className="h-px flex-1" style={{ background: "#E5E0D5" }} />
-                </div>
-              )}
-            </>
-          )}
-          {restoVisible.map(renderCard)}
+          {/* Sin bloque "Destacados": los featured ya vienen salpicados entre los
+              orgánicos (entretejidos). Cada card dorada se distingue sola por su estilo. */}
+          {visibles.map(renderCard)}
           {/* Sentinel para render progresivo — dispara el siguiente lote */}
           {hayMas && (
             <div ref={sentinelRef} className={`${spanAll} flex justify-center py-4`}>
