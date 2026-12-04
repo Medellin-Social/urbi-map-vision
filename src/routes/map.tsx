@@ -29,7 +29,7 @@ import { ComparadorBadge } from "@/components/ComparadorBadge";
 import { RealtorsZonaCarousel } from "@/components/RealtorsZonaCarousel";
 import { MapTourModal } from "@/components/MapTourModal";
 import { useIsMobile, useIsTablet } from "@/hooks/use-mobile";
-import { List, Map as MapIcon } from "@/lib/icons";
+import { List, Map as MapIcon, ArrowUpDown } from "@/lib/icons";
 import { AnimatePresence } from "framer-motion";
 
 // Heavy panels load on demand (own chunks) instead of inside the map route chunk.
@@ -232,6 +232,9 @@ function MapPageInner() {
   const isTablet = useIsTablet();           // < 1024px (phone + tablet portrait)
   const showSplit = SPLIT_LAYOUT && !isTablet;  // split solo en desktop ≥1024
   const [mobileView, setMobileView] = useState<"map" | "list">("map");
+  // Hoja de orden (sort) móvil — el botón vive junto al toggle Mapa (abajo); la hoja
+  // la renderiza MLSPanel (lee este estado por prop).
+  const [sortOpen, setSortOpen] = useState(false);
 
   // Count active filters for hint banner
   const activeFilterCount = [
@@ -1015,6 +1018,8 @@ function MapPageInner() {
           externalFilters={sharedFilters}
           onClearFilters={handleResetFilters}
           onSortChange={(orden) => handleFiltersChange({ orden })}
+          sortOpen={sortOpen}
+          onSortOpenChange={setSortOpen}
           activeComuna={activeComuna}
           activeMunicipio={activeMunicipio}
           comunaBarrios={comunaBarriosList}
@@ -1025,18 +1030,32 @@ function MapPageInner() {
         )}
       </AnimatePresence>
 
-      {/* Toggle mapa ⟷ lista (solo móvil, en modo listings) — estilo Zillow */}
+      {/* Toggle mapa ⟷ lista (solo móvil, en modo listings) — estilo Zillow. En la
+          sección de lista, el botón Ordenar va a la DERECHA del botón Mapa. */}
       {isMobile && mapView === "listings" && panelBarrio && (
-        <button
-          onClick={() => setMobileView((v) => { const to = v === "map" ? "list" : "map"; track('mobile_toggle_map_list', { metadata: { to } }); return to; })}
-          data-tour="mobile-toggle-view"
-          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg"
-          style={{ bottom: 24, background: "#111418" }}
-        >
-          {mobileView === "map"
-            ? (<><List size={16} /> Lista</>)
-            : (<><MapIcon size={16} /> Mapa</>)}
-        </button>
+        <div className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2" style={{ bottom: 24 }}>
+          <button
+            onClick={() => setMobileView((v) => { const to = v === "map" ? "list" : "map"; track('mobile_toggle_map_list', { metadata: { to } }); return to; })}
+            data-tour="mobile-toggle-view"
+            className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg"
+            style={{ background: "#111418" }}
+          >
+            {mobileView === "map"
+              ? (<><List size={16} /> Lista</>)
+              : (<><MapIcon size={16} /> Mapa</>)}
+          </button>
+          {mobileView === "list" && (
+            <button
+              onClick={() => setSortOpen(true)}
+              aria-label="Ordenar resultados"
+              data-tour="mobile-sort"
+              className="flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold shadow-lg"
+              style={{ background: "#FFFFFF", color: "#111418", border: "1px solid #E5E0D5" }}
+            >
+              <ArrowUpDown size={15} /> Ordenar
+            </button>
+          )}
+        </div>
       )}
 
       {/* Mini popup — single click on card or map point */}

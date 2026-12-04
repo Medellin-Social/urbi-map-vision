@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useImpression } from "@/lib/impressions";
 import { motion, AnimatePresence } from "framer-motion";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ArrowLeft, Plus, Check, Heart, Phone, X, ArrowUpDown } from "@/lib/icons";
+import { ArrowLeft, Plus, Check, Heart, Phone, X } from "@/lib/icons";
 import { ScheduleVisitModal } from "@/components/ListingDrawer";
 
 // Línea central de contacto (misma que usa el drawer para "Contactar" por WhatsApp).
@@ -48,6 +48,10 @@ type Props = {
   onClearFilters?: () => void;
   /** Cambia el orden (sort) desde la lista — hoja estilo Zillow en móvil. */
   onSortChange?: (orden: SortKey) => void;
+  /** Abre/cierra la hoja de orden desde fuera (el botón Ordenar vive junto al toggle
+   *  Mapa en map.tsx, pero la hoja la renderiza este panel). */
+  sortOpen?: boolean;
+  onSortOpenChange?: (open: boolean) => void;
   // Commune drill-down
   activeComuna?: string | null;
   activeMunicipio?: string | null;
@@ -405,6 +409,8 @@ export function MLSPanel({
   externalFilters,
   onClearFilters,
   onSortChange,
+  sortOpen: sortOpenExt,
+  onSortOpenChange,
   activeComuna,
   activeMunicipio,
   onBackToComuna,
@@ -428,8 +434,11 @@ export function MLSPanel({
   // nivel panel (portal a body) — no dentro de la card: evita el clip de la foto
   // (overflow-hidden) y del transform de la animación de entrada.
   const [visitListing, setVisitListing] = useState<ApiListing | null>(null);
-  // Hoja de orden (sort) estilo Zillow en móvil — abierta desde el header de la lista.
-  const [sortOpen, setSortOpen] = useState(false);
+  // Hoja de orden (sort) estilo Zillow en móvil. El botón Ordenar vive junto al toggle
+  // Mapa (map.tsx) y abre vía onSortOpenChange; fallback interno si no se controla afuera.
+  const [sortOpenInternal, setSortOpenInternal] = useState(false);
+  const sortOpen = sortOpenExt ?? sortOpenInternal;
+  const setSortOpen = onSortOpenChange ?? setSortOpenInternal;
   const { isFav, toggle: toggleFav } = useFavoritosListings();
   const { target } = useTarget();
   const { lang } = useLang();
@@ -649,6 +658,8 @@ export function MLSPanel({
             (--filter-bar-h: 48 en ≥1180, ~96 en el rango 768-1180 donde la barra es
             de 2 filas); mobile list sits below them */}
         <div className={`${embedded ? "" : "border-b border-border"} px-4 pb-3 ${isMobile ? "pt-2" : embedded ? "pt-3" : "pt-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+3px)]"}`}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
           {isAtTopLevel ? (
             embedded ? null : (
             <button
@@ -690,6 +701,19 @@ export function MLSPanel({
               )}
             </div>
           )}
+            </div>
+            {/* Contador al otro lado del breadcrumb (Medellín › comuna › barrio  …  {n} propiedades) */}
+            {!isLoading && (
+              <span className="shrink-0 pt-0.5 text-xs font-medium text-muted-foreground" data-i18n-skip>
+                {(() => {
+                  const noLocalFilters = !premiumFilterActive && filters.scoreMin === null && filters.scoreMax === null
+                    && filters.yieldMin === null && filters.yieldMax === null;
+                  const count = noLocalFilters && total != null ? total : filtered.length;
+                  return `${count} ${lang === "en" ? (count === 1 ? "property" : "properties") : (count === 1 ? "propiedad" : "propiedades")}`;
+                })()}
+              </span>
+            )}
+          </div>
 
           {/* El filtro barrio-de-comuna se movió a la barra de filtros (ZonaCascader). */}
           {!isLoading && !premiumIsLoading && effectiveRadio != null && effectiveRadio > 0 && (
@@ -716,39 +740,6 @@ export function MLSPanel({
                 {m === null ? "Todas" : m === "corto" ? "Corto" : m === "medio" ? "Medio" : "Largo"}
               </button>
             ))}
-          </div>
-        )}
-
-        {/* Contador de resultados + botón Ordenar (móvil, estilo Zillow "Sort") */}
-        {!isLoading && (
-          <div className={`flex items-center justify-between gap-2 px-4 py-2 ${embedded ? "" : "border-b border-border"}`}>
-            <span className="text-xs font-medium text-muted-foreground">
-              {(() => {
-                const noLocalFilters = !premiumFilterActive && filters.scoreMin === null && filters.scoreMax === null
-                  && filters.yieldMin === null && filters.yieldMax === null;
-                const count = noLocalFilters && total != null ? total : filtered.length;
-                return `${count} ${lang === "en" ? (count === 1 ? "property" : "properties") : (count === 1 ? "propiedad" : "propiedades")}`;
-              })()}
-            </span>
-            {isMobile && onSortChange && (
-              <button
-                type="button"
-                onClick={() => setSortOpen(true)}
-                aria-label={lang === "en" ? "Sort results" : "Ordenar resultados"}
-                className="flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[12px] font-semibold"
-                style={{ borderColor: "#E5E0D5", color: "#111418", background: "#FFFFFF" }}
-              >
-                <ArrowUpDown size={13} />
-                <span data-i18n-skip>
-                  {lang === "en" ? "Sort" : "Ordenar"}
-                  {sortBy !== "destacados" && (
-                    <span style={{ color: "#5B5F5C", fontWeight: 500 }}>
-                      {" · "}{(SORT_OPTIONS.find((o) => o.key === sortBy) ?? SORT_OPTIONS[0])[lang === "en" ? "en" : "es"]}
-                    </span>
-                  )}
-                </span>
-              </button>
-            )}
           </div>
         )}
 
