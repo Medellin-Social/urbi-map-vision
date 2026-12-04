@@ -190,7 +190,6 @@ function ListingCard({
   // Mobile: tarjeta estilo Zillow — foto grande + precio + zona + specs + fila CTA
   // (Llamar + Ver disponibilidad). El cuerpo/foto abre el drawer; los CTA no.
   if (isMobile) {
-    const dias = diasLabel(listing.dias_en_mercado);
     return (
       <div
         ref={mergedRef}
@@ -211,10 +210,6 @@ function ListingCard({
               <span style={{ color: '#fff', opacity: 0.5, fontSize: 13, fontWeight: 700 }}>Medellín Social</span>
             </div>
           )}
-          <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
-            <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: listing.tipo_operacion === "arriendo" ? "#0F8A4F" : "#CE1126", color: "#FFFFFF" }}>{tipo}</span>
-            {dias && <span className="rounded px-2 py-0.5 text-[10px] font-semibold" style={{ background: "rgba(255,255,255,0.92)", color: "#111418" }}>{dias}</span>}
-          </div>
           {esDestacado(listing) && (
             <span className="absolute bottom-2 left-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: DESTACADO_COLOR, color: "#111418" }}>★ Destacado</span>
           )}
@@ -302,16 +297,6 @@ function ListingCard({
             </svg>
           </div>
         )}
-        {/* VENTA/ARRIENDO badge over photo */}
-        <span
-          className="absolute top-2 left-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-          style={{
-            background: listing.tipo_operacion === "arriendo" ? "#0F8A4F" : "#CE1126",
-            color:      "#FFFFFF",
-          }}
-        >
-          {tipo}
-        </span>
         {/* Acciones sobre la foto (top-right): me gusta (todos) + comparar/simular
             (solo realtors) apilados debajo del corazón. */}
         <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5">
@@ -388,36 +373,6 @@ function ListingCard({
       {specs && <div className="mt-0.5 text-xs text-[#5B5F5C]">{specs}</div>}
       {m2 && <div className="text-[11px] text-[#5B5F5C]">{m2}</div>}
 
-      {isRealtor && (listing.pct_bajo_mediana ?? 0) > 5 && (
-        <div className="mt-1.5 text-[11px] font-medium text-[#0A5C36]">
-          {listing.pct_bajo_mediana?.toFixed(0)}% bajo la mediana del barrio
-        </div>
-      )}
-
-      {isRealtor && diasLabel(listing.dias_en_mercado) && (
-        <div
-          className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium"
-          title={listing.fecha_publicacion ? `Publicado el ${listing.fecha_publicacion}` : undefined}
-        >
-          {(listing.dias_en_mercado ?? 0) < 7 && (
-            <span className="rounded px-1.5 py-0 text-[10px] font-bold uppercase tracking-wider" style={{ background: '#FCD116', color: '#111418' }}>
-              NUEVO
-            </span>
-          )}
-          <span className={
-            (listing.dias_en_mercado ?? 0) < 7
-              ? "text-[#0A5C36]"
-              : (listing.dias_en_mercado ?? 0) < 30
-              ? "text-[#5B5F5C]"
-              : (listing.dias_en_mercado ?? 0) < 90
-              ? "text-[#8A6A00]"
-              : "text-[#CE1126]"
-          }>
-            {diasLabel(listing.dias_en_mercado)}
-            {(listing.dias_en_mercado ?? 0) > 90 && " · Lleva tiempo"}
-          </span>
-        </div>
-      )}
 
       </div>
     </div>

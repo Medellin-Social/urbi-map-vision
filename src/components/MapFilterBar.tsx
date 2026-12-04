@@ -285,7 +285,7 @@ export function tipoOptionsFor(segmento: Segmento) {
   return TIPO_OPTIONS.filter((o) => TIPOS_POR_SEGMENTO[segmento].includes(o.value));
 }
 
-type DropdownId = "operacion" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
+type DropdownId = "operacion" | "segmento" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
 
 function countActive(f: SharedFilters): number {
   let n = 0;
@@ -1339,10 +1339,16 @@ export function MapFilterBar({
       {label}
     </button>
   );
+  // Residencial/Comercial = dropdown (igual que Comprar/Arrendar), no toggle de 2 botones.
   const segmentToggle = (
-    <div role="group" aria-label="Tipo de propiedad" style={{ display: "flex", border: `1px solid ${C.border}`, borderRadius: 999, overflow: "hidden", flexShrink: 0, width: isMobile ? "100%" : undefined }}>
-      {segBtn("residencial", "Residencial")}
-      {segBtn("comercial", "Comercial")}
+    <div style={{ position: "relative", flexShrink: 0 }}>
+      <FilterPill
+        label={filters.segmento === "comercial" ? (lang === "en" ? "Commercial" : "Comercial") : (lang === "en" ? "Residential" : "Residencial")}
+        active={false}
+        onClick={(a) => toggle("segmento", a)}
+        isOpen={open === "segmento"}
+        computedLabel
+      />
     </div>
   );
 
@@ -1759,6 +1765,28 @@ export function MapFilterBar({
               }}
               onClose={close}
             />
+          </div>
+        );
+      case "segmento":
+        return (
+          <div ref={dropdownRef} style={{ ...wrapStyle, maxWidth: undefined, width: 220 }}>
+            <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, padding: 6, boxShadow: "0 12px 30px rgba(26,18,8,0.14)" }}>
+              {(["residencial", "comercial"] as const).map((id) => (
+                <button
+                  key={id}
+                  onClick={() => { onFiltersChange({ segmento: id }); close(); }}
+                  style={{
+                    display: "flex", width: "100%", alignItems: "center", gap: 8,
+                    padding: "11px 12px", borderRadius: 8, border: "none",
+                    background: filters.segmento === id ? "#E7F4EC" : "transparent",
+                    color: C.ink, fontSize: 14, fontWeight: filters.segmento === id ? 700 : 500,
+                    cursor: "pointer", textAlign: "left",
+                  }}
+                >
+                  <span data-i18n-skip>{id === "residencial" ? (lang === "en" ? "Residential" : "Residencial") : (lang === "en" ? "Commercial" : "Comercial")}</span>
+                </button>
+              ))}
+            </div>
           </div>
         );
       case "operacion":
