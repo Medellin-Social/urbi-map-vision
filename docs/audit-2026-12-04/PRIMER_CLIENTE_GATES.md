@@ -7,12 +7,12 @@ Fuente de hallazgos: `docs/audit-2026-12-04/00-CONSOLIDADO.md` y los reportes 01
 ## Gates (marcar ✔ solo con evidencia verificada)
 
 ### G1 — Cobro → activación (bloquea ingresos)
-- [ ] Checkout de zona/slot funcional (hoy `/zonas/checkout` = 501) usando los productos de GHL de Ken (Barrio Expert Agent, Comuna Expert Agent) o Stripe; una sola ruta de pago.
-- [ ] Webhook de pago idempotente: reenviar el pago NO extiende otros 30 días (`procesar_pago_zona` sin ledger), exigir `pago_ref` real.
-- [ ] Agente suspendido que ocupa una posición no rompe el cobro siguiente (`uq_realtor_preferido_pos` → 500 tras cobrar).
+- [ ] Checkout de zona/slot funcional usando los productos de GHL de Ken; una sola ruta de pago. *Código listo (`/realtor-preferido/checkout` → `GHL_SLOT_CHECKOUT_URL`; legacy `/zonas/checkout` ahora 410). Falta el Payment Link + WF-PAY en GHL: `PROMPTS_GHL_pago-slot.md` (Israel debe pegarlo y fijar `GHL_SLOT_CHECKOUT_URL`).*
+- [x] ✔ Webhook de pago idempotente (ledger `realtor_preferido_pago` + `pago_ref` obligatorio; ruta legacy sin ledger retirada). Evidencia DEV: reenvío con mismo `pago_ref` → `{'accion':'duplicado'}`, `fecha_fin` sin cambio (script scratchpad `g1_verify.py`); tests `test_pago_idempotencia.py`.
+- [x] ✔ Agente inactivo que ocupa una posición ya no rompe el cobro: `asignar_slot` usa `slots_ocupados` (incluye inactivos). DEV: pos 1 de agente `inactivo`, pago nuevo → asignado pos 2, sin UniqueViolation. Test `test_agente_suspendido_no_provoca_posicion_duplicada`.
 - [ ] Precio oficial único (USD vs COP): alinear `realtor_preferido_precio`, `MISION_VISION`, GHL y UI. **Decisión de Israel pendiente.**
-- [ ] Pago cobrado sin slot (409/404) deja cola/alerta humana, no solo `logger.error`.
-- [ ] `asignar_zona_admin` rechaza `meses`/`precio` ≤ 0 y zonas inexistentes.
+- [x] ✔ Pago cobrado sin slot/agente deja fila en `realtor_pago_huerfano` (migración 0137) + `GET /realtor-preferido/admin/pagos-huerfanos` y `POST .../{pago_ref}/resolver`. DEV: pago de agente inexistente → 404 + fila `pendiente`. (Aviso por email/WhatsApp al admin: queda en WF-PAY del prompt GHL.)
+- [x] ✔ `asignar_zona_admin`: `meses` 1–60, `precio_mensual` > 0, zona validada (422). Test `test_zonacreate_rechaza_meses_y_precio_no_positivos` (verificado a nivel de modelo/servicio, no por HTTP).
 
 ### G2 — Leads llegan al cliente (lo que paga)
 - [ ] La zona pagada gana sobre el slot gratis de la casa en el asignador (hoy `seed_gratis` llena todos los barrios).
