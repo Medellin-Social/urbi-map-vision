@@ -238,7 +238,7 @@ async def find_or_create_contact(usuario_id: int, email: str, nombre: str) -> Op
     None si GHL no está configurado."""
     if not is_configured():
         return None
-    contact_id = await upsert_contact(email=email, nombre=nombre, tags=["usuario"])
+    contact_id = await upsert_contact(email=email, nombre=nombre, tags=["user"])
     await get_pool().execute(
         "UPDATE public.usuarios SET ghl_contact_id = $1 WHERE id = $2", contact_id, usuario_id
     )
@@ -973,6 +973,11 @@ async def push_deal_to_ghl(deal_id: int, campos: dict) -> Optional[str]:
 #   - Nombres reales de los custom fields propuestos en el PDF/doc
 #   - Si el `codigo` de referido se genera acá o lo asigna GHL
 
+# Tags en GHL van en inglés; los valores internos de la DB siguen en español.
+_TIPO_REFERRER = {"embajador": "ambassador", "afiliado": "affiliate"}
+_AGENT_ESTADO_TAG = {"activo": "active", "pendiente": "pending", "rechazado": "rejected"}
+
+
 async def push_referidor_to_ghl(referidor_id: int, campos: dict) -> Optional[str]:
     """aplicacion_referidor -> Contact en GHL (lead del programa), con tag por
     tipo y una nota con la aplicación. La comisión/Referral object queda para
@@ -981,11 +986,11 @@ async def push_referidor_to_ghl(referidor_id: int, campos: dict) -> Optional[str
         tipo = campos.get("tipo") or "afiliado"
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
-            phone=campos.get("telefono"), tags=["referidor", f"referidor-{tipo}"],
+            phone=campos.get("telefono"), tags=["referrer", f"referrer-{_TIPO_REFERRER.get(tipo, tipo)}"],
         )
         await add_contact_note(contact_id, (
-            f"Aplicación {tipo} #{referidor_id}\nCanal: {campos.get('canal')}\n"
-            f"Experiencia: {campos.get('experiencia')}\nMotivación: {campos.get('motivacion')}"
+            f"{tipo.capitalize()} application #{referidor_id}\nChannel: {campos.get('canal')}\n"
+            f"Experience: {campos.get('experiencia')}\nMotivation: {campos.get('motivacion')}"
         ))
         await upsert_opportunity(contact_id, "embajadores", f"{tipo.capitalize()}: {campos.get('nombre') or referidor_id}")
         await resolve_push_failure("referidor", referidor_id)
@@ -1034,7 +1039,7 @@ async def push_agent_to_ghl(agent_id: str, campos: dict) -> Optional[str]:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
             phone=campos.get("telefono"),
-            tags=["agent", f"agent-{campos.get('estado') or 'pending'}",
+            tags=["agent", f"agent-{_AGENT_ESTADO_TAG.get(campos.get('estado') or 'pendiente', campos.get('estado'))}",
                   *(campos.get("tags_extra") or [])],
         )
     except Exception as e:
@@ -1136,21 +1141,21 @@ async def sync_contact_safe(email, nombre=None, phone=None, tags=None, source: s
 # deal/referidor, que sí tenían mapeo propuesto). Ver §7 Visita del contrato.
 
 async def push_negocio_lead_to_ghl(lead_id, campos: dict) -> Optional[str]:
-    """leads_negocio -> Contact (tag negocio-local) + nota + oportunidad en
+    """leads_negocio -> Contact (tag local-business) + nota + oportunidad en
     pipeline "Local Businesses". Best-effort: no levanta."""
     if not is_configured():
         return None
     try:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre_negocio"),
-            phone=campos.get("telefono"), tags=["negocio-local"],
+            phone=campos.get("telefono"), tags=["local-business"],
         )
         await add_contact_note(contact_id, (
-            f"Aplicación negocio #{lead_id}\nNegocio: {campos.get('nombre_negocio')}\n"
-            f"Categoría: {campos.get('categoria')}\nBarrio: {campos.get('barrio_id')}\n"
-            f"Plan: {campos.get('plan_tipo')}\nMensaje: {campos.get('mensaje')}"
+            f"Business application #{lead_id}\nBusiness: {campos.get('nombre_negocio')}\n"
+            f"Category: {campos.get('categoria')}\nNeighborhood: {campos.get('barrio_id')}\n"
+            f"Plan: {campos.get('plan_tipo')}\nMessage: {campos.get('mensaje')}"
         ))
-        await upsert_opportunity(contact_id, "negocios", f"Negocio: {campos.get('nombre_negocio')}")
+        await upsert_opportunity(contact_id, "negocios", f"Business: {campos.get('nombre_negocio')}")
         await resolve_push_failure("negocio", lead_id)
         return contact_id
     except Exception as e:
@@ -1166,14 +1171,14 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
     try:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
-            phone=campos.get("telefono"), tags=["visita-solicitada"],
+            phone=campos.get("telefono"), tags=["visit-requested"],
         )
         await add_contact_note(contact_id, (
-            f"Solicitud de visita #{visita_id}\nListing: {campos.get('listing_url')}\n"
-            f"Fecha pedida: {campos.get('fecha_visita')}\nMensaje: {campos.get('mensaje')}\n"
-            f"Agente: {campos.get('agent_id')}"
+            f"Visit request #{visita_id}\nListing: {campos.get('listing_url')}\n"
+            f"Requested date: {campos.get('fecha_visita')}\nMessage: {campos.get('mensaje')}\n"
+            f"Agent: {campos.get('agent_id')}"
         ))
-        await upsert_opportunity(contact_id, "visitas", f"Visita: {campos.get('listing_url') or visita_id}")
+        await upsert_opportunity(contact_id, "visitas", f"Visit: {campos.get('listing_url') or visita_id}")
         await resolve_push_failure("visita", visita_id)
         return contact_id
     except Exception as e:

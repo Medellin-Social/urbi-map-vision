@@ -287,7 +287,6 @@ async def test_lead_by_id_bad_uuid_is_404_not_500(leads, monkeypatch):
     assert (await c.get("/api/v1/ghl/leads/11111111-1111-1111-1111-111111111112", headers=h)).status_code == 404
 
 
-# ── stub behaviour pinned ────────────────────────────────────────────────────
 async def test_visita_push_best_effort_registra_fallo(monkeypatch):
     """Si GHL falla, push_visita_to_ghl no lanza: devuelve None y registra el fallo."""
     fallos = []
@@ -316,3 +315,35 @@ async def test_spawn_loguea_excepcion_y_libera_referencia(caplog):
         await asyncio.sleep(0.05)
     assert not G._bg_tasks
     assert "fallo-sync" in caplog.text or any(r.exc_info for r in caplog.records)
+
+
+# ── tags en inglés ───────────────────────────────────────────────────────────
+async def test_tags_emitted_in_english(monkeypatch):
+    """GHL queda en inglés: los tags que emite el sitio no llevan español."""
+    sent = []
+
+    async def fake_upsert(**kw):
+        sent.append(kw["tags"])
+        return "c1"
+
+    async def noop(*a, **k):
+        return None
+
+    monkeypatch.setattr(G, "upsert_contact", fake_upsert)
+    monkeypatch.setattr(G, "add_contact_note", noop)
+    monkeypatch.setattr(G, "upsert_opportunity", noop)
+    monkeypatch.setattr(G, "_record_sync_result", noop)
+    monkeypatch.setattr(G, "is_configured", lambda: True)
+
+    await G.push_referidor_to_ghl(1, {"tipo": "embajador", "nombre": "A"})
+    await G.push_referidor_to_ghl(2, {"tipo": "afiliado", "nombre": "B"})
+    for estado in ("activo", "pendiente", "rechazado"):
+        await G.push_agent_to_ghl("a1", {"estado": estado, "nombre": "C"})
+    await G.push_negocio_lead_to_ghl(3, {"nombre_negocio": "N"})
+    await G.push_visita_to_ghl("v1", {"nombre": "V", "email": "v@x.co"})
+
+    assert sent == [
+        ["referrer", "referrer-ambassador"], ["referrer", "referrer-affiliate"],
+        ["agent", "agent-active"], ["agent", "agent-pending"], ["agent", "agent-rejected"],
+        ["local-business"], ["visit-requested"],
+    ]
