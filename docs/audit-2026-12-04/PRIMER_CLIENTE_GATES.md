@@ -15,10 +15,10 @@ Fuente de hallazgos: `docs/audit-2026-12-04/00-CONSOLIDADO.md` y los reportes 01
 - [x] ✔ `asignar_zona_admin`: `meses` 1–60, `precio_mensual` > 0, zona validada (422). Test `test_zonacreate_rechaza_meses_y_precio_no_positivos` (verificado a nivel de modelo/servicio, no por HTTP).
 
 ### G2 — Leads llegan al cliente (lo que paga)
-- [ ] La zona pagada gana sobre el slot gratis de la casa en el asignador (hoy `seed_gratis` llena todos los barrios).
-- [ ] "Visita solicitada" realmente crea la visita en listings propios (`ListingDrawer.tsx`, sin POST cuando `listing.url` es null) y valida fecha futura, zona horaria y contacto.
-- [ ] El realtor recibe aviso (email/WhatsApp) de lead nuevo en su zona, con recordatorio 12 h y reasignación 24 h.
-- [ ] Una agencia no puede cancelar visitas de otra; el `agent_id` del cliente no se honra para cualquier slot.
+- [x] ✔ La zona pagada gana sobre el slot gratis: `asignar_intake` evalúa patrocinio antes que slots. DEV (`scratchpad/g2_verify.py`): barrio 10 con slot gratis de la casa + sponsorship de AUDIT Uno → intake asignado al owner de la agencia (`agency_id` en el resultado), no a `via: realtor_preferido`. Tests `test_g2_leads.py`.
+- [x] ✔ Visita en listing propio: el POST ya no se salta (`fav_key` = id interno); ahora además rechaza fecha pasada (400) y sin contacto (422), y la hora se envía como `-05:00` (Medellín), no TZ del navegador. DEV: POST con id de listing propio → 201, fila en `visita_solicitud` con `agent_id` del dueño y fecha 2099 (test `test_visita_en_listing_propio_crea_fila_con_agente`).
+- [x] ✔ (email) Aviso de lead nuevo (intake y visita) ya existía; añadido recordatorio a las 12 h de intakes asignados sin aceptar (migración 0138 `intake.recordatorio_at`, `recordar_asignados_pendientes`, cron `sweep_asignados` horario) + reasignación a 24 h (sweep existente). Visitas ya tenían 12 h/24 h (`visita_followup`, */30). DEV: recordatorio 1ª llamada=1, 2ª=0. **WhatsApp**: no implementado (depende de WF de GHL, ver G6).
+- [x] ✔ PATCH `/realtor/visitas/{id}`: el patrocinio solo da permiso si la visita no está ruteada a un agente de OTRA agencia; `agent_id` del cliente solo se honra con slot activo en la zona del inmueble. DEV: owner de AUDIT Uno sobre visita ruteada a otra agencia → 404; con `agent_id` NULL en su zona → cancelada.
 
 ### G3 — Onboarding del realtor
 - [ ] Registro → aprobación admin → dashboard probado de punta a punta con `realtor.dev` / `admin.dev`.

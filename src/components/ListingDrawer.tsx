@@ -1088,8 +1088,11 @@ function ScheduleVisitModal({
     const cuando = `${dia.largo} ${dia.sub} ${lang === "en" ? "at" : "a las"} ${hora}`;
     const [hm, ampm] = hora.split(" ");
     const [hh, mm] = hm.split(":").map(Number);
-    const fecha = new Date(dia.date);
-    fecha.setHours(ampm === "PM" && hh !== 12 ? hh + 12 : hh, mm, 0, 0);
+    // Hora de la visita = hora de Medellín (UTC-5, sin DST), no la zona del navegador:
+    // un comprador en el extranjero agendaba a la hora equivocada.
+    const h24 = ampm === "PM" && hh !== 12 ? hh + 12 : ampm === "AM" && hh === 12 ? 0 : hh;
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    const fechaIso = `${dia.date.getFullYear()}-${p2(dia.date.getMonth() + 1)}-${p2(dia.date.getDate())}T${p2(h24)}:${p2(mm)}:00-05:00`;
 
     // Persistir la solicitud para la agenda del realtor.
     setEnviando(true);
@@ -1106,7 +1109,7 @@ function ScheduleVisitModal({
             listing_url: listingUrl,
             nombre: nombre.trim(),
             telefono: telefono.trim(),
-            fecha_visita: fecha.toISOString(),
+            fecha_visita: fechaIso,
             mensaje: cuando,
             // Calificación del lead — solo se mandan los que el usuario llenó.
             intencion: intencion || undefined,
