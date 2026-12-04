@@ -451,6 +451,16 @@ export function MLSPanel({
 
   const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const listContainerRef = useRef<HTMLDivElement>(null);
+  // Esconder el header (ubicación + contador) al scrollear la lista hacia abajo
+  // (móvil, estilo Zillow); reaparece al subir. Umbral de 6px evita jitter.
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const lastScrollRef = useRef(0);
+  const onListScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const st = e.currentTarget.scrollTop;
+    if (st > lastScrollRef.current + 6 && st > 48) setHeaderHidden(true);
+    else if (st < lastScrollRef.current - 6) setHeaderHidden(false);
+    lastScrollRef.current = st;
+  };
 
   // Render progresivo: pinta un lote y crece al scrollear (evita renderizar 500
   // cards de golpe → primer paint ~10 cards en vez de segundos).
@@ -657,7 +667,7 @@ export function MLSPanel({
         {/* Header — desktop clears navbar+filterbar vía la altura real de la barra
             (--filter-bar-h: 48 en ≥1180, ~96 en el rango 768-1180 donde la barra es
             de 2 filas); mobile list sits below them */}
-        <div className={`${embedded ? "" : "border-b border-border"} px-4 pb-3 ${isMobile ? "pt-2" : embedded ? "pt-3" : "pt-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+3px)]"}`}>
+        <div className={`${embedded ? "" : "border-b border-border"} px-4 pb-3 ${isMobile ? "pt-2" : embedded ? "pt-3" : "pt-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+3px)]"} ${isMobile ? `transition-all duration-200 ${headerHidden ? "max-h-0 !pt-0 !pb-0 opacity-0 overflow-hidden border-0" : "max-h-40 opacity-100"}` : ""}`}>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
           {isAtTopLevel ? (
@@ -744,7 +754,7 @@ export function MLSPanel({
         )}
 
         {/* Lista */}
-        <div ref={listContainerRef} data-tour="listing-panel" className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${embedded ? "grid grid-cols-2 content-start items-start auto-rows-min gap-2.5" : "space-y-2.5"} ${isMobile ? "pb-24" : ""}`}>
+        <div ref={listContainerRef} onScroll={onListScroll} data-tour="listing-panel" className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${embedded ? "grid grid-cols-2 content-start items-start auto-rows-min gap-2.5" : "space-y-2.5"} ${isMobile ? "pb-24" : ""}`}>
           {isLoading && (
             <div className={`${spanAll} flex flex-col items-center justify-center gap-3 py-12 text-muted-foreground text-sm`}>
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0F8A4F] border-t-transparent" />
