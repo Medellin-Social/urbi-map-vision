@@ -2037,10 +2037,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         const estrato = listing.estrato_real ?? null;
         const precioActual = listing.precio_cop ?? 0;
 
-        // Sin historial propio (≈97% de los inmuebles): precio actual + fecha, y una
-        // gráfica de la TENDENCIA DE LA ZONA (DANE, modelo) — no ventas de este
-        // inmueble, va etiquetada. Da al usuario la curva de precio en el tiempo.
-        if (historia.length === 0) {
+        // Umbral: solo con >3 cambios de precio propios la gráfica del inmueble tiene
+        // suficientes puntos para ser útil; con ≤3 se usa la TENDENCIA DE LA ZONA (DANE,
+        // modelo por estrato) — no son ventas de este inmueble, va etiquetada.
+        if (historia.length <= 3) {
           const fechaListado =
             listing.dias_en_mercado != null && listing.dias_en_mercado >= 0
               ? new Date(Date.now() - listing.dias_en_mercado * 86400000)
@@ -2067,7 +2067,9 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: "#6E726E" }}>
-                Aún no hay cambios de precio registrados para este inmueble.
+                {historia.length === 0
+                  ? "Aún no hay cambios de precio registrados para este inmueble."
+                  : "Pocos cambios registrados aún — mostramos la tendencia de la zona."}
               </p>
               {zona && (
                 <div className="space-y-1.5 pt-0.5">

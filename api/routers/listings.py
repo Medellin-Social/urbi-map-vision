@@ -1058,7 +1058,9 @@ SELECT
     COALESCE(g.lon, l.lon) AS lon,
     g.url_activa AS disponible_actualmente,
     CASE WHEN _llh.url_status IS NULL OR _llh.url_status = 'blocked' THEN 'unknown' ELSE _llh.url_status END AS link_status,
-    g.estrato_real,
+    -- estrato: preferir el de stg (cobertura ~89%) sobre el georef `g` (más disperso,
+    -- NULL en varias fuentes) — lo necesita la gráfica de tendencia de zona del detalle.
+    COALESCE(l.estrato_real, g.estrato_real) AS estrato_real,
     g.uso_suelo_pot,
     g.estrato_manzana,
     l.barrio_id,
@@ -2494,7 +2496,6 @@ WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1 AND lp.directo_dueno = TR
 LIMIT 1
 """
 
-# Slots PAGADOS vigentes de una zona, en orden de progresión (posicion).
 async def _agente_zona(conn, zona_nivel: str, zona_codigo: str) -> Optional["ListingAgente"]:
     """El realtor ACTUAL de la zona SIN avanzar el cursor (peek). Congruencia: el
     carrusel del mapa avanza (`siguiente_realtor`) y el listing lee con éste → muestra
@@ -2591,6 +2592,57 @@ async def get_listing_agente(request: Request, listing_id: int, contexto: str = 
             if barrio_cod:
                 out.barrio = await _agente_zona(conn, "barrio", barrio_cod)
     return out
+
+
+class ContactClickPayload(BaseModel):
+    zona_nivel: str = Field(pattern="^(barrio|comuna)$")
+    # El agente que el usuario VIO (la rotación avanza y la ficha se cachea). Se valida
+    # contra los slots/patrocinios vigentes de la zona.
+    agent_id: Optional[uuid.UUID] = None
+
+
+_CLICK_VALIDA_SQL = """
+SELECT 1 FROM (
+    SELECT s.agent_id FROM realtor_preferido_slot s
+    JOIN agent a ON a.id = s.agent_id AND a.estado::text = 'activo'
+    WHERE s.zona_nivel = $2 AND s.zona_codigo = $3 AND s.estado = 'activo'
+      AND (s.fecha_fin IS NULL OR s.fecha_fin >= CURRENT_DATE)
+    UNION
+    SELECT am.agent_id FROM sponsorship sp
+    JOIN agency_member am ON am.agency_id = sp.agency_id
+    WHERE sp.zona_nivel::text = $2 AND sp.zona_codigo = $3 AND sp.estado = 'activa'
+      AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
+) v WHERE v.agent_id = $1::uuid LIMIT 1
+"""
+
+
+@router.post("/{listing_id}/agente/click", status_code=201)
+@limiter.limit("30/minute")
+async def registrar_click_contacto(request: Request, listing_id: int, payload: ContactClickPayload):
+    """Registra un clic en "Contactar" del realtor de la zona. Si el cliente manda
+    agent_id se valida que sea un agente vigente de esa zona (no se puede inflar el
+    contador de un agente ajeno); si no, el servidor resuelve el realtor actual de la
+    zona. Alimenta el reporte mensual."""
+    pool = get_pool()
+    z = await pool.fetchrow(_LISTING_ZONA_SQL, listing_id)
+    codigo = None if not z else (z["barrio_id"] if payload.zona_nivel == "barrio" else z["cd_comuna"])
+    if codigo is None:
+        raise HTTPException(status_code=404, detail="Sin agente en esa zona")
+    if payload.agent_id is not None:
+        if not await pool.fetchval(_CLICK_VALIDA_SQL, str(payload.agent_id), payload.zona_nivel, str(codigo)):
+            raise HTTPException(status_code=404, detail="Agente no vigente en esa zona")
+        agent_id = str(payload.agent_id)
+    else:
+        async with pool.acquire() as conn:
+            ag = await _agente_zona(conn, payload.zona_nivel, str(codigo))
+        if not ag or not ag.id:
+            raise HTTPException(status_code=404, detail="Sin agente en esa zona")
+        agent_id = ag.id
+    await pool.execute(
+        "INSERT INTO agent_contact_click (agent_id, listing_id, zona_nivel) VALUES ($1::uuid, $2, $3)",
+        agent_id, listing_id, payload.zona_nivel,
+    )
+    return {"ok": True}
 
 
 class SimilarListing(BaseModel):
