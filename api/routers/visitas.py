@@ -113,6 +113,8 @@ class VisitaRequest(BaseModel):
     presupuesto: Optional[Literal["<200M", "200-500M", "500-1000M", ">1000M"]] = None
     plazo: Optional[Literal["ya", "1-3m", "3-6m", "explorando"]] = None
     credito: Optional[Literal["contado", "aprobado", "en_tramite", "no"]] = None
+    # Autorización de tratamiento de datos: obligatoria si no hay sesión (la cuenta ya la firmó al registrarse).
+    habeas_data: bool = False
 
 
 # Prospecto (#7): resuelve el realtor patrocinador de la zona del inmueble a partir
@@ -148,6 +150,11 @@ async def crear_visita(
     user: Optional[dict] = Depends(get_optional_user),
     pool=Depends(get_pool),
 ):
+    if not user:
+        from api.consent import exigir_habeas
+        exigir_habeas(req.habeas_data)
+        from api.consent import registrar_consentimiento
+        await registrar_consentimiento(pool, f"tel:{(req.telefono or '').strip()}", 'visita')
     fecha = None
     if req.fecha_visita:
         try:

@@ -28,9 +28,9 @@ Fuente de hallazgos: `docs/audit-2026-12-04/00-CONSOLIDADO.md` y los reportes 01
 - [ ] Reporte mensual (un solo cron, sin duplicado 13:00/14:00) y señal para quien no tuvo tráfico.
 
 ### G4 — Legal/fiscal mínimo para cobrar
-- [~] Habeas data (Ley 1581): **newsletter ✔** (doble opt-in `GET /api/v1/usuario/newsletter/confirmar` + baja `/newsletter/baja` con HMAC; `newsletter_baja_url(email)` listo para pegar en cada envío; DEV: suscribir → inactivo → confirmar → activo + habeas sellado → baja → inactivo, test `test_g4_newsletter.py`). **PENDIENTE**: consentimiento en el resto de formularios (afiliados/embajadores/pasantías `aplicar`, `business/aplicar`, `visitas`, magic link) y quién envía el newsletter (no hay sender en el repo: va por GHL, añadir `newsletter_baja_url` al prompt WF). **Texto/datos legales (razón social, NIT, domicilio) los da Israel.**
+- [x] ✔ Habeas data (Ley 1581): newsletter (doble opt-in + baja HMAC, test `test_g4_newsletter.py`) **y** consentimiento obligatorio en afiliado, embajador, pasantías, negocio (`business/aplicar`), posts de comunidad, visitas (anónimas) y magic link: backend 422 sin `habeas_data`, prueba en `consentimiento_datos` (migración 0139: email, origen, versión del aviso, fecha) y, en magic link, la cuenta nueva nace con `habeas_data_aceptado`. Front: `HabeasCheckbox` en los 7 formularios. Evidencia DEV (API local :8014 con este código): POST afiliados sin flag → 422; con flag → 200 y fila `afiliado | 2026-11-07` en `consentimiento_datos`; tests `test_g4_consentimiento.py` (7 casos) + hardening, 12 passed; tsc OK. Pendiente fuera del repo: el envío del newsletter va por GHL (`PROMPTS_GHL_newsletter.md`).
 - [ ] T&C de slots/zonas, política de reembolsos, factura DIAN/IVA y medio de pago en Colombia definidos. **Decisión humana.**
-- [ ] Política de contenido scrapeado (resumen + link a fuente) y "avalúo catastral" en todo el sitio.
+- [x] ✔ Política de contenido scrapeado: el drawer de un listing no-propio muestra solo un resumen (280 car.) + enlace «Ver aviso completo en {fuente} ↗» (`CollapsibleDescription`), y la política de privacidad (sección 15) lo declara en ES/EN. «Avalúo catastral» ya es el único término usado en drawer, i18n y política (grep sin variantes). Evidencia: tsc OK, vitest 215/219 (los 4 fallos son timeouts i18n de `MapFilterBar`, archivo no tocado).
 
 ### G5 — Paridad DEV→PROD y operación
 - [ ] `raw.pot_usos_medellin` / `raw.estratos_manzana` y los 11 scripts de carga fuera del cron: llevarlos a alembic/cron/dbt o documentar el job.
@@ -83,6 +83,8 @@ Fuente de hallazgos: `docs/audit-2026-12-04/00-CONSOLIDADO.md` y los reportes 01
 Límites: no tocar el puerto 8011 ni producción; no escribir en el GHL real sin autorización explícita nueva; no mergear PRs; no leer `.env` salvo el uso de solo-lectura de las dos variables GHL ya autorizado y sin imprimirlas.
 
 ## Necesita a Israel
+- **Producto — rotación del realtor Preferido (`siguiente_realtor`):** ¿los slots de pago deben ir ANTES que el slot gratis de la casa? (El PR 6 cerrado, rama `gate/g2-leads-llegan-al-cliente`, lo implementaba con `modo=solo_pago` + tests; el PR 7 solo lo hace en el asignador de intakes.) Mientras no decidas, un comprador puede ver al realtor gratis aunque haya uno que paga.
+- G4: razón social, NIT, domicilio y teléfono de la política de privacidad (placeholders «POR COMPLETAR»); T&C de slots/zonas; reembolsos; DIAN/IVA.
 - Precio oficial (USD vs COP; Barrio 375 / Comuna 2.990 o 4.990).
 - Razón social, NIT, domicilio y texto legal; reembolsos; facturación DIAN.
 - Conectar ClickUp (marcar hechos / crear tareas).
