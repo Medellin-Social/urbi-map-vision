@@ -261,6 +261,9 @@ async def register(request: Request, background: BackgroundTasks, req: RegisterR
         return RegisterResponse()
     existing = await pool.fetchval("SELECT id FROM usuarios WHERE email = $1", req.email)
     if existing:
+        # Misma respuesta que un registro nuevo (no es oráculo de cuentas), pero el dueño del
+        # correo recibe un enlace de acceso en vez de quedarse esperando un mail que no llega (B10).
+        await _issue_magic_link(pool, background, req.email)
         return RegisterResponse()  # never touch an existing row from an anonymous call
 
     user_id = await pool.fetchval(
