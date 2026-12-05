@@ -7,13 +7,13 @@ y comuna D. Se derivan de la escala existente (USD, arriendo/venta):
 Quedan con es_ejemplo = TRUE: son estimados hasta que Ken los confirme.
 Solo toca filas que siguen siendo ejemplo (no pisa un precio ya confirmado).
 
-Revision ID: 0161
+Revision ID: 0160
 Revises: 0160
 """
 from alembic import op
 
-revision = "0161"
-down_revision = "0160"
+revision = "0160"
+down_revision = "0159"
 branch_labels = None
 depends_on = None
 
