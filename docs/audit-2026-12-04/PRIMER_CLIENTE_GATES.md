@@ -21,11 +21,11 @@ Fuente de hallazgos: `docs/audit-2026-12-04/00-CONSOLIDADO.md` y los reportes 01
 - [x] ✔ PATCH `/realtor/visitas/{id}`: el patrocinio solo da permiso si la visita no está ruteada a un agente de OTRA agencia; `agent_id` del cliente solo se honra con slot activo en la zona del inmueble. DEV: owner de AUDIT Uno sobre visita ruteada a otra agencia → 404; con `agent_id` NULL en su zona → cancelada.
 
 ### G3 — Onboarding del realtor
-- [ ] Registro → aprobación admin → dashboard probado de punta a punta con `realtor.dev` / `admin.dev`.
-- [ ] `GET /listings/agentes/{id}` deja de dar 500 (`agent.verificado` sin migración).
-- [ ] Directorio público no expone el email del agente; zonas con validación.
-- [ ] Rechazado/suspendido tienen camino de reactivación; acciones admin de dinero dejan `_audit`.
-- [ ] Reporte mensual (un solo cron, sin duplicado 13:00/14:00) y señal para quien no tuvo tráfico.
+- [x] ✔ Registro → rechazo → reconsiderar → aprobación → suspensión → reactivación, de punta a punta con `realtor.dev` / `admin.dev` en DEV (API local :8015, script scratchpad `g3_verify.py`): registro 200 `pendiente`; rechazar → `rechazado`; **nuevo** `POST /admin/agentes/{id}/reactivar` (rechazado→pendiente, inactivo→activo, 409 en otros estados, pide password admin); aprobar → `activo`; suspender → `inactivo`; reactivar → `activo`; asignar slot → 200. Tests `test_g3_onboarding.py`.
+- [x] ✔ `GET /listings/agentes/{id}` ya no da 500: migración 0140 añade `agent.verificado` (aplicada en DEV). DEV: perfil del agente recién aprobado → 200.
+- [x] ✔ Email del agente fuera de los endpoints públicos (directorio, similares y ficha de agentes del listing). DEV: `/listings/agentes` sin la cadena `email` en el JSON. Zonas con validación: ya cubierto en G1 (`ZonaCreate`, `validar_zona`).
+- [x] ✔ Rechazado/suspendido tienen camino de reactivación (arriba) y las acciones admin de slots dejan `_audit`: `asignar_slot`, `liberar_slot`, `marcar_realtor_casa`, `resolver_pago_huerfano`, `reactivar_agente` (DEV: filas en `admin_audit_log`).
+- [x] ✔ Reporte mensual único: se retiró el cron 13:00 `realtor_reporte_mensual` (y su script, no idempotente); queda `reporte_mensual` (idempotente por agente/periodo) y ahora un agente con slot Preferido y sin tráfico recibe aviso con consejos (tests `test_slot_sin_trafico_recibe_senal`, `test_sin_slot_y_sin_trafico_no_envia`). No verificado: envío SMTP real (SMTP vacío en DEV).
 
 ### G4 — Legal/fiscal mínimo para cobrar
 - [x] ✔ Habeas data (Ley 1581): newsletter (doble opt-in + baja HMAC, test `test_g4_newsletter.py`) **y** consentimiento obligatorio en afiliado, embajador, pasantías, negocio (`business/aplicar`), posts de comunidad, visitas (anónimas) y magic link: backend 422 sin `habeas_data`, prueba en `consentimiento_datos` (migración 0139: email, origen, versión del aviso, fecha) y, en magic link, la cuenta nueva nace con `habeas_data_aceptado`. Front: `HabeasCheckbox` en los 7 formularios. Evidencia DEV (API local :8014 con este código): POST afiliados sin flag → 422; con flag → 200 y fila `afiliado | 2026-11-07` en `consentimiento_datos`; tests `test_g4_consentimiento.py` (7 casos) + hardening, 12 passed; tsc OK. Pendiente fuera del repo: el envío del newsletter va por GHL (`PROMPTS_GHL_newsletter.md`).
