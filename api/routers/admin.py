@@ -1279,31 +1279,50 @@ async def list_posts_pendientes(admin: dict = Depends(require_admin)):
     ]
 
 
+class PostRechazoIn(BaseModel):
+    motivo: str = Field(default="No cumple las guías de contenido de la comunidad.", min_length=3, max_length=500)
+
+
+async def _avisar_autor_post(post_id: int, aprobado: bool, motivo: str) -> None:
+    import os
+    from api.utils import email as _email
+    from api.utils.ghl_client import spawn
+    r = await get_pool().fetchrow(
+        "SELECT autor_email, autor_nombre, titulo FROM public.comunidad_post WHERE id=$1", post_id)
+    if r and r["autor_email"]:
+        spawn(_email.notify_autor_post(r["autor_email"], r["autor_nombre"], r["titulo"], aprobado, motivo,
+                                       os.getenv("APP_URL", "https://medellin.social")))
+
+
 @router.post("/posts/{post_id}/aprobar")
 @limiter.limit("30/minute")
 async def aprobar_post(request: Request, post_id: int, admin: dict = Depends(require_admin)):
     pool = get_pool()
     row = await pool.fetchrow(
-        "UPDATE public.comunidad_post SET estado = 'aprobado' WHERE id = $1 AND estado = 'pendiente' RETURNING id",
+        "UPDATE public.comunidad_post SET estado = 'aprobado', revisado_at = NOW() WHERE id = $1 AND estado = 'pendiente' RETURNING id",
         post_id,
     )
     if not row:
         raise HTTPException(status_code=404, detail="Post no encontrado o ya procesado")
     await _audit(pool, admin, "aprobar_post", "comunidad_post", str(post_id), None, request)
+    await _avisar_autor_post(post_id, True, "")
     return {"id": post_id, "estado": "aprobado"}
 
 
 @router.post("/posts/{post_id}/rechazar")
 @limiter.limit("30/minute")
-async def rechazar_post(request: Request, post_id: int, admin: dict = Depends(require_admin)):
+async def rechazar_post(request: Request, post_id: int, body: PostRechazoIn = Body(default_factory=PostRechazoIn),
+                        admin: dict = Depends(require_admin)):
     pool = get_pool()
     row = await pool.fetchrow(
-        "UPDATE public.comunidad_post SET estado = 'rechazado' WHERE id = $1 AND estado = 'pendiente' RETURNING id",
-        post_id,
+        "UPDATE public.comunidad_post SET estado = 'rechazado', motivo_rechazo = $2, revisado_at = NOW() "
+        "WHERE id = $1 AND estado = 'pendiente' RETURNING id",
+        post_id, body.motivo,
     )
     if not row:
         raise HTTPException(status_code=404, detail="Post no encontrado o ya procesado")
-    await _audit(pool, admin, "rechazar_post", "comunidad_post", str(post_id), None, request)
+    await _audit(pool, admin, "rechazar_post", "comunidad_post", str(post_id), {"motivo": body.motivo}, request)
+    await _avisar_autor_post(post_id, False, body.motivo)
     return {"id": post_id, "estado": "rechazado"}
 
 

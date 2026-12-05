@@ -2,7 +2,9 @@ import logging
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from api.utils.urls import require_plain_text
 
 from api.consent import exigir_habeas, registrar_consentimiento
 from api.db import get_pool
@@ -19,6 +21,9 @@ class AplicarPasantiaIn(BaseModel):
     programa_semestre: str = Field(min_length=1, max_length=120)
     ruta_interes: Literal["media", "growth", "bizdev"]
     mensaje: Optional[str] = Field(None, max_length=1000)
+    _v_nombre = field_validator("nombre")(require_plain_text(120, required=True))
+    _v_prog = field_validator("programa_semestre")(require_plain_text(120, required=True))
+    _v_msg = field_validator("mensaje")(require_plain_text(1000))
     habeas_data: bool = False  # autorización de tratamiento de datos (obligatoria, Ley 1581)
 
 
@@ -56,6 +61,8 @@ async def aplicar_pasantia(request: Request, body: AplicarPasantiaIn = Body(...)
         raise HTTPException(status_code=500, detail="Error interno del servidor")
     from api.utils import ghl_client
     ghl_client.spawn(ghl_client.sync_contact_safe(body.email, body.nombre, body.telefono, ["intern"], "internships"))
+    from api.utils.email import notify_aplicante_recibida
+    ghl_client.spawn(notify_aplicante_recibida(body.email, body.nombre, "pasantías"))
     return AplicarOut(
         ok=True,
         aplicacion_id=row["id"],

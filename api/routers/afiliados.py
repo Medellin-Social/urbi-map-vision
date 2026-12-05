@@ -2,7 +2,9 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from api.utils.urls import require_plain_text
 
 from api.consent import exigir_habeas, registrar_consentimiento
 from api.db import get_pool
@@ -18,6 +20,8 @@ class AplicarAfiliadoIn(BaseModel):
     email: EmailStr = Field(max_length=254)
     telefono: Optional[str] = Field(None, max_length=30)
     canal: Optional[str] = Field(None, max_length=200)
+    _v_nombre = field_validator("nombre")(require_plain_text(120, required=True))
+    _v_canal = field_validator("canal")(require_plain_text(200))
     habeas_data: bool = False  # autorización de tratamiento de datos (obligatoria, Ley 1581)
 
 
@@ -54,6 +58,8 @@ async def aplicar_afiliado(request: Request, body: AplicarAfiliadoIn = Body(...)
         raise HTTPException(status_code=500, detail="Error interno del servidor")
 
     ghl_client.spawn(ghl_client.sync_referidor(row["id"]))  # background, best-effort
+    from api.utils.email import notify_aplicante_recibida
+    ghl_client.spawn(notify_aplicante_recibida(body.email, body.nombre, "afiliados"))
 
     return AplicarOut(
         ok=True,
