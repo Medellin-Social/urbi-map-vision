@@ -286,6 +286,7 @@ function MapPageInner() {
   const [activeComuna, setActiveComuna] = useState<string | null>(null);
   const [activeComunaCd, setActiveComunaCd] = useState<number | null>(null);
   const [activeMunicipio, setActiveMunicipio] = useState<string | null>(null);
+  const fitZoneRef = useRef<(() => void) | null>(null);
   const returnToComunasRef = useRef<((speed?: number) => void) | null>(null);
   const [comunaBarriosList, setComunaBarriosList] = useState<ComunaBarrioItem[]>([]);
 
@@ -603,6 +604,8 @@ function MapPageInner() {
 
   function handleBackToCommune() {
     setMlsBarrio(null);
+    setActiveBarrioInComune(null);
+    fitZoneRef.current?.();
   }
 
   // Cascader Zona (filter bar): null = toda la ciudad; cd = activar comuna + volar.
@@ -745,6 +748,12 @@ function MapPageInner() {
           onViewportListingsChange={setViewportListings}
           onViewportLoadingChange={setViewportLoading}
           onBarrioClick={handleMapBarrioClick}
+          fitZoneRef={fitZoneRef}
+          onZoneSwitch={(cd, nombre, municipio) => {
+            handleViewLevelChange("barrios", nombre, municipio, cd);  // limpia barrio, fija zona
+            setActiveBarrioInComune(null);
+            track('comuna_click', { metadata: { cd_comuna: cd ?? undefined, nombre, origen: 'map_barrio_fuera' } });
+          }}
           paused={segmentoGate !== "done" && !isListingDeepLink}
           onReady={() => setMapReady(true)}
           highlightedListingId={highlightedListingId}
