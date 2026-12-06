@@ -429,18 +429,18 @@ export function MapView({
     map.setTerrain(null);
     enteringBarriosRef.current = true;
     setTimeout(() => { enteringBarriosRef.current = false; }, 600);
-    // skipFit: el usuario YA está haciendo zoom hacia la comuna (drill por zoom en
-    // vista zonas) — no re-encuadrar (lo sacaría de su zoom); solo aplanar el pitch.
-    if (skipFit) {
+    // No re-encuadrar la cámara (solo aplanar el pitch) si: (a) skipFit = drill por
+    // zoom hacia la comuna en vista zonas, o (b) ya estamos en nivel barrio y se cambia
+    // a OTRA comuna — la clickeada ya está en pantalla, re-encuadrar sería el "zoom-out
+    // raro". Encuadra SOLO al ENTRAR desde el overview (viewLevelRef === "comunas").
+    if (skipFit || viewLevelRef.current === "barrios") {
       if (map.getPitch() !== 0 || map.getBearing() !== 0) {
         map.easeTo({ pitch: 0, bearing: 0, duration: 200 });
       }
     } else {
       map.fitBounds(bounds, {
         padding: { top: 40, bottom: 40 + bottomInsetRef.current, left: 40, right: 40 },
-        // linear:true → easeTo (pan directo) en vez de flyTo (parábola que hace
-        // zoom-out para viajar entre comunas lejanas al cambiar de comuna).
-        maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450, linear: true,
+        maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450,
       });
     }
     viewLevelRef.current = "barrios";
