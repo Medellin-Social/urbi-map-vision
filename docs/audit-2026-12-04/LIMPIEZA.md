@@ -19,6 +19,9 @@ También: 3 `\d` sin escapar en SQL de `listings.py` (SyntaxWarning de Python; v
 y el test `test_mi_negocio_model_rejects_markup_and_bad_urls`, que ya fallaba en la cabeza de la pila
 (G8 restringió categorías y el test usaba `cafe`/`c`; ahora usa `cafes`).
 
+### Nota: endpoint público `GET /listings/socio-casadolcecasa`
+Comprobado antes de borrarlo: la ruta no aparece en `src/` (el hook `useSocioListings` no tenía importadores), `scripts/`, `scraping/`, `qc/`, `tests/`, `.github/`, `server.mjs`, Dockerfiles/crontab, dbt, `docs/*.html` ni en `docs/*.md`; tampoco en el `api/admin_dist` compilado. GHL solo recibe llamadas de la API, no la invoca. La tabla `raw.listings_casadolcecasa` y su loader/cache/link-review NO se tocaron. Si aparece un consumidor externo: restituir el bloque con `git show f0120d3^:api/routers/listings.py`.
+
 ## Hallazgos del reporte consolidado que ya no aplican
 - `except Exception` que traga errores: escaneo AST de `api/` → 0 handlers sin log/raise (todos registran o relanzan).
 - `<img>` sin `alt`: 0 en `src/`.
