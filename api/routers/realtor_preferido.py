@@ -3,7 +3,7 @@
 Público: precios, ocupación de una zona, próximo realtor de la rotación.
 Realtor: checkout (link de pago Stripe en GHL) y confirmación simulada (solo dev).
 Admin: asignar/liberar slots (incluye los 'gratis' del arranque) y ver cobertura.
-El slot de pago se activa por webhook (ghl_webhook: object_type "realtor_preferido_slot").
+El slot de pago se activa por webhook (ghl_webhook: object_type "realtor_slot").
 
 NO usar `from __future__ import annotations`: con `@limiter.limit` + params tipados
 (zona_nivel: Nivel) FastAPI no resuelve el ForwardRef y toda GET da 500. (Ver memoria

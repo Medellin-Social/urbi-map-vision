@@ -1,5 +1,5 @@
 import { useT } from "@/lib/i18n";
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBarrio } from './BarrioContext'
 import { useTicker } from '../../hooks/useTicker'
 import { useLang, LanguageToggle } from '../../lib/i18n'
@@ -96,6 +96,18 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
   const accountInitials = accountName.trim().split(/\s+/).map(s => s[0]).slice(0, 2).join('').toUpperCase()
 
   const t = useT()
+
+  // Móvil: cuando el masthead sale de pantalla al hacer scroll, el wordmark aparece
+  // en la barra sticky (nombre · tutorial), igual que en el mapa (modo compact).
+  const mastheadRef = useRef<HTMLElement | null>(null)
+  const [mastheadOculto, setMastheadOculto] = useState(false)
+  useEffect(() => {
+    const el = mastheadRef.current
+    if (compact || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setMastheadOculto(!e.isIntersecting), { threshold: 0 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [compact])
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -201,6 +213,8 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         @keyframes kStripe { from { transform: scaleX(0) } to { transform: scaleX(1) } }
         @keyframes kRise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
         .masthead-logo { animation: kRise .6s cubic-bezier(.2,.7,.2,1) both; }
+        @keyframes kFadeIn { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
+        .k-nav-wordmark { animation: kFadeIn .25s ease both; }
         .masthead-tag { animation: kRise .6s .15s cubic-bezier(.2,.7,.2,1) both; letter-spacing: 4px; }
         @media (max-width: 480px) { .masthead-tag { letter-spacing: 1.5px; font-size: 11px !important; } }
         /* Ticker en móvil: encoge el badge "Lo Próximo" y el padding para que las
@@ -210,7 +224,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           .k-ticker > div > span { font-size: .6rem !important; padding: 2px 7px !important; letter-spacing: .3px !important; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .k-ticker-inner, .k-tricolor > i, .masthead-logo, .masthead-tag { animation: none !important; }
+          .k-ticker-inner, .k-tricolor > i, .masthead-logo, .masthead-tag, .k-nav-wordmark { animation: none !important; }
         }
         /* Colapsa a hamburger <1100px: el nav completo (links centrados + fecha +
            tutorial + Dashboard de agente + cuenta + Suscríbete + idioma) no cabe
@@ -235,7 +249,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
 
       {/* ── Masthead (hidden in compact mode) ───────── */}
       {!compact && (
-        <header style={{ borderBottom: `1px solid ${K.line}`, background: K.paper, textAlign: 'center', padding: 'clamp(13px,3.5vw,24px) 26px clamp(10px,2.5vw,16px)' }}>
+        <header ref={mastheadRef} style={{ borderBottom: `1px solid ${K.line}`, background: K.paper, textAlign: 'center', padding: 'clamp(13px,3.5vw,24px) 26px clamp(10px,2.5vw,16px)' }}>
           <a href="/" style={{ textDecoration: 'none', color: K.ink }}>
             <div data-i18n-skip className="masthead-logo" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,7.5vw,4.5rem)', letterSpacing: -2, lineHeight: .92 }}>
               <Wordmark coral={K.coral} />
@@ -269,9 +283,16 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
                 <Wordmark coral={K.coral} />
               </a>
             ) : (
-              <span className="desktop-only" style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', fontVariantCaps: 'all-small-caps', letterSpacing: '.5px' }}>
-                {today}
-              </span>
+              <>
+                <span className="desktop-only" style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', fontVariantCaps: 'all-small-caps', letterSpacing: '.5px' }}>
+                  {today}
+                </span>
+                {mastheadOculto && (
+                  <a data-i18n-skip href="/" className="mobile-only k-nav-wordmark" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1, flexShrink: 0 }}>
+                    <Wordmark coral={K.coral} />
+                  </a>
+                )}
+              </>
             )}
             {/* Tutorial pegado al logo (izquierda): fuera del flujo central, no empuja
                los nav links ni la sección derecha. Solo donde hay tour montado. */}

@@ -1,18 +1,13 @@
 """GoHighLevel integration — target replacement for stripe_client.py
 (decided 2026-08-23: GHL becomes the single payment gateway, both COP and USD).
 
-STATUS: skeleton only. crear_checkout_session() and verificar_webhook() raise
-NotImplementedError — do not wire /suscripciones/iniciar or a /webhook/ghl
-endpoint to this until the real contract exists. Needed from Talal before
-those can be filled in:
-  - GHL location ID + API key (or OAuth) for this account
-  - Payments/Products configured in GHL with a price per PLANES key (ver
-    api/config/planes.py) — need the GHL price/product ID per plan
-  - Webhook signing scheme (header name + verification method) and a real
-    sample payload for a completed payment + a cancelled/failed one
-  - Confirmation GHL can actually process COP/PSE/Nequi (GHL Payments runs
-    on Stripe under the hood — Stripe's Colombia/local-method support is
-    thin; if it can't, this isn't a full COP gateway replacement)
+Pagos: mismo patrón para todos los productos. El checkout es un link de GHL (order
+form / payment link, configurado por env var) al que le pasamos email + datos del
+producto como query params; tras el pago, un workflow de GHL llama a
+POST /api/v1/webhook/ghl con el object_type del producto (ver ghl_webhook._HANDLERS).
+Suscripciones: crear_checkout_session() arma el link (GHL_SUB_CHECKOUT_URL_<PLAN>);
+cancelar_suscripcion() marca el contacto con un tag para que el workflow de GHL
+cancele (la API pública v2 no expone cancelar una suscripción).
 """
 from __future__ import annotations
 
@@ -247,24 +242,49 @@ async def find_or_create_contact(usuario_id: int, email: str, nombre: str) -> Op
     return contact_id
 
 
+def checkout_link(env_var: str, params: dict) -> Optional[str]:
+    """Link de pago de GHL (env var) + params en el query string. None si no está configurado.
+    Solo acepta https: un valor mal puesto en el env nunca redirige a cualquier sitio."""
+    from urllib.parse import urlencode
+    link = (os.getenv(env_var) or "").strip()
+    if not link.startswith("https://"):
+        return None
+    q = urlencode({k: v for k, v in params.items() if v not in (None, "")})
+    return f"{link}{'&' if '?' in link else '?'}{q}" if q else link
+
+
 async def crear_checkout_session(
     usuario_id: int,
     email: str,
     plan: str,
     success_url: str,
     cancel_url: str,
+    moneda: str = "COP",
 ) -> Optional[str]:
-    """Returns a GHL payment/checkout URL, or None if not configured.
-    Mirrors stripe_client.crear_checkout_session's shape."""
-    raise NotImplementedError(
-        "ghl_client.crear_checkout_session: needs GHL price/product ID per plan + Payments API contract from Talal"
-    )
+    """Link de checkout de GHL para el plan de suscripción (GHL_SUB_CHECKOUT_URL_<PLAN>),
+    o None si no está configurado. Misma forma que stripe_client.crear_checkout_session.
+    El workflow GHL "Pago aprobado" debe devolver usuario_id/email + plan en el webhook
+    (object_type "suscripcion")."""
+    return checkout_link(f"GHL_SUB_CHECKOUT_URL_{plan.upper()}", {
+        "email": email, "usuario_id": usuario_id, "plan": plan, "moneda": moneda,
+    })
 
 
-async def cancelar_suscripcion(ghl_subscription_id: str) -> None:
-    raise NotImplementedError(
-        "ghl_client.cancelar_suscripcion: needs GHL subscriptions API contract from Talal"
-    )
+async def cancelar_suscripcion(ghl_subscription_id: str, email: Optional[str] = None) -> bool:
+    """Pide a GHL cancelar la suscripción: tag `cancelar-suscripcion` + nota en el contacto.
+    El workflow de GHL (trigger: tag agregado) cancela el cobro recurrente y nos avisa con
+    object_type "suscripcion", evento "cancelada". True si GHL recibió la solicitud."""
+    if not is_configured() or not email:
+        return False
+    try:
+        cid = await upsert_contact(email=email)
+        # POST /contacts/{id}/tags AGREGA (el upsert con tags puede reemplazar los existentes).
+        await _request("POST", f"/contacts/{cid}/tags", json={"tags": ["cancelar-suscripcion"]})
+        await add_contact_note(cid, f"Solicitud de cancelación desde la app. Suscripción GHL: {ghl_subscription_id}")
+        return True
+    except Exception as e:  # noqa: BLE001
+        logger.error("cancelar_suscripcion(%s) falló: %s", ghl_subscription_id, e)
+        return False
 
 
 class WebhookNotConfigured(Exception):
