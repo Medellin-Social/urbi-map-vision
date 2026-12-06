@@ -2,7 +2,7 @@
 
 Pegar tal cual en el AI Builder de GoHighLevel. Todo en inglés. Lo implementado en el sitio:
 `POST /api/v1/realtor-preferido/checkout` devuelve `GHL_SLOT_CHECKOUT_URL?email=&zona_nivel=&zona_codigo=&meses=`;
-el webhook `POST /api/v1/webhooks/ghl` (header de secreto actual) activa el slot al recibir `object_type=realtor_slot`.
+el webhook `POST /api/v1/webhook/ghl` (header de secreto actual) activa el slot al recibir `object_type=realtor_slot`.
 
 ```
 Build the following in this sub-account, all names/labels/emails in ENGLISH:
@@ -18,7 +18,7 @@ Build the following in this sub-account, all names/labels/emails in ENGLISH:
    Trigger: Order Form Submission / Payment Received (Stripe) for the two products above.
    Actions:
    a) Add tag "preferred-slot-paid".
-   b) Webhook (POST, JSON) to https://<site>/api/v1/webhooks/ghl with the custom header used by the existing
+   b) Webhook (POST, JSON) to https://<site>/api/v1/webhook/ghl with the custom header used by the existing
       GHL webhook (secret provided by the owner). Body:
       {"object_type":"realtor_slot","agent_email":"{{contact.email}}","zona_nivel":"{{contact.zona_nivel}}",
        "zona_codigo":"{{contact.zona_codigo}}","meses":"{{contact.meses}}","pago_ref":"{{order.id}}"}

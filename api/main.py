@@ -23,7 +23,7 @@ from api.utils.body_limit import BodySizeLimitMiddleware
 from api.utils.anti_scrape import AntiScrapeMiddleware
 from api.utils.session_cookie import SessionCookieMiddleware
 from api.dependencies import auth_cookie_mode
-from api.routers import admin, admin_agentes, admin_aplicaciones, afiliados, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listings, listings_propios, moderacion, oportunidades, pasantias, realtor, realtor_preferido, stats, suscripciones, tracking, trm, usuario, visitas, zonas
+from api.routers import admin, admin_agentes, admin_aplicaciones, admin_operacion, afiliados, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listings, listings_propios, moderacion, oportunidades, pasantias, realtor, realtor_preferido, stats, suscripciones, tracking, trm, usuario, visitas, zonas
 import logging
 
 log = logging.getLogger(__name__)
@@ -256,6 +256,7 @@ app.include_router(intake.router,           prefix="/api/v1",                   
 app.include_router(moderacion.router,       prefix="/api/v1/admin",                tags=["realtor-moderacion"])
 app.include_router(admin_agentes.router,    prefix="/api/v1/admin",                tags=["realtor-admin-agentes"])
 app.include_router(admin_aplicaciones.router, prefix="/api/v1/admin",              tags=["admin-aplicaciones"])
+app.include_router(admin_operacion.router,    prefix="/api/v1/admin",                tags=["admin-operacion"])
 app.include_router(asignador.router,        prefix="/api/v1",                      tags=["realtor-asignador"])
 app.include_router(realtor.router,          prefix="/api/v1/realtor",              tags=["realtor-dashboard"])
 app.include_router(agency.router,           prefix="/api/v1/agency",               tags=["agency-dashboard"])
