@@ -1171,7 +1171,7 @@ function ScheduleVisitModal({
               ¡Visita solicitada!
             </h3>
             <p className="text-sm font-medium capitalize" style={{ color: "#111418" }}>{enviado}</p>
-            {agente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>Con <Name>{agente.nombre}</Name></p>}
+            {agente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>{lang === "en" ? "With" : "Con"} <Name>{agente.nombre}</Name></p>}
             <p className="mt-1 text-[13px]" style={{ color: "#5B5F5C" }}>Te contactaremos pronto para confirmar.</p>
             <button
               onClick={onClose}
@@ -1196,7 +1196,7 @@ function ScheduleVisitModal({
             </button>
           </div>
           {agente && (
-            <p className="mt-1.5 text-[13px] text-white/85">Con <Name>{agente.nombre}</Name></p>
+            <p className="mt-1.5 text-[13px] text-white/85">{lang === "en" ? "With" : "Con"} <Name>{agente.nombre}</Name></p>
           )}
         </div>
 
@@ -1725,7 +1725,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   // #9: agrupamos duplicados cross-portal (cache.py geo+características) → n_duplicados.
   // Dato ya calculado y expuesto, antes sin pintar. Hash perceptual de fotos = diferido.
   if (listing?.n_duplicados != null && listing.n_duplicados > 1)
-    activityParts.push(`visto en ${listing.n_duplicados} portales`);
+    activityParts.push(lang === "en" ? `seen on ${listing.n_duplicados} portals` : `visto en ${listing.n_duplicados} portales`);
   // Solo afirmamos "se vende más rápido" cuando el barrio es realmente líquido
   // (score ≥ 65, por encima del promedio); si no, no hacemos la afirmación.
   if (isRealtor && listing?.liquidez_score != null && listing.liquidez_score >= 65)

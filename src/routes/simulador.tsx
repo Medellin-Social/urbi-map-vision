@@ -353,7 +353,7 @@ function SimuladorPage() {
   // doesn't fire, so this is the real backstop against a non-agent seeing content.
   useEffect(() => { setAgentChecked(true); }, []);
   useEffect(() => {
-    if (agentChecked && !isAgente) navigate({ to: "/planes", search: { audiencia: "agente" } });
+    if (agentChecked && !isAgente) navigate({ to: "/map" });
   }, [agentChecked, isAgente, navigate]);
   if (agentChecked && !isAgente) return null;
 
