@@ -72,8 +72,9 @@ async def _audit(pool, admin: dict, accion: str, entidad: str, entidad_id: str |
             client_ip(request),
         )
     except Exception:
-        log.warning("_audit: excepción suprimida (best-effort)", exc_info=True)
-        pass  # el audit log nunca debe tumbar la acción que audita
+        # La acción ya se ejecutó: no la tumbamos, pero el rastro perdido debe verse (Sentry).
+        log.error("AUDIT_PERDIDO accion=%s entidad=%s id=%s admin=%s", accion, entidad, entidad_id,
+                  admin.get("email"), exc_info=True)
 
 
 async def _verify_admin_password(pool, admin: dict, password: str) -> None:
@@ -1218,7 +1219,7 @@ async def list_eventos_pendientes(admin: dict = Depends(require_admin)):
         FROM eventos e
         LEFT JOIN raw.barrios b ON e.barrio_id = b.id
         LEFT JOIN usuarios u ON u.id = e.subido_por
-        WHERE e.activo = false AND e.subido_por IS NOT NULL
+        WHERE e.activo = false AND e.subido_por IS NOT NULL AND e.rechazado_at IS NULL
         ORDER BY e.created_at ASC
         """
     )
@@ -1240,7 +1241,7 @@ async def list_eventos_pendientes(admin: dict = Depends(require_admin)):
 async def aprobar_evento(request: Request, evento_id: int, admin: dict = Depends(require_admin)):
     pool = get_pool()
     row = await pool.fetchrow(
-        "UPDATE eventos SET activo = true, updated_at = NOW() WHERE id = $1 AND activo = false RETURNING id",
+        "UPDATE eventos SET activo = true, updated_at = NOW() WHERE id = $1 AND activo = false AND rechazado_at IS NULL RETURNING id",
         evento_id,
     )
     if not row:
@@ -1433,7 +1434,7 @@ async def list_tiendas_pendientes(admin: dict = Depends(require_admin)):
         FROM tiendas t
         LEFT JOIN raw.barrios b ON t.barrio_id = b.id
         LEFT JOIN usuarios u ON u.id = t.subido_por
-        WHERE t.activo = false AND t.subido_por IS NOT NULL
+        WHERE t.activo = false AND t.subido_por IS NOT NULL AND t.rechazado_at IS NULL
         ORDER BY t.created_at ASC
         """
     )
@@ -1455,7 +1456,7 @@ async def list_tiendas_pendientes(admin: dict = Depends(require_admin)):
 async def aprobar_tienda(request: Request, tienda_id: int, admin: dict = Depends(require_admin)):
     pool = get_pool()
     row = await pool.fetchrow(
-        "UPDATE tiendas SET activo = true, updated_at = NOW() WHERE id = $1 AND activo = false RETURNING id",
+        "UPDATE tiendas SET activo = true, updated_at = NOW() WHERE id = $1 AND activo = false AND rechazado_at IS NULL RETURNING id",
         tienda_id,
     )
     if not row:

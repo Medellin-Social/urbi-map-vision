@@ -191,11 +191,19 @@ async def asignar_zona_admin(request: Request, agent_id: str, body: ZonaCreate =
 @router.delete("/sponsorship/{sponsorship_id}", status_code=204)
 @limiter.limit("30/minute")
 async def quitar_zona(request: Request, sponsorship_id: str, admin: dict = Depends(require_admin), pool=Depends(get_pool)):
+    # Cancelación lógica (B-06): conserva agente/zona/fechas/precio para churn y MRR.
     async with pool.acquire() as conn:
-        r = await conn.execute("DELETE FROM sponsorship WHERE id = $1", sponsorship_id)
-    if r.endswith("0"):
+        row = await conn.fetchrow(
+            "UPDATE sponsorship SET estado = 'cancelada', cancelled_at = NOW(), cancelled_by = $2, updated_at = NOW() "
+            "WHERE id = $1 AND estado <> 'cancelada' "
+            "RETURNING agency_id, zona_nivel::text AS zona_nivel, zona_codigo, precio_mensual, fecha_inicio, fecha_fin",
+            sponsorship_id, admin["email"])
+    if not row:
         raise HTTPException(status_code=404, detail="Zona no encontrada")
-    await _audit(pool, admin, "quitar_zona", "sponsorship", sponsorship_id, None, request)
+    await _audit(pool, admin, "quitar_zona", "sponsorship", sponsorship_id, {
+        "agency_id": str(row["agency_id"]), "zona_nivel": row["zona_nivel"], "zona_codigo": row["zona_codigo"],
+        "precio_mensual": float(row["precio_mensual"]), "fecha_inicio": str(row["fecha_inicio"]),
+        "fecha_fin": str(row["fecha_fin"])}, request)
 
 
 @router.get("/zonas-catalogo")
