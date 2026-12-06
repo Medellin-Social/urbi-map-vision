@@ -619,6 +619,23 @@ export function MapView({
       // molestaba — el usuario quiere ver el mapa NORMAL (el valle), no que lo redirija a
       // su ubicación. El botón de ubicación (abajo-derecha) queda disponible para que ÉL
       // decida ubicarse (ahí sí centra una vez, sin seguir — trackUserLocation:false).
+      // Punto de ubicación al cargar SIN mover la cámara: el GeolocateControl siempre
+      // vuela al triggerear (ese era el zoom-automático que molestaba), así que pintamos
+      // un marcador propio donde está el usuario. El botón de ubicación queda para
+      // "llevame a mi ubicación" a pedido (ahí sí centra).
+      if (typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (!mapRef.current) return;
+            const el = document.createElement("div");
+            el.setAttribute("aria-label", "Tu ubicación");
+            el.style.cssText = "width:14px;height:14px;border-radius:50%;background:#1A73E8;border:2.5px solid #fff;box-shadow:0 0 0 2px rgba(26,115,232,0.35), 0 1px 3px rgba(0,0,0,0.45);";
+            new mapboxgl.Marker({ element: el }).setLngLat([pos.coords.longitude, pos.coords.latitude]).addTo(map);
+          },
+          () => { /* denegado o sin señal → sin punto; el botón sigue disponible */ },
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 },
+        );
+      }
       // Min zoom floor = whatever shows the whole pan box on THIS screen (a fixed 11
       // could not show the valley on a 360 px phone).
       try {
