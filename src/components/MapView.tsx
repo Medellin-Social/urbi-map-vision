@@ -438,7 +438,9 @@ export function MapView({
     } else {
       map.fitBounds(bounds, {
         padding: { top: 40, bottom: 40 + bottomInsetRef.current, left: 40, right: 40 },
-        maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450,
+        // linear:true → easeTo (pan directo) en vez de flyTo (parábola que hace
+        // zoom-out para viajar entre comunas lejanas al cambiar de comuna).
+        maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450, linear: true,
       });
     }
     viewLevelRef.current = "barrios";
