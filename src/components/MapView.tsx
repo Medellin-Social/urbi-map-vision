@@ -566,6 +566,9 @@ export function MapView({
     // re-encuadraba en cada update → zoom in/out errático. Falso = punto estable.
     const geolocate = new mapboxgl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false, showUserLocation: true, showAccuracyCircle: false });
     map.addControl(geolocate, "bottom-right");
+    // Si el user concede vía el botón de ubicación, recordarlo → en próximas visitas el
+    // punto sale solo, sin volver a preguntar.
+    geolocate.on("geolocate", () => { try { localStorage.setItem("ms_geo_granted", "1"); } catch { /* storage bloqueado */ } });
     // Atribución compacta: solo una ⓘ que expande al tocar (colapsa "OpenStreetMap ·
     // Improve this map"). Mapbox/OSM exigen mostrarla — compact es el mínimo permitido.
     map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-right");
@@ -624,8 +627,9 @@ export function MapView({
       // un marcador propio donde está el usuario. El botón de ubicación queda para
       // "llevame a mi ubicación" a pedido (ahí sí centra).
       if (typeof navigator !== "undefined" && navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
+        const askGeo = () => navigator.geolocation.getCurrentPosition(
           (pos) => {
+            try { localStorage.setItem("ms_geo_granted", "1"); } catch { /* storage bloqueado */ }
             if (!mapRef.current) return;
             const el = document.createElement("div");
             el.setAttribute("aria-label", "Tu ubicación");
@@ -635,6 +639,18 @@ export function MapView({
           () => { /* denegado o sin señal → sin punto; el botón sigue disponible */ },
           { enableHighAccuracy: true, timeout: 8000, maximumAge: 60_000 },
         );
+        // Pedir permiso UNA sola vez: si ya se concedió (recordado), el navegador NO
+        // vuelve a preguntar (getCurrentPosition resuelve silencioso) → el punto sale
+        // solo. Si se preguntó y no se concedió, no se vuelve a molestar (el botón de
+        // ubicación queda para pedirlo a mano).
+        let granted = false, asked = false;
+        try { granted = !!localStorage.getItem("ms_geo_granted"); asked = !!localStorage.getItem("ms_geo_asked"); } catch { /* storage bloqueado */ }
+        if (granted) {
+          askGeo();
+        } else if (!asked) {
+          try { localStorage.setItem("ms_geo_asked", "1"); } catch { /* storage bloqueado */ }
+          askGeo();
+        }
       }
       // Min zoom floor = whatever shows the whole pan box on THIS screen (a fixed 11
       // could not show the valley on a 360 px phone).
