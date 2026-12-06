@@ -355,6 +355,37 @@ export function MapView({
     }
   }
 
+  // Scope por comuna: al entrar a una comuna mostramos SOLO sus barrios; las comunas
+  // vecinas siguen como polígonos clickeables (switch directo, sin zoom-out). El
+  // zoom-out sigue funcionando pero ya no es la única forma de ver las comunas.
+  function scopeComuna(map: MapboxMap) {
+    const ac = activeComunaRef.current;
+    const selId = selectedComunaIdRef.current;
+    if (!ac || selId == null) return;
+    const barrioFilter: mapboxgl.FilterSpecification = ac.municipioFilter
+      ? ["==", ["get", "municipio"], ac.municipioFilter]
+      : ["==", ["get", "cd_comuna"], ac.cd];
+    for (const id of ["barrios-mls-fill", "barrios-mls-line"]) {
+      if (map.getLayer(id)) { map.setFilter(id, barrioFilter); map.setLayerZoomRange(id, 0, 24); }
+    }
+    if (map.getLayer("barrios-mls-label")) map.setFilter("barrios-mls-label", barrioFilter);
+    for (const id of ["comunas-fill", "comunas-label"]) {
+      if (map.getLayer(id)) { map.setFilter(id, ["!=", ["id"], selId]); map.setLayerZoomRange(id, 0, 24); }
+    }
+    if (map.getLayer("comunas-dim")) map.setFilter("comunas-dim", MATCH_NONE);
+  }
+
+  function clearComunaScope(map: MapboxMap) {
+    for (const id of ["barrios-mls-fill", "barrios-mls-line", "barrios-mls-label"]) {
+      if (map.getLayer(id)) map.setFilter(id, null);
+    }
+    if (map.getLayer("barrios-mls-fill")) map.setLayerZoomRange("barrios-mls-fill", BARRIO_MIN_ZOOM, 24);
+    if (map.getLayer("barrios-mls-line")) map.setLayerZoomRange("barrios-mls-line", BARRIO_MIN_ZOOM, 24);
+    for (const id of ["comunas-fill", "comunas-label"]) {
+      if (map.getLayer(id)) { map.setFilter(id, null); map.setLayerZoomRange(id, 0, 24); }
+    }
+  }
+
   function switchToComunas(map: MapboxMap, speed = 0.9) {
     map.setLayoutProperty("comunas-fill",  "visibility", "visible");
     map.setLayoutProperty("comunas-line",  "visibility", "visible");
@@ -364,6 +395,7 @@ export function MapView({
     for (const id of ["barrios-mls-fill", "barrios-mls-line", "barrios-mls-label"]) {
       if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
     }
+    clearComunaScope(map);
     if (fitValleRef.current) {
       map.fitBounds(heroFit().bounds, { padding: 28, pitch: 0, bearing: 0, speed });
     } else {
@@ -441,7 +473,7 @@ export function MapView({
             type: "Feature" as const,
             id: b.barrio_id,
             geometry: b.geometry as GeoJSON.Geometry,
-            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null },
+            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null },
           }));
         src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
         barrioSourceDataRef.current = barriosRef.current;
@@ -796,6 +828,7 @@ export function MapView({
         markSelectedComuna(map, f.id as number);
         lastComunaBoundsRef.current = bounds;
         switchToBarrios(map, cd, nombre, bounds, isMunicipio ? nombre : null);
+        scopeComuna(map);
       });
 
       // ── CAPA BARRIOS: polígonos con hover/click desde BARRIO_MIN_ZOOM ─────────
@@ -1411,7 +1444,7 @@ export function MapView({
         type: "Feature" as const,
         id: b.barrio_id,
         geometry: b.geometry as GeoJSON.Geometry,
-        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null },
+        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null },
       }));
     src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
     barrioSourceDataRef.current = barriosRaw;
@@ -1426,8 +1459,12 @@ export function MapView({
     if (mapView !== "listings") return;
     // Barrios visibles (zoom range via minzoom de la capa); comuna fill cede a barrios.
     for (const id of ["barrios-mls-fill", "barrios-mls-line", "barrios-mls-label"]) setVis(id, "visible");
-    if (map.getLayer("comunas-fill")) map.setLayerZoomRange("comunas-fill", 0, COMUNA_FILL_MAX_ZOOM);
-    if (map.getLayer("comunas-label")) map.setLayerZoomRange("comunas-label", 0, COMUNA_FILL_MAX_ZOOM);
+    if (activeComunaRef.current) {
+      scopeComuna(map);
+    } else {
+      if (map.getLayer("comunas-fill")) map.setLayerZoomRange("comunas-fill", 0, COMUNA_FILL_MAX_ZOOM);
+      if (map.getLayer("comunas-label")) map.setLayerZoomRange("comunas-label", 0, COMUNA_FILL_MAX_ZOOM);
+    }
     setVis("comunas-line", "visible");
     if (map.getLayer("comunas-line")) {
       map.setPaintProperty("comunas-line", "line-width", ["interpolate", ["linear"], ["zoom"], 11, 2, 14, 0.8]);
