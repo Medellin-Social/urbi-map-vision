@@ -8,13 +8,13 @@ Cierra los productos que cobraban en GHL sin que la app se enterara:
   sirve como plan_id de la suscripción que habilita el deal.
 - `agent.listing_member_hasta`: vigencia de la membresía Listing Member.
 
-Revision ID: 0150
-Revises: 0149
+Revision ID: 0151
+Revises: 0150
 """
 from alembic import op
 
-revision = "0150"
-down_revision = "0149"
+revision = "0151"
+down_revision = "0150"
 branch_labels = None
 depends_on = None
 

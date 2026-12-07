@@ -17,6 +17,7 @@ import { Route as CalculadoraRouteImport } from './routes/calculadora'
 import { Route as ComparadorRouteImport } from './routes/comparador'
 import { Route as ComunidadRouteImport } from './routes/comunidad'
 import { Route as ConectarAgenteRouteImport } from './routes/conectar-agente'
+import { Route as DemoHeroRouteImport } from './routes/demo-hero'
 import { Route as EmbajadorRouteImport } from './routes/embajador'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
@@ -107,6 +108,11 @@ const ComunidadRoute = ComunidadRouteImport.update({
 const ConectarAgenteRoute = ConectarAgenteRouteImport.update({
   id: '/conectar-agente',
   path: '/conectar-agente',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DemoHeroRoute = DemoHeroRouteImport.update({
+  id: '/demo-hero',
+  path: '/demo-hero',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EmbajadorRoute = EmbajadorRouteImport.update({
@@ -375,6 +381,7 @@ export interface FileRoutesByFullPath {
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
+  '/demo-hero': typeof DemoHeroRoute
   '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
@@ -436,6 +443,7 @@ export interface FileRoutesByTo {
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
+  '/demo-hero': typeof DemoHeroRoute
   '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
@@ -498,6 +506,7 @@ export interface FileRoutesById {
   '/comparador': typeof ComparadorRoute
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
+  '/demo-hero': typeof DemoHeroRoute
   '/embajador': typeof EmbajadorRouteWithChildren
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
@@ -561,6 +570,7 @@ export interface FileRouteTypes {
     | '/comparador'
     | '/comunidad'
     | '/conectar-agente'
+    | '/demo-hero'
     | '/embajador'
     | '/forgot-password'
     | '/login'
@@ -622,6 +632,7 @@ export interface FileRouteTypes {
     | '/comparador'
     | '/comunidad'
     | '/conectar-agente'
+    | '/demo-hero'
     | '/embajador'
     | '/forgot-password'
     | '/login'
@@ -683,6 +694,7 @@ export interface FileRouteTypes {
     | '/comparador'
     | '/comunidad'
     | '/conectar-agente'
+    | '/demo-hero'
     | '/embajador'
     | '/forgot-password'
     | '/login'
@@ -745,6 +757,7 @@ export interface RootRouteChildren {
   ComparadorRoute: typeof ComparadorRoute
   ComunidadRoute: typeof ComunidadRoute
   ConectarAgenteRoute: typeof ConectarAgenteRoute
+  DemoHeroRoute: typeof DemoHeroRoute
   EmbajadorRoute: typeof EmbajadorRouteWithChildren
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
@@ -852,6 +865,13 @@ declare module '@tanstack/react-router' {
       path: '/conectar-agente'
       fullPath: '/conectar-agente'
       preLoaderRoute: typeof ConectarAgenteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/demo-hero': {
+      id: '/demo-hero'
+      path: '/demo-hero'
+      fullPath: '/demo-hero'
+      preLoaderRoute: typeof DemoHeroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/embajador': {
@@ -1247,6 +1267,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComparadorRoute: ComparadorRoute,
   ComunidadRoute: ComunidadRoute,
   ConectarAgenteRoute: ConectarAgenteRoute,
+  DemoHeroRoute: DemoHeroRoute,
   EmbajadorRoute: EmbajadorRouteWithChildren,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,

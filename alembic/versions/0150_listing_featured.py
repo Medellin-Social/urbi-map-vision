@@ -14,13 +14,13 @@ cap_total (listing_featured_cap) es MAYOR que la capacidad de agentes: el cupo P
 = cap_total − capacidad; el gratis siempre pasa (acotado por el estatus de
 preferente). Ver la regla free-vs-paid en el doc.
 
-Revision ID: 0149
-Revises: 0148
+Revision ID: 0150
+Revises: 0149
 """
 from alembic import op
 
-revision = "0149"
-down_revision = "0148"
+revision = "0150"
+down_revision = "0149"
 branch_labels = None
 depends_on = None
 

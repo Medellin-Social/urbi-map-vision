@@ -14,7 +14,7 @@ import uuid
 from types import SimpleNamespace
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, Request
 from api.limiter import limiter
 from pydantic import BaseModel, Field
 
@@ -716,13 +716,16 @@ async def actualizar_listing(
 @router.delete("/{listing_id}", status_code=204)
 async def desactivar_listing(
     listing_id: str,
+    motivo: Optional[str] = Query(None, pattern="^(vendida|bajada)$"),
     current_user: dict = Depends(get_current_user),
 ):
+    """Da de baja la publicación. `motivo` = respuesta a "¿vendiste o la bajaste?"."""
     pool = get_pool()
     await _owner_de_listing(pool, listing_id, current_user["id"])
     await pool.execute(
-        "UPDATE listing SET estado = 'cerrado', updated_at = NOW() WHERE id = $1",
-        listing_id,
+        "UPDATE listing SET estado = 'cerrado', motivo_cierre = COALESCE($2, motivo_cierre), "
+        "updated_at = NOW() WHERE id = $1",
+        listing_id, motivo,
     )
     ghl_client.spawn(ghl_client.sync_listing(listing_id))
 # ── Email ──────────────────────────────────────────────────────────────────────

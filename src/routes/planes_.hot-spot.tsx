@@ -9,7 +9,7 @@ import { K as TOKENS } from "@/design/tokens";
 const K = TOKENS;
 
 const BASE = [
-  "CRM integrado",
+  "Built-in CRM",
   "Calendar Automation",
   "2-Way Text & Email",
   "Social Messaging Integration",
@@ -19,7 +19,7 @@ const BASE = [
 ];
 
 const MARKETING = [
-  "Web Site administrado y personalizado",
+  "Managed, customized website",
   "AI Social Media Content & Scheduler",
   "AI Voice, Chat & Text Agents",
   "Email Marketing Tool",
@@ -31,7 +31,7 @@ const MARKETING = [
 ];
 
 const PLATFORM = [
-  "Payment Processing (recurrente + descuentos)",
+  "Payment Processing (recurring + discounts)",
   "Memberships",
   "Course Sales Page & Tools",
   "Communities",
@@ -39,37 +39,37 @@ const PLATFORM = [
   "Affiliate Manager",
   "Opportunity Mgmt & Forecasting",
   "Special Offers & Hot Spot Promotions",
-  "Featured Event Promotions (Barrio / Comuna / Ciudad)",
-  "Featured Realtor (Barrio / Comuna / Ciudad)",
+  "Featured Event Promotions (Neighborhood / Commune / City)",
+  "Featured Realtor (Neighborhood / Commune / City)",
 ];
 
 const PROMO_SCOPES = [
-  { cat: "Special Offers",   unit: "/mo",     levels: [["Barrio", "$49"], ["Comuna", "$199"], ["Ciudad", "$499"]] },
-  { cat: "Featured Events",  unit: "/evento", levels: [["Barrio", "$79"], ["Comuna", "$249"], ["Ciudad", "$599"]] },
-  { cat: "Featured Realtor", unit: "/mo",     levels: [["Barrio", "$199"], ["Comuna", "$999"], ["Ciudad", "$2,499"]] },
+  { cat: "Special Offers",   unit: "/mo",     levels: [["Neighborhood", "$49"], ["Commune", "$199"], ["City", "$499"]] },
+  { cat: "Featured Events",  unit: "/event", levels: [["Neighborhood", "$79"], ["Commune", "$249"], ["City", "$599"]] },
+  { cat: "Featured Realtor", unit: "/mo",     levels: [["Neighborhood", "$199"], ["Commune", "$999"], ["City", "$2,499"]] },
 ];
 
 const FAQ = [
   {
-    q: "¿Qué significa 'Unlimited' en el precio especial?",
-    a: "El precio especial de lanzamiento es $199/mo (precio regular $299/mo). El setup fee es $49 (precio regular $99). Cupo limitado.",
+    q: "What does 'Unlimited' mean in the special price?",
+    a: "The special launch price is $199/mo (regular price $299/mo). The setup fee is $49 (regular price $99). Limited availability.",
   },
   {
-    q: "¿Qué son las Hot Spot Promotions?",
-    a: "Posicionamiento destacado de tu agencia, propiedades o eventos a nivel barrio, comuna o ciudad dentro del mapa de Medellín Social. Cupo exclusivo por nivel.",
+    q: "What are Hot Spot Promotions?",
+    a: "Featured placement of your agency, properties or events at neighborhood, commune or city level on the Medellín Social map. Exclusive slot per level.",
   },
   {
-    q: "¿El Affiliate Manager qué permite?",
-    a: "Gestionar embajadores y afiliados que refieren clientes a tu agencia. Cada referido queda trackeado con su comisión automática en GHL.",
+    q: "What does the Affiliate Manager do?",
+    a: "Manage ambassadors and affiliates who refer clients to your agency. Each referral is tracked with automatic commission in GHL.",
   },
   {
-    q: "¿Puedo tener múltiples Hot Spots?",
-    a: "Sí. Puedes patrocinar varios niveles (barrio + comuna, por ejemplo) y cada uno se gestiona por separado en el dashboard.",
+    q: "Can I have multiple Hot Spots?",
+    a: "Yes. You can sponsor several levels (neighborhood + commune, for example) and each is managed separately in the dashboard.",
   },
 ];
 
 export const Route = createFileRoute("/planes_/hot-spot")({
-  head: () => seo({ title: "Hot Spot · Medellín Social", description: "Destaca tu negocio en el mapa y en la comunidad de tu barrio.", path: "/planes/hot-spot" }),
+  head: () => seo({ title: "Hot Spot · Medellín Social", description: "Feature your business on the map and in your neighborhood community.", path: "/planes/hot-spot" }),
   component: HotSpotPage,
 });
 
@@ -79,22 +79,24 @@ function HotSpotPage() {
 
   return (
     <ComunidadLayout>
+      {/* English source copy: keep the ES→EN dictionary pass out (it mangles words like "local") */}
+      <div data-i18n-skip>
       {/* Hero */}
       <div style={{
         background: `linear-gradient(135deg, ${K.tealDeep} 0%, #063d2e 50%, ${K.tealDeep} 100%)`,
         padding: "56px 20px 48px", textAlign: "center",
       }}>
         <p style={{ color: "rgba(255,255,255,0.65)", fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", marginBottom: 12 }}>
-          Para Negocios Locales
+          For Local Businesses
         </p>
         <h1 style={{ fontFamily: K.serif, fontSize: "clamp(2rem, 5vw, 3rem)", fontWeight: 900, color: "#fff", marginBottom: 12, lineHeight: 1.1 }}>
           Hot Spot
         </h1>
         <p style={{ color: "rgba(255,255,255,0.78)", fontSize: 15, maxWidth: 480, margin: "0 auto 32px", lineHeight: 1.65 }}>
-          Plataforma completa para agencias. Afiliados, comunidades, membresías, forecasting y posicionamiento exclusivo en el mapa.
+          Complete platform for agencies. Affiliates, communities, memberships, forecasting and exclusive map placement.
         </p>
         <div style={{ display: "inline-block", background: "rgba(255,255,255,0.12)", borderRadius: 14, padding: "20px 36px" }}>
-          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", textDecoration: "line-through", marginBottom: 2 }}>$299/mo precio regular</p>
+          <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", textDecoration: "line-through", marginBottom: 2 }}>$299/mo regular price</p>
           <div style={{ display: "flex", alignItems: "baseline", gap: 4 }}>
             <p style={{ fontFamily: K.serif, fontSize: "2.4rem", fontWeight: 900, color: "#fff", lineHeight: 1, letterSpacing: "-0.04em", margin: 0 }}>
               $199
@@ -102,7 +104,7 @@ function HotSpotPage() {
             <span style={{ fontSize: 14, color: "rgba(255,255,255,0.7)" }}>/mo</span>
           </div>
           <p style={{ fontSize: 12, color: "rgba(255,255,255,0.6)", marginTop: 4 }}>
-            precio especial cupo limitado · setup <s>$99</s> $49
+            special price, limited availability · setup <s>$99</s> $49
           </p>
         </div>
       </div>
@@ -110,11 +112,11 @@ function HotSpotPage() {
       <div style={{ background: K.paper }}>
         <div style={{ maxWidth: 680, margin: "0 auto", padding: "48px 20px 72px" }}>
 
-          <PlanCta plan="hot_spot" planLabel="Hot Spot" label="Contactar para Hot Spot →" params={email} />
+          <PlanCta plan="hot_spot" planLabel="Hot Spot" label="Contact us about Hot Spot →" params={email} />
 
           {/* Platform features — highlighted */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 800, color: K.ink, marginBottom: 14 }}>
-            Exclusivo Hot Spot
+            Hot Spot exclusives
           </h2>
           <div style={{ background: "#fff", border: `2px solid ${K.tealDeep}`, borderRadius: 12, padding: "6px 0", marginBottom: 28 }}>
             {PLATFORM.map((f, i) => (
@@ -127,7 +129,7 @@ function HotSpotPage() {
 
           {/* Marketing features */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 800, color: K.ink, marginBottom: 14 }}>
-            Marketing & Automatización — incluido
+            Marketing & Automation — included
           </h2>
           <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "6px 0", marginBottom: 28 }}>
             {MARKETING.map((f, i) => (
@@ -140,7 +142,7 @@ function HotSpotPage() {
 
           {/* Base features */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 800, color: K.ink, marginBottom: 14 }}>
-            Comunicación & CRM — incluido
+            Communication & CRM — included
           </h2>
           <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "6px 0", marginBottom: 40 }}>
             {BASE.map((f, i) => (
@@ -153,7 +155,7 @@ function HotSpotPage() {
 
           {/* Promo scopes */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 800, color: K.ink, marginBottom: 14 }}>
-            Alcance de promociones
+            Promotion reach
           </h2>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 10, marginBottom: 48 }}>
             {PROMO_SCOPES.map(({ cat, unit, levels }) => (
@@ -173,12 +175,13 @@ function HotSpotPage() {
 
           {/* FAQ */}
           <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 800, color: K.ink, marginBottom: 18 }}>
-            Preguntas frecuentes
+            Frequently asked questions
           </h2>
           <FaqAccordion items={FAQ} K={K} />
 
         </div>
       </div>
+    </div>
     </ComunidadLayout>
   );
 }
@@ -218,7 +221,7 @@ function FaqAccordion({ items, K }: { items: { q: string; a: string }[]; K: KTyp
         </div>
       ))}
       <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: K.muted }}>
-        ¿Más preguntas?{" "}
+        More questions?{" "}
         <a href="mailto:hola@medellin.social" style={{ color: K.teal }}>hola@medellin.social</a>
       </p>
     </div>

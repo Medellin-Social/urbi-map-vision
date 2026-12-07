@@ -46,7 +46,14 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 // Hero (Ken, 21-nov): titular fijo + beneficios rotando con crossfade y zoom lento.
 const IMG_CITY = 'https://images.unsplash.com/photo-1697082390861-9f5186b44431?auto=format&fit=crop&w=1800&q=80'
 const IMG_HOME = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1800&q=80'
-const HERO_IMGS = [IMG_CITY, IMG_HOME]
+
+// Slider del hero (Ken): fotos coloridas con licencia libre (Wikimedia Commons). Créditos en el pie del hero.
+const HERO_SLIDES = [
+  { src: IMG_CITY, pos: 'center 40%', credit: '', href: '' },
+  { src: '/hero/silleta-flores.jpg',        pos: 'center 55%', credit: 'Feria de las Flores — © Iván Erre Jota, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:DESFILE_DE_SILLETEROS_-_2014_-_Flickr_-_%5EIv%C3%A1n_Erre_Jota.jpg' },
+  { src: '/hero/parques-rio-panorama.jpg',  pos: 'center 55%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_57.jpg' },
+  { src: '/hero/parques-rio-luces.jpg',     pos: 'center 60%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_52.jpg' },
+]
 const BENEFITS: { es: string; en: string; img: number }[] = [
   { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city', img: 0 },
   { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd', img: 0 },
@@ -81,6 +88,13 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
     return () => window.clearInterval(id)
   }, [reduced])
   const b = BENEFITS[i]
+  // Slider de fotos (Ken): rota cada 6 s con crossfade mientras el beneficio es de "eventos/ciudad" (img 0).
+  const [slide, setSlide] = useState(0)
+  useEffect(() => {
+    if (reduced) return
+    const id = window.setInterval(() => setSlide((n) => (n + 1) % HERO_SLIDES.length), 6000)
+    return () => window.clearInterval(id)
+  }, [reduced])
   const bullets = [
     { icon: '🎉', label: t('Eventos', 'Events'), href: '#eventos' },
     { icon: '🏡', label: t('Inmuebles', 'Real estate'), href: '/real-estate' },
@@ -101,12 +115,16 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
         minHeight: isMobile ? 520 : 600, display: 'flex', alignItems: 'flex-end', background: K.ink,
         boxShadow: '0 20px 60px rgba(17,20,24,.22)',
       }}>
-        {HERO_IMGS.map((src, n) => (
-          <div key={src} className="hero-bg" aria-hidden style={{
-            position: 'absolute', inset: 0, opacity: b.img === n ? 1 : 0,
-            backgroundImage: `url('${src}')`, backgroundSize: 'cover', backgroundPosition: 'center 40%',
+        {HERO_SLIDES.map((sl, k) => (
+          <div key={sl.src} className="hero-bg" aria-hidden style={{
+            position: 'absolute', inset: 0, opacity: b.img === 0 && k === slide ? 1 : 0,
+            backgroundImage: `url('${sl.src}')`, backgroundSize: 'cover', backgroundPosition: sl.pos,
           }} />
         ))}
+        <div className="hero-bg" aria-hidden style={{
+          position: 'absolute', inset: 0, opacity: b.img === 1 ? 1 : 0,
+          backgroundImage: `url('${IMG_HOME}')`, backgroundSize: 'cover', backgroundPosition: 'center 40%',
+        }} />
         <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(17,20,24,.05) 0%, rgba(17,20,24,.4) 45%, rgba(17,20,24,.9) 100%)' }} />
         <div style={{ display: 'flex', height: 6, position: 'absolute', top: 0, left: 0, right: 0 }} aria-hidden>
           <div style={{ flex: 2, background: K.amarillo }} /><div style={{ flex: 1, background: K.azul }} /><div style={{ flex: 1, background: K.rojo }} />
@@ -137,6 +155,16 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
             <Link to="/register" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
               {t('Suscribite gratis', 'Subscribe free')}
             </Link>
+          </div>
+        </div>
+        <div style={{ position: 'absolute', right: isMobile ? 12 : 22, bottom: isMobile ? 10 : 16, zIndex: 2, display: 'flex', alignItems: 'center', gap: 10 }}>
+          {b.img === 0 && HERO_SLIDES[slide].credit && (
+            <a href={HERO_SLIDES[slide].href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, color: 'rgba(255,255,255,.7)', textDecoration: 'none', maxWidth: isMobile ? 150 : 320, textAlign: 'right' }}>{HERO_SLIDES[slide].credit}</a>
+          )}
+          <div style={{ display: 'flex', gap: 6 }}>
+            {HERO_SLIDES.map((sl, k) => (
+              <button key={sl.src} aria-label={`Foto ${k + 1}`} onClick={() => setSlide(k)} style={{ width: 8, height: 8, borderRadius: 99, border: 0, padding: 0, cursor: 'pointer', background: k === slide ? '#fff' : 'rgba(255,255,255,.4)' }} />
+            ))}
           </div>
         </div>
       </div>

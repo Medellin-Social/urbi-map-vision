@@ -68,6 +68,7 @@ import {
   useSubirEvidenciaDD,
   usePlausibilidad,
   useCerrarListing,
+  useBajarListing,
   useCambiarEstadoListing,
   useEliminarListing,
   useComparables,
@@ -2367,6 +2368,8 @@ function ListingsTab() {
   const [limite, setLimite] = useState(LISTINGS_PAGE);
   const [editando, setEditando] = useState<MiListing | null>(null);
   const [cerrando, setCerrando] = useState<MiListing | null>(null);
+  const [preguntando, setPreguntando] = useState<MiListing | null>(null);
+  const bajar = useBajarListing();
   const [destacando, setDestacando] = useState<MiListing | null>(null);
   const cambiarEstado = useCambiarEstadoListing();
   const eliminar = useEliminarListing();
@@ -2421,7 +2424,7 @@ function ListingsTab() {
           listing={l}
           busy={busy}
           onEditar={() => setEditando(l)}
-          onMarcarVendido={() => setCerrando(l)}
+          onMarcarVendido={() => setPreguntando(l)}
           onPausar={() => cambiarEstado.mutate({ listingId: l.id, estado: "pausado" })}
           onReactivar={() => cambiarEstado.mutate({ listingId: l.id, estado: "publicado" })}
           onEliminar={() => onEliminar(l)}
@@ -2572,6 +2575,15 @@ function ListingsTab() {
         <EditorFichaModal listing={editando} onClose={() => setEditando(null)} />
       )}
 
+      {preguntando && (
+        <VendisteOBajasteModal
+          listing={preguntando}
+          busy={bajar.isPending}
+          onVendi={() => { setCerrando(preguntando); setPreguntando(null); }}
+          onBaje={() => bajar.mutate(preguntando.id, { onSuccess: () => setPreguntando(null) })}
+          onClose={() => setPreguntando(null)}
+        />
+      )}
       {cerrando && (
         <CerrarVendidoModal listing={cerrando} onClose={() => setCerrando(null)} />
       )}
@@ -2585,6 +2597,30 @@ function ListingsTab() {
 
 // Modal "Marcar vendido" — reporta el cierre (precio + matrícula obligatoria).
 // ES la contribución que desbloquea los comparables y sube el puntaje (incentivo).
+function VendisteOBajasteModal({ listing, busy, onVendi, onBaje, onClose }: {
+  listing: MiListing; busy: boolean; onVendi: () => void; onBaje: () => void; onClose: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
+      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-base font-semibold">¿Vendiste o la bajaste?</h3>
+        <p className="mt-1 text-sm text-neutral-600">{listing.titulo}</p>
+        <div className="mt-5 grid gap-2">
+          <button onClick={onVendi} disabled={busy}
+            className="rounded-xl bg-[#0F8A4F] py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+            Vendí
+          </button>
+          <button onClick={onBaje} disabled={busy}
+            className="rounded-xl border border-neutral-300 py-2.5 text-sm font-semibold disabled:opacity-50">
+            La bajé
+          </button>
+          <button onClick={onClose} disabled={busy} className="pt-1 text-xs text-neutral-500">Cancelar</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CierreErr({ msg }: { msg: string }) {
   return <p className="mt-1 flex items-center gap-1 text-[11px]" style={{ color: C.bad }}><XCircle className="h-3 w-3 shrink-0" />{msg}</p>;
 }

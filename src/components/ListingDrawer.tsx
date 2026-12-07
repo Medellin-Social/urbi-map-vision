@@ -8,7 +8,7 @@ import {
 import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
-  X, Heart, Phone, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
+  X, Heart, Phone, MessageCircle, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
   MapPin, Clock, Building2, Bed, Bath, Maximize2, Share2,
   Shield, Bell, BellRing, User, BarChart2, Plus, Check, Calendar,
   Home, Car, Layers, Map,
@@ -1330,7 +1330,8 @@ export function ScheduleVisitModal({
 function waLink(agente: ApiListingAgente, listingId: number): string {
   const tel = agente.telefono.replace(/\D/g, "");
   const num = tel.startsWith("57") ? tel : `57${tel}`;
-  const text = encodeURIComponent(`Hola ${agente.nombre}, me interesa este inmueble (ID: ${listingId}).`);
+  const link = `${window.location.origin}/map?listing=${listingId}`;
+  const text = encodeURIComponent(`Hola ${agente.nombre}, me interesa este inmueble (ID: ${listingId}): ${link}`);
   return `https://wa.me/+${num}?text=${text}`;
 }
 
@@ -1390,7 +1391,7 @@ function PerfilLinkWrap({ href, nombre, className, style, children }: {
  *  barrio (secundario) aparece discreto como un botón al lado, estilo agendar. */
 function RealtorPrimaryCard({
   listingId, agente, onSchedule, onContactWa,
-}: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void }) {
+}: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   const esComuna = agente.zona_nivel === "comuna";
   // Agente de zona patrocinada con perfil → foto y nombre llevan a /agentes/<id> con
   // el inmueble en contexto (pre-llena el form + link al inmueble en el mensaje).
@@ -1421,7 +1422,7 @@ function RealtorPrimaryCard({
           href={waLink(agente, listingId)}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={onContactWa}
+          onClick={() => onContactWa(agente.zona_nivel as "barrio" | "comuna", agente.id)}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
           style={{ background: "#0F8A4F" }}
         >
@@ -1440,7 +1441,7 @@ function RealtorPrimaryCard({
 }
 
 /** Fallback sin patrocinio: contacto genérico del equipo. */
-function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void }) {
+function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   return (
     <div className="overflow-hidden rounded-2xl" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
@@ -1457,7 +1458,7 @@ function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string
           href={waUrl}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={onContactWa}
+          onClick={() => onContactWa()}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
           style={{ background: "#0F8A4F" }}
         >
@@ -1478,7 +1479,7 @@ function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string
 /** Agente registrado que representa el anuncio (Programa de agentes): perfil, etiquetas
  *  de estado (enlazadas a la guía) y contacto. Reemplaza a los realtors de zona. */
 function RepresentanteCard({ listingId, rep, onSchedule, onContactWa }: {
-  listingId: number; rep: ApiListingRepresentante; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void;
+  listingId: number; rep: ApiListingRepresentante; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void;
 }) {
   const { lang } = useLang();
   const en = lang === "en";
@@ -1506,7 +1507,7 @@ function RepresentanteCard({ listingId, rep, onSchedule, onContactWa }: {
       </div>
       <div className="px-4 pb-2"><AgenteTipoBadges tipos={rep.tipos} preferente={rep.preferente} size="xs" linked /></div>
       <div className="space-y-2 px-4 pb-4 pt-1">
-        <a href={waLink({ nombre: rep.nombre, telefono: rep.telefono, zona_nivel: "barrio" }, listingId)} target="_blank" rel="noopener noreferrer" onClick={onContactWa}
+        <a href={waLink({ nombre: rep.nombre, telefono: rep.telefono, zona_nivel: "barrio" }, listingId)} target="_blank" rel="noopener noreferrer" onClick={() => onContactWa()}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: "#0F8A4F" }}>
           <Phone className="h-4 w-4" /> {en ? "Contact" : "Contactar"}
         </a>
@@ -1560,7 +1561,7 @@ function DirectoDuenoCard({ directo, listingId }: { directo: ApiListingDirecto; 
 
 /** Bloque 2 (barrio): tarjeta más pequeña, debajo de la de comuna. Contactar +
  *  Agendar (botón chico y discreto — secundario frente al de comuna). */
-function RealtorSecondaryCard({ listingId, agente, onSchedule, onContactWa }: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void }) {
+function RealtorSecondaryCard({ listingId, agente, onSchedule, onContactWa }: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   const perfilHref = agentePerfilHref(agente, listingId);
   return (
     <div className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
@@ -1582,7 +1583,7 @@ function RealtorSecondaryCard({ listingId, agente, onSchedule, onContactWa }: { 
           className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition hover:bg-black/[0.04]" style={{ border: "0.5px solid #E5E0D5", color: "#5B5F5C" }}>
           <Calendar className="h-3.5 w-3.5" /> Agendar
         </button>
-        <a href={waLink(agente, listingId)} target="_blank" rel="noopener noreferrer" onClick={onContactWa}
+        <a href={waLink(agente, listingId)} target="_blank" rel="noopener noreferrer" onClick={() => onContactWa(agente.zona_nivel as "barrio" | "comuna", agente.id)}
           className="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition hover:opacity-85" style={{ border: "1px solid #0F8A4F", color: "#0A5C36" }}>
           Contactar
         </a>
@@ -1596,7 +1597,7 @@ function RealtorSecondaryCard({ listingId, agente, onSchedule, onContactWa }: { 
  *  registrado" en anuncios importados. */
 function RealtorColumn({
   listingId, agentes, waUrl, onSchedule, onContactWa, importado = false, onAgenteInfo,
-}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: () => void;
+}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void;
      importado?: boolean; onAgenteInfo?: () => void }) {
   // 1) Dueño directo (sin realtor) — gana sobre todo, sin X.
   if (agentes?.directo) return <DirectoDuenoCard directo={agentes.directo} listingId={listingId} />;
@@ -1761,22 +1762,96 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       : null;
 
   const waText = encodeURIComponent(
-    `Hola, me interesa este inmueble en ${listing?.barrio_nombre ?? "Medellín"} por ${formatPrice(listing?.precio_cop)}. ID: ${listingId}`,
+    `Hola, me interesa este inmueble en ${listing?.barrio_nombre ?? "Medellín"} por ${formatPrice(listing?.precio_cop)}. ID: ${listingId} ${window.location.origin}/map?listing=${listingId}`,
   );
   const waUrl = `https://wa.me/+573122502394?text=${waText}`;
 
   // Lead (capa 4): click a "Contactar" (WhatsApp al agente) = el realtor recibe
   // un lead. event_type='listing_contact_wa' (no _click → va a Lead, no Intención).
-  const onContactWa = () => track("listing_contact_wa", {
-    entity_type: "listing", entity_id: listing?.url ?? undefined,
-    barrio_id: listing?.barrio_id ?? undefined,
-    metadata: { tipo_inmueble: listing?.tipo_inmueble ?? null, operacion: listing?.tipo_operacion ?? null },
-  });
+  const onContactWa = (zona?: "barrio" | "comuna", agentId?: string | null) => {
+    track("listing_contact_wa", {
+      entity_type: "listing", entity_id: listing?.url ?? undefined,
+      barrio_id: listing?.barrio_id ?? undefined,
+      metadata: { tipo_inmueble: listing?.tipo_inmueble ?? null, operacion: listing?.tipo_operacion ?? null },
+    });
+    // Conteo por agente para el reporte mensual (el servidor resuelve el agente).
+    if (zona && listingId != null) {
+      apiFetch(API_ENDPOINTS.listingAgenteClick(listingId), {
+        method: "POST", body: JSON.stringify({ zona_nivel: zona, agent_id: agentId ?? undefined }),
+      }).catch(() => {});
+    }
+  };
 
   function handleShare() {
     const url = `${window.location.origin}/map?listing=${listingId}`;
     void copyText(url).then((ok) => (ok ? toast.success("Link copiado ✅") : toast.error("No se pudo copiar el link")));
   }
+
+  // Barra de contacto FIJA inferior en móvil (siempre visible, sin scroll): Llamar +
+  // Mensaje. Mismo destino y atribución que la tarjeta del cuerpo (RealtorColumn):
+  // dueño directo → representante → agente de zona (comuna→barrio) → línea central.
+  const telNorm = (t?: string | null) => {
+    const d = (t ?? "").replace(/\D/g, "");
+    return d.startsWith("57") ? d : `57${d}`;
+  };
+  const onContactCall = () => track("listing_contact_call", {
+    entity_type: "listing", entity_id: listing?.url ?? undefined,
+    barrio_id: listing?.barrio_id ?? undefined,
+    metadata: { tipo_inmueble: listing?.tipo_inmueble ?? null, operacion: listing?.tipo_operacion ?? null },
+  });
+  const contacto = (() => {
+    const directo = agentes?.directo ?? null;
+    const zona = agentes?.comuna ?? agentes?.barrio ?? null;  // comuna tiene prioridad
+    const msg = (ID: number | null | undefined) => `Hola, me interesa este inmueble (ID: ${ID}).`;
+    if (directo) {
+      const num = telNorm(directo.telefono);
+      return {
+        call: directo.telefono ? `tel:${directo.telefono}` : "tel:+573122502394",
+        wa: directo.telefono ? `https://wa.me/+${num}?text=${encodeURIComponent(msg(listingId))}` : waUrl,
+        onWa: () => onContactWa(),  // dueño: no es agente de zona, sin atribución
+      };
+    }
+    if (rep) {
+      return {
+        call: `tel:+${telNorm(rep.telefono)}`,
+        wa: listingId != null ? waLink({ nombre: rep.nombre, telefono: rep.telefono, zona_nivel: "barrio" }, listingId) : waUrl,
+        onWa: () => onContactWa(),  // representante del anuncio: sin atribución de zona
+      };
+    }
+    if (zona) {
+      return {
+        call: `tel:+${telNorm(zona.telefono)}`,
+        wa: listingId != null ? waLink(zona, listingId) : waUrl,
+        onWa: () => onContactWa(zona.zona_nivel as "barrio" | "comuna", zona.id),  // atribución al agente de zona (reporte mensual)
+      };
+    }
+    return { call: "tel:+573122502394", wa: waUrl, onWa: () => onContactWa() };
+  })();
+  const mobileContactBar = listing ? (
+    <div
+      className="flex shrink-0 items-stretch gap-2.5 border-t px-4 pt-3"
+      style={{ borderColor: "#E5E0D5", background: "#FFFFFF", paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}
+    >
+      <a
+        href={contacto.call}
+        onClick={onContactCall}
+        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-bold transition active:scale-[0.98]"
+        style={{ border: "1.5px solid #0F8A4F", color: "#0A5C36", background: "#FFFFFF" }}
+      >
+        <Phone className="h-[18px] w-[18px]" /> {lang === "en" ? "Call agent" : "Llamar agente"}
+      </a>
+      <a
+        href={contacto.wa}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={contacto.onWa}
+        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-bold text-white transition active:scale-[0.98]"
+        style={{ background: "#0F8A4F" }}
+      >
+        <MessageCircle className="h-[18px] w-[18px]" /> {lang === "en" ? "Message" : "Mensaje"}
+      </a>
+    </div>
+  ) : null;
 
   // ─── Reusable fragments ────────────────────────────────────────────────────
 
@@ -2354,6 +2429,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                     )}
                   </div>
                 </div>
+                {mobileContactBar}
               </motion.div>
             </>
           )}

@@ -581,7 +581,7 @@ async def cerrar_listing(
                 raise HTTPException(status_code=400, detail="La matrícula inmobiliaria es obligatoria para reportar el cierre")
 
             await conn.execute(
-                "UPDATE listing SET estado = 'cerrado', "
+                "UPDATE listing SET estado = 'cerrado', motivo_cierre = 'vendida', "
                 "matricula_inmobiliaria = COALESCE($2, matricula_inmobiliaria), "
                 "cedula_catastral = COALESCE($3, cedula_catastral), "
                 "updated_at = NOW() WHERE id = $1",
@@ -679,6 +679,63 @@ async def eliminar_listing(
     if not row:
         raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
     return None
+
+
+class BajarListingRequest(BaseModel):
+    motivo: str = Field("bajada", pattern="^(bajada)$")  # 'vendida' va por /cerrar (exige precio+matrícula)
+
+
+@router.post("/listings/{listing_id}/bajar")
+async def bajar_listing(
+    listing_id: str,
+    req: BajarListingRequest,
+    user: dict = Depends(get_current_user),
+    pool=Depends(get_pool),
+):
+    """Da de baja un listing propio SIN venta ("la bajé"): pasa a cerrado con
+    motivo_cierre='bajada'. No graba propiedad_evento (no hubo cierre), así no
+    contamina los comparables. La respuesta "vendí" usa /cerrar."""
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            lst = await conn.fetchrow(
+                "SELECT estado::text AS estado FROM listing WHERE id = $1 AND agent_id = $2 FOR UPDATE",
+                listing_id, agent.id,
+            )
+            if not lst:
+                raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+            if "cerrado" not in TRANSICIONES_VALIDAS.get(lst["estado"], frozenset()):
+                raise HTTPException(status_code=409, detail=f"No se puede dar de baja desde '{lst['estado']}'")
+            await conn.execute(
+                "UPDATE listing SET estado = 'cerrado', motivo_cierre = 'bajada', updated_at = NOW() WHERE id = $1",
+                listing_id,
+            )
+    await ghl_client.sync_listing(listing_id)
+    return {"id": listing_id, "estado": "cerrado", "motivo_cierre": "bajada"}
+
+
+# Clics en "Contactar" por mes (reporte mensual): base para el panel y el email.
+_CLICS_MENSUAL_SQL = """
+    SELECT date_trunc('month', created_at)::date AS mes,
+           count(*)::int AS clics,
+           count(*) FILTER (WHERE zona_nivel = 'comuna')::int AS clics_comuna,
+           count(*) FILTER (WHERE zona_nivel = 'barrio')::int AS clics_barrio
+    FROM agent_contact_click
+    WHERE agent_id = $1 AND created_at >= date_trunc('month', NOW()) - make_interval(months => $2 - 1)
+    GROUP BY 1 ORDER BY 1 DESC
+"""
+
+
+@router.get("/contactos-mensuales")
+async def contactos_mensuales(
+    meses: int = Query(6, ge=1, le=24),
+    user: dict = Depends(get_current_user),
+    pool=Depends(get_pool),
+):
+    """Clics en el botón de contacto del agente, agregados por mes."""
+    agent = await _agent_del_usuario(user, pool)
+    rows = await pool.fetch(_CLICS_MENSUAL_SQL, agent.id, meses)
+    return [dict(r) for r in rows]
 
 
 # Comparables de CIERRE: NO expone matrícula / dirección / agente / listing_id de
