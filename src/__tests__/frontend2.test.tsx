@@ -118,7 +118,9 @@ describe("original listing link", () => {
   it("is wired in drawer, route page, popups and cards", () => {
     // El mini popup (listing-popup/ListingPopup) ya NO lo lleva: su footer se quitó y un
     // click abre el detalle completo (drawer), que sí tiene el enlace original.
-    for (const f of ["components/ListingDrawer.tsx", "routes/listing.$id.tsx", "components/ListingMiniPopup.tsx", "components/MLSPanel.tsx"])
+    // La tarjeta de la lista (MLSPanel) tampoco desde 8592705 (card estilo Zillow con fila
+    // de CTA); el enlace al aviso original sigue en el detalle.
+    for (const f of ["components/ListingDrawer.tsx", "routes/listing.$id.tsx", "components/ListingMiniPopup.tsx"])
       expect(src(f)).toContain("OriginalListingLink");
   });
 });
@@ -199,7 +201,8 @@ describe("admin panel gate never renders blank", () => {
     expect(adminGateErrorKind("Error 500")).toBe("other");
   });
   it("panel renders an alert instead of null on error and requires a token in beforeLoad", () => {
-    const m = src("routes/panel-x9k2/index.tsx");
+    // La consola se mudó a /consola (panel-x9k2 quedó como redirect).
+    const m = src("routes/consola/index.tsx");
     expect(m).not.toContain("return null; // redirigiendo");
     expect(m).toContain('role="alert"');
     expect(m).toContain("!getToken()");
