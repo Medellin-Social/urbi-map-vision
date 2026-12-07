@@ -1156,7 +1156,9 @@ function PlanPanel({ plan, li, setLi, tall }: { plan: FloorPlan; li: number; set
         </div>
       )}
       <div className="flex min-h-0 flex-1 items-center justify-center">
-        <LevelSvg plan={plan} li={li} style={tall ? { maxHeight: "100%", width: "auto", maxWidth: "100%" } : undefined} />
+        {/* En la ficha el plano no pasa de ~460 px de alto (en escritorio la columna es muy
+            ancha y el plano tapaba todo); "Ampliar" lo muestra completo. */}
+        <LevelSvg plan={plan} li={li} style={tall ? { maxHeight: "100%", width: "auto", maxWidth: "100%" } : { maxHeight: 460, width: "auto", maxWidth: "100%" }} />
       </div>
     </div>
   );
@@ -1195,10 +1197,14 @@ export function FloorplanViewer({ c }: { c?: Record<string, unknown> | null }) {
             Ampliar
           </button>
         </div>
+        {/* Estimado: el aviso va ARRIBA del dibujo (si va abajo queda fuera de vista). */}
+        {plan.auto && (
+          <p className="rounded-lg bg-[#FFF8E6] px-3 py-2 text-xs leading-snug text-[#7A5A00]">{note}</p>
+        )}
         <div className="cursor-zoom-in rounded-xl border border-[#E6E6E6] bg-white p-3" onClick={(e) => { if (!(e.target as HTMLElement).closest("[role=tab]")) setFull(true); }}>
           <PlanPanel plan={plan} li={level} setLi={setLi} />
         </div>
-        <p className="text-[11px] text-[#8A8A8A]">{note}</p>
+        {!plan.auto && <p className="text-[11px] text-[#8A8A8A]">{note}</p>}
       </section>
       {full && (
         <div role="dialog" aria-modal="true" aria-label="Plano ampliado" className="fixed inset-0 z-[1000] flex flex-col bg-white">
@@ -1212,10 +1218,13 @@ export function FloorplanViewer({ c }: { c?: Record<string, unknown> | null }) {
               <svg width="16" height="16" viewBox="0 0 16 16" stroke="#1F1F1F" strokeWidth="1.6" aria-hidden><path d="M3 3l10 10M13 3 3 13" /></svg>
             </button>
           </div>
+          {plan.auto && (
+            <p className="mx-4 mt-3 rounded-lg bg-[#FFF8E6] px-3 py-2 text-xs leading-snug text-[#7A5A00] sm:mx-6">{note}</p>
+          )}
           <div className="flex min-h-0 flex-1 flex-col p-4 sm:p-8">
             <PlanPanel plan={plan} li={level} setLi={setLi} tall />
           </div>
-          <p className="px-4 pb-3 text-center text-[11px] text-[#8A8A8A] sm:px-6">{note}</p>
+          {!plan.auto && <p className="px-4 pb-3 text-center text-[11px] text-[#8A8A8A] sm:px-6">{note}</p>}
         </div>
       )}
     </LookCtx.Provider>

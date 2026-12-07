@@ -31,6 +31,8 @@ import { auth } from "@/lib/auth";
 import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { FloorplanViewer } from "@/components/FloorplanSvg";
+import { readFloorPlan } from "@/lib/floorplan";
+import { formatNumber } from "@/lib/format";
 import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
 import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
 import { toast } from "sonner";
@@ -1955,12 +1957,19 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     </div>
   ) : null;
 
-  // Línea de actividad estilo Zillow: días · vistas · guardados · (velocidad venta = realtor).
-  const activityParts: string[] = [];
+  // Franja de actividad estilo Zillow ("X days on Zillow | Y views | Z saves"): números
+  // grandes, arriba, bajo la dirección. Lo secundario (portales, liquidez) va en texto chico.
+  const stats: { n: string; label: string }[] = [];
   if (listing?.dias_en_mercado != null && listing.dias_en_mercado >= 0)
-    activityParts.push(listing.dias_en_mercado === 0 ? "Publicado hoy" : `${listing.dias_en_mercado} días en el mercado`);
-  if (listing?.vistas) activityParts.push(`${listing.vistas} vistas`);
-  if (listing?.favoritos_count) activityParts.push(`${listing.favoritos_count} guardados`);
+    stats.push(listing.dias_en_mercado === 0
+      ? { n: "Hoy", label: "publicado" }
+      : { n: formatNumber(listing.dias_en_mercado, lang), label: listing.dias_en_mercado === 1 ? "día publicado" : "días publicado" });
+  if (listing) {
+    const v = listing.vistas ?? 0, g = listing.favoritos_count ?? 0;
+    stats.push({ n: formatNumber(v, lang), label: v === 1 ? "vista" : "vistas" });
+    stats.push({ n: formatNumber(g, lang), label: g === 1 ? "guardado" : "guardados" });
+  }
+  const activityParts: string[] = [];
   // #9: agrupamos duplicados cross-portal (cache.py geo+características) → n_duplicados.
   // Dato ya calculado y expuesto, antes sin pintar. Hash perceptual de fotos = diferido.
   if (listing?.n_duplicados != null && listing.n_duplicados > 1)
@@ -1969,8 +1978,44 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   // (score ≥ 65, por encima del promedio); si no, no hacemos la afirmación.
   if (isRealtor && listing?.liquidez_score != null && listing.liquidez_score >= 65)
     activityParts.push(`se vende más rápido que ${Math.round(listing.liquidez_score)}% de la zona`);
-  const activityLine = activityParts.length > 0 ? (
-    <div className="text-xs" style={{ color: "#5B5F5C" }}>{activityParts.join("  ·  ")}</div>
+  const activityLine = stats.length > 0 || activityParts.length > 0 ? (
+    <div className="space-y-1.5" data-testid="listing-activity">
+      {stats.length > 0 && (
+        <div className="flex items-stretch rounded-xl border bg-white" style={{ borderColor: "#E5E0D5" }}>
+          {stats.map((s, i) => (
+            <div key={s.label} className="flex flex-1 flex-col items-center justify-center px-2 py-2.5 text-center"
+                 style={i > 0 ? { borderLeft: "0.5px solid #E5E0D5" } : undefined}>
+              <span className="text-lg font-bold leading-none tabular-nums" style={{ color: "#111418" }}>{s.n}</span>
+              <span className="mt-1 text-[11px] leading-none" style={{ color: "#5B5F5C" }}>{s.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {activityParts.length > 0 && (
+        <div className="text-xs" style={{ color: "#5B5F5C" }}>{activityParts.join("  ·  ")}</div>
+      )}
+    </div>
+  ) : null;
+
+  // Plano arriba (estilo Zillow: el plano es parte de lo primero que se ve) + ancla para
+  // el botón "Plano" de la galería.
+  const tienePlano = !!readFloorPlan(listing?.caracteristicas);
+  const planoSection = listing && tienePlano ? (
+    <div id="listing-plano" style={{ scrollMarginTop: 12 }}>
+      <FloorplanViewer c={listing.caracteristicas} />
+    </div>
+  ) : null;
+  const verPlanoButton = tienePlano ? (
+    <button
+      type="button"
+      onClick={() => document.getElementById("listing-plano")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#111418] shadow-md transition hover:bg-white"
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+        <rect x="1.5" y="1.5" width="13" height="13" rx="1" /><path d="M1.5 8h6M7.5 8v6.5M7.5 4.5V8M11 8h3.5" />
+      </svg>
+      {lang === "en" ? "Floor plan" : "Plano"}
+    </button>
   ) : null;
 
   // Favorito arriba, junto al precio — grande y visible sin scroll (antes vivía
@@ -2090,8 +2135,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       {/* Ficha del inmueble — caracteristicas ricas (solo listings propios) */}
       <FichaCaracteristicas c={listing.caracteristicas} />
 
-      {/* Plano esquemático editable (si el realtor lo publicó) */}
-      <FloorplanViewer c={listing.caracteristicas} />
+      {/* El plano ya no va aquí: subió a planoSection (bajo la descripción). */}
 
       {/* Qué tiene — amenidades */}
       {listing.amenidades && listing.amenidades.length > 0 && (
@@ -2372,7 +2416,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                   </button>
                 </div>
                 <div className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain" }}>
-                  <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} />
+                  <div className="relative">
+                    <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} />
+                    {verPlanoButton}
+                  </div>
                   <div className="space-y-5 px-5 py-5">
                     {isLoading && loadingSpinner}
                     {listing && (
@@ -2409,10 +2456,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                             </div>
                           )}
                         </div>
+                        {activityLine}
                         {descriptionBlock}
                         {specsInline}
+                        {planoSection}
                         {factsTable}
-                        {activityLine}
                         <RealtorColumn
                           listingId={listing.id}
                           agentes={agentes}
@@ -2505,10 +2553,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
               )}
             </div>
           </div>
+          {activityLine}
           {descriptionBlock}
+          {planoSection}
           {factsTable}
           {tourSection}
-          {activityLine}
           {analysisContent}
           {similaresSection}
           {ctaButtons}
@@ -2569,7 +2618,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
               {/* Body: galería full-width arriba, luego 2 columnas (Zillow) */}
               <div className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain" }}>
-                <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} height={420} />
+                <div className="relative">
+                  <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} height={420} />
+                  {verPlanoButton}
+                </div>
                 <div className="flex items-start">
                   {/* Columna 1 — información */}
                   <div className="flex-1" style={{ borderRight: "0.5px solid #E5E0D5" }}>
