@@ -16,6 +16,11 @@ Uso:
   python3 scripts/floorplan_backfill.py                 # dry-run: cuenta y muestra
   python3 scripts/floorplan_backfill.py --apply         # escribe
   DATABASE_URL=... python3 scripts/floorplan_backfill.py --apply
+
+Flujo con revisión (PROD): generar → revisar en local → subir EXACTAMENTE lo revisado.
+  python3 scripts/floorplan_backfill.py --out planes.json            # no escribe
+  npx tsx scripts/floorplan_review.tsx planes.json revision.html      # galería local
+  python3 scripts/floorplan_backfill.py --from planes.json --apply   # sube el archivo
 """
 import argparse
 import asyncio
@@ -71,21 +76,35 @@ async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="escribir (por defecto solo muestra)")
     ap.add_argument("--db-url", default=os.environ.get("DATABASE_URL"))
+    ap.add_argument("--out", help="guarda listings + planos generados en este JSON (no escribe en la DB)")
+    ap.add_argument("--from", dest="src", help="sube los planos de este JSON ya revisado (en vez de generar)")
     a = ap.parse_args()
     if not a.db_url:
         sys.exit("Falta DATABASE_URL")
     host = a.db_url.split("@")[-1].split("/")[0]
     conn = await asyncpg.connect(a.db_url)
     try:
-        rows = [dict(r) for r in await conn.fetch(SELECT_SQL, list(SIN_PLANO))]
-        print(f"DB {host} · listings activos sin plano: {len(rows)}")
+        if a.src:
+            data = json.loads(Path(a.src).read_text(encoding="utf-8"))
+            if data.get("host") != host:
+                sys.exit(f"El archivo se generó contra {data.get('host')}, no contra {host}. No se sube.")
+            rows, planes = data["rows"], data["planes"]
+            print(f"DB {host} · planos revisados en {a.src}: {len(rows)}")
+        else:
+            rows = [dict(r) for r in await conn.fetch(SELECT_SQL, list(SIN_PLANO))]
+            print(f"DB {host} · listings activos sin plano: {len(rows)}")
         for r in rows[:15]:
             print(f"  {r['id']}  {str(r['tipo']):<12} {r['area']:>6.0f} m²  {r['hab']} alc  {r['banos']} b  niveles={r['niveles']}")
         if len(rows) > 15:
             print(f"  … y {len(rows) - 15} más")
         if not rows:
             return
-        planes = generar(rows)
+        if not a.src:
+            planes = generar(rows)
+        if a.out:
+            Path(a.out).write_text(json.dumps({"host": host, "rows": rows, "planes": planes}, ensure_ascii=False), encoding="utf-8")
+            print(f"\nGuardado para revisión: {a.out} (no se escribió nada en la DB).")
+            return
         if not a.apply:
             print("\nDry-run: no se escribió nada. Repite con --apply para guardar.")
             return

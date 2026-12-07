@@ -5,8 +5,29 @@ import { useState } from "react";
 import { FloorplanEditorModal } from "@/components/FloorplanEditor";
 import { FloorplanViewer, FloorplanSvg } from "@/components/FloorplanSvg";
 import { seedFromListing, type FloorPlan } from "@/lib/floorplan";
+import { useQueryClient } from "@tanstack/react-query";
+import { ListingPopup } from "@/components/listing-popup/ListingPopup";
+import type { ApiListing } from "@/lib/adapters";
 
 export const Route = createFileRoute("/dev/floorplan")({ component: DevFloorplan });
+
+// Pop-up REAL del mapa con un listing de mentira: el detalle se siembra en el caché de
+// react-query (misma key que usa el pop-up) → no pega a la API.
+const PREVIEW_ID = -999001;
+function PopupPreview({ plan, area, beds, baths, tipo, onClose }: {
+  plan: FloorPlan; area: number; beds: number; baths: number; tipo: string; onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const listing = {
+    id: PREVIEW_ID, tipo_operacion: "venta", tipo_inmueble: tipo, precio_cop: 480_000_000, area_m2: area,
+    habitaciones: beds, banos: baths, barrio_nombre: "PERPETUO SOCORRO", municipio: "MEDELLIN", fuente: "propio",
+  } as unknown as ApiListing;
+  useState(() => qc.setQueryData(["listing-drawer", PREVIEW_ID], {   // una vez, antes de montar el pop-up
+    ...listing, barrio_display: "Perpetuo Socorro", municipio_display: "Medellín", fotos: [],
+    caracteristicas: { floorplan: { ...plan, auto: true } },
+  }));
+  return <ListingPopup listing={listing} onClose={onClose} onViewMore={onClose} />;
+}
 
 const PRESETS = [
   { l: "Apto 60 m² · 2 alc · 1 baño", a: 60, b: 2, ba: 1, t: "apartamento", n: 1 },
@@ -25,6 +46,7 @@ function DevFloorplan() {
   const [niveles, setNiveles] = useState(2);
   const [plan, setPlan] = useState<FloorPlan>(() => seedFromListing(155, 3, 4, { tipo: "casa", niveles: 2 }));
   const [edit, setEdit] = useState(false);
+  const [popup, setPopup] = useState(false);
 
   if (!import.meta.env.DEV) return <div className="p-8 text-sm">Solo disponible en desarrollo.</div>;
 
@@ -57,6 +79,7 @@ function DevFloorplan() {
         <label className="text-xs font-medium text-muted-foreground">Niveles<br /><input type="number" min={1} max={3} value={niveles} onChange={(e) => setNiveles(+e.target.value)} className={inp} /></label>
         <button onClick={() => gen()} className={`${btn} bg-slate-600`}>Generar plano</button>
         <button onClick={() => setEdit(true)} className={`${btn} bg-emerald-600`}>Editar planta</button>
+        <button onClick={() => setPopup(true)} className={`${btn} bg-amber-600`} data-testid="ver-popup">Ver pop-up del mapa</button>
       </div>
 
       <div className="space-y-6">
@@ -71,6 +94,7 @@ function DevFloorplan() {
       </div>
 
       {edit && <FloorplanEditorModal initial={plan} area={area} onSave={setPlan} onClose={() => setEdit(false)} />}
+      {popup && <PopupPreview plan={plan} area={area} beds={beds} baths={baths} tipo={tipo} onClose={() => setPopup(false)} />}
     </div>
   );
 }

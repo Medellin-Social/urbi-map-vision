@@ -2417,6 +2417,12 @@ export const PHRASES: Array<[string, string]> = [
   ["En carro, hora pico", "By car, rush hour"],
   ["Temperatura del mercado", "Market temperature"],
   ["Valor de mercado estimado", "Estimated market value"],
+  // Plano estimado (dashboard del realtor)
+  ["Lo armamos automáticamente con los datos del aviso y se ve como", "We built it automatically from the listing details and it shows as"],
+  ["\"distribución estimada\"", "\"estimated layout\""],
+  [". Revísalo: si está bien, confírmalo; si no, ajústalo.", ". Review it: if it's right, confirm it; if not, adjust it."],
+  ["Está bien así", "Looks good"],
+  ["No se pudieron cargar las opciones.", "Couldn't load the options."],
   ["Rango estimado del barrio", "Estimated neighborhood range"],
   ["Renta típica", "Typical rent"],
   // Labels del entorno (Ruido día/Policía/Bomberos/Canchas/Metro/etc.) NO van acá:

@@ -32,6 +32,12 @@ const THEMES: Record<PlanLook, Theme> = {
 const useTheme = () => THEMES[useContext(LookCtx)];
 // Muebles fijos (los que trae la propiedad): lo único que muestra el plano limpio.
 const FIXED = new Set<string>(["kitchen", "laundry", "wet", "powder", "closet", "stairs", "void"]);
+/** Aviso de plano estimado (auto): mismo texto en el pop-up del mapa y en el detalle. */
+export const FLOORPLAN_ESTIMATE_NOTE = {
+  es: "Este plano no es el real: es una estimación hecha con los datos del anuncio y aún no se ha comprobado.",
+  en: "This is not the actual floor plan: it's an estimate based on the listing details and hasn't been verified yet.",
+} as const;
+
 /** ¿El cuarto muestra muebles en el plano limpio? (cocina, baños, lavandería, clóset, escalera) */
 export const hasFixedFurniture = (r: Room) => FIXED.has(kind(r)) && r.t !== "void";
 const dec = (v: number, d = 1) => v.toFixed(d).replace(".", ",");
@@ -1170,7 +1176,7 @@ export function FloorplanViewer({ c }: { c?: Record<string, unknown> | null }) {
   if (!plan) return null;
   const level = Math.min(li, plan.levels.length - 1);
   const note = plan.auto
-    ? "Distribución estimada a partir de los datos del anuncio (área, alcobas, baños). La distribución real puede ser distinta."
+    ? FLOORPLAN_ESTIMATE_NOTE.es
     : "Plano ilustrativo · medidas aproximadas, no es un plano oficial.";
   const badge = plan.auto && (
     <span className="ml-2 inline-flex items-center rounded-full bg-[#FFF3D6] px-2 py-0.5 align-middle text-[10px] font-semibold text-[#7A5A00]">Estimado</span>
