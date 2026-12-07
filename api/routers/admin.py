@@ -1250,6 +1250,15 @@ async def afiliados_comisiones(admin: dict = Depends(require_admin)):
     ]
 
 
+@router.get("/embajadores/assurance")
+async def embajadores_assurance(admin: dict = Depends(require_admin)):
+    """Dashboard de assurance (doc p11): cada embajador con su estado de calificación
+    (roles, score, clearance, lifecycle, requisitos). Representación del modelo del doc;
+    hoy auto-'cleared' para test — el enforcement real queda para después."""
+    from api.services import embajador_assurance_service
+    return await embajador_assurance_service.listar_assurance(get_pool())
+
+
 @router.get("/embajadores/comisiones")
 async def embajadores_comisiones(admin: dict = Depends(require_admin)):
     """Worklist de pago de embajadores: cada embajador con sus ventas DIRECTAS confirmadas
@@ -1596,3 +1605,143 @@ async def link_health_summary(admin: dict = Depends(require_admin)):
         "never_checked": never or 0,
         "pending_review": pending or 0,
     }
+
+
+# ── Step-up unlock (capa de entrada a la consola) ─────────────────────────────
+# El gate duro de la API es require_admin (allowlist + JWT + email verificado), más
+# las capas opcionales por env (ADMIN_ALLOWED_IPS, ADMIN_REQUIRE_DB_ROLE). Esto es
+# un step-up EN LA ENTRADA: aunque un atacante tenga una sesión viva (laptop abierta),
+# no pasa el lock sin la contraseña del admin Y una frase de acceso (ADMIN_PANEL_PASSPHRASE,
+# un secreto distinto a la contraseña de login = segundo factor "algo que sabes").
+# Verificado server-side, rate-limited y auditado (éxito y fallo). NO es un gate de API
+# por endpoint — es la cerradura de la puerta de la consola.
+
+UNLOCK_TTL_SECONDS = 20 * 60  # la consola se re-bloquea tras 20 min de inactividad
+
+
+class UnlockIn(BaseModel):
+    password: str
+    passphrase: Optional[str] = None
+
+
+@router.get("/unlock-config")
+async def unlock_config(admin: dict = Depends(require_admin)):
+    """Qué factores exige el candado, para que el lock muestre solo los campos reales.
+    El admin de Google/magic-link puede no tener contraseña — en ese caso NO se exige,
+    o quedaríamos fuera de nuestra propia consola (no hay otra ruta de entrada)."""
+    pool = get_pool()
+    has_pw = await pool.fetchval("SELECT password_hash IS NOT NULL FROM usuarios WHERE id = $1", admin["id"])
+    return {
+        "password_required": bool(has_pw),
+        "passphrase_required": bool(os.getenv("ADMIN_PANEL_PASSPHRASE", "").strip()),
+        "ttl_seconds": UNLOCK_TTL_SECONDS,
+    }
+
+
+@router.post("/unlock")
+@limiter.limit("5/minute")
+async def unlock_panel(request: Request, body: UnlockIn = Body(...), admin: dict = Depends(require_admin)):
+    """Desbloqueo de la consola: exige los factores que EXISTEN — contraseña (si la
+    cuenta tiene) y frase de acceso (si está configurada). Si no hay ninguno, la sesión
+    de admin basta: nunca nos deja fuera de la consola (fail-open solo al admin ya autenticado)."""
+    import hmac
+    pool = get_pool()
+    passphrase_env = os.getenv("ADMIN_PANEL_PASSPHRASE", "").strip()
+    has_pw = await pool.fetchval("SELECT password_hash IS NOT NULL FROM usuarios WHERE id = $1", admin["id"])
+    try:
+        if has_pw:
+            await _verify_admin_password(pool, admin, body.password)
+        if passphrase_env:
+            given = (body.passphrase or "").strip()
+            if not given or not hmac.compare_digest(given, passphrase_env):
+                raise HTTPException(status_code=403, detail="Frase de acceso incorrecta")
+    except HTTPException:
+        await _audit(pool, admin, "unlock_fallido", "consola", None, None, request)
+        raise
+    await _audit(pool, admin, "unlock", "consola", None, None, request)
+    return {"ok": True, "ttl_seconds": UNLOCK_TTL_SECONDS}
+
+
+# ── Embajadores & Afiliados: gestión (listar, ver info, activar/desactivar) ───
+# Hoy ambos se auto-aprueban al aplicar (first-come). Esto NO es una cola de
+# aprobación — es gestión: revisar toda su info y activar/desactivar su cuenta.
+
+class ToggleActivoIn(BaseModel):
+    activo: bool
+    password: str  # re-auth: activar/desactivar es un cambio de privilegio
+
+
+@router.get("/embajadores")
+async def listar_embajadores(admin: dict = Depends(require_admin)):
+    """Todos los embajadores con su info, estado y ventas confirmadas."""
+    pool = get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT e.id, e.codigo, e.barrio_id, INITCAP(LOWER(b.nombre)) AS barrio,
+               e.activo, e.verificado, e.comision_pct,
+               e.total_referidos, e.total_ganado_usd, e.created_at,
+               u.nombre, u.email,
+               count(c.id) FILTER (WHERE c.estado = 'pagado')     AS ventas_pagadas,
+               count(c.id) FILTER (WHERE c.estado = 'pendiente')  AS ventas_pendientes
+        FROM public.embajadores e
+        JOIN usuarios u ON u.id = e.usuario_id
+        LEFT JOIN raw.barrios b ON b.id = e.barrio_id
+        LEFT JOIN public.embajador_comision c ON c.embajador_id = e.id
+        GROUP BY e.id, e.codigo, e.barrio_id, b.nombre, e.activo, e.verificado,
+                 e.comision_pct, e.total_referidos, e.total_ganado_usd, e.created_at,
+                 u.nombre, u.email
+        ORDER BY e.activo DESC, e.created_at DESC
+        """
+    )
+    return [dict(r) for r in rows]
+
+
+@router.patch("/embajadores/{embajador_id}")
+@limiter.limit("30/minute")
+async def toggle_embajador(request: Request, embajador_id: int, body: ToggleActivoIn = Body(...),
+                            admin: dict = Depends(require_admin)):
+    pool = get_pool()
+    await _verify_admin_password(pool, admin, body.password)
+    updated = await pool.fetchval(
+        "UPDATE public.embajadores SET activo = $1 WHERE id = $2 RETURNING id", body.activo, embajador_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Embajador no encontrado")
+    await _audit(pool, admin, "embajador_activo" if body.activo else "embajador_inactivo",
+                 "embajador", str(embajador_id), {"activo": body.activo}, request)
+    return {"ok": True, "activo": body.activo}
+
+
+@router.get("/afiliados")
+async def listar_afiliados(admin: dict = Depends(require_admin)):
+    """Todos los afiliados con su info, estado y referidos confirmados."""
+    pool = get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT a.id, a.codigo_referido, a.comision_pct, a.total_referidos,
+               a.activo, a.created_at, u.nombre, u.email,
+               count(r.id) FILTER (WHERE r.estado = 'pagado')     AS ventas_pagadas,
+               count(r.id) FILTER (WHERE r.estado = 'pendiente')  AS referidos_pendientes
+        FROM public.afiliados a
+        JOIN usuarios u ON u.id = a.usuario_id
+        LEFT JOIN public.afiliado_referido r ON r.afiliado_id = a.id
+        GROUP BY a.id, a.codigo_referido, a.comision_pct, a.total_referidos,
+                 a.activo, a.created_at, u.nombre, u.email
+        ORDER BY a.activo DESC, a.created_at DESC
+        """
+    )
+    return [dict(r) for r in rows]
+
+
+@router.patch("/afiliados/{afiliado_id}")
+@limiter.limit("30/minute")
+async def toggle_afiliado(request: Request, afiliado_id: int, body: ToggleActivoIn = Body(...),
+                           admin: dict = Depends(require_admin)):
+    pool = get_pool()
+    await _verify_admin_password(pool, admin, body.password)
+    updated = await pool.fetchval(
+        "UPDATE public.afiliados SET activo = $1 WHERE id = $2 RETURNING id", body.activo, afiliado_id)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Afiliado no encontrado")
+    await _audit(pool, admin, "afiliado_activo" if body.activo else "afiliado_inactivo",
+                 "afiliado", str(afiliado_id), {"activo": body.activo}, request)
+    return {"ok": True, "activo": body.activo}

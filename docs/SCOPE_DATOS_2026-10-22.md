@@ -212,6 +212,6 @@ curl -s "$API/listings/$ID" | jq '.precio_historia|length'   # cobertura histori
 
 Para lo que necesita DB directa (frescura cron, muertos, cobertura foto por fuente):
 ```bash
-psql "postgresql://urbidata:urbidata007@yamabiko.proxy.rlwy.net:10109/urbidata" \
+psql "$DATABASE_URL" \
   -f scripts/healthcheck_prod.sql
 ```

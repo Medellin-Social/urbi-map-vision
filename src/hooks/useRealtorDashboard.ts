@@ -210,6 +210,19 @@ export function useEditarListing() {
   });
 }
 
+export function useBajarListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (listingId: string) => realtorApi.bajarListing(listingId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
+      qc.invalidateQueries({ queryKey: ["realtor", "desempeno"] });
+      toast.success("Listo, la propiedad quedó dada de baja.");
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "No se pudo dar de baja"),
+  });
+}
+
 export function useCerrarListing() {
   const qc = useQueryClient();
   return useMutation({

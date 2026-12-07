@@ -29,7 +29,7 @@ import { ComparadorBadge } from "@/components/ComparadorBadge";
 import { RealtorsZonaCarousel } from "@/components/RealtorsZonaCarousel";
 import { MapTourModal } from "@/components/MapTourModal";
 import { useIsMobile, useIsTablet } from "@/hooks/use-mobile";
-import { List, Map as MapIcon } from "@/lib/icons";
+import { List, Map as MapIcon, ArrowUpDown } from "@/lib/icons";
 import { AnimatePresence } from "framer-motion";
 
 // Heavy panels load on demand (own chunks) instead of inside the map route chunk.
@@ -232,6 +232,9 @@ function MapPageInner() {
   const isTablet = useIsTablet();           // < 1024px (phone + tablet portrait)
   const showSplit = SPLIT_LAYOUT && !isTablet;  // split solo en desktop ≥1024
   const [mobileView, setMobileView] = useState<"map" | "list">("map");
+  // Hoja de orden (sort) móvil — el botón vive junto al toggle Mapa (abajo); la hoja
+  // la renderiza MLSPanel (lee este estado por prop).
+  const [sortOpen, setSortOpen] = useState(false);
 
   // Count active filters for hint banner
   const activeFilterCount = [
@@ -799,7 +802,7 @@ function MapPageInner() {
     <div className="relative h-dvh w-full max-w-full overflow-hidden bg-background">
       <div
         className={showSplit ? "absolute z-0 overflow-hidden" : "absolute inset-0 z-0"}
-        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + 48px)", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
+        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
         data-tour="map-canvas"
       >
         <MapView
@@ -841,7 +844,7 @@ function MapPageInner() {
       {showSplit && (
         <div
           className="absolute left-0 z-10 overflow-hidden"
-          style={{ top: "calc(var(--map-header-h, 53px) + 48px)", bottom: 0, width: "45%", background: "#FAF8F3" }}
+          style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", bottom: 0, width: "45%", background: "#FAF8F3" }}
         >
           <Suspense fallback={null}>
             <MLSPanel
@@ -883,7 +886,7 @@ function MapPageInner() {
       {/* Realtors de la zona (carrusel, esquina sup-derecha): al clickear comuna/barrio
           muestra sus preferidos deslizando uno a uno. Barrio vacío → cae a comuna. */}
       {(mlsBarrio || zonaComunaCd != null) && (
-        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + 56px)" }}>
+        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)" }}>
           <RealtorsZonaCarousel
             barrioId={mlsBarrio?.id ?? null}
             cdComuna={mlsBarrio?.cd_comuna ?? zonaComunaCd ?? null}
@@ -898,7 +901,7 @@ function MapPageInner() {
       {!showSplit && viewLevel === "barrios" && mapView === "zonas" && (
         <button
           onClick={handleBack}
-          className="absolute left-4 top-[calc(var(--map-header-h,53px)+56px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
+          className="absolute left-4 top-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+8px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
             <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -944,7 +947,7 @@ function MapPageInner() {
           onClick={() => restoreSearch(lastSearch)}
           title={describeSearch(lastSearch.filters)}
           style={{
-            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
             zIndex: 24, background: "#FAF8F3", color: "#1e3a5f",
             borderRadius: 999, padding: "6px 16px", fontSize: 12, fontWeight: 600,
             border: "1px solid #1e3a5f", cursor: "pointer", whiteSpace: "nowrap",
@@ -963,7 +966,7 @@ function MapPageInner() {
           onClick={() => { setGlobalSearch(true); setMapView("listings"); }}
           style={{
             // Mobile: the "Tutorial de la página" pill sits on this row (right side) — go one row lower.
-            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
             zIndex: 24, background: "#1e3a5f", color: "#FAF8F3",
             borderRadius: 8, padding: "6px 16px", fontSize: 12, fontWeight: 600,
             border: "none", cursor: "pointer", whiteSpace: "nowrap",
@@ -1014,6 +1017,9 @@ function MapPageInner() {
           onPremiumExpand={setPremiumExpand}
           externalFilters={sharedFilters}
           onClearFilters={handleResetFilters}
+          onSortChange={(orden) => handleFiltersChange({ orden })}
+          sortOpen={sortOpen}
+          onSortOpenChange={setSortOpen}
           activeComuna={activeComuna}
           activeMunicipio={activeMunicipio}
           comunaBarrios={comunaBarriosList}
@@ -1024,18 +1030,32 @@ function MapPageInner() {
         )}
       </AnimatePresence>
 
-      {/* Toggle mapa ⟷ lista (solo móvil, en modo listings) — estilo Zillow */}
+      {/* Toggle mapa ⟷ lista (solo móvil, en modo listings) — estilo Zillow. En la
+          sección de lista, el botón Ordenar va a la DERECHA del botón Mapa. */}
       {isMobile && mapView === "listings" && panelBarrio && (
-        <button
-          onClick={() => setMobileView((v) => { const to = v === "map" ? "list" : "map"; track('mobile_toggle_map_list', { metadata: { to } }); return to; })}
-          data-tour="mobile-toggle-view"
-          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg"
-          style={{ bottom: 24, background: "#111418" }}
-        >
-          {mobileView === "map"
-            ? (<><List size={16} /> Lista</>)
-            : (<><MapIcon size={16} /> Mapa</>)}
-        </button>
+        <div className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2" style={{ bottom: 24 }}>
+          <button
+            onClick={() => setMobileView((v) => { const to = v === "map" ? "list" : "map"; track('mobile_toggle_map_list', { metadata: { to } }); return to; })}
+            data-tour="mobile-toggle-view"
+            className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg"
+            style={{ background: "#111418" }}
+          >
+            {mobileView === "map"
+              ? (<><List size={16} /> Lista</>)
+              : (<><MapIcon size={16} /> Mapa</>)}
+          </button>
+          {mobileView === "list" && (
+            <button
+              onClick={() => setSortOpen(true)}
+              aria-label="Ordenar resultados"
+              data-tour="mobile-sort"
+              className="flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold shadow-lg"
+              style={{ background: "#FFFFFF", color: "#111418", border: "1px solid #E5E0D5" }}
+            >
+              <ArrowUpDown size={15} /> Ordenar
+            </button>
+          )}
+        </div>
       )}
 
       {/* Mini popup — single click on card or map point */}

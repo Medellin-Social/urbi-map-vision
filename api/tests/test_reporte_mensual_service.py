@@ -25,7 +25,7 @@ class Pool:
         self.deleted += 1
 
 
-M = {"vistas_mapa": 5, "aperturas": 2, "visitas_recibidas": 1, "visitas_respondidas": 1, "visitas_realizadas": 0}
+M = {"vistas_mapa": 5, "aperturas": 2, "visitas_recibidas": 1, "visitas_respondidas": 1, "visitas_realizadas": 0, "clics_contacto": 3}
 CERO = {k: 0 for k in M}
 
 

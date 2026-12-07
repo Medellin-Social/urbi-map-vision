@@ -1,7 +1,7 @@
 import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
 import { observeImpression } from "@/lib/impressions";
 import { seo } from "@/lib/seo";
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, useCallback, useEffect } from 'react'
 import { MapView } from '@/components/MapView'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
@@ -12,7 +12,6 @@ import { useDirectorio } from '@/hooks/useDirectorio'
 import { useNoticias } from '@/hooks/useNoticias'
 import { useEventosSemana } from '@/hooks/useEventosSemana'
 import { HomeTourModal } from '@/components/HomeTourModal'
-import { API_ENDPOINTS } from '@/config/api'
 import { safeHref } from '@/lib/utils'
 import { K as TOKENS } from "@/design/tokens";
 import { CATEGORIA_COLORS, CATEGORIA_EMOJI, categoriaNegocioLabel } from "@/lib/categorias_comunidad";
@@ -47,7 +46,14 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 // Hero (Ken, 21-nov): titular fijo + beneficios rotando con crossfade y zoom lento.
 const IMG_CITY = 'https://images.unsplash.com/photo-1697082390861-9f5186b44431?auto=format&fit=crop&w=1800&q=80'
 const IMG_HOME = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1800&q=80'
-const HERO_IMGS = [IMG_CITY, IMG_HOME]
+
+// Slider del hero (Ken): fotos coloridas con licencia libre (Wikimedia Commons). Créditos en el pie del hero.
+const HERO_SLIDES = [
+  { src: IMG_CITY, pos: 'center 40%', credit: '', href: '' },
+  { src: '/hero/silleta-flores.jpg',        pos: 'center 55%', credit: 'Feria de las Flores — © Iván Erre Jota, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:DESFILE_DE_SILLETEROS_-_2014_-_Flickr_-_%5EIv%C3%A1n_Erre_Jota.jpg' },
+  { src: '/hero/parques-rio-panorama.jpg',  pos: 'center 55%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_57.jpg' },
+  { src: '/hero/parques-rio-luces.jpg',     pos: 'center 60%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_52.jpg' },
+]
 const BENEFITS: { es: string; en: string; img: number }[] = [
   { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city', img: 0 },
   { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd', img: 0 },
@@ -82,6 +88,13 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
     return () => window.clearInterval(id)
   }, [reduced])
   const b = BENEFITS[i]
+  // Slider de fotos (Ken): rota cada 6 s con crossfade mientras el beneficio es de "eventos/ciudad" (img 0).
+  const [slide, setSlide] = useState(0)
+  useEffect(() => {
+    if (reduced) return
+    const id = window.setInterval(() => setSlide((n) => (n + 1) % HERO_SLIDES.length), 6000)
+    return () => window.clearInterval(id)
+  }, [reduced])
   const bullets = [
     { icon: '🎉', label: t('Eventos', 'Events'), href: '#eventos' },
     { icon: '🏡', label: t('Inmuebles', 'Real estate'), href: '/real-estate' },
@@ -102,12 +115,16 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
         minHeight: isMobile ? 520 : 600, display: 'flex', alignItems: 'flex-end', background: K.ink,
         boxShadow: '0 20px 60px rgba(17,20,24,.22)',
       }}>
-        {HERO_IMGS.map((src, n) => (
-          <div key={src} className="hero-bg" aria-hidden style={{
-            position: 'absolute', inset: 0, opacity: b.img === n ? 1 : 0,
-            backgroundImage: `url('${src}')`, backgroundSize: 'cover', backgroundPosition: 'center 40%',
+        {HERO_SLIDES.map((sl, k) => (
+          <div key={sl.src} className="hero-bg" aria-hidden style={{
+            position: 'absolute', inset: 0, opacity: b.img === 0 && k === slide ? 1 : 0,
+            backgroundImage: `url('${sl.src}')`, backgroundSize: 'cover', backgroundPosition: sl.pos,
           }} />
         ))}
+        <div className="hero-bg" aria-hidden style={{
+          position: 'absolute', inset: 0, opacity: b.img === 1 ? 1 : 0,
+          backgroundImage: `url('${IMG_HOME}')`, backgroundSize: 'cover', backgroundPosition: 'center 40%',
+        }} />
         <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(17,20,24,.05) 0%, rgba(17,20,24,.4) 45%, rgba(17,20,24,.9) 100%)' }} />
         <div style={{ display: 'flex', height: 6, position: 'absolute', top: 0, left: 0, right: 0 }} aria-hidden>
           <div style={{ flex: 2, background: K.amarillo }} /><div style={{ flex: 1, background: K.azul }} /><div style={{ flex: 1, background: K.rojo }} />
@@ -135,9 +152,19 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
             <a href="#explorar" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
               {t('Explorá el mapa', 'Explore the map')}
             </a>
-            <a href="#subscribe" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
+            <Link to="/register" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
               {t('Suscribite gratis', 'Subscribe free')}
-            </a>
+            </Link>
+          </div>
+        </div>
+        <div style={{ position: 'absolute', right: isMobile ? 12 : 22, bottom: isMobile ? 10 : 16, zIndex: 2, display: 'flex', alignItems: 'center', gap: 10 }}>
+          {b.img === 0 && HERO_SLIDES[slide].credit && (
+            <a href={HERO_SLIDES[slide].href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, color: 'rgba(255,255,255,.7)', textDecoration: 'none', maxWidth: isMobile ? 150 : 320, textAlign: 'right' }}>{HERO_SLIDES[slide].credit}</a>
+          )}
+          <div style={{ display: 'flex', gap: 6 }}>
+            {HERO_SLIDES.map((sl, k) => (
+              <button key={sl.src} aria-label={`Foto ${k + 1}`} onClick={() => setSlide(k)} style={{ width: 8, height: 8, borderRadius: 99, border: 0, padding: 0, cursor: 'pointer', background: k === slide ? '#fff' : 'rgba(255,255,255,.4)' }} />
+            ))}
           </div>
         </div>
       </div>
@@ -150,31 +177,6 @@ function HomeContent() {
   const isMobile = useIsMobile()
   const t = useT()
   const catLabel = (cat: string) => categoriaNegocioLabel(cat, lang)
-
-  const [nombre, setNombre] = useState('')
-  const [email,  setEmail]  = useState('')
-  const [suscrito, setSuscrito] = useState(false)
-  const [suscribiendo, setSuscribiendo] = useState(false)
-  const [suscribeError, setSuscribeError] = useState(false)
-
-  const handleSuscribirse = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSuscribiendo(true)
-    setSuscribeError(false)
-    try {
-      const res = await fetch(API_ENDPOINTS.suscribirse, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, email, barrio_id: null }),
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      setSuscrito(true)
-    } catch {
-      setSuscribeError(true)
-    } finally {
-      setSuscribiendo(false)
-    }
-  }, [nombre, email])
 
   const navigate = useNavigate()
   // Click en comuna/municipio del mapa → su página de barrio (Ken, 23-oct: el home
@@ -632,45 +634,6 @@ function HomeContent() {
               <img src="/partners/casa-dolce-casa.png" alt="Casa Dolce Casa" style={{ height: 40, width: 'auto' }} />
             </a>
           </div>
-        </div>
-      </section>
-
-      {/* ── SUSCRIPCIÓN ───────────────────────────────── */}
-      <section id="subscribe" className="section-padding" style={{ padding: '0 16px 72px' }}>
-        <div style={{ maxWidth: 1200, margin: '0 auto', background: 'linear-gradient(145deg, #161A17 0%, #111418 55%, #2A1A10 100%)', borderRadius: 22, padding: 'clamp(32px, 5vw, 60px) clamp(20px, 5vw, 52px)', textAlign: 'center', color: '#fff', boxShadow: '0 16px 48px rgba(20,32,29,.28)' }}>
-          <span style={{ fontFamily: K.manrope, fontWeight: 700, letterSpacing: '1.4px', textTransform: 'uppercase', fontSize: '.72rem', background: 'rgba(216,90,48,.22)', border: '1px solid rgba(216,90,48,.4)', color: K.coral, display: 'inline-block', padding: '7px 18px', borderRadius: 999, marginBottom: 20 }}>
-            🎉 {t('Miembros Fundadores · Invitación a la Fiesta', 'Founding Members · Launch Party Invite')}
-          </span>
-          <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.9rem,4.5vw,2.9rem)', margin: '0 0 14px', letterSpacing: '-.5px' }}>
-            {t('Sé Parte del Comienzo', 'Be Part of the Beginning')}
-          </h2>
-          <p style={{ fontFamily: K.manrope, maxWidth: 600, margin: '0 auto 30px', fontSize: '1.02rem', lineHeight: 1.6, color: 'rgba(255,255,255,.76)' }}>
-            {t(
-              'Medellín Social llega barrio por barrio. Suscríbete gratis y recibe lo mejor de tu barrio antes que nadie.',
-              'Medellín Social rolls out barrio by barrio. Subscribe free and get the best of your barrio first.',
-            )}
-          </p>
-          {suscrito ? (
-            <p style={{ fontFamily: K.manrope, fontWeight: 800, fontSize: '1.18rem', color: K.teal }}>
-              🎉 {t('¡Estás en la lista fundadora!', "You're on the founding list!")}
-            </p>
-          ) : (
-            <form onSubmit={handleSuscribirse} style={{ display: 'flex', gap: 10, maxWidth: 560, margin: '0 auto', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <input type="text" required value={nombre} onChange={e => setNombre(e.target.value)} placeholder={t('Tu nombre', 'Your name')} style={{ flex: '1 1 160px', padding: '14px 18px', border: '1px solid rgba(255,255,255,.12)', borderRadius: 11, fontSize: '.96rem', fontFamily: K.manrope, background: 'rgba(255,255,255,.07)', color: '#fff', outline: 'none' }} />
-              <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder={t('Tu correo', 'Your email')} style={{ flex: '1 1 180px', padding: '14px 18px', border: '1px solid rgba(255,255,255,.12)', borderRadius: 11, fontSize: '.96rem', fontFamily: K.manrope, background: 'rgba(255,255,255,.07)', color: '#fff', outline: 'none' }} />
-              <button type="submit" disabled={suscribiendo} style={{ width: '100%', background: K.coral, color: '#fff', border: 'none', fontFamily: K.manrope, fontWeight: 800, padding: '14px 26px', borderRadius: 999, cursor: suscribiendo ? 'default' : 'pointer', fontSize: '.94rem', letterSpacing: '.3px', opacity: suscribiendo ? .7 : 1 }}>
-                {suscribiendo ? t('Enviando...', 'Sending...') : t('Quiero mi Invitación 🎟️', 'Get My Invite 🎟️')}
-              </button>
-              {suscribeError && (
-                <p style={{ width: '100%', margin: 0, fontFamily: K.manrope, fontSize: '.85rem', color: '#ffb4a3' }}>
-                  {t('Algo salió mal. Intenta de nuevo.', 'Something went wrong. Please try again.')}
-                </p>
-              )}
-            </form>
-          )}
-          <p style={{ fontFamily: K.manrope, fontSize: '.8rem', opacity: .55, marginTop: 18 }}>
-            {t('Gratis para siempre. Sin spam.', 'Free forever. No spam.')}
-          </p>
         </div>
       </section>
     </>

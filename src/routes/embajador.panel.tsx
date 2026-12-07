@@ -15,6 +15,17 @@ const K = TOKENS;
 
 type Directo = { nombre: string; estado: string; producto: string | null; fecha: string | null };
 type Override = { producto: string | null; ref: string | null; fecha: string | null };
+type Requisito = { requisito: string; label: string; estado: string };
+type Assessment = {
+  roles: string[];
+  roles_label: string[];
+  qualification_score: number | null;
+  banda: { rating: string; label: string; action: string };
+  clearance_status: string;
+  lifecycle_stage: string;
+  mandatory: { total: number; aceptados: number; pct: number; lista: Requisito[] };
+  nota: string | null;
+} | null;
 type Panel = {
   codigo: string;
   barrio_id: number | null;
@@ -23,6 +34,7 @@ type Panel = {
   activo: boolean;
   directos: { total: number; pendientes: number; pagados: number; lista: Directo[] };
   override: { total: number; lista: Override[] };
+  assessment?: Assessment;
 };
 
 function PanelEmbajador() {
@@ -138,6 +150,38 @@ function PanelEmbajador() {
                   </div>
                 ))}
               </div>
+            )}
+
+            {/* Assurance / Calificación (modelo del doc Ambassador Assurance) */}
+            {data.assessment && (
+              <>
+                <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: "1.2rem", color: K.ink, margin: "28px 0 4px" }}>Tu calificación</h2>
+                <p style={{ fontSize: ".82rem", color: K.muted, margin: "0 0 12px" }}>
+                  Programa de aseguramiento de embajadores. Hoy en modo prueba: tu cuenta se activa automáticamente; la evaluación formal (APQ, puntaje y clearance) llega después.
+                </p>
+                <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "16px 18px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 18, marginBottom: 14 }}>
+                    <div><div style={{ fontSize: ".72rem", color: K.muted, fontWeight: 700, textTransform: "uppercase" }}>Rol</div><div style={{ color: K.ink, fontWeight: 600 }}>{data.assessment.roles_label.join(", ") || "—"}</div></div>
+                    <div><div style={{ fontSize: ".72rem", color: K.muted, fontWeight: 700, textTransform: "uppercase" }}>Puntaje</div><div style={{ color: K.ink, fontWeight: 600 }}>{data.assessment.qualification_score == null ? "Pendiente" : `${data.assessment.qualification_score} · ${data.assessment.banda.label}`}</div></div>
+                    <div><div style={{ fontSize: ".72rem", color: K.muted, fontWeight: 700, textTransform: "uppercase" }}>Clearance</div>
+                      <span style={{ fontSize: ".78rem", fontWeight: 700, padding: "3px 10px", borderRadius: 999, background: data.assessment.clearance_status === "cleared" ? "rgba(29,158,117,.12)" : K.paper, color: data.assessment.clearance_status === "cleared" ? K.teal : K.muted, border: `1px solid ${data.assessment.clearance_status === "cleared" ? "rgba(29,158,117,.3)" : K.line}` }}>
+                        {data.assessment.clearance_status === "cleared" ? "Autorizado (auto · prueba)" : data.assessment.clearance_status}
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: ".78rem", color: K.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 8 }}>
+                    Requisitos obligatorios ({data.assessment.mandatory.aceptados}/{data.assessment.mandatory.total})
+                  </div>
+                  {data.assessment.mandatory.lista.map((r) => (
+                    <div key={r.requisito} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "7px 0", borderTop: `1px solid ${K.line}` }}>
+                      <span style={{ fontSize: ".86rem", color: K.ink }}>{r.label}</span>
+                      <span style={{ fontSize: ".72rem", fontWeight: 700, color: r.estado === "accepted" ? K.teal : K.muted }}>
+                        {r.estado === "accepted" ? "✓ aceptado" : r.estado === "not_submitted" ? "pendiente" : r.estado}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </>
         )}

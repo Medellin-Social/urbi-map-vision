@@ -8,7 +8,8 @@ test.describe("suscriptor", () => {
     const check = await openClean(page, "/");
     await expect(page.locator("h1").first()).toBeVisible();
     await expect(page.locator("#explorar")).toBeVisible();
-    await expect(page.locator("#subscribe")).toBeAttached();
+    // "Suscribite gratis" lleva a crear cuenta (el form "Sé parte del comienzo" se quitó).
+    await expect(page.locator('a[href="/register"]').first()).toBeAttached();
 
     await page.locator('#explorar a[href^="/barrio/"]').first().click();
     await expect(page).toHaveURL(/\/barrio\//);

@@ -1,8 +1,8 @@
 """GHL webhook receiver.
 
 Regla de simetría: cada entrada es la INVERSA de una salida que ya mandamos.
-Implementados: evento, tienda, listing, agent, visita (+ los 3 handlers de pago:
-agent_program, sponsorship, realtor_slot). listing/evento/tienda/agent usan nombres
+Implementados: evento, tienda, listing, agent, visita (+ los handlers de pago:
+agent_program, sponsorship, realtor_slot, listing_featured, plan, suscripcion). listing/evento/tienda/agent usan nombres
 de campo NUESTROS (custom objects + Contact estándar); visita usa la API nativa de
 Calendars/Appointments de GHL — su shape (status/startTime/endpoint) está ASUMIDO
 de la doc pública, pendiente de confirmar contra un appointment real (ver marcador
@@ -675,9 +675,108 @@ async def _pago_sponsorship(payload: dict) -> None:
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
 
 
+async def _pago_listing_featured(payload: dict) -> None:
+    """Pago aprobado (GHL → Stripe) de un INMUEBLE DESTACADO (listing featured).
+
+    Payload: {object_type:"listing_featured", agent_email | agent_id, listing_id,
+    nivel:"barrio"|"comuna", meses (def. 1), pago_ref (id de la orden)}.
+    Idempotente por pago_ref. 409 si no queda cupo de pago en la zona (dinero cobrado
+    sin destacar → acción humana: reembolsar o liberar)."""
+    from api.services.listing_featured_service import FeaturedError, procesar_pago_featured
+
+    props = payload.get("properties") or payload
+    agent_id = props.get("agent_id")
+    email = (props.get("agent_email") or "").strip().lower()
+    listing_id = str(props.get("listing_id") or "").strip()
+    nivel = props.get("nivel")
+    pago_ref = str(props.get("pago_ref") or "").strip()
+    if not pago_ref or pago_ref == "simulado":
+        raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
+    if nivel not in ("barrio", "comuna") or not listing_id or (not agent_id and not email):
+        raise HTTPException(status_code=400, detail="falta nivel, listing_id o agent_id/agent_email")
+    try:
+        meses = max(1, min(12, int(props.get("meses") or 1)))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="meses inválido")
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        if not agent_id:
+            agent_id = await conn.fetchval(
+                "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text = 'activo'", email)
+        if not agent_id:
+            raise HTTPException(status_code=404, detail="agente activo no encontrado")
+    try:
+        r = await procesar_pago_featured(pool, str(agent_id), listing_id, nivel, meses, pago_ref)
+        logger.info("listing_featured pago %s listing=%s nivel=%s agent=%s → %s",
+                    pago_ref, listing_id, nivel, agent_id, r.get("accion"))
+    except FeaturedError as e:
+        logger.error("listing_featured PAGO SIN DESTACAR pago_ref=%s agent=%s listing=%s: %s",
+                     pago_ref, agent_id, listing_id, e)
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+async def _pago_plan(payload: dict) -> None:
+    """Pago aprobado de un plan de /planes (Listing Member, Hot Spot, Deal, Business Pro).
+
+    Payload: {object_type:"plan", producto:"listing_member"|"hot_spot"|"deal"|"business_pro",
+    email | agent_id | tienda_id, meses (def. 1), pago_ref (id de la orden)}.
+    Idempotente por pago_ref. 404 si no hay agente/negocio al cual aplicar el pago
+    (dinero cobrado sin beneficio → acción humana: el admin recibe un email)."""
+    from api.services.planes_pago_service import PlanError, procesar_pago_plan
+
+    props = payload.get("properties") or payload
+    producto = (props.get("producto") or props.get("plan") or "").strip()
+    pago_ref = str(props.get("pago_ref") or "").strip()
+    email = (props.get("email") or props.get("agent_email") or "").strip().lower()
+    if not pago_ref or pago_ref == "simulado":
+        raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
+    if not producto:
+        raise HTTPException(status_code=400, detail="falta producto")
+    try:
+        meses = max(1, min(12, int(props.get("meses") or 1)))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="meses inválido")
+    try:
+        r = await procesar_pago_plan(get_pool(), producto=producto, pago_ref=pago_ref, email=email,
+                                     agent_id=props.get("agent_id"), tienda_id=props.get("tienda_id"),
+                                     meses=meses)
+    except PlanError as e:
+        logger.error("plan PAGO NO APLICADO pago_ref=%s producto=%s email=%s: %s", pago_ref, producto, email, e)
+        if e.status == 404:
+            from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
+            ghl_client.spawn(send_email(
+                ADMIN_EMAIL, f"Pago de {producto} sin aplicar",
+                _wrap(f"<p>Llegó un pago de <b>{esc(producto)}</b> (orden {esc(pago_ref)}, {esc(email)}) "
+                      f"pero no se pudo aplicar: {esc(str(e))}. Revisar y activar a mano o reembolsar.</p>")))
+        raise HTTPException(status_code=e.status, detail=str(e))
+    logger.info("plan pago %s producto=%s → %s", pago_ref, producto, r.get("accion"))
+    if r.get("accion") != "duplicado":
+        from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
+        ghl_client.spawn(send_email(
+            ADMIN_EMAIL, f"Nuevo pago: {producto}",
+            _wrap(f"<p>{esc(email or str(r.get('agent_id') or ''))} pagó <b>{esc(producto)}</b> "
+                  f"({meses} mes(es), orden {esc(pago_ref)}). Activo hasta {esc(r.get('fecha_fin') or '')}.</p>"
+                  + ("<p>Falta publicar el deal ligado a la suscripción "
+                     f"#{esc(str(r.get('suscripcion_id')))}.</p>" if producto == "deal" else ""))))
+        if r.get("agent_id"):
+            ghl_client.spawn(ghl_client.sync_agent_safe(r["agent_id"]))
+
+
+async def _pago_suscripcion(payload: dict) -> None:
+    """Evento de suscripción de usuario (pago/renovación/cancelación) desde GHL.
+    Lógica en suscripciones.procesar_evento_ghl."""
+    from api.routers.suscripciones import procesar_evento_ghl
+
+    r = await procesar_evento_ghl(payload.get("properties") or payload)
+    logger.info("suscripcion GHL → %s", r.get("accion"))
+
+
 _HANDLERS = {
     "agent_program": _pago_agent_program,
     "sponsorship": _pago_sponsorship,
+    "listing_featured": _pago_listing_featured,
+    "plan": _pago_plan,
+    "suscripcion": _pago_suscripcion,
     "listing": _upsert_listing_from_ghl,
     "deal": _upsert_deal_from_ghl,
     "evento": _upsert_evento_from_ghl,

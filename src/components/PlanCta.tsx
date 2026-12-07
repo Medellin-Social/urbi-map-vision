@@ -8,7 +8,7 @@ const base: CSSProperties = {
   textAlign: "center", textDecoration: "none", boxSizing: "border-box",
 };
 
-/** Checkout button; renders a disabled "Próximamente" + contact link when no valid GHL URL. */
+/** Checkout button; renders a disabled "Coming soon" + contact link when no valid GHL URL. */
 export function PlanCta({ plan, label, planLabel, params }: {
   plan: GhlPlan; label: string; planLabel: string; params?: Record<string, string | number>;
 }) {
@@ -17,10 +17,10 @@ export function PlanCta({ plan, label, planLabel, params }: {
       <div data-testid={`plan-coming-soon-${plan}`} style={{ marginBottom: 40 }}>
         <button type="button" disabled aria-disabled="true"
           style={{ ...base, marginBottom: 10, background: K.faint, color: K.muted, cursor: "not-allowed" }}>
-          Próximamente
+          Coming soon
         </button>
         <a href={contactMailto(planLabel)} style={{ display: "block", textAlign: "center", color: K.teal, fontSize: 14, fontWeight: 600, padding: "10px 0" }}>
-          Contáctanos
+          Contact us
         </a>
       </div>
     );

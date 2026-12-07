@@ -823,7 +823,9 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
         ) if row.get("pts_yield_nomada") is not None else None,
         n_remates_municipio=_i(row, "n_remates_municipio"),
         catastro_comuna=_build_catastro(row, precio_m2_cop),
-        mercado_real=_build_mercado_real(row),
+        # Temperatura del mercado = SOLO realtor (decisión producto 2026-12). Se decide
+        # aquí, en el único constructor, para que ningún endpoint nuevo la filtre por error.
+        mercado_real=_build_mercado_real(row) if es_agente else None,
         amenidades=_build_amenidades(row),
     )
 
@@ -1218,8 +1220,8 @@ _MERCADO_SERIE_SQL = """
 @router.get("/{barrio_id}/mercado-serie")
 async def get_mercado_serie(barrio_id: int, current_user: Optional[dict] = Depends(get_optional_user)):
     """Serie anual de precio mediano del municipio (#14) + CAGR para el momentum.
-    Nivel registrado (inversionista): anónimo recibe serie vacía."""
-    if current_user is None:
+    Parte de la temperatura del mercado → SOLO realtor; el resto recibe serie vacía."""
+    if not is_agente(current_user):
         return {"serie": [], "cagr_pct": None, "anios_cagr": None}
     pool = get_pool()
     rows = await pool.fetch(_MERCADO_SERIE_SQL, barrio_id)
@@ -1273,11 +1275,8 @@ async def get_barrio(
         raise HTTPException(status_code=503, detail="Datos temporalmente no disponibles")
     if row is None:
         raise HTTPException(status_code=404, detail=f"Barrio {barrio_id} no encontrado")
-    resp = _build_response(dict(row), score_col, perfil, usd_rate=await get_usd_rate(), es_agente=is_agente(current_user))
-    # Temperatura del mercado = nivel registrado (inversionista); anónimo no la ve.
-    if current_user is None:
-        resp.mercado_real = None
-    return resp
+    # mercado_real (temperatura) solo sale para realtor: lo resuelve _build_response(es_agente).
+    return _build_response(dict(row), score_col, perfil, usd_rate=await get_usd_rate(), es_agente=is_agente(current_user))
 
 
 _BARRIO_COUNT_SQL = """

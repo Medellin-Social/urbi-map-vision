@@ -6,7 +6,8 @@ Estrategia:
   2. Por cada URL de propiedad, descarga la página de detalle.
   3. Extrae todos los campos disponibles (precio COP + USD, área, hab, baños,
      parqueaderos, piso, amenidades, fotos, descripción, barrio).
-  4. Guarda en raw.listings_premium con fuente_tipo='agencia_premium'.
+  4. Guarda en raw.listings_premium con fuente_tipo='agencia' (NO 'agencia_premium':
+     el destacado se gana por sponsorship/admin, no por raspado).
 
 Sin coordenadas: MedellinLiving no expone lat/lon.
   → La función geocode_premium_centroids() asigna centroide del barrio.
@@ -468,7 +469,10 @@ def parse_detail(url: str, html: str) -> dict | None:
 
     return {
         "fuente":         "medellinliving",
-        "fuente_tipo":    "agencia_premium",
+        # 'agencia' neutro — NO 'agencia_premium'. El premium se gana por
+        # sponsorship/admin, no por raspar una agencia. cache.py y dbt fuerzan
+        # tier='standard' para esta fuente; esta etiqueta ya no otorga destacado.
+        "fuente_tipo":    "agencia",
         "titulo":         titulo,
         "descripcion":    descripcion,
         "precio_cop":     precio_cop,

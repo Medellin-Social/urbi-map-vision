@@ -88,7 +88,7 @@ function boundsOf(geom: GeoJSON.Geometry): mapboxgl.LngLatBounds {
 const CD_COMUNA_SLUG: Record<number, string> = {
   1: 'popular', 2: 'santa-cruz', 3: 'manrique', 4: 'aranjuez', 5: 'castilla',
   6: 'doce-de-octubre', 7: 'robledo', 8: 'villa-hermosa', 9: 'buenos-aires',
-  10: 'la-candelaria', 11: 'laureles', 13: 'san-javier', 14: 'el-poblado',
+  10: 'la-candelaria', 11: 'laureles', 12: 'la-america', 13: 'san-javier', 14: 'el-poblado',
   15: 'guayabal', 16: 'belen',
 }
 

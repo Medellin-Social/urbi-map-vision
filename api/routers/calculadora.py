@@ -259,16 +259,6 @@ def _r2(v: float) -> float:
     return round(v, 2)
 
 
-def _rating(score: int) -> str:
-    if score >= 80:
-        return "EXCELENTE"
-    if score >= 60:
-        return "BUENA OPORTUNIDAD"
-    if score >= 40:
-        return "MODERADA"
-    return "NO RECOMENDADA"
-
-
 # FIX 2: yield-based rating — separates "rentabilidad" from "zona" quality.
 _YIELD_THRESHOLDS: dict[str, dict[str, float]] = {
     "airbnb":      {"excelente": 10.0, "buena": 7.0, "moderada": 4.0},
@@ -402,7 +392,7 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
     pool = get_pool()
     row = await pool.fetchrow(_SQL, req.barrio_id)
     if row is None:
-        raise HTTPException(status_code=404, detail=f"Barrio {req.barrio_id} no encontrado")
+        raise HTTPException(status_code=404, detail=f"Neighborhood {req.barrio_id} not found")
 
     data = dict(row)
     alertas: list[str] = []
@@ -418,7 +408,7 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
     if not precio_m2:
         raise HTTPException(
             status_code=400,
-            detail="Este barrio no tiene suficientes datos de precio para simular. Prueba con El Poblado, Laureles o Estadio.",
+            detail="This neighborhood lacks enough price data to simulate. Try El Poblado, Laureles or Estadio.",
         )
 
     # Fix #4: flag before simulation, not after
@@ -759,7 +749,7 @@ async def listing_simulador_data(
     pool = get_pool()
     row = await pool.fetchrow(_LISTING_SIMUL_SQL, lid)
     if row is None:
-        raise HTTPException(status_code=404, detail="Listing no encontrado")
+        raise HTTPException(status_code=404, detail="Listing not found")
     d = dict(row)
     barrio_row = await pool.fetchrow(_BARRIO_NAME_SQL, d["barrio_id"])
     return {
