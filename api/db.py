@@ -8,6 +8,13 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 
 _pool: asyncpg.Pool | None = None
 
+# Settings de sesión de TODAS las conexiones del pool de la API (ver create_pool).
+API_PG_SETTINGS = {
+    "statement_timeout": "15000",
+    "work_mem": "64MB",
+    "max_parallel_workers_per_gather": "0",
+}
+
 
 async def create_pool() -> None:
     global _pool
@@ -23,7 +30,13 @@ async def create_pool() -> None:
         # work_mem 64MB: /viewport's cluster-mode GROUP BY (default zoom, first
         # map load) was spilling to disk at the 4MB default (external merge sort,
         # confirmed via EXPLAIN ANALYZE) — ~20% slower and adds disk I/O per request.
-        server_settings={"statement_timeout": "15000", "work_mem": "64MB"},
+        # max_parallel_workers_per_gather 0: las consultas paralelas guardan su estado
+        # compartido (p. ej. el hash de un Parallel Hash Join, ∝ work_mem) en /dev/shm, y
+        # el contenedor de Postgres en Railway tiene /dev/shm chico → "could not resize
+        # shared memory segment … No space left on device" = 500 en /viewport con zoom-out
+        # (2026-12: 27/30 consultas del mapa fallaban; 0/30 sin paralelismo, ver
+        # API_PG_SETTINGS abajo y tests/test_db_settings.py).
+        server_settings=API_PG_SETTINGS,
     )
 
 
