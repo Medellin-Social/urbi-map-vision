@@ -48,6 +48,8 @@ import { Route as AgentesMiProgramaRouteImport } from './routes/agentes_.mi-prog
 import { Route as AgentesProgramaRouteImport } from './routes/agentes_.programa'
 import { Route as AgentesRegistroRouteImport } from './routes/agentes_.registro'
 import { Route as BarrioSlugRouteImport } from './routes/barrio.$slug'
+import { Route as ConsolaIndexRouteImport } from './routes/consola/index'
+import { Route as DevFloorplanRouteImport } from './routes/dev.floorplan'
 import { Route as EmbajadorPanelRouteImport } from './routes/embajador.panel'
 import { Route as EventosBarrio_slugRouteImport } from './routes/eventos/$barrio_slug'
 import { Route as EventosCrearRouteImport } from './routes/eventos/crear'
@@ -262,6 +264,16 @@ const BarrioSlugRoute = BarrioSlugRouteImport.update({
   path: '/barrio/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ConsolaIndexRoute = ConsolaIndexRouteImport.update({
+  id: '/consola/',
+  path: '/consola/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DevFloorplanRoute = DevFloorplanRouteImport.update({
+  id: '/dev/floorplan',
+  path: '/dev/floorplan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EmbajadorPanelRoute = EmbajadorPanelRouteImport.update({
   id: '/panel',
   path: '/panel',
@@ -394,6 +406,7 @@ export interface FileRoutesByFullPath {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
@@ -411,6 +424,7 @@ export interface FileRoutesByFullPath {
   '/realtor/dashboard': typeof RealtorDashboardRoute
   '/suscripcion/cancelada': typeof SuscripcionCanceladaRoute
   '/suscripcion/exito': typeof SuscripcionExitoRoute
+  '/consola/': typeof ConsolaIndexRoute
   '/panel-x9k2/': typeof PanelX9k2IndexRoute
 }
 export interface FileRoutesByTo {
@@ -453,6 +467,7 @@ export interface FileRoutesByTo {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
@@ -470,6 +485,7 @@ export interface FileRoutesByTo {
   '/realtor/dashboard': typeof RealtorDashboardRoute
   '/suscripcion/cancelada': typeof SuscripcionCanceladaRoute
   '/suscripcion/exito': typeof SuscripcionExitoRoute
+  '/consola': typeof ConsolaIndexRoute
   '/panel-x9k2': typeof PanelX9k2IndexRoute
 }
 export interface FileRoutesById {
@@ -513,6 +529,7 @@ export interface FileRoutesById {
   '/agentes_/programa': typeof AgentesProgramaRoute
   '/agentes_/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
   '/eventos/crear': typeof EventosCrearRoute
@@ -530,6 +547,7 @@ export interface FileRoutesById {
   '/realtor/dashboard': typeof RealtorDashboardRoute
   '/suscripcion/cancelada': typeof SuscripcionCanceladaRoute
   '/suscripcion/exito': typeof SuscripcionExitoRoute
+  '/consola/': typeof ConsolaIndexRoute
   '/panel-x9k2/': typeof PanelX9k2IndexRoute
 }
 export interface FileRouteTypes {
@@ -574,6 +592,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/dev/floorplan'
     | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
@@ -591,6 +610,7 @@ export interface FileRouteTypes {
     | '/realtor/dashboard'
     | '/suscripcion/cancelada'
     | '/suscripcion/exito'
+    | '/consola/'
     | '/panel-x9k2/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -633,6 +653,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/dev/floorplan'
     | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
@@ -650,6 +671,7 @@ export interface FileRouteTypes {
     | '/realtor/dashboard'
     | '/suscripcion/cancelada'
     | '/suscripcion/exito'
+    | '/consola'
     | '/panel-x9k2'
   id:
     | '__root__'
@@ -692,6 +714,7 @@ export interface FileRouteTypes {
     | '/agentes_/programa'
     | '/agentes_/registro'
     | '/barrio/$slug'
+    | '/dev/floorplan'
     | '/embajador/panel'
     | '/eventos/$barrio_slug'
     | '/eventos/crear'
@@ -709,6 +732,7 @@ export interface FileRouteTypes {
     | '/realtor/dashboard'
     | '/suscripcion/cancelada'
     | '/suscripcion/exito'
+    | '/consola/'
     | '/panel-x9k2/'
   fileRoutesById: FileRoutesById
 }
@@ -751,6 +775,7 @@ export interface RootRouteChildren {
   AgentesProgramaRoute: typeof AgentesProgramaRoute
   AgentesRegistroRoute: typeof AgentesRegistroRoute
   BarrioSlugRoute: typeof BarrioSlugRoute
+  DevFloorplanRoute: typeof DevFloorplanRoute
   EventosBarrio_slugRoute: typeof EventosBarrio_slugRoute
   EventosCrearRoute: typeof EventosCrearRoute
   ListingIdRoute: typeof ListingIdRoute
@@ -767,6 +792,7 @@ export interface RootRouteChildren {
   RealtorDashboardRoute: typeof RealtorDashboardRoute
   SuscripcionCanceladaRoute: typeof SuscripcionCanceladaRoute
   SuscripcionExitoRoute: typeof SuscripcionExitoRoute
+  ConsolaIndexRoute: typeof ConsolaIndexRoute
   PanelX9k2IndexRoute: typeof PanelX9k2IndexRoute
 }
 
@@ -1045,6 +1071,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BarrioSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/consola/': {
+      id: '/consola/'
+      path: '/consola'
+      fullPath: '/consola/'
+      preLoaderRoute: typeof ConsolaIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dev/floorplan': {
+      id: '/dev/floorplan'
+      path: '/dev/floorplan'
+      fullPath: '/dev/floorplan'
+      preLoaderRoute: typeof DevFloorplanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/embajador/panel': {
       id: '/embajador/panel'
       path: '/panel'
@@ -1237,6 +1277,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentesProgramaRoute: AgentesProgramaRoute,
   AgentesRegistroRoute: AgentesRegistroRoute,
   BarrioSlugRoute: BarrioSlugRoute,
+  DevFloorplanRoute: DevFloorplanRoute,
   EventosBarrio_slugRoute: EventosBarrio_slugRoute,
   EventosCrearRoute: EventosCrearRoute,
   ListingIdRoute: ListingIdRoute,
@@ -1253,6 +1294,7 @@ const rootRouteChildren: RootRouteChildren = {
   RealtorDashboardRoute: RealtorDashboardRoute,
   SuscripcionCanceladaRoute: SuscripcionCanceladaRoute,
   SuscripcionExitoRoute: SuscripcionExitoRoute,
+  ConsolaIndexRoute: ConsolaIndexRoute,
   PanelX9k2IndexRoute: PanelX9k2IndexRoute,
 }
 export const routeTree = rootRouteImport

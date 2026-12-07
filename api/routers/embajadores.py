@@ -7,7 +7,7 @@ from pydantic import BaseModel, EmailStr, Field
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
-from api.services import embajador_service
+from api.services import embajador_service, embajador_assurance_service
 from api.utils import ghl_client
 
 logger = logging.getLogger(__name__)
@@ -62,6 +62,17 @@ async def aplicar_embajador(request: Request, body: AplicarEmbajadorIn = Body(..
 
     ghl_client.spawn(ghl_client.sync_referidor(aplicacion_id))  # background, best-effort
 
+    # Assurance (best-effort, POST-commit): representa el modelo del doc (assessment,
+    # requisitos, clearance). Si falla NO rompe el alta — el embajador ya quedó activo.
+    try:
+        async with pool.acquire() as conn:
+            emb_id = await conn.fetchval(
+                "SELECT id FROM public.embajadores WHERE usuario_id = $1", res["usuario_id"])
+            if emb_id:
+                await embajador_assurance_service.crear_assessment(conn, emb_id, roles=["community"])
+    except Exception:
+        logger.warning("crear_assessment embajador falló (no bloquea el alta)", exc_info=True)
+
     return AplicarOut(
         ok=True,
         aplicacion_id=aplicacion_id,
@@ -83,6 +94,8 @@ async def barrios_ocupados(pool=Depends(get_pool)):
 async def panel(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     async with pool.acquire() as conn:
         data = await embajador_service.panel_embajador(conn, user["id"])
-    if data is None:
-        raise HTTPException(status_code=404, detail="No eres embajador. Aplica en /embajador.")
+        if data is None:
+            raise HTTPException(status_code=404, detail="No eres embajador. Aplica en /embajador.")
+        emb_id = await conn.fetchval("SELECT id FROM public.embajadores WHERE usuario_id = $1", user["id"])
+        data["assessment"] = await embajador_assurance_service.panel_assessment(conn, emb_id) if emb_id else None
     return data

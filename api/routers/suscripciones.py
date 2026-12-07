@@ -83,9 +83,17 @@ async def iniciar_suscripcion(
     success_url = f"{_FRONTEND_URL}/suscripcion/exito?plan={plan}"
     cancel_url  = f"{_FRONTEND_URL}/suscripcion/cancelada?plan={plan}"
 
-    checkout_url: Optional[str] = None
+    # GHL es la pasarela única (COP y USD); Stripe queda de respaldo solo para USD.
+    checkout_url: Optional[str] = await ghl_client.crear_checkout_session(
+        usuario_id=user_id,
+        email=current_user["email"],
+        plan=plan,
+        success_url=success_url,
+        cancel_url=cancel_url,
+        moneda=moneda,
+    )
 
-    if moneda == "USD":
+    if not checkout_url and moneda == "USD":
         checkout_url = await stripe_client.crear_checkout_session(
             usuario_id=user_id,
             email=current_user["email"],
@@ -316,7 +324,7 @@ async def cancelar_suscripcion(current_user: dict = Depends(get_current_user)):
 
     sub = await pool.fetchrow(
         """
-        SELECT id, stripe_subscription_id
+        SELECT id, stripe_subscription_id, ghl_subscription_id
         FROM public.suscripciones_usuario
         WHERE usuario_id = $1 AND estado = 'activa'
         ORDER BY fecha_creacion DESC LIMIT 1
@@ -328,6 +336,13 @@ async def cancelar_suscripcion(current_user: dict = Depends(get_current_user)):
 
     if sub["stripe_subscription_id"]:
         await stripe_client.cancelar_suscripcion(sub["stripe_subscription_id"])
+    elif sub["ghl_subscription_id"]:
+        if not await ghl_client.cancelar_suscripcion(sub["ghl_subscription_id"], current_user.get("email")):
+            # GHL no recibió la solicitud: el cobro seguiría corriendo → que lo cancele una persona.
+            ghl_client.spawn(send_email(
+                ADMIN_EMAIL, "Cancelar suscripción GHL a mano",
+                _wrap(f"<p>El usuario {esc(current_user.get('email') or '')} pidió cancelar su suscripción "
+                      f"(GHL {esc(sub['ghl_subscription_id'])}) y no se pudo avisar a GHL. Cancélala en GHL.</p>")))
 
     await pool.execute(
         """
@@ -465,30 +480,99 @@ async def _activar_plan(
     await embajador_service.confirmar_pago_directo(usuario_id, "suscripcion", plan)
 
 
-async def _renovar_suscripcion(stripe_sub_id: str) -> None:
+_SUB_ID_COL = {"stripe": "stripe_subscription_id", "ghl": "ghl_subscription_id"}
+
+
+async def _renovar_suscripcion(stripe_sub_id: str, gateway: str = "stripe") -> bool:
     pool = get_pool()
     now = datetime.now(timezone.utc)
     fecha_fin = now + timedelta(days=31)
-    await pool.execute(
-        """
+    r = await pool.execute(
+        f"""
         UPDATE public.suscripciones_usuario
         SET fecha_fin = $1, estado = 'activa', updated_at = NOW()
-        WHERE stripe_subscription_id = $2
+        WHERE {_SUB_ID_COL[gateway]} = $2
         """,
         fecha_fin, stripe_sub_id,
     )
+    return r.split()[-1] != "0"
 
 
-async def _marcar_vencida(stripe_sub_id: str) -> None:
+async def _marcar_vencida(stripe_sub_id: str, gateway: str = "stripe") -> None:
     pool = get_pool()
     row = await pool.fetchrow(
-        "UPDATE public.suscripciones_usuario SET estado = 'vencida', updated_at = NOW() WHERE stripe_subscription_id = $1 RETURNING usuario_id",
+        f"UPDATE public.suscripciones_usuario SET estado = 'vencida', updated_at = NOW() "
+        f"WHERE {_SUB_ID_COL[gateway]} = $1 RETURNING usuario_id",
         stripe_sub_id,
     )
     if row:
         await pool.execute(
             "UPDATE public.usuarios SET plan = 'free' WHERE id = $1", row["usuario_id"]
         )
+
+
+# ── Webhook GHL (object_type "suscripcion") ─────────────────────────────────────
+
+_EVENTOS_GHL = {"pago", "renovacion", "cancelada", "fallido"}
+
+
+async def procesar_evento_ghl(props: dict) -> dict:
+    """Evento de suscripción mandado por un workflow de GHL (ver ghl_webhook._HANDLERS).
+
+    Payload: {object_type:"suscripcion", evento:"pago"|"renovacion"|"cancelada"|"fallido",
+    usuario_id | email, plan, ghl_subscription_id, pago_ref (pago/renovacion), moneda}.
+    pago/renovacion son idempotentes por pago_ref (libro ghl_pago). Levanta HTTPException."""
+    evento = (props.get("evento") or "pago").strip().lower()
+    if evento not in _EVENTOS_GHL:
+        raise HTTPException(400, f"evento inválido: {evento!r}")
+    sub_id = str(props.get("ghl_subscription_id") or "").strip()
+    pago_ref = str(props.get("pago_ref") or "").strip()
+
+    if evento in ("cancelada", "fallido"):
+        if not sub_id:
+            raise HTTPException(400, "falta ghl_subscription_id")
+        await _marcar_vencida(sub_id, gateway="ghl")
+        return {"accion": "vencida"}
+
+    if not pago_ref or pago_ref == "simulado":
+        raise HTTPException(400, "falta pago_ref (id de la orden)")
+    plan = (props.get("plan") or "").strip()
+    pool = get_pool()
+    email = (props.get("email") or "").strip().lower()
+    usuario_id = props.get("usuario_id")
+    try:
+        usuario_id = int(usuario_id) if usuario_id not in (None, "") else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "usuario_id inválido")
+    if not usuario_id and email:
+        usuario_id = await pool.fetchval("SELECT id FROM public.usuarios WHERE lower(email) = $1", email)
+
+    nuevo = await pool.fetchval(
+        "INSERT INTO public.ghl_pago (pago_ref, object_type, producto, email, usuario_id) "
+        "VALUES ($1, 'suscripcion', $2, $3, $4) ON CONFLICT (pago_ref) DO NOTHING RETURNING 1",
+        pago_ref, plan or evento, email or None, usuario_id)
+    if not nuevo:
+        return {"accion": "duplicado"}
+    try:
+        # Renovación de una suscripción que ya conocemos → solo extiende.
+        if sub_id and await _renovar_suscripcion(sub_id, gateway="ghl"):
+            accion = "renovada"
+        else:
+            if plan not in PLANES or plan == "pro":
+                raise HTTPException(400, f"plan inválido: {plan!r}")
+            if not usuario_id:
+                raise HTTPException(404, "usuario no encontrado (mandar usuario_id o email registrado)")
+            moneda = (props.get("moneda") or "COP").upper()
+            await _activar_plan(usuario_id, plan, moneda if moneda in ("COP", "USD") else "COP",
+                                ghl_sub_id=sub_id or pago_ref)
+            accion = "activada"
+        await pool.execute("UPDATE public.ghl_pago SET resultado = $2::jsonb WHERE pago_ref = $1",
+                           pago_ref, json.dumps({"accion": accion, "plan": plan}))
+        return {"accion": accion}
+    except BaseException:
+        # No aplicado → liberar el pago_ref para que el reenvío de GHL lo reintente.
+        await pool.execute("DELETE FROM public.ghl_pago WHERE pago_ref = $1", pago_ref)
+        raise
 
 
 async def _email_bienvenida_plan(email: str, nombre: str, plan: str) -> None:

@@ -52,6 +52,19 @@ const NEW_POPUP = true;
 // Móvil/tablet conservan el toggle de pantalla completa en ambos casos.
 const SPLIT_LAYOUT = true;
 
+// Municipios del Valle (sin comunas propias) → pseudo-código de "comuna", igual que el
+// backend (_MUNICIPIO_A_PSEUDO_COMUNA). Sin esto, el agente preferencial por zona solo
+// salía por barrio en Envigado/Bello/Sabaneta/etc., no a nivel municipio.
+const MUNICIPIO_PSEUDO_COMUNA: Record<string, number> = {
+  BELLO: 101, ENVIGADO: 102, ITAGUI: 103, SABANETA: 104, "LA ESTRELLA": 105,
+  CALDAS: 106, COPACABANA: 107, GIRARDOTA: 108, BARBOSA: 109,
+};
+function pseudoComunaMunicipio(m?: string | null): number | null {
+  if (!m) return null;
+  const k = m.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+  return MUNICIPIO_PSEUDO_COMUNA[k] ?? null;
+}
+
 // Capa 2 (Interés): metadata normalizada del listing. tipo_inmueble revive
 // user_interests.tipo_inmueble_top (el cron lo lee) y da dimensiones al funnel.
 function listingInteresMeta(listing: ApiListing) {
@@ -355,6 +368,10 @@ function MapPageInner() {
 
   // Panel zone label — real barrio > active commune > active municipality > Medellín default
   const activePanelName = activeComuna ?? activeMunicipio;
+  // Código de "comuna" para el agente preferencial por zona: comuna real (Medellín) o
+  // pseudo-comuna del municipio (Envigado/Bello/Sabaneta/…) — así la card sale a nivel
+  // municipio, no solo por barrio.
+  const zonaComunaCd = activeComunaCd ?? pseudoComunaMunicipio(activeMunicipio);
   const panelBarrio: Neighborhood | null = mlsBarrio ?? (globalSearch ? {
     id: -1,
     nombre: "Valle de Aburrá",
@@ -782,7 +799,7 @@ function MapPageInner() {
     <div className="relative h-dvh w-full max-w-full overflow-hidden bg-background">
       <div
         className={showSplit ? "absolute z-0 overflow-hidden" : "absolute inset-0 z-0"}
-        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + 48px)", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
+        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
         data-tour="map-canvas"
       >
         <MapView
@@ -824,7 +841,7 @@ function MapPageInner() {
       {showSplit && (
         <div
           className="absolute left-0 z-10 overflow-hidden"
-          style={{ top: "calc(var(--map-header-h, 53px) + 48px)", bottom: 0, width: "45%", background: "#FAF8F3" }}
+          style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", bottom: 0, width: "45%", background: "#FAF8F3" }}
         >
           <Suspense fallback={null}>
             <MLSPanel
@@ -865,12 +882,13 @@ function MapPageInner() {
 
       {/* Realtors de la zona (carrusel, esquina sup-derecha): al clickear comuna/barrio
           muestra sus preferidos deslizando uno a uno. Barrio vacío → cae a comuna. */}
-      {(mlsBarrio || activeComunaCd != null) && (
-        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + 56px)" }}>
+      {(mlsBarrio || zonaComunaCd != null) && (
+        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)" }}>
           <RealtorsZonaCarousel
             barrioId={mlsBarrio?.id ?? null}
-            cdComuna={mlsBarrio?.cd_comuna ?? activeComunaCd ?? null}
+            cdComuna={mlsBarrio?.cd_comuna ?? zonaComunaCd ?? null}
             zonaNombre={mlsBarrio?.nombre ?? activeComuna ?? activeMunicipio ?? null}
+            isMobile={isMobile}
           />
         </div>
       )}
@@ -880,7 +898,7 @@ function MapPageInner() {
       {!showSplit && viewLevel === "barrios" && mapView === "zonas" && (
         <button
           onClick={handleBack}
-          className="absolute left-4 top-[calc(var(--map-header-h,53px)+56px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
+          className="absolute left-4 top-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+8px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
             <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -926,7 +944,7 @@ function MapPageInner() {
           onClick={() => restoreSearch(lastSearch)}
           title={describeSearch(lastSearch.filters)}
           style={{
-            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
             zIndex: 24, background: "#FAF8F3", color: "#1e3a5f",
             borderRadius: 999, padding: "6px 16px", fontSize: 12, fontWeight: 600,
             border: "1px solid #1e3a5f", cursor: "pointer", whiteSpace: "nowrap",
@@ -945,7 +963,7 @@ function MapPageInner() {
           onClick={() => { setGlobalSearch(true); setMapView("listings"); }}
           style={{
             // Mobile: the "Tutorial de la página" pill sits on this row (right side) — go one row lower.
-            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
             zIndex: 24, background: "#1e3a5f", color: "#FAF8F3",
             borderRadius: 8, padding: "6px 16px", fontSize: 12, fontWeight: 600,
             border: "none", cursor: "pointer", whiteSpace: "nowrap",
@@ -996,6 +1014,7 @@ function MapPageInner() {
           onPremiumExpand={setPremiumExpand}
           externalFilters={sharedFilters}
           onClearFilters={handleResetFilters}
+          onSortChange={(orden) => handleFiltersChange({ orden })}
           activeComuna={activeComuna}
           activeMunicipio={activeMunicipio}
           comunaBarrios={comunaBarriosList}

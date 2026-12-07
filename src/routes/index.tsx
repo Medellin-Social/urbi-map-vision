@@ -1,7 +1,7 @@
 import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
 import { observeImpression } from "@/lib/impressions";
 import { seo } from "@/lib/seo";
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, useCallback, useEffect } from 'react'
 import { MapView } from '@/components/MapView'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
@@ -12,7 +12,6 @@ import { useDirectorio } from '@/hooks/useDirectorio'
 import { useNoticias } from '@/hooks/useNoticias'
 import { useEventosSemana } from '@/hooks/useEventosSemana'
 import { HomeTourModal } from '@/components/HomeTourModal'
-import { API_ENDPOINTS } from '@/config/api'
 import { safeHref } from '@/lib/utils'
 import { K as TOKENS } from "@/design/tokens";
 import { CATEGORIA_COLORS, CATEGORIA_EMOJI, categoriaNegocioLabel } from "@/lib/categorias_comunidad";
@@ -135,9 +134,9 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
             <a href="#explorar" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
               {t('Explorá el mapa', 'Explore the map')}
             </a>
-            <a href="#subscribe" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
+            <Link to="/register" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
               {t('Suscribite gratis', 'Subscribe free')}
-            </a>
+            </Link>
           </div>
         </div>
       </div>
@@ -150,31 +149,6 @@ function HomeContent() {
   const isMobile = useIsMobile()
   const t = useT()
   const catLabel = (cat: string) => categoriaNegocioLabel(cat, lang)
-
-  const [nombre, setNombre] = useState('')
-  const [email,  setEmail]  = useState('')
-  const [suscrito, setSuscrito] = useState(false)
-  const [suscribiendo, setSuscribiendo] = useState(false)
-  const [suscribeError, setSuscribeError] = useState(false)
-
-  const handleSuscribirse = useCallback(async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSuscribiendo(true)
-    setSuscribeError(false)
-    try {
-      const res = await fetch(API_ENDPOINTS.suscribirse, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nombre, email, barrio_id: null }),
-      })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      setSuscrito(true)
-    } catch {
-      setSuscribeError(true)
-    } finally {
-      setSuscribiendo(false)
-    }
-  }, [nombre, email])
 
   const navigate = useNavigate()
   // Click en comuna/municipio del mapa → su página de barrio (Ken, 23-oct: el home
@@ -632,45 +606,6 @@ function HomeContent() {
               <img src="/partners/casa-dolce-casa.png" alt="Casa Dolce Casa" style={{ height: 40, width: 'auto' }} />
             </a>
           </div>
-        </div>
-      </section>
-
-      {/* ── SUSCRIPCIÓN ───────────────────────────────── */}
-      <section id="subscribe" className="section-padding" style={{ padding: '0 16px 72px' }}>
-        <div style={{ maxWidth: 1200, margin: '0 auto', background: 'linear-gradient(145deg, #161A17 0%, #111418 55%, #2A1A10 100%)', borderRadius: 22, padding: 'clamp(32px, 5vw, 60px) clamp(20px, 5vw, 52px)', textAlign: 'center', color: '#fff', boxShadow: '0 16px 48px rgba(20,32,29,.28)' }}>
-          <span style={{ fontFamily: K.manrope, fontWeight: 700, letterSpacing: '1.4px', textTransform: 'uppercase', fontSize: '.72rem', background: 'rgba(216,90,48,.22)', border: '1px solid rgba(216,90,48,.4)', color: K.coral, display: 'inline-block', padding: '7px 18px', borderRadius: 999, marginBottom: 20 }}>
-            🎉 {t('Miembros Fundadores · Invitación a la Fiesta', 'Founding Members · Launch Party Invite')}
-          </span>
-          <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.9rem,4.5vw,2.9rem)', margin: '0 0 14px', letterSpacing: '-.5px' }}>
-            {t('Sé Parte del Comienzo', 'Be Part of the Beginning')}
-          </h2>
-          <p style={{ fontFamily: K.manrope, maxWidth: 600, margin: '0 auto 30px', fontSize: '1.02rem', lineHeight: 1.6, color: 'rgba(255,255,255,.76)' }}>
-            {t(
-              'Medellín Social llega barrio por barrio. Suscríbete gratis y recibe lo mejor de tu barrio antes que nadie.',
-              'Medellín Social rolls out barrio by barrio. Subscribe free and get the best of your barrio first.',
-            )}
-          </p>
-          {suscrito ? (
-            <p style={{ fontFamily: K.manrope, fontWeight: 800, fontSize: '1.18rem', color: K.teal }}>
-              🎉 {t('¡Estás en la lista fundadora!', "You're on the founding list!")}
-            </p>
-          ) : (
-            <form onSubmit={handleSuscribirse} style={{ display: 'flex', gap: 10, maxWidth: 560, margin: '0 auto', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <input type="text" required value={nombre} onChange={e => setNombre(e.target.value)} placeholder={t('Tu nombre', 'Your name')} style={{ flex: '1 1 160px', padding: '14px 18px', border: '1px solid rgba(255,255,255,.12)', borderRadius: 11, fontSize: '.96rem', fontFamily: K.manrope, background: 'rgba(255,255,255,.07)', color: '#fff', outline: 'none' }} />
-              <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder={t('Tu correo', 'Your email')} style={{ flex: '1 1 180px', padding: '14px 18px', border: '1px solid rgba(255,255,255,.12)', borderRadius: 11, fontSize: '.96rem', fontFamily: K.manrope, background: 'rgba(255,255,255,.07)', color: '#fff', outline: 'none' }} />
-              <button type="submit" disabled={suscribiendo} style={{ width: '100%', background: K.coral, color: '#fff', border: 'none', fontFamily: K.manrope, fontWeight: 800, padding: '14px 26px', borderRadius: 999, cursor: suscribiendo ? 'default' : 'pointer', fontSize: '.94rem', letterSpacing: '.3px', opacity: suscribiendo ? .7 : 1 }}>
-                {suscribiendo ? t('Enviando...', 'Sending...') : t('Quiero mi Invitación 🎟️', 'Get My Invite 🎟️')}
-              </button>
-              {suscribeError && (
-                <p style={{ width: '100%', margin: 0, fontFamily: K.manrope, fontSize: '.85rem', color: '#ffb4a3' }}>
-                  {t('Algo salió mal. Intenta de nuevo.', 'Something went wrong. Please try again.')}
-                </p>
-              )}
-            </form>
-          )}
-          <p style={{ fontFamily: K.manrope, fontSize: '.8rem', opacity: .55, marginTop: 18 }}>
-            {t('Gratis para siempre. Sin spam.', 'Free forever. No spam.')}
-          </p>
         </div>
       </section>
     </>

@@ -390,8 +390,8 @@ function AgentePerfilPage() {
                   )}
                   <div className="mt-3">
                     {reseñando ? <ResenaForm agentId={p.id} onDone={() => setReseñando(false)} />
-                      : logueado ? <button onClick={() => setReseñando(true)} className="text-xs font-semibold" style={{ color: K.ink }}>Escribir una reseña</button>
-                      : <Link to="/login" className="text-xs font-semibold" style={{ color: K.muted }}>Inicia sesión para dejar una reseña</Link>}
+                      : logueado ? <button onClick={() => setReseñando(true)} className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90" style={{ background: K.tealDeep }}><Star width={16} height={16} fill="#fff" stroke="#fff" /> Escribir una reseña</button>
+                      : <Link to="/login" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold shadow-sm transition hover:opacity-90" style={{ background: K.tealLight, color: K.tealDeep }}><Star width={16} height={16} fill={K.tealDeep} stroke={K.tealDeep} /> Inicia sesión para dejar una reseña</Link>}
                   </div>
                 </Seccion>
 

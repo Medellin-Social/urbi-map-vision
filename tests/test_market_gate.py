@@ -11,7 +11,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from api.routers.listings import (
-    _MARKET_INTEL_FIELDS, _REALTOR_FIELDS, _gate_market_fields,
+    _ESTIMADO_FIELDS, _MARKET_INTEL_FIELDS, _REALTOR_FIELDS, _gate_market_fields,
 )
 
 SAMPLE = {
@@ -44,10 +44,28 @@ def test_agente_conserva_todo():
     assert all(out[f] == 1 for f in _MARKET_INTEL_FIELDS), "agente recibe todo"
 
 
+def test_valor_estimado_solo_registrado():
+    # El bloque "Valor estimado" (medianas del barrio, renta, avalúo) ya no sale al anónimo
+    # por la API — antes solo se ocultaba en el cliente.
+    for f in _ESTIMADO_FIELDS:
+        assert _gate_market_fields(dict(SAMPLE), None)[f] is None, f"{f} filtrado a anónimo"
+        assert _gate_market_fields(dict(SAMPLE), FREE_LOGUEADO)[f] == 1, f"{f} debe verlo el registrado"
+
+
+def test_temperatura_solo_realtor():
+    from api.routers.barrios import _build_response
+    import inspect
+    # El único constructor decide: mercado_real solo con es_agente=True.
+    src = inspect.getsource(_build_response)
+    assert "mercado_real=_build_mercado_real(row) if es_agente else None" in src
+
+
 if __name__ == "__main__":
     test_publico_nullea_mercado()
     test_free_logueado_no_ve_kpi_inversor()
     test_agente_conserva_todo()
+    test_valor_estimado_solo_registrado()
+    test_temperatura_solo_realtor()
     print("unit OK")
     # Integración: detail anónimo contra API local → mercado null
     base = os.environ.get("API_URL", "http://localhost:8011")

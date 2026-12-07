@@ -190,7 +190,7 @@ def _norm_agente_tipos(tipos: Optional[list[str]]) -> Optional[list[str]]:
 # Join listing propio → owner (plan) + agente (tipos). LEFT en owner/agente: un
 # listing de agente puede no tener owner y viceversa; sigue siendo 1 fila por listing.
 _LP_JOIN_SELECT = (
-    "SELECT lo.id::text AS lp_url, u.plan AS owner_plan, "
+    "SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.destacado_nivel AS destacado_nivel, "
     + _agente_tipos_sql("a") + " AS agente_tipos\n"
     "    FROM public.listing lo\n"
     "    LEFT JOIN public.owner o ON o.id = lo.owner_id\n"
@@ -267,6 +267,9 @@ class ListingFull(BaseModel):
     # Tipos vigentes del agente que publicó el listing (solo listings propios con
     # agente; null en scrapeados). Multi y en vivo — ver _agente_tipos_sql.
     agente_tipos: Optional[list[str]] = None
+    # Alcance del destacado (barrio|comuna) del inmueble propio featured; null si no
+    # destacado o scrapeado. Para el tag "★ Destacado · {zona}" y orden comuna-first.
+    destacado_nivel: Optional[str] = None
     # Barrio context — always included (from analytics.barrios_contexto JOIN)
     barrio_score: Optional[float] = None   # ctx.score_corto
     barrio_yield: Optional[float] = None   # ctx.yield_bruto_pct
@@ -471,7 +474,8 @@ SELECT
     -- original hasta que R2 esté realmente poblado; re-añadir COALESCE(mm.portada_r2,…) ahí.
     l.foto_principal AS foto_principal,
     l.nombre_edificio,
-    _lp_owner.agente_tipos
+    _lp_owner.agente_tipos,
+    _lp_owner.destacado_nivel
 FROM lraw l
 LEFT JOIN raw.barrios b                ON b.id = l.barrio_id
 LEFT JOIN analytics.listings_georef g  ON g.url = l.url
@@ -633,9 +637,8 @@ _BARRIO_CTX_KEYS = (
 # amenidades, dias_en_mercado) son públicos y NO se tocan. El shape no cambia:
 # los campos siguen existiendo, van null para el público.
 #
-# Público (gancho del usuario gratis, roles doc): valor/renta estimados del barrio
-# (precio_m2_mediana_barrio, p25/p75, arriendo_p50_barrio, arr_p25/p75),
-# avaluo_m2_catastro y el historial (var_anual_pct) — NO se gatean.
+# Público: el historial (var_anual_pct). Valor/renta estimados del barrio y el
+# avalúo ya NO son públicos: ver _ESTIMADO_FIELDS (registrado).
 # Gate de 3 niveles (doc de roles):
 #   Registrado (inversionista, gratis con registro): rentabilidad/yields +
 #     historial de precio (gancho de registro; anónimo ve el fallback degradado).
@@ -643,7 +646,15 @@ _BARRIO_CTX_KEYS = (
 # precio_historia pasó a PÚBLICO (estilo Zillow: el historial de precio no se gatea).
 # buena_oferta/pct_bajo_mediana: KPI de perfil inversor ("cara/barata vs mercado")
 # → realtor-only (revierte el #2 que los hacía públicos; decisión producto 2026-11).
-_REGISTERED_FIELDS = ("yield_estimado", "yield_bruto_pct")
+# Valor/renta estimados del barrio + avalúo (el bloque "Valor estimado" del detalle):
+# pasaron a REGISTRADO (2026-12). Antes solo se ocultaban en el cliente y la API se
+# los mandaba al anónimo; ahora van null para él (mismo patrón que buena_oferta).
+_ESTIMADO_FIELDS = (
+    "precio_m2_mediana_barrio", "precio_m2_p25", "precio_m2_p75",
+    "arriendo_p50_barrio", "arr_p25", "arr_p75",
+    "avaluo_m2_catastro",
+)
+_REGISTERED_FIELDS = ("yield_estimado", "yield_bruto_pct") + _ESTIMADO_FIELDS
 # To-do §2: seguridad pasó de realtor-only a PÚBLICA (gratis para todos) — ya no
 # está en esta lista. Los scores de inversión y liquidez siguen siendo realtor.
 _REALTOR_FIELDS = (
@@ -1058,7 +1069,9 @@ SELECT
     COALESCE(g.lon, l.lon) AS lon,
     g.url_activa AS disponible_actualmente,
     CASE WHEN _llh.url_status IS NULL OR _llh.url_status = 'blocked' THEN 'unknown' ELSE _llh.url_status END AS link_status,
-    g.estrato_real,
+    -- estrato: preferir el de stg (cobertura ~89%) sobre el georef `g` (más disperso,
+    -- NULL en varias fuentes) — lo necesita la gráfica de tendencia de zona del detalle.
+    COALESCE(l.estrato_real, g.estrato_real) AS estrato_real,
     g.uso_suelo_pot,
     g.estrato_manzana,
     l.barrio_id,

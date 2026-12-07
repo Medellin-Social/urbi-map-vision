@@ -66,12 +66,12 @@ function FilterSelect({ label, value, onChange, children }: {
   label: string; value: string | number; onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void; children: React.ReactNode;
 }) {
   return (
-    <div className="relative">
+    <div className="relative w-full sm:w-auto">
       <select
         aria-label={label}
         value={value}
         onChange={onChange}
-        className="cursor-pointer appearance-none rounded-lg border py-2 pl-3 pr-9 text-sm font-medium outline-none transition hover:border-[#0F8A4F]/50 focus:ring-2 focus:ring-[#0F8A4F]/25"
+        className="w-full cursor-pointer appearance-none rounded-lg border py-2 pl-3 pr-9 text-sm font-medium outline-none transition hover:border-[#0F8A4F]/50 focus:ring-2 focus:ring-[#0F8A4F]/25"
         style={{ borderColor: K.line, background: "#FFFFFF", color: K.ink }}
       >
         {children}
@@ -169,14 +169,14 @@ function DirectorioPage() {
         </div>
 
         {/* Barra de filtros */}
-        <div data-tour="agentes-filtros" className="mt-3 flex flex-wrap items-center gap-2">
+        <div data-tour="agentes-filtros" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <FilterSelect label="Tipo de agente" value={sp.tipo ?? ""} onChange={(e) => setFilter({ tipo: str(e.target.value) })}>{TIPOS.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}</FilterSelect>
           <FilterSelect label="Idioma" value={sp.idiomas ?? ""} onChange={(e) => setFilter({ idiomas: str(e.target.value) })}>{IDIOMAS.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}</FilterSelect>
           <FilterSelect label="Especialidad" value={sp.especialidad ?? ""} onChange={(e) => setFilter({ especialidad: str(e.target.value) })}>{ESPECIALIDADES.map((t) => <option key={t.v} value={t.v}>{t.label}</option>)}</FilterSelect>
           <FilterSelect label="Calificación mínima" value={sp.rating_min ?? ""} onChange={(e) => setFilter({ rating_min: e.target.value ? Number(e.target.value) : undefined })}>
             <option value="">Cualquier calificación</option><option value="4">4★ o más</option><option value="4.5">4.5★ o más</option>
           </FilterSelect>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="col-span-2 flex items-center gap-2 sm:col-auto sm:ml-auto">
             <label className="text-xs font-semibold uppercase tracking-wide" style={{ color: K.muted }}>Ordenar</label>
             <FilterSelect label="Ordenar por" value={sp.orden ?? "relevantes"} onChange={(e) => setFilter({ orden: e.target.value })}>{ORDENES.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}</FilterSelect>
           </div>

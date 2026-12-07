@@ -302,6 +302,8 @@ export type ApiListing = {
   fuente_display?: string | null;
   /** Tipos vigentes del agente que publicó el listing (member|certified|preferred|casa). null = sin agente. */
   agente_tipos?: string[] | null;
+  /** Alcance del destacado (barrio|comuna) del inmueble propio featured; null si no. Comuna va primero. */
+  destacado_nivel?: string | null;
   tipo_operacion?: string | null;
   tipo_inmueble?: string | null;
   precio_cop?: number | null;

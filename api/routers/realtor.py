@@ -1555,7 +1555,7 @@ async def inteligencia(
     row = await pool.fetchrow(_BARRIO_SQL + " WHERE b.id = $1", barrio_id)
     if not row:
         raise HTTPException(status_code=404, detail=f"Zona '{zona_codigo}' no encontrada")
-    return _build_response(dict(row), usd_rate=await get_usd_rate())
+    return _build_response(dict(row), usd_rate=await get_usd_rate(), es_agente=True)  # ya validado arriba
 
 
 # ── Disponibilidad semanal del agente (para slots de visita, sin Google) ──────

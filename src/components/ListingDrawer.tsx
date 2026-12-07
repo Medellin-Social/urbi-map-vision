@@ -28,7 +28,9 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
 import { track } from "@/lib/tracking";
 import { auth } from "@/lib/auth";
+import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
+import { FloorplanViewer } from "@/components/FloorplanSvg";
 import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
 import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
 import { toast } from "sonner";
@@ -938,17 +940,17 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
 }
 
 
-// ─── Temperatura del mercado (#15) — en el drawer, nivel REGISTRADO (inversionista) ──
+// ─── Temperatura del mercado (#15) — en el drawer, SOLO REALTOR (el backend la nullea al resto) ──
 function TemperaturaMercado({ barrioId }: { barrioId: number }) {
-  const isRegistered = useIsRegistered();
+  const isAgente = useIsAgente();
   const { data } = useQuery<BarrioFetch>({
     queryKey: ["barrio-full", barrioId],
     queryFn: () => apiFetch<BarrioFetch>(API_ENDPOINTS.barrio(barrioId)),
     staleTime: 300_000,
-    enabled: isRegistered,  // solo registrado trae mercado_real del backend
+    enabled: isAgente,  // solo el realtor recibe mercado_real del backend
   });
   const mr = data?.mercado_real;
-  if (!isRegistered || !mr?.clasificacion_mercado) return null;
+  if (!isAgente || !mr?.clasificacion_mercado) return null;
   const label = mr.clasificacion_mercado === "vendedor" ? "Mercado de vendedor"
     : mr.clasificacion_mercado === "comprador" ? "Mercado de comprador"
     : "Mercado balanceado";
@@ -1036,7 +1038,7 @@ function CampoSelect({
   );
 }
 
-function ScheduleVisitModal({
+export function ScheduleVisitModal({
   agente, listingId, listingUrl, barrioId, onClose,
 }: { agente?: ApiListingAgente | null; listingId?: number | null; listingUrl?: string | null; barrioId?: number | string | null; onClose: () => void }) {
   const { lang } = useLang();
@@ -1063,8 +1065,10 @@ function ScheduleVisitModal({
   const [page, setPage] = useState(0);
   const [diaIdx, setDiaIdx] = useState(0);
   const [hora, setHora] = useState("");
-  const [nombre, setNombre] = useState(() => auth.get()?.name ?? "");
-  const [telefono, setTelefono] = useState("");
+  // Autofill por cuenta: nombre del usuario logueado; teléfono = el último que usó
+  // esta cuenta al agendar (no viene en el perfil). Aislado por email (lastContact).
+  const [nombre, setNombre] = useState(() => auth.get()?.name ?? getLastContact().nombre ?? "");
+  const [telefono, setTelefono] = useState(() => getLastContact().telefono ?? "");
   // Calificación del lead (Zillow paso 2) — opcional, colapsada: no frena el envío.
   const [mostrarMas, setMostrarMas] = useState(false);
   const [intencion, setIntencion] = useState("");
@@ -1119,6 +1123,8 @@ function ScheduleVisitModal({
           agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
         }),
       });
+      // Recuerda el contacto para la próxima vez (por cuenta) → autofill del teléfono.
+      saveLastContact({ nombre: nombre.trim(), telefono: telefono.trim() });
       // Confirmación SOLO tras POST exitoso. El agente la ve en su agenda y
       // contacta al interesado. El usuario cierra con "Listo".
       setEnviado(cuando);
@@ -2009,6 +2015,9 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       {/* Ficha del inmueble — caracteristicas ricas (solo listings propios) */}
       <FichaCaracteristicas c={listing.caracteristicas} />
 
+      {/* Plano esquemático editable (si el realtor lo publicó) */}
+      <FloorplanViewer c={listing.caracteristicas} />
+
       {/* Qué tiene — amenidades */}
       {listing.amenidades && listing.amenidades.length > 0 && (
         <Amenidades items={listing.amenidades} />
@@ -2023,10 +2032,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         const estrato = listing.estrato_real ?? null;
         const precioActual = listing.precio_cop ?? 0;
 
-        // Sin historial propio (≈97% de los inmuebles): precio actual + fecha, y una
-        // gráfica de la TENDENCIA DE LA ZONA (DANE, modelo) — no ventas de este
-        // inmueble, va etiquetada. Da al usuario la curva de precio en el tiempo.
-        if (historia.length === 0) {
+        // Umbral: solo con >3 cambios de precio propios la gráfica del inmueble tiene
+        // suficientes puntos para ser útil; con ≤3 se usa la TENDENCIA DE LA ZONA (DANE,
+        // modelo por estrato) — no son ventas de este inmueble, va etiquetada.
+        if (historia.length <= 3) {
           const fechaListado =
             listing.dias_en_mercado != null && listing.dias_en_mercado >= 0
               ? new Date(Date.now() - listing.dias_en_mercado * 86400000)
@@ -2053,7 +2062,9 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: "#6E726E" }}>
-                Aún no hay cambios de precio registrados para este inmueble.
+                {historia.length === 0
+                  ? "Aún no hay cambios de precio registrados para este inmueble."
+                  : "Pocos cambios registrados aún — mostramos la tendencia de la zona."}
               </p>
               {zona && (
                 <div className="space-y-1.5 pt-0.5">
@@ -2131,7 +2142,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         </a>
       )}
 
-      {/* Temperatura del mercado (#15) — registrado; se auto-oculta para anónimo/sin barrio */}
+      {/* Temperatura del mercado (#15) — solo realtor; se auto-oculta para el resto/sin barrio */}
       {listing.barrio_id && <TemperaturaMercado barrioId={listing.barrio_id} />}
 
       {/* ── INVESTOR: rentabilidad (yields → registrado; score desglosado → realtor) ── */}

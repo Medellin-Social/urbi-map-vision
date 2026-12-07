@@ -12,6 +12,9 @@ import { RealtorTourModal } from "@/components/RealtorTourModal";
 import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
 import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
+import { FloorplanSvg } from "@/components/FloorplanSvg";
+import { FloorplanEditorModal } from "@/components/FloorplanEditor";
+import { seedFromListing, readFloorPlan, confirmPlan, type FloorPlan } from "@/lib/floorplan";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { PieChart, Pie, Cell } from "recharts";
@@ -1059,6 +1062,9 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
   const [vista, setVista] = useState(cs("vista"));
   const [closets, setClosets] = useState(cs("closets"));
   const [fotos, setFotos] = useState<File[]>([]);
+  // Planta editable (caracteristicas.floorplan)
+  const [plano, setPlano] = useState<FloorPlan | null>(() => readFloorPlan(listing.caracteristicas));
+  const [editarPlano, setEditarPlano] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
 
@@ -1130,6 +1136,9 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     richStr(estado, "estado");
     richStr(orient, "orientacion");
     richStr(vista, "vista");
+    // Planta: guarda solo si cambió (o se removió) vs lo que ya tenía.
+    const origFp = (origC as { floorplan?: unknown }).floorplan ?? null;
+    if (JSON.stringify(plano) !== JSON.stringify(origFp)) caracs.floorplan = plano;
     if (Object.keys(caracs).length) campos.caracteristicas = caracs;
 
     if (Object.keys(campos).length === 0 && fotos.length === 0) {
@@ -1157,6 +1166,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
   const estadoTone = TONE[listing.estado === "publicado" ? "brand" : listing.estado === "rechazado" ? "bad" : "neutral"];
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="Editar ficha del listing">
       <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
       <div
@@ -1221,6 +1231,46 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
             <ChipField label="Estado del inmueble" icon={Sparkles} value={estado} onChange={setEstado} options={EDITOR_ESTADO_OPTS} />
             <ChipField label="Orientación" icon={Sun} value={orient} onChange={setOrient} options={EDITOR_ORIENT_OPTS} />
             <ChipField label="Vista" icon={Eye} value={vista} onChange={setVista} options={EDITOR_VISTA_OPTS} />
+          </EdSection>
+
+          <EdSection icon={Maximize2} title="Planta" hint="Plano esquemático editable — se publica en el aviso" grid={false}>
+            {plano ? (
+              <div className="space-y-3">
+                <div className={`mx-auto rounded-xl border p-2 ${plano.levels.length > 1 ? "max-w-2xl" : "max-w-md"}`} style={{ borderColor: C.line, background: "#FFFFFF" }}>
+                  <FloorplanSvg plan={plano} />
+                </div>
+                {plano.auto && (
+                  <p className="mx-auto max-w-md rounded-lg px-3 py-2 text-center text-xs" style={{ background: "#FFF6E0", color: "#7A5A00" }}>
+                    Lo armamos automáticamente con los datos del aviso y se ve como <b>"distribución estimada"</b>. Revísalo: si está bien, confírmalo; si no, ajústalo.
+                  </p>
+                )}
+                <div className="flex flex-wrap justify-center gap-2">
+                  {plano.auto && (
+                    <button type="button" onClick={() => setPlano(confirmPlan(plano))} className="inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold text-white" style={{ background: C.brand }}>Está bien así</button>
+                  )}
+                  <button type="button" onClick={() => setEditarPlano(true)}
+                          className={`inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold ${plano.auto ? "border" : "text-white"}`}
+                          style={plano.auto ? { borderColor: C.line, color: C.brand } : { background: C.brand }}>Editar planta</button>
+                  <button type="button" onClick={() => setPlano(null)} className="inline-flex min-h-[40px] items-center rounded-lg border px-4 text-sm font-medium" style={{ borderColor: C.line, color: C.sub }}>Quitar</button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2 py-3 text-center">
+                <p className="text-xs" style={{ color: C.muted }}>Aún no tiene plano. Lo armamos con el área, alcobas, baños y niveles de la ficha; luego lo ajustas.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlano(seedFromListing(
+                      Number(area) || listing.area_m2, Number(hab) || listing.habitaciones, Number(banos) || listing.banos,
+                      { tipo: tipo || listing.tipo_inmueble, niveles: Number(niveles) || null },
+                    ));
+                    setEditarPlano(true);
+                  }}
+                  className="inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold text-white"
+                  style={{ background: C.brand }}
+                >Crear plano</button>
+              </div>
+            )}
           </EdSection>
 
           <EdSection icon={Sun} title="Condiciones">
@@ -1308,6 +1358,15 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
         </div>
       </div>
     </div>
+    {editarPlano && plano && (
+      <FloorplanEditorModal
+        initial={plano}
+        area={Number(area) || listing.area_m2}
+        onSave={(p) => setPlano(confirmPlan(p))}   // editado por el realtor → deja de ser estimado
+        onClose={() => setEditarPlano(false)}
+      />
+    )}
+    </>
   );
 }
 
@@ -2308,6 +2367,7 @@ function ListingsTab() {
   const [limite, setLimite] = useState(LISTINGS_PAGE);
   const [editando, setEditando] = useState<MiListing | null>(null);
   const [cerrando, setCerrando] = useState<MiListing | null>(null);
+  const [destacando, setDestacando] = useState<MiListing | null>(null);
   const cambiarEstado = useCambiarEstadoListing();
   const eliminar = useEliminarListing();
 
@@ -2365,6 +2425,7 @@ function ListingsTab() {
           onPausar={() => cambiarEstado.mutate({ listingId: l.id, estado: "pausado" })}
           onReactivar={() => cambiarEstado.mutate({ listingId: l.id, estado: "publicado" })}
           onEliminar={() => onEliminar(l)}
+          onDestacar={() => setDestacando(l)}
         />
       ))}
     </div>
@@ -2513,6 +2574,10 @@ function ListingsTab() {
 
       {cerrando && (
         <CerrarVendidoModal listing={cerrando} onClose={() => setCerrando(null)} />
+      )}
+
+      {destacando && (
+        <DestacarModal listing={destacando} onClose={() => setDestacando(null)} />
       )}
     </section>
   );
@@ -2723,9 +2788,9 @@ function proximoPasoListing(l: MiListing): { tone: Tone; texto: string } | null 
   return null;
 }
 
-function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, onReactivar, onEliminar }: {
+function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, onReactivar, onEliminar, onDestacar }: {
   listing: MiListing; busy?: boolean;
-  onEditar: () => void; onMarcarVendido: () => void; onPausar: () => void; onReactivar: () => void; onEliminar: () => void;
+  onEditar: () => void; onMarcarVendido: () => void; onPausar: () => void; onReactivar: () => void; onEliminar: () => void; onDestacar: () => void;
 }) {
   const estado = ESTADO_META[l.estado];
   const puedeCerrar = l.estado === "publicado" || l.estado === "pausado";
@@ -2834,6 +2899,9 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             </a>
           )}
           {l.estado === "publicado" && (
+            <RowAction onClick={onDestacar} disabled={busy} title="Destacar en el mapa: dorado y primero en tu zona">Destacar</RowAction>
+          )}
+          {l.estado === "publicado" && (
             <RowAction onClick={onPausar} disabled={busy} title="Ocultar temporalmente este listing">Pausar</RowAction>
           )}
           {l.estado === "pausado" && (
@@ -2849,6 +2917,157 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
         </div>
       </div>
     </article>
+  );
+}
+
+type FeaturedNivelInfo = {
+  zona_codigo: string; zona_nombre: string | null; es_preferente: boolean;
+  gratis_disponible: boolean; cupo_pago_restante: number; precio_mensual: number;
+};
+type FeaturedOpciones = {
+  listing_id: string;
+  actual: { nivel: string; zona_codigo: string; tipo: string; fecha_fin: string | null } | null;
+  niveles: { barrio?: FeaturedNivelInfo; comuna?: FeaturedNivelInfo };
+};
+
+// Destacar un inmueble en el mapa (barrio/comuna). El preferente tiene 1 gratis por
+// zona; el resto se compra. Ver docs/LISTINGS_FEATURED.md.
+function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () => void }) {
+  const dialogRef = useModalA11y(onClose);
+  const qc = useQueryClient();
+  const { data, isLoading, isError } = useQuery<FeaturedOpciones>({
+    queryKey: ["featured", "opciones", listing.id],
+    queryFn: () => apiFetch<FeaturedOpciones>(API_ENDPOINTS.featuredOpciones(listing.id)),
+  });
+
+  const onDone = (msg: string) => {
+    qc.invalidateQueries({ queryKey: ["featured", "opciones", listing.id] });
+    qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
+    toast.success(msg);
+  };
+
+  const redimir = useMutation({
+    mutationFn: (nivel: "barrio" | "comuna") =>
+      apiFetch(API_ENDPOINTS.featuredRedeem, { method: "POST", body: JSON.stringify({ listing_id: listing.id, nivel }) }),
+    onSuccess: () => { onDone("¡Destacado! Tu inmueble sale primero en su zona."); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo destacar"),
+  });
+
+  const comprar = useMutation({
+    mutationFn: async (nivel: "barrio" | "comuna") => {
+      const body = { listing_id: listing.id, nivel, meses: 1 };
+      const r = await apiFetch<{ checkout_url?: string }>(API_ENDPOINTS.featuredCheckout, { method: "POST", body: JSON.stringify(body) });
+      if (r.checkout_url) { window.location.href = r.checkout_url; return; }
+      await apiFetch(API_ENDPOINTS.featuredConfirmarSimulado, { method: "POST", body: JSON.stringify(body) });
+    },
+    onSuccess: () => { onDone("¡Inmueble destacado!"); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo completar la compra"),
+  });
+
+  const quitar = useMutation({
+    mutationFn: () => apiFetch(API_ENDPOINTS.featuredQuitar(listing.id), { method: "DELETE" }),
+    onSuccess: () => { onDone("Destacado quitado."); onClose(); },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo quitar"),
+  });
+
+  const busy = redimir.isPending || comprar.isPending || quitar.isPending;
+  const niveles = (["comuna", "barrio"] as const)  // comuna primero (cobertura > barrio)
+    .map((nivel) => ({ nivel, info: data?.niveles?.[nivel] }))
+    .filter((x): x is { nivel: "comuna" | "barrio"; info: FeaturedNivelInfo } => !!x.info);
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Destacar inmueble"
+        className="paper-theme relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        style={{ borderColor: C.line, background: C.card }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3 border-b px-6 py-4" style={{ borderColor: C.line, background: C.soft }}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(252,209,22,0.18)" }}>
+            <Sparkles className="h-5 w-5" style={{ color: "#B8860B" }} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[17px] font-bold tracking-tight" style={{ color: C.ink }}>Destacar inmueble</h3>
+            <p className="mt-0.5 truncate text-xs" style={{ color: C.muted }}>{listing.titulo}</p>
+          </div>
+          <button onClick={onClose} aria-label="Cerrar" className="shrink-0 rounded-lg p-1.5 transition hover:bg-black/5" style={{ color: C.muted }}>
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-3 overflow-y-auto px-6 py-5" style={{ background: C.soft }}>
+          {isLoading && <Skeleton className="h-24 rounded-xl" />}
+          {isError && <p className="text-sm" style={{ color: C.muted }}>No se pudieron cargar las opciones.</p>}
+
+          {data?.actual && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3" style={{ borderColor: "#E7C200", background: "rgba(252,209,22,0.10)" }}>
+              <p className="text-[12.5px] leading-snug" style={{ color: C.ink }}>
+                Destacado en <strong className="capitalize">{data.actual.nivel}</strong>
+                {data.actual.tipo === "gratis" ? " (gratis · preferente)" : ""}.
+              </p>
+              <button onClick={() => quitar.mutate()} disabled={busy}
+                className="shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-semibold disabled:opacity-50"
+                style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}>
+                Quitar
+              </button>
+            </div>
+          )}
+
+          {!isLoading && !isError && niveles.map(({ nivel, info }) => {
+            const esActual = data?.actual?.nivel === nivel;
+            return (
+              <div key={nivel} className="rounded-xl border p-3.5" style={{ borderColor: C.line, background: C.card }}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold capitalize" style={{ color: C.ink }}>
+                    {nivel}{info.zona_nombre ? ` · ${info.zona_nombre}` : ""}
+                  </span>
+                  {info.es_preferente && (
+                    <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: TONE.brand.bg, color: TONE.brand.fg }}>
+                      Preferente
+                    </span>
+                  )}
+                </div>
+                {!esActual && (
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {info.gratis_disponible && (
+                      <button onClick={() => redimir.mutate(nivel)} disabled={busy}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-[12.5px] font-semibold text-white disabled:opacity-50"
+                        style={{ background: C.brand }}>
+                        <Sparkles className="h-3.5 w-3.5" /> Destacar gratis
+                      </button>
+                    )}
+                    {info.cupo_pago_restante > 0 ? (
+                      <button onClick={() => comprar.mutate(nivel)} disabled={busy}
+                        className="inline-flex min-h-[36px] items-center rounded-lg px-3 text-[12.5px] font-semibold disabled:opacity-50"
+                        style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}>
+                        {info.gratis_disponible ? "Comprar otro" : "Destacar"} · {formatCOP(info.precio_mensual)}/mes
+                      </button>
+                    ) : !info.gratis_disponible && (
+                      <span className="text-[11.5px]" style={{ color: C.muted }}>Sin cupo disponible en esta zona</span>
+                    )}
+                  </div>
+                )}
+                {esActual && <p className="mt-2 text-[11.5px]" style={{ color: C.muted }}>Ya destacado en este nivel.</p>}
+              </div>
+            );
+          })}
+
+          {!isLoading && !isError && niveles.length === 0 && !data?.actual && (
+            <p className="text-sm" style={{ color: C.muted }}>Este inmueble aún no se puede ubicar en una zona del Valle de Aburrá.</p>
+          )}
+
+          <p className="mt-1 text-[11px] leading-snug" style={{ color: C.muted }}>
+            El destacado sale dorado en el mapa y primero en la lista de su zona —
+            solo cuando el inmueble coincide con la búsqueda del comprador.
+          </p>
+        </div>
+      </div>
+    </div>
   );
 }
 
