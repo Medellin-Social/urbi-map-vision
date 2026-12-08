@@ -2480,6 +2480,8 @@ export const PHRASES: Array<[string, string]> = [
   ["se vende más rápido que", "sells faster than"],
   ["de la zona", "of the area"],
   ["guardados", "saves"],
+  ["días publicado", "days listed"],
+  ["día publicado", "day listed"],
   ["vistas", "views"],
   // Lista / panel
   ["Cargando inmuebles…", "Loading properties…"],
