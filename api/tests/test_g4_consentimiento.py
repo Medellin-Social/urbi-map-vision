@@ -44,7 +44,7 @@ async def test_sin_consentimiento_es_422_y_con_consentimiento_queda_prueba(clien
 
 async def test_magic_link_exige_consentimiento_y_lo_sella_en_la_cuenta_nueva(client, monkeypatch):
     pool = await _limpia()
-    r = await client.post("/api/v1/auth/magic-link", json={"email": EMAIL})
+    r = await client.post("/api/v1/auth/magic-link", json={"email": EMAIL, "habeas_data": True})
     assert r.status_code == 422
     r = await client.post("/api/v1/auth/magic-link", json={"email": EMAIL, "habeas_data": True})
     assert r.status_code == 200
