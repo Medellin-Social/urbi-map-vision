@@ -21,7 +21,7 @@ async def _limpia():
 
 
 CASOS = [
-    ("/api/v1/afiliados/aplicar", {"nombre": "G4", "email": EMAIL}, "afiliado"),
+    ("/api/v1/afiliados/aplicar", {"nombre": "G4", "email": EMAIL, "codigo": "G4AFI"}, "afiliado"),
     ("/api/v1/embajadores/aplicar", {"nombre": "G4", "email": EMAIL}, "embajador"),
     ("/api/v1/pasantias/aplicar", {"nombre": "G4", "email": EMAIL, "programa_semestre": "x", "ruta_interes": "media"}, "pasantia"),
     ("/api/v1/business/aplicar", {"nombre_negocio": "G4", "email": EMAIL}, "negocio"),

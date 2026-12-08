@@ -39,7 +39,7 @@ async def test_aplicacion_referidor_se_aprueba_con_codigo_y_es_idempotente(clien
     h = await _admin_headers()
     await pool.execute("INSERT INTO usuarios (email, password_hash, email_verificado) VALUES ('g11-afi@example.com','x',TRUE)")
     r = await client.post("/api/v1/afiliados/aplicar", headers=UA, json={
-        "nombre": "G11 Afi", "email": "g11-afi@example.com", "canal": "instagram", "habeas_data": True})
+        "nombre": "G11 Afi", "email": "g11-afi@example.com", "canal": "instagram", "codigo": "G11AFI", "habeas_data": True})
     assert r.status_code == 200, r.text
     aid = r.json()["aplicacion_id"]
     cola = (await client.get("/api/v1/admin/aplicaciones?tipo=afiliado&estado=nuevo", headers=h)).json()

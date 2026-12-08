@@ -1,48 +1,54 @@
 # PLAN DE DEPLOY — rama `integracion/todo-gates` → DEV → PROD
 
 > Estado: **solo plan + evidencia local** (2026-12-08). Nada pusheado, mergeado ni desplegado. No se tocó prod, ni el puerto 8011, ni `.env`.
-> Rama: sale de `origin/gate/g7-cara-publica` + merge de `g9-propietario` + merge de `cleanup/codigo-muerto` + cherry-pick del fix del mapa (`eba288b`) + 2 commits de arreglos de tests/i18n (§2).
+> Rama: `origin/gate/g7-cara-publica` + `g9-propietario` + `cleanup/codigo-muerto` + fix del mapa (`eba288b`) + arreglos de tests/i18n + **merge de `org/main`** (§0).
 > Contiene los 13 gates (g1…g12 + cleanup) y la base `audit/2026-12-04-fixes-y-entorno-dev`. (La rama vieja `origin/gate/g2-leads-llegan-al-cliente` es un nombre anterior de g2; el g2 vigente es `g2-leads-al-cliente`.)
 > Regla del repo (CLAUDE.md): DEV primero con efecto real verificado; schema → alembic, compute recurrente → `Dockerfile.cron`, SQL → dbt; nada corrido a mano en prod.
 
-## 0. BLOQUEANTE antes de cualquier deploy — numeración de migraciones vs `org/main`
+## 0. Colisión de migraciones con `org/main` — RESUELTA en esta rama
 
-El remoto **`org`** (Medellin-Social/urbi-map-vision, de donde sale DEV/PROD) **no es ancestro** de esta rama: `org/main` tiene 111 commits que esta rama no tiene, y esta rama tiene 59 que `org/main` no tiene (merge-base `bd8f467`).
-Las cadenas de alembic **colisionan**: `org/main` usa 0136–0148 con otro contenido (`0136_tokens_hash`, `0137_ghl_fallos_alerta`, …, `0145_embajador_comision`, `0148_perfil_inversor_presupuesto_cols`), mientras esta rama usa los mismos números para otras migraciones (`0136_contact_click_motivo_cierre` … `0144_g12_admin_operacion`).
-Evidencia: la DB Postgres local de DEV (`social-postgres`, puerto 5433, solo lectura de `alembic_version`) está en **`0145`**; esta rama tiene head **`0144`** → `alembic upgrade head` contra esa DB fallaría con "Can't locate revision 0145".
-**Consecuencia: esta rama NO se puede desplegar tal cual a un DEV/PROD que corra `org/main`.** Hay que decidir (Israel): (a) rebasar/mergear `org/main` en esta rama y **renumerar** las migraciones propias (0136→0144 pasan a 0149+) y resolver conflictos de código; o (b) llevar los gates al repo `org` por PR contra `org/main`. Sin esto, todo lo de abajo solo vale para una DB que siga la cadena de esta rama (la de `origin/main`, que llega a 0124).
+`org/main` (remoto `org`, de donde salen DEV/PROD) usa 0136–0151; los gates usaban 0137–0144 con otro contenido. Se mergeó `org/main` (commit `b4aa135`) y las 8 migraciones de los gates se **renumeraron a 0152–0159**, encadenadas tras la 0151. Comparación de contenido: no crean las mismas tablas/columnas que las de `org/main` (0131–0151); además todas son idempotentes (`IF NOT EXISTS`), así que no hubo nada que fusionar. La DB de DEV (hoy en 0145) sube 0145 → 0159 sin cambios manuales (probado en simulación, §2).
+Mapeo: 0137→0152 pago_huerfano · 0138→0153 intake_recordatorio · 0139→0154 consentimiento_datos_log · 0140→0155 agent_verificado · 0141→0156 g8_negocio_local · 0142→0157 g9_propietario · 0143→0158 g11_comunidad · 0144→0159 g12_admin_operacion.
+**Si algún entorno ya aplicó los gates con los números viejos (0137–0144 de esta rama), hay que hacer `alembic stamp` manual — no creo que exista (los gates nunca se desplegaron), confirmar en DEV.**
+
+### Decisiones de producto tomadas al mergear (revisar con Israel)
+- Afiliado/Embajador: se mantuvo el alta inmediata con `codigo` elegido de `org/main` + habeas/consentimiento de los gates. La cola de aprobación manual de g11 para afiliado/embajador ya no aplica a esos dos (sí a pasantías/posts/negocios). Se quitó la deduplicación 24 h de embajadores (devolvía respuesta sin `codigo`).
+- `reactivar_agente`: se dejó el comportamiento de los gates (vuelve a *pendiente* y pasa por verificación), no el de `org/main` (directo a activo).
+- Pago de zona: conviven `GHL_ZONA_CHECKOUT_URL` (org) y el 410 hacia `/realtor-preferido/checkout` (g1) si hay `STRIPE_SECRET_KEY`; confirmar que se quiere una sola vía.
+- GHL: etiquetas/notas de visita pasaron a inglés ("Visit:", "Business:"); revisar flujos de GHL que filtren por el texto en español.
+- `/panel-x9k2` es redirect a `/consola` (org); el tablero de negocio/pipeline/colas de g12 se montó en `/consola` → Métricas.
+- Listing: agente del listing con la lógica de `org/main` (dueño directo → representante → rotación); ya no se expone el email del agente.
 
 ## 1. Resumen
 
-1. **Head único: `0144`** (`alembic heads` = 1 head). Migraciones nuevas respecto de `origin/main` (0124): 0125→0144 (20), lineales, con `downgrade`.
+1. **Head único: `0159`**. Cadena lineal 0001→0159; las de los gates son 0152–0159, con `downgrade`.
 2. **Con efecto de datos:** `0133` borra tokens pendientes de verify/reset/magic-link; `0113` recrea sequence en `raw.listings_metrocuadrado`. El resto: tablas/columnas/índices nuevos.
 3. **Crons nuevos:** `backup_db` (01:30 diario) y `restore_drill` (día 5, 06:00), más los de la auditoría. `Dockerfile.cron` instala `postgresql-client-16` desde PGDG (el build necesita red) y baja un modelo HuggingFace.
 4. **Env obligatorias nuevas para que los tests/seguridad funcionen:** ninguna para arrancar. Ojo `REQUIRE_EMAIL_VERIFICATION` (§4).
 5. **Cambio de contrato:** `/auth/register` y `/auth/magic-link` ahora exigen `habeas_data=true` (422 si no). Cualquier cliente externo/formulario GHL que los llame debe enviarlo.
 
-## 2. Evidencia de pruebas (local, 2026-12-08, Postgres/PostGIS 16 desechable en puerto 5440, DB vacía)
+## 2. Evidencia de pruebas (local, 2026-12-08, PostGIS 16 desechable en puerto 5440, DBs vacías)
 
 | Prueba | Resultado |
 |---|---|
-| `alembic heads` | 1 head: `0144` |
-| `alembic upgrade head` desde DB vacía | OK (0001→0144), dos veces (DB `test` y `fresh`) |
-| `alembic downgrade 0136` (8 pasos) y `upgrade head` otra vez | OK, termina en 0144 |
-| `pytest` sin DB (`-m "not require_db"`, config del repo) | **341 passed, 4 skipped** |
-| `pytest -m ""` (con DB, `REQUIRE_EMAIL_VERIFICATION=true`) | **431 passed, 28 failed, 8 skipped** (ver abajo) |
-| `vitest run` | **17 archivos, 224/224 passed** |
-| `npm run build` | OK (client + server) |
+| `alembic heads` | 1 head: `0159` |
+| Schema construido SOLO con la cadena de `org/main` hasta 0145 (simula DEV), luego `alembic upgrade head` con esta rama | OK 0145→0159 |
+| `downgrade 0151` + `upgrade head` en esa DB | OK, 0 errores, vuelve a 0159 |
+| `alembic upgrade head` desde DB vacía | OK → 0159 |
+| `pytest` sin DB (config del repo) | **389 passed, 4 skipped** |
+| `pytest -m ""` con DB vacía (`REQUIRE_EMAIL_VERIFICATION=true`) | 490 passed, 31 failed → tras ajustar 3 tests, ~27 failed (ver abajo) |
+| `vitest run` | **25 archivos, 289/289** |
+| `npm run build` | OK |
 
-**Arreglos hechos en esta rama (fallos reales):**
-- i18n: frase `¿Qué sigue?` (publicar.tsx, g9) sin traducción → fallaba `i18n.scan.test`. Agregada en `src/lib/i18n-phrases.ts`.
-- Tests de DB viejos no mandaban `habeas_data` (g4 lo exige): 40+ fallaban con 422 en register/magic-link. Corregidos 8 archivos de test.
+**Arreglos de tests/código por el merge:** tests de afiliado ahora mandan `codigo` (contrato de `org/main`) y `habeas_data`; `server.mjs` suma el barrio `la-america` al sitemap; se restauró `ui/switch.tsx` (org lo usa; cleanup lo había borrado); i18n de "¿Qué sigue?".
 
-**28 fallos restantes con DB vacía — NO afirmo que sean bug ni que estén bien; hay que correrlos en DEV con datos:**
-- *Faltan datos* (barrios con geometría, `staging.stg_listings_unificado`, listings, matview `compraventas_municipio_stats` sin REFRESH, agencias): `test_intake_*` (6), `test_uso_suelo_pot_estrato` (2), `test_mercado_real_compraventas` (2), `test_listings_allcity_fast` (2), `test_g2_leads` (2), `test_g6_webhook_slot` (2: "El barrio no existe"), `test_g8_negocio` (2), `test_g9_propietario` (1), `test_g12_admin` (1: sponsorship sin agencia).
-- *No hermético* (cuentan filas que dejan corridas previas / otros tests): `test_g4_consentimiento` (5), `test_link_review` (2).
-- *Posible env*: `test_g10_comprador::test_500_lleva_cabeceras_cors` (header CORS ausente; probablemente `CORS_ORIGINS`/origen del test).
-Los tests con `-m "not require_db"` (el CI por defecto del repo) pasan completos.
+**Fallos restantes con DB vacía — no afirmo que sean bug ni que estén bien:**
+- *Faltan datos* (barrios con geometría, `staging.stg_listings_unificado`, listings, matview `compraventas_municipio_stats`, agencias): `test_intake_*` (6), `test_uso_suelo_pot_estrato` (2), `test_mercado_real_compraventas` (2), `test_listings_allcity_fast` (2), `test_g2_leads` (2), `test_g6_webhook_slot` (2), `test_g8_negocio` (2), `test_g9_propietario` (1), `test_g12_admin` (1), `test_agent_program_http` (1).
+- *Tests viejos contra contrato nuevo de `org/main`* (conflicto de producto, §0): `test_g11_comunidad` (2: afiliado ya no queda en cola "nuevo"; embajador exige `barrio_id` real y `codigo`), `test_g4_consentimiento` (embajador sin `barrio_id`/`codigo` → 422). Hay que reescribirlos según lo que decida Israel.
+- *No herméticos*: `test_link_review` (2), parte de `test_g4_consentimiento`.
+- *Posible config*: `test_g10_comprador::test_500_lleva_cabeceras_cors` (500 sin header CORS).
 
-## 3. Migraciones (0113→0144; `origin/main` llega a 0124)
+## 3. Migraciones (0113→0159)
 
 | # | Qué hace |
 |---|---|
@@ -79,7 +85,7 @@ Los tests con `-m "not require_db"` (el CI por defecto del repo) pasan completos
 | 0143 | g11: aplicaciones revisables (código, motivo, revisor) y posts con motivo de rechazo |
 | 0144 | g12: operación del admin — rechazo de eventos/tiendas, cancelación lógica de zonas, audit log inmutable |
 
-Nuevas de los gates vs la rama integrada: 0137 pago_huerfano (g1), 0138 intake.recordatorio_at (g2), 0139 consentimiento_datos_log (g4), 0140 agent.verificado (g3), 0141 g8 negocio local, 0142 g9 reclamos, 0143 g11 comunidad, 0144 g12 audit log inmutable. **No hay migraciones duplicadas ni ramas** entre gates (head único comprobado).
+La tabla lista la cadena de la auditoría (números originales de esa rama; `org/main` los renumeró 0134–0138, 0149). Gates: ver mapeo en §0 (0152–0159). Head único comprobado.
 
 ## 4. Crons y dbt
 
@@ -105,7 +111,7 @@ Nuevas de los gates vs la rama integrada: 0137 pago_huerfano (g1), 0138 intake.r
 
 ## 6. Verificación en DEV (gate antes de PROD)
 
-1. Resolver §0 primero (cadena de migraciones). En DEV: `alembic current` debe ser una revisión que exista en esta rama.
+1. En DEV, `alembic current` debe ser ≤ 0159 y existir en esta rama (hoy 0145).
 2. Respaldar la DB de DEV (`pg_dump`) y desplegar la rama a DEV; confirmar en logs `alembic upgrade head` sin error y `alembic current` = head.
 3. Con datos reales de DEV: `pytest -m ""` completo (cierra los 28 de §2) y `REQUIRE_EMAIL_VERIFICATION` fijado como se decida.
 4. Efectos reales (no solo "corrió"): pago de slot por webhook (idempotente: mismo `pago_ref` → 409), visita con fecha pasada → 400, registro sin `habeas_data` → 422, reclamo de propietario → admin resuelve, rechazo de evento/tienda/zona deja fila en audit log, `/stats/ciudad` y sitemap con barrios/eventos, mapa: click en barrio de otra comuna sube a comuna.
@@ -119,10 +125,10 @@ Nuevas de los gates vs la rama integrada: 0137 pago_huerfano (g1), 0138 intake.r
 
 ## 8. No se pudo probar sin DEV/PROD
 
-- Que la DB real de DEV/PROD acepte el upgrade (§0: hoy NO lo haría con `org/main`).
+- Que la DB real de DEV/PROD acepte el upgrade (probado solo en simulación con schema construido desde `org/main`; DEV real puede tener drift).
 - Los 28 tests con datos (§2); pagos/webhooks reales de GHL; envío de emails; backup/restore; build de la imagen cron (red a PGDG/HuggingFace); comportamiento de Googlebot con anti-scrape.
-- Merge con `org/main` (111 commits distintos): no ensayado.
+- Los conflictos del merge con `org/main` se resolvieron leyendo ambos lados, pero no hay prueba de integración end-to-end con datos reales.
 
 ## 9. Pendientes de Israel
 
-1. Decidir §0 (a o b). 2. `REQUIRE_EMAIL_VERIFICATION` en PROD. 3. URL del webhook de PROD y secreto como Custom Value en GHL.
+1. Confirmar las decisiones de producto de §0. 2. `REQUIRE_EMAIL_VERIFICATION` en PROD. 3. URL del webhook de PROD y secreto como Custom Value en GHL.
