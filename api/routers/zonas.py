@@ -33,7 +33,7 @@ def _gateway_configurado() -> bool:
 def _simulacion_habilitada() -> bool:
     # /confirmar-simulado asigna una zona de PAGO sin cobrar → atajo solo-dev.
     # Debe habilitarse explícitamente; NUNCA inferir "dev" de la ausencia de
-    # STRIPE_SECRET_KEY (si esa var falta en prod, el atajo quedaría abierto).
+    # una variable de pasarela (si faltara en prod, el atajo quedaría abierto).
     return os.getenv("ENABLE_SIMULATED_PAYMENTS", "").lower() in ("1", "true", "yes")
 
 
@@ -117,10 +117,6 @@ async def checkout(body: ZonaCheckout, user: dict = Depends(get_current_user), p
     if url:
         # El workflow GHL "Pago aprobado" llama al webhook con object_type "sponsorship".
         return {**base, "modo": "ghl_stripe", "checkout_url": url}
-    if os.getenv("STRIPE_SECRET_KEY"):
-        # Sin link GHL de zona pero con Stripe: una sola ruta de pago,
-        # Realtor Preferido (GHL/Stripe + ledger por pago_ref).
-        raise HTTPException(status_code=410, detail="Usa POST /realtor-preferido/checkout")
     return {
         "modo": "simulado",
         "zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo, "meses": body.meses,
