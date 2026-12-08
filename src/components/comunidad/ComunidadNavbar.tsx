@@ -1,9 +1,12 @@
 import { useT } from "@/lib/i18n";
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useBarrio } from './BarrioContext'
 import { useTicker } from '../../hooks/useTicker'
-import { useLang, FlagCO, FlagUS } from '../../lib/i18n'
+import { useLang, LanguageToggle } from '../../lib/i18n'
 import { Wordmark } from '../Wordmark'
+import { GraduationCap } from '@/lib/icons'
+import { useIsAgente } from '@/components/LockedField'
+import { useRealtorPerfil } from '@/hooks/useRealtorDashboard'
 import { auth } from '../../lib/auth'
 import { K as TOKENS } from "@/design/tokens";
 
@@ -72,25 +75,48 @@ const FALLBACK_ITEMS_EN = [
 ]
 
 export function ComunidadNavbar({ compact = false, hideTicker = false }: { compact?: boolean; hideTicker?: boolean }) {
-  const { barrio, barrios, setBarrioSlug } = useBarrio()
-  const { lang, setLang } = useLang()
+  const { barrio } = useBarrio()
+  const { lang } = useLang()
   const [today,       setToday]       = useState('')
   const [path,        setPath]        = useState('')
   const [menuAbierto, setMenuAbierto] = useState(false)
-  const [reOpen,      setReOpen]      = useState(false)
-  const logged = !!auth.get()
+  // auth.get() lee localStorage → difiere SSR(null) vs cliente → hydration #418.
+  // Se gatea con `mounted`: SSR y el 1er render cliente coinciden (logged-out), y el
+  // chip de cuenta aparece tras montar.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  const user = mounted ? auth.get() : null
+  const logged = !!user
+  const isAgente = useIsAgente()
+  // El agente ve su foto/nombre reales del backend (auth.avatar es local al device);
+  // no-agentes caen al user de auth. Fetch sólo si es agente.
+  const { data: realtorPerfil } = useRealtorPerfil(isAgente)
+  const accountName = realtorPerfil?.nombre || user?.name || ''
+  const accountAvatar = realtorPerfil?.avatar || user?.avatar
+  const accountInitials = accountName.trim().split(/\s+/).map(s => s[0]).slice(0, 2).join('').toUpperCase()
 
   const t = useT()
+
+  // Móvil: cuando el masthead sale de pantalla al hacer scroll, el wordmark aparece
+  // en la barra sticky (nombre · tutorial), igual que en el mapa (modo compact).
+  const mastheadRef = useRef<HTMLElement | null>(null)
+  const [mastheadOculto, setMastheadOculto] = useState(false)
+  useEffect(() => {
+    const el = mastheadRef.current
+    if (compact || !el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => setMastheadOculto(!e.isIntersecting), { threshold: 0 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [compact])
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
       const el = e.target as Element
       if (menuAbierto && !el.closest('nav')) setMenuAbierto(false)
-      if (reOpen && !el.closest('[data-re-dropdown]')) setReOpen(false)
     }
     document.addEventListener('click', handleClick)
     return () => document.removeEventListener('click', handleClick)
-  }, [menuAbierto, reOpen])
+  }, [menuAbierto])
 
   const { data: apiItems = [] } = useTicker(1)
 
@@ -131,44 +157,18 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
     return path.split('/')[1] === href.split('/')[1]
   }
 
-  function handleBarrioChange(newSlug: string) {
-    const parts    = window.location.pathname.split('/').filter(Boolean)
-    const sections = ['eventos', 'local-business']
-    if (sections.includes(parts[0])) {
-      window.location.href = `/${parts[0]}/${newSlug}`
-    } else if (parts.length === 0 || parts[0] === 'barrio') {
-      // Home no cambia según el barrio (Ken, 23-oct): elegir uno lleva a su página.
-      window.location.href = newSlug === 'todos' ? '/' : `/barrio/${newSlug}`
-    } else {
-      setBarrioSlug(newSlug)
-    }
-  }
+  // El selector de comuna salió del navbar → ahora vive en la barra de filtros de
+  // cada sección (ComunaSelect en /eventos y /local-business).
 
-  const medellin   = barrios.filter(b => b.grupo === 'Medellín')
-  const valleAbura = barrios.filter(b => b.grupo === 'Valle de Aburrá')
-
-  const links: { href: string; label: string; re?: boolean }[] = [
+  // REAL ESTATE = link plano al hub /real-estate (sin dropdown; las antiguas
+  // sub-páginas viven como bloques del hub). Decisión Ken 26-nov.
+  const links: { href: string; label: string }[] = [
     { href: '/',                              label: t('HOME', 'HOME') },
-    { href: `/eventos/${barrio.slug}`,         label: t('EVENTOS', 'EVENTS') },
+    { href: '/eventos/todos',                  label: t('EVENTOS', 'EVENTS') },
     { href: `/local-business/${barrio.slug}`,  label: t('NEGOCIOS', 'BUSINESSES') },
-    { href: '/real-estate',                    label: 'REAL ESTATE', re: true },
+    { href: '/real-estate',                    label: 'REAL ESTATE' },
     { href: '/blog',                           label: 'BLOG' },
   ]
-
-  // "REAL ESTATE ▾" hub — destinos que navegan FUERA del mapa (no filtros).
-  // Herramientas solo para agentes (gating heredado del MapNavbar viejo).
-  const reItems = [
-    { href: '/map',         label: t('Mapa', 'Map') },
-    { href: '/vender',      label: t('Vender o arrendar tu inmueble', 'Sell or rent your property') },
-    { href: '/agentes',     label: t('Encuentra un agente', 'Find an agent') },
-  ]
-  // Simulador/Comparador/Calculadora salieron del navbar → solo en el dashboard del realtor.
-  const reActive = ['/map', '/real-estate', '/vender', '/publicar', '/agentes']
-    .some(h => path === h || path.startsWith(h + '/'))
-  const reItemStyle: CSSProperties = {
-    display: 'block', padding: '9px 12px', borderRadius: 7,
-    fontSize: 14, color: K.ink, textDecoration: 'none', fontWeight: 500,
-  }
 
   return (
     <>
@@ -204,7 +204,6 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         .k-nav-link:hover { background: rgba(255,255,255,0.06); }
         .k-subscribe { transition: background .15s, transform .15s; }
         .k-subscribe:hover { background: ${K.tealMid}; transform: translateY(-1px); }
-        .re-item:hover { background: ${K.tealLight}; }
         .k-ticker:hover .k-ticker-inner { animation-play-state: paused; }
         .k-tricolor { display: flex; height: 3px; }
         .k-tricolor > i { display: block; transform-origin: left; animation: kStripe .7s cubic-bezier(.2,.7,.2,1) both; }
@@ -214,6 +213,8 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         @keyframes kStripe { from { transform: scaleX(0) } to { transform: scaleX(1) } }
         @keyframes kRise { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
         .masthead-logo { animation: kRise .6s cubic-bezier(.2,.7,.2,1) both; }
+        @keyframes kFadeIn { from { opacity: 0; transform: translateY(-4px) } to { opacity: 1; transform: none } }
+        .k-nav-wordmark { animation: kFadeIn .25s ease both; }
         .masthead-tag { animation: kRise .6s .15s cubic-bezier(.2,.7,.2,1) both; letter-spacing: 4px; }
         @media (max-width: 480px) { .masthead-tag { letter-spacing: 1.5px; font-size: 11px !important; } }
         /* Ticker en móvil: encoge el badge "Lo Próximo" y el padding para que las
@@ -223,29 +224,38 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           .k-ticker > div > span { font-size: .6rem !important; padding: 2px 7px !important; letter-spacing: .3px !important; }
         }
         @media (prefers-reduced-motion: reduce) {
-          .k-ticker-inner, .k-tricolor > i, .masthead-logo, .masthead-tag { animation: none !important; }
+          .k-ticker-inner, .k-tricolor > i, .masthead-logo, .masthead-tag, .k-nav-wordmark { animation: none !important; }
         }
-        @media (max-width: 767px) {
+        /* Colapsa a hamburger <1100px: el nav completo (links centrados + fecha +
+           tutorial + Dashboard de agente + cuenta + Suscríbete + idioma) no cabe
+           bajo ~1020px y la sección derecha desbordaba sobre los nav links (BLOG).
+           Peor caso = logged-OUT (Iniciar sesión + Suscríbete), no el agente. El
+           dropdown móvil ya trae todo (incl. Dashboard) → no se pierde nada. */
+        @media (max-width: 1099px) {
           .mobile-menu-btn { display: flex !important; align-items: center; justify-content: center; }
           .desktop-nav-links { display: none !important; }
           .desktop-only { display: none !important; }
           .desktop-nav-right { display: none !important; }
         }
-        @media (min-width: 769px) {
+        @media (min-width: 1100px) {
           .mobile-menu-btn { display: none !important; }
           .mobile-only { display: none !important; }
         }
+        /* Chip de cuenta: nombre solo en pantallas anchas; en desktop angosto deja
+           solo la foto para que la sección derecha no desborde sobre los nav links. */
+        .nav-account-name { max-width: 150px; }
+        @media (max-width: 1100px) { .nav-account-name { display: none !important; } }
       `}</style>
 
       {/* ── Masthead (hidden in compact mode) ───────── */}
       {!compact && (
-        <header style={{ borderBottom: `1px solid ${K.line}`, background: K.paper, textAlign: 'center', padding: '24px 26px 16px' }}>
+        <header ref={mastheadRef} style={{ borderBottom: `1px solid ${K.line}`, background: K.paper, textAlign: 'center', padding: 'clamp(13px,3.5vw,24px) 26px clamp(10px,2.5vw,16px)' }}>
           <a href="/" style={{ textDecoration: 'none', color: K.ink }}>
-            <div data-i18n-skip className="masthead-logo" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.6rem,7.5vw,4.5rem)', letterSpacing: -2, lineHeight: .92 }}>
+            <div data-i18n-skip className="masthead-logo" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,7.5vw,4.5rem)', letterSpacing: -2, lineHeight: .92 }}>
               <Wordmark coral={K.coral} />
             </div>
           </a>
-          <div className="masthead-tag" style={{ marginTop: 10, fontSize: 12, textTransform: 'uppercase', color: K.muted, fontWeight: 600 }}>
+          <div className="masthead-tag" style={{ marginTop: 'clamp(5px,1.5vw,10px)', fontSize: 12, textTransform: 'uppercase', color: K.muted, fontWeight: 600 }}>
             {t('TU CIUDAD · TU BARRIO · TU HISTORIA', 'YOUR CITY · YOUR BARRIO · YOUR STORY')}
           </div>
         </header>
@@ -265,7 +275,9 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
         }}>
 
           {/* LEFT: logo (compact always) or date+barrio (desktop only — masthead has logo on mobile) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+          {/* overflow:hidden → si falta espacio, clipa la fecha/tutorial (decorativo)
+             en vez de que la sección derecha desborde sobre los nav links centrados */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0, overflow: 'hidden' }}>
             {compact ? (
               <a data-i18n-skip href="/" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1 }}>
                 <Wordmark coral={K.coral} />
@@ -275,74 +287,37 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
                 <span className="desktop-only" style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', fontVariantCaps: 'all-small-caps', letterSpacing: '.5px' }}>
                   {today}
                 </span>
-                <select
-                  data-tour="barrio-select"
-                  value={barrio.slug}
-                  onChange={e => handleBarrioChange(e.target.value)}
-                  style={{
-                    background: 'transparent', color: '#fff',
-                    border: '1px solid rgba(255,255,255,0.25)',
-                    borderRadius: 6, padding: '4px 8px',
-                    fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
-                    flex: 1, minWidth: 0, maxWidth: 220,
-                    WebkitAppearance: 'none', appearance: 'none',
-                  }}
-                >
-                  <optgroup label="── Medellín ──" style={{ color: K.ink, background: '#fff' }}>
-                    {medellin.map(b => (
-                      <option key={b.slug} value={b.slug} data-i18n-skip style={{ color: K.ink, background: '#fff' }}>
-                        {b.nombre}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label="── Valle de Aburrá ──" style={{ color: K.ink, background: '#fff' }}>
-                    {valleAbura.map(b => (
-                      <option key={b.slug} value={b.slug} data-i18n-skip style={{ color: K.ink, background: '#fff' }}>
-                        {b.nombre}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
+                {mastheadOculto && (
+                  <a data-i18n-skip href="/" className="mobile-only k-nav-wordmark" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1, flexShrink: 0 }}>
+                    <Wordmark coral={K.coral} />
+                  </a>
+                )}
               </>
+            )}
+            {/* Tutorial pegado al logo (izquierda): fuera del flujo central, no empuja
+               los nav links ni la sección derecha. Solo donde hay tour montado. */}
+            {/* /publicar solo con sesión: logged-out ve NotLoggedIn (sin tour que reproducir) */}
+            {(path === '/' || path === '/map' || path === '/realtor/dashboard' || path === '/agentes' || path === '/agentes/registro' || (path === '/publicar' && logged) || path === '/real-estate') && (
+              <button
+                onClick={() => window.dispatchEvent(new CustomEvent('replay-tour'))}
+                data-tour={path === '/' ? 'tour-replay-home' : path === '/map' ? 'tour-replay' : path === '/realtor/dashboard' ? 'realtor-tour-replay' : path === '/agentes/registro' ? 'registro-tour-replay' : path === '/agentes' ? 'agentes-tour-replay' : path === '/publicar' ? 'publicar-tour-replay' : 'real-estate-tour-replay'}
+                aria-label={t('Ver tutorial', 'View tutorial')}
+                title={t('Ver tutorial', 'View tutorial')}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, cursor: 'pointer',
+                  background: 'transparent', border: '1px solid rgba(255,255,255,0.25)', color: '#fff',
+                  borderRadius: 999, padding: '5px 11px', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap',
+                }}
+              >
+                <GraduationCap size={15} style={{ color: K.amarillo }} />
+                <span className="desktop-only">{t('Tutorial', 'Tutorial')}</span>
+              </button>
             )}
           </div>
 
           {/* CENTER: nav links — desktop only */}
-          <div className="desktop-nav-links" data-tour="nav-links" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            {links.map((lnk) => lnk.re ? (
-              <div key="re" data-re-dropdown style={{ position: 'relative' }}>
-                <button
-                  className="k-nav-link"
-                  aria-expanded={reOpen}
-                  aria-haspopup="menu"
-                  onClick={() => setReOpen(o => !o)}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 5, border: 'none', cursor: 'pointer',
-                    background: reOpen ? 'rgba(255,255,255,0.1)' : 'transparent',
-                    color: (reOpen || reActive) ? K.amarillo : 'rgba(255,255,255,0.85)',
-                    font: 'inherit', fontWeight: 700, fontSize: 13, letterSpacing: '0.6px', textTransform: 'uppercase',
-                  }}
-                >
-                  {lnk.label}
-                  <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true" style={{ transform: reOpen ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}>
-                    <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-                {reOpen && (
-                  <div role="menu" style={{
-                    position: 'absolute', top: 'calc(100% + 10px)', left: 0,
-                    background: K.paper, border: `1px solid ${K.line}`, borderRadius: 10,
-                    boxShadow: '0 14px 34px rgba(20,32,29,.20)', minWidth: 236, overflow: 'hidden', zIndex: 60, padding: 6,
-                  }}>
-                    {reItems.map(it => (
-                      <a key={it.href} href={it.href} className="re-item" style={reItemStyle}>{it.label}</a>
-                    ))}
-                    {/* Herramientas (simulador/comparador/calculadora) salieron del navbar:
-                       ahora viven solo en el dashboard del realtor. */}
-                  </div>
-                )}
-              </div>
-            ) : (
+          <div className="desktop-nav-links" data-tour="nav-links" style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+            {links.map((lnk) => (
               <a
                 key={lnk.label}
                 href={lnk.href}
@@ -356,16 +331,46 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           </div>
 
           {/* RIGHT: login/account + subscribe + ES/EN — desktop only */}
-          <div className="desktop-nav-right" style={{ display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
-            <a
-              href={logged ? '/perfil' : '/login'}
-              style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 600, textDecoration: 'none', letterSpacing: '.3px' }}
-            >
-              {logged ? t('Mi cuenta', 'My account') : t('Iniciar sesión', 'Log in')}
-            </a>
+          {/* SIN minWidth:0 → piso = min-content: la derecha nunca se encoge bajo su
+             contenido (nombre largo del realtor), así no desborda a la izquierda sobre
+             BLOG. El déficit lo absorbe la IZQUIERDA (flex:1 minWidth:0 overflow:hidden). */}
+          <div className="desktop-nav-right" style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, justifyContent: 'flex-end' }}>
+            {isAgente && path !== '/realtor/dashboard' && (
+              <a
+                href="/realtor/dashboard"
+                style={{
+                  background: K.teal, color: '#fff', fontSize: 13, fontWeight: 700,
+                  textDecoration: 'none', letterSpacing: '.3px',
+                  padding: '6px 14px', borderRadius: 999, whiteSpace: 'nowrap',
+                }}
+              >
+                Dashboard
+              </a>
+            )}
+            {logged ? (
+              <a
+                href={isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil'}
+                aria-label={t('Mi cuenta', 'My account')}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 200, color: '#fff', textDecoration: 'none' }}
+              >
+                <span style={{ width: 28, height: 28, flexShrink: 0, borderRadius: 999, overflow: 'hidden', display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,0.15)', fontSize: 11, fontWeight: 700, color: '#fff' }}>
+                  {accountAvatar ? <img src={accountAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : accountInitials}
+                </span>
+                <span className="nav-account-name" style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {accountName || t('Mi cuenta', 'My account')}
+                </span>
+              </a>
+            ) : (
+              <a
+                href="/login"
+                style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 600, textDecoration: 'none', letterSpacing: '.3px' }}
+              >
+                {t('Iniciar sesión', 'Log in')}
+              </a>
+            )}
             {!logged && (
               <a
-                href="/suscribirse"
+                href="/register"
                 className="k-subscribe"
                 style={{
                   background: K.teal, color: '#fff', fontSize: 13, fontWeight: 700,
@@ -377,49 +382,12 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
                 {t('Suscríbete', 'Subscribe')}
               </a>
             )}
-            <div style={{ display: 'flex', border: '1px solid rgba(255,255,255,0.25)', borderRadius: 999, overflow: 'hidden' }}>
-              {(['es', 'en'] as const).map(l => (
-                <button
-                  key={l}
-                  onClick={() => setLang(l)}
-                  aria-label={l === 'es' ? 'Español' : 'English'}
-                  aria-pressed={lang === l}
-                  data-testid={`lang-${l}`}
-                  style={{
-                    border: 'none',
-                    background: lang === l ? K.amarillo : 'transparent',
-                    color: lang === l ? K.ink : '#fff',
-                    padding: '4px 10px',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center',
-                  }}
-                >
-                  {l === 'es' ? <FlagCO /> : <FlagUS />}
-                </button>
-              ))}
-            </div>
+            <LanguageToggle />{/* principal (compartido i18n) — mismo botón que el resto del sitio */}
           </div>
 
           {/* Mobile: ES/EN siempre visible (fuera del menú) + hamburger */}
           <div className="mobile-only" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-            <div style={{ display: 'flex', border: '1px solid rgba(255,255,255,0.25)', borderRadius: 999, overflow: 'hidden' }}>
-              {(['es', 'en'] as const).map(l => (
-                <button
-                  key={l}
-                  onClick={() => setLang(l)}
-                  aria-label={l === 'es' ? 'Español' : 'English'}
-                  aria-pressed={lang === l}
-                  style={{
-                    border: 'none',
-                    background: lang === l ? K.amarillo : 'transparent',
-                    color: lang === l ? K.ink : '#fff',
-                    padding: '4px 10px',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center',
-                  }}
-                >
-                  {l === 'es' ? <FlagCO /> : <FlagUS />}
-                </button>
-              ))}
-            </div>
+            <LanguageToggle />{/* principal (compartido i18n) — mismo botón que el resto del sitio */}
             <button
               onClick={() => setMenuAbierto(prev => !prev)}
               className="mobile-menu-btn"
@@ -449,59 +417,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             padding: '12px 16px 16px',
             borderTop: '0.5px solid rgba(255,255,255,0.1)',
           }}>
-            {!compact && (
-              <select
-                value={barrio.slug}
-                onChange={e => { handleBarrioChange(e.target.value); setMenuAbierto(false) }}
-                style={{
-                  width: '100%',
-                  background: 'rgba(255,255,255,0.1)',
-                  color: '#fff',
-                  border: '0.5px solid rgba(255,255,255,0.2)',
-                  borderRadius: 6,
-                  padding: 8,
-                  marginBottom: 12,
-                  fontSize: 14,
-                  fontFamily: 'inherit',
-                  WebkitAppearance: 'none', appearance: 'none',
-                }}
-              >
-                <optgroup label="── Medellín ──" style={{ color: K.ink, background: '#fff' }}>
-                  {medellin.map(b => (
-                    <option key={b.slug} value={b.slug} data-i18n-skip style={{ color: K.ink, background: '#fff' }}>
-                      {b.nombre}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="── Valle de Aburrá ──" style={{ color: K.ink, background: '#fff' }}>
-                  {valleAbura.map(b => (
-                    <option key={b.slug} value={b.slug} data-i18n-skip style={{ color: K.ink, background: '#fff' }}>
-                      {b.nombre}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            )}
-
-            {links.map(link => link.re ? (
-              <div key="re-m">
-                <div style={{ color: 'rgba(255,255,255,0.85)', padding: '10px 0 4px', fontSize: 15, fontWeight: 700, borderBottom: '0.5px solid rgba(255,255,255,0.08)' }}>
-                  {link.label}
-                </div>
-                {reItems.map(it => (
-                  <a
-                    key={it.href}
-                    href={it.href}
-                    onClick={() => setMenuAbierto(false)}
-                    style={it.href === '/map'
-                      ? { display: 'block', background: K.teal, color: '#fff', padding: '10px 14px', margin: '4px 0', fontSize: 14, fontWeight: 800, textDecoration: 'none', borderRadius: 8 }
-                      : { display: 'block', color: 'rgba(255,255,255,0.72)', padding: '9px 0 9px 14px', fontSize: 14, fontWeight: 500, textDecoration: 'none', borderBottom: '0.5px solid rgba(255,255,255,0.06)' }}
-                  >
-                    {it.label}
-                  </a>
-                ))}
-              </div>
-            ) : (
+            {links.map(link => (
               <a
                 key={link.href}
                 href={link.href}
@@ -520,20 +436,38 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
               </a>
             ))}
 
+            {isAgente && path !== '/realtor/dashboard' && (
+              <a
+                href="/realtor/dashboard"
+                onClick={() => setMenuAbierto(false)}
+                style={{
+                  display: 'block', color: K.amarillo, fontSize: 15, fontWeight: 700,
+                  textDecoration: 'none', padding: '10px 0', borderBottom: '0.5px solid rgba(255,255,255,0.08)',
+                }}
+              >
+                Dashboard
+              </a>
+            )}
+
             <a
-              href={logged ? '/perfil' : '/login'}
+              href={logged ? (isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil') : '/login'}
               onClick={() => setMenuAbierto(false)}
               style={{
-                display: 'block', color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: 500,
+                display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: 500,
                 textDecoration: 'none', padding: '10px 0', borderBottom: '0.5px solid rgba(255,255,255,0.08)',
               }}
             >
-              {logged ? t('Mi cuenta', 'My account') : t('Iniciar sesión', 'Log in')}
+              {logged && (
+                <span style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 999, overflow: 'hidden', display: 'grid', placeItems: 'center', background: 'rgba(255,255,255,0.15)', fontSize: 12, fontWeight: 700, color: '#fff' }}>
+                  {accountAvatar ? <img src={accountAvatar} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : accountInitials}
+                </span>
+              )}
+              {logged ? (accountName || t('Mi cuenta', 'My account')) : t('Iniciar sesión', 'Log in')}
             </a>
 
             {!logged && (
               <a
-                href="/suscribirse"
+                href="/register"
                 onClick={() => setMenuAbierto(false)}
                 style={{ display: 'block', marginTop: 12, color: K.amarillo, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}
               >

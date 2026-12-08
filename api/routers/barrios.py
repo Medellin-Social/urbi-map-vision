@@ -9,9 +9,9 @@ from pydantic import BaseModel
 
 from api.config import USD_TO_COP
 from api.db import get_pool
-from api.dependencies import get_optional_user
+from api.dependencies import get_optional_user, is_agente
 from api.utils.ttl_cache import TTLCache
-from api.routers.listings import ListingFull, ListingsAllResponse, _finalize_row
+from api.routers.listings import ListingFull, ListingsAllResponse, _finalize_row, _gate_market_fields
 from api.services.trm_service import get_usd_rate
 from api.services.personalizacion import PRESUPUESTO_MAX
 import logging
@@ -84,6 +84,9 @@ class Scores(BaseModel):
     cat_largo: Optional[str] = None
     perfil_recomendado: Optional[str] = None
     score_activo: Optional[int] = None
+    # POT renta corta: True=apto (alta/media mixtura), False=no permitido (residencial
+    # Medellín), None=sin dato POT (fuera de Medellín). Grano fino real es por predio.
+    apto_renta_corta: Optional[bool] = None
 
 
 class Mercado(BaseModel):
@@ -460,6 +463,17 @@ _BARRIO_SQL = """
         b.excluir_inversion,
         b.uso_suelo_dominante,
         b.uso_suelo_score,
+        -- renta corta (POT): True=alta/media mixtura, False=residencial MDE, NULL=sin dato (fuera MDE)
+        CASE
+          WHEN b.municipio NOT ILIKE 'medellin' THEN NULL
+          WHEN EXISTS (
+            SELECT 1 FROM raw.pot_usos_medellin p
+            WHERE p.areagraluso IN ('Áreas y corredores de alta mixtura',
+                                    'Áreas y corredores de media mixtura')
+              AND ST_Intersects(b.geometry, p.geometry)
+          ) THEN TRUE
+          ELSE FALSE
+        END                                 AS apto_renta_corta,
         -- oportunidad
         op.oportunidad_detectada,
         op.tipo_oportunidad,
@@ -640,7 +654,7 @@ def _i(row: dict, key: str) -> Optional[int]:
     return int(v) if v is not None else None
 
 
-def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[str] = None, perfil_dict: Optional[dict] = None, use_max_score: bool = False, usd_rate: Optional[float] = None) -> BarrioResponse:
+def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[str] = None, perfil_dict: Optional[dict] = None, use_max_score: bool = False, usd_rate: Optional[float] = None, es_agente: bool = False) -> BarrioResponse:
     # Shared TRM (same rate the listings use); env USD_TO_COP only as last resort.
     _usd = usd_rate or _USD
     raw_geo = row.get("geometry_raw")
@@ -696,6 +710,7 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
             cat_largo=row.get("cat_largo"),
             perfil_recomendado=row.get("perfil_recomendado"),
             score_activo=score_activo,
+            apto_renta_corta=row.get("apto_renta_corta"),
         ),
         mercado=Mercado(
             precio_m2_cop=int(precio_m2_cop) if precio_m2_cop else None,
@@ -785,10 +800,12 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
             tiempo_estimado_venta=row.get("tiempo_estimado_venta"),
             nota_metodologia=row.get("nota_metodologia"),
         ),
+        # Oportunidad detectada = KPI perfil inversor → solo realtors. No se puede
+        # 403 /barrios (mapa público) → se nullea el campo para no-agentes.
         oportunidad=Oportunidad(
-            detectada=row.get("oportunidad_detectada"),
-            tipo=row.get("tipo_oportunidad"),
-            descripcion=row.get("descripcion_oportunidad"),
+            detectada=row.get("oportunidad_detectada") if es_agente else None,
+            tipo=row.get("tipo_oportunidad") if es_agente else None,
+            descripcion=row.get("descripcion_oportunidad") if es_agente else None,
         ),
         valorizacion=Valorizacion(
             var_anual_pct=_f(row, "var_anual_pct"),
@@ -806,7 +823,9 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
         ) if row.get("pts_yield_nomada") is not None else None,
         n_remates_municipio=_i(row, "n_remates_municipio"),
         catastro_comuna=_build_catastro(row, precio_m2_cop),
-        mercado_real=_build_mercado_real(row),
+        # Temperatura del mercado = SOLO realtor (decisión producto 2026-12). Se decide
+        # aquí, en el único constructor, para que ningún endpoint nuevo la filtre por error.
+        mercado_real=_build_mercado_real(row) if es_agente else None,
         amenidades=_build_amenidades(row),
     )
 
@@ -942,7 +961,8 @@ async def list_barrios(
     # the shared CDN/proxy can serve anonymous map loads.
     response.headers["Cache-Control"] = "private, max-age=120" if current_user else "public, max-age=300"
     rate = await get_usd_rate()
-    return [_build_response(dict(r), score_col, effective_perfil, perfil_full, use_max_score=use_max, usd_rate=rate) for r in rows]
+    _es_agente = is_agente(current_user)
+    return [_build_response(dict(r), score_col, effective_perfil, perfil_full, use_max_score=use_max, usd_rate=rate, es_agente=_es_agente) for r in rows]
 
 
 # ── Barrio aliases (sectors people search that are not official barrios) ────
@@ -1119,6 +1139,68 @@ async def get_barrio_info(barrio_id: int):
     return BarrioInfo(**dict(row))
 
 
+# ── Estimador calibrado con comps reales (no un factor inventado) ─────────────────
+# Mediana del precio de listings de la zona con esas habitaciones y, si hay muestra,
+# en una banda ±30% de m². Rango = p25/p75 REALES del mercado. Fallback barrio→comuna
+# cuando la muestra es chica. Solo lee staging.stg_listings_unificado (lo puebla el cron).
+_ESTIMADOR_MIN_N = 12
+
+
+@router.get("/{barrio_id}/estimador")
+async def get_barrio_estimador(
+    barrio_id: int,
+    tipo_operacion: str = Query(..., pattern="^(venta|arriendo)$"),
+    habitaciones: Optional[int] = Query(None, ge=1, le=6),
+    m2: Optional[int] = Query(None, ge=10, le=2000),
+):
+    pool = get_pool()
+    precio_min, precio_max = (50_000_000, 100_000_000_000) if tipo_operacion == "venta" else (300_000, 50_000_000)
+    banda = (int(m2 * 0.7), int(m2 * 1.3)) if m2 else None
+    cd_comuna = await pool.fetchval("SELECT cd_comuna FROM analytics.barrios_cd WHERE barrio_id = $1", barrio_id)
+
+    async def comps(nivel: str, con_banda: bool):
+        where = ["s.tipo_operacion = $1", "s.precio_cop BETWEEN $2 AND $3"]
+        params: list = [tipo_operacion, precio_min, precio_max]
+        if tipo_operacion == "venta":
+            where.append("s.area_m2 > 20")
+        if nivel == "barrio":
+            params.append(barrio_id)
+            where.append(f"s.barrio_id = ${len(params)}")
+        else:
+            if not cd_comuna:
+                return None
+            params.append(cd_comuna)
+            where.append(f"s.barrio_id IN (SELECT barrio_id FROM analytics.barrios_cd WHERE cd_comuna = ${len(params)})")
+        if habitaciones is not None:
+            params.append(habitaciones)
+            where.append(f"s.habitaciones = ${len(params)}")
+        if con_banda and banda:
+            params.append(banda[0]); lo = len(params)
+            params.append(banda[1]); hi = len(params)
+            where.append(f"s.area_m2 BETWEEN ${lo} AND ${hi}")
+        sql = (
+            "SELECT count(*)::int AS n, "
+            "percentile_cont(0.25) WITHIN GROUP (ORDER BY s.precio_cop) AS p25, "
+            "percentile_cont(0.5)  WITHIN GROUP (ORDER BY s.precio_cop) AS p50, "
+            "percentile_cont(0.75) WITHIN GROUP (ORDER BY s.precio_cop) AS p75 "
+            "FROM staging.stg_listings_unificado s WHERE " + " AND ".join(where)
+        )
+        return await pool.fetchrow(sql, *params)
+
+    # Escalera de fallback: barrio antes que comuna; con banda de m² antes que sin ella.
+    ladder = ([("barrio", True), ("comuna", True)] if banda else []) + [("barrio", False), ("comuna", False)]
+    for nivel, con_banda in ladder:
+        r = await comps(nivel, con_banda)
+        if r and r["n"] and r["n"] >= _ESTIMADOR_MIN_N:
+            return {
+                "n": r["n"], "nivel": nivel, "con_banda": bool(con_banda and banda),
+                "p25": int(r["p25"]), "p50": int(r["p50"]), "p75": int(r["p75"]),
+                "tipo_operacion": tipo_operacion, "habitaciones": habitaciones,
+            }
+    return {"n": 0, "nivel": None, "con_banda": False, "p25": None, "p50": None, "p75": None,
+            "tipo_operacion": tipo_operacion, "habitaciones": habitaciones}
+
+
 # ── Serie de precios por municipio (#14) — da firmeza a la temperatura (#15) ──────
 # compraventas reales SNR/ORIPS, mediana por año. Nivel municipio (no barrio, no hay
 # dato por barrio). Excluye el año en curso (parcial) y años con <30 transacciones.
@@ -1138,8 +1220,8 @@ _MERCADO_SERIE_SQL = """
 @router.get("/{barrio_id}/mercado-serie")
 async def get_mercado_serie(barrio_id: int, current_user: Optional[dict] = Depends(get_optional_user)):
     """Serie anual de precio mediano del municipio (#14) + CAGR para el momentum.
-    Nivel registrado (inversionista): anónimo recibe serie vacía."""
-    if current_user is None:
+    Parte de la temperatura del mercado → SOLO realtor; el resto recibe serie vacía."""
+    if not is_agente(current_user):
         return {"serie": [], "cagr_pct": None, "anios_cagr": None}
     pool = get_pool()
     rows = await pool.fetch(_MERCADO_SERIE_SQL, barrio_id)
@@ -1193,11 +1275,8 @@ async def get_barrio(
         raise HTTPException(status_code=503, detail="Datos temporalmente no disponibles")
     if row is None:
         raise HTTPException(status_code=404, detail=f"Barrio {barrio_id} no encontrado")
-    resp = _build_response(dict(row), score_col, perfil, usd_rate=await get_usd_rate())
-    # Temperatura del mercado = nivel registrado (inversionista); anónimo no la ve.
-    if current_user is None:
-        resp.mercado_real = None
-    return resp
+    # mercado_real (temperatura) solo sale para realtor: lo resuelve _build_response(es_agente).
+    return _build_response(dict(row), score_col, perfil, usd_rate=await get_usd_rate(), es_agente=is_agente(current_user))
 
 
 _BARRIO_COUNT_SQL = """
@@ -1330,11 +1409,11 @@ async def get_barrio_listings(
         *args,
     )
 
-    # buena_oferta / pct_bajo_mediana son públicos (#2: el usuario ve si está
-    # cara/barata). Los scores de inversión siguen gated en listings.py.
+    # buena_oferta / pct_bajo_mediana son realtor-only (KPI perfil inversor) → gate
+    # server-side como en listings.py (revierte el #2 que los hacía públicos).
     rate = await get_usd_rate()
     items: list[ListingFull] = []
     for r in rows:
-        items.append(ListingFull(**_finalize_row(dict(r), rate)))
+        items.append(ListingFull(**_finalize_row(_gate_market_fields(dict(r), current_user), rate)))
 
     return ListingsAllResponse(total=total or 0, listings=items)

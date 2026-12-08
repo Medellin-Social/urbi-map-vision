@@ -78,7 +78,7 @@ const SITEMAP_PATHS = [
 const BARRIO_SLUGS = [
   'el-poblado', 'laureles', 'belen', 'robledo', 'aranjuez', 'castilla', 'manrique',
   'buenos-aires', 'la-candelaria', 'guayabal', 'san-javier', 'popular', 'santa-cruz',
-  'doce-de-octubre', 'villa-hermosa', 'envigado', 'sabaneta', 'itagui', 'la-estrella', 'bello', 'caldas', 'copacabana',
+  'doce-de-octubre', 'villa-hermosa', 'la-america', 'envigado', 'sabaneta', 'itagui', 'la-estrella', 'bello', 'caldas', 'copacabana',
 ];
 const BARRIO_PATHS = BARRIO_SLUGS.flatMap((b) => [`/barrio/${b}`, `/eventos/${b}`]);
 // Bots de IA / data-scrapers con bloqueo total. Los buscadores (Googlebot,

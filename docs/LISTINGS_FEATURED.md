@@ -1,0 +1,165 @@
+# Listings Featured (Inmueble Destacado)
+
+Producto: **destacar un inmueble** en el mapa y la lista, con alcance **barrio**
+o **comuna**. Decidido con Ken Monro (3-dic-2026, WhatsApp). Reemplaza la vieja
+idea de "Propiedad Destacada del dueño por $1.000 USD" (descartada).
+
+> Mantener este doc como la fuente de verdad del producto. Si cambia una regla,
+> se actualiza acá — no solo en el código.
+
+---
+
+## 1. Qué es (reglas de negocio, cerradas)
+
+- **Producto comprable y standalone.** No viene gratis por "poseer"/patrocinar la
+  zona. Se compra como cualquier producto; el agente preferente recibe **1 gratis**.
+- **Alcance (tag).** Cada featured se etiqueta con su nivel: *"featured de barrio
+  {X}"* o *"featured de comuna {Y}"*. El alcance = la ubicación del propio
+  inmueble (su barrio, o la comuna de ese barrio). No se elige una zona ajena.
+- **Trato uniforme.** Gratis o pago, el mecanismo y el render son idénticos.
+- **Crédito gratis del preferente.** El agente **preferente** (slot activo de
+  Realtor Preferido) recibe **1 featured gratis por zona donde sea preferente**,
+  tanto a nivel **barrio como comuna**. Es **1 vigente mientras sea preferente**:
+  si pierde el slot, su featured gratis se baja (cron). No es de un solo uso.
+- **El gratis se puede mover (re-apuntar).** Si vende/pausa el inmueble
+  destacado, re-apunta su único crédito a otro inmueble suyo de esa zona. No es
+  error reusar el crédito; mueve el destacado.
+- **Pago = término.** El featured comprado vive hasta `fecha_fin`
+  (independiente del estatus de preferente). El gratis no vence por fecha; vence
+  cuando deja de ser preferente.
+- **Solo inmuebles con agente.** `listing.agent_id` debe existir. Inmuebles de
+  dueño directo (sin agente) no se destacan — el producto del dueño está muerto.
+
+## 2. Tope por zona (cap) — free vs paid, SEPARADOS
+
+El cap total por zona debe ser **mayor que la cantidad de agentes** (para que
+todos los gratis quepan) pero **no tanto** que el featured pierda valor.
+
+| Nivel | `cap_total` | capacidad agentes (reservado a gratis) | **cupo PAGO** = `cap_total − capacidad` |
+|---|---|---|---|
+| comuna | 16 | 8 | 8 |
+| barrio | 8 | 4 | 4 |
+
+**Regla de enforcement (CRÍTICA — es una ruta de dinero/garantía):**
+
+- **No se capa el total con un solo contador.** Si se usa un contador compartido
+  (`count(*) activos >= cap_total → rechazar`), los pagos llenan el pool y
+  **bloquean el crédito gratis garantizado del preferente**. Eso rompe la promesa
+  de Ken.
+- **Se capa SOLO el pago**, en `cap_total − capacidad`. El gratis **siempre pasa**
+  (está acotado por el estatus de preferente: ≤ capacidad por zona, no necesita
+  contador). El total cae ≤ `cap_total` automáticamente.
+- Reservar contra **la capacidad** (8/4), no contra los slots activos del momento
+  — si no, un preferente que llega tarde se queda sin su gratis.
+- `cap_total` vive en tabla config `listing_featured_cap` (igual que
+  `realtor_preferido_precio.es_ejemplo`): se tunea en DB, sin deploy.
+
+**Verificación obligatoria:** tras 8 pagos en una comuna, el 9º agente preferente
+que canjea su gratis **debe pasar**.
+
+## 3. Alcance en lista y mapa
+
+- **Mapa:** el pin dorado ya sale solo. `listing.destacado=true` →
+  `cache.py` tier `agente_premium` → `fuente_display='agente_verificado'` → pin
+  `#FCD116` + ★ (cadena existente, no se toca). El nivel NO cambia la posición
+  del pin (el inmueble está en su punto fijo).
+- **Lista — featured SALPICADOS + ROTADOS, no en bloque (patrón Zillow móvil, 3-dic-2026):**
+  NO se agrupan arriba en una sección "Destacados". Se **entretejen** entre los orgánicos:
+  - Los primeros `FEATURED_FIRST=3` slots quedan **orgánicos** — el top es el de más
+    confianza; abrir con un sponsored lee como anuncio y mata la relevancia percibida
+    (por eso Zillow no lidera con pago). Recién ahí un destacado, luego cada `FEATURED_EVERY=3`.
+  - **Rotación:** el pool featured rota por ventana de 10 min (estable durante la vista,
+    `useRef`) → todos pasan por los slots de arriba entre visitas, no solo los primeros
+    del pool. Mismo espíritu que `elegir_rotados` del backend.
+  - Orden base del pool = **comuna antes que barrio** (`destacado_nivel` por LEFT JOIN a
+    `listing`, sin tocar `staging`/gemela dbt). 100% cliente; cadencia+ventana tuneables
+    en `MLSPanel.tsx`. "Ocultar destacados" → lista pura, sin salpicar.
+- **Filtro = compuerta dura.** El featured pasa los MISMOS filtros que todo. Un
+  featured que no cumple el filtro activo **no aparece** (igual que cualquier
+  otro). Placement pagado nunca gana a la relevancia. El split "Destacados" es
+  client-side sobre la lista YA filtrada por el server (`MLSPanel.esDestacado`),
+  así que la compuerta se respeta.
+- **Sort explícito del usuario** (precio asc/desc): se respeta; el featured sigue
+  en su franja pero no fuerza el tope. Ya existe el toggle "ocultar destacados".
+
+## 4. Modelo de datos
+
+Columnas nuevas en `listing` (mismo patrón que `tiendas`/`eventos`, migración 0079):
+
+| columna | tipo | nota |
+|---|---|---|
+| `destacado` | bool | ya existe (0053), default FALSE |
+| `destacado_nivel` | varchar `barrio\|comuna` | NULL si no destacado |
+| `destacado_zona_codigo` | varchar | barrio_id o cd_comuna del propio inmueble |
+| `destacado_tipo` | varchar `gratis\|pago` | |
+| `destacado_fecha_fin` | date | NULL = gratis (vigente mientras preferente) |
+| `destacado_pago_ref` | text | idempotencia del webhook |
+
+Tablas nuevas:
+
+- `listing_featured_cap(nivel, cap_total, es_ejemplo)` — seed comuna=16, barrio=8.
+- `listing_featured_pago(pago_ref PK, listing_id, agent_id, nivel, zona_codigo, created_at)`
+  — ledger de idempotencia (espejo de `realtor_preferido_pago`).
+
+`agent_id` de "de quién es el featured" = `listing.agent_id` (ya existe).
+
+Derivación de `zona_codigo` desde el inmueble: barrio = `barrio_id` (snap espacial
+igual que `cache.py _ls`); comuna = `cd_comuna` del barrio (o pseudo-código Valle
+101–109). **Reusar `_MUNICIPIO_A_PSEUDO_COMUNA`**, no reinventar el snap.
+
+## 5. Flujos (carril versionado DEV→PROD)
+
+- **Canjear gratis:** `POST /featured/redeem {listing_id, nivel}` → valida que el
+  agente dueño del listing sea preferente activo en (nivel, zona del listing);
+  si ya tenía un gratis en esa (agente, nivel, zona) lo **mueve**; set columnas
+  `destacado=true, tipo='gratis', fecha_fin=NULL`.
+- **Comprar:** `POST /featured/checkout` → link GHL/Stripe (`GHL_FEATURED_CHECKOUT_URL`)
+  o modo simulado. Webhook APROBADO → `procesar_pago_featured` (idempotente por
+  `pago_ref`, chequea cupo PAGO) → set `tipo='pago', fecha_fin=hoy+30·meses`.
+  Nunca desde el redirect de "éxito" del front (falsificable).
+- **Quitar:** `DELETE /featured/{listing_id}` (dueño o admin) → `destacado=false`,
+  scope a NULL.
+- **Admin:** asignar/quitar manual (`require_admin`), ver cobertura por zona.
+- **Cron (Dockerfile.cron, diario) — carril recurrente, committeado:**
+  - `vencer_destacados`: pago con `fecha_fin < hoy` → `destacado=false` (espejo
+    de `realtor_preferido_service.vencer_slots`).
+  - `sincronizar_gratis`: gratis cuyo agente ya NO tiene slot preferido activo en
+    esa (nivel, zona) → `destacado=false`. Idempotente.
+
+## 6. Endpoints (config/api.ts: trío `featured*`)
+
+Espejo del trío `zonas*` / `agentProgram*`:
+`featuredMiEstado` · `featuredCheckout` · `featuredConfirmarSimulado`
++ `featuredRedeem` · `featuredQuitar`.
+
+## 7. Frontend (dashboard realtor — "el realtor manda")
+
+En `ListingsTab` (`src/routes/realtor/dashboard.tsx`), en la fila de acciones de
+cada card (`data-tour="listing-acciones"`):
+- Botón **"Destacar"** cuando el inmueble está `publicado`, tiene agente, y la
+  zona tiene cupo. Un tap.
+- Indicador de **crédito gratis disponible** por zona ("Tenés 1 destacado gratis
+  en {zona}"), y "quitar/mover" si ya está destacado.
+- Comprar más = mismo patrón self-serve que `ZonasCompraTab`.
+- Badge de alcance: ★ Destacado · {zona}. Mobile-first, lenguaje llano.
+
+## 8. Caveat conocido (NO regresión de este feature)
+
+`staging.stg_listings_unificado` lo reconstruye `cache.py refresh_listings_cache`
+(incluye propio). La **gemela dbt** (`dbt/models/staging/stg_listings_unificado.sql`)
+NO tiene rama propio, y el `run_dbt_full_refresh.py` de los lunes 07:30 la
+reconstruye **sin propio** → los inmuebles propios (y sus featured) desaparecen
+hasta el siguiente refresh de cache.py. Es un bug preexistente de doble
+derivación (ver memoria `listing_tier_dual_derivation` / `dbt_dual_copy`), fuera
+del alcance de este feature. Anotado para no confundir "se apagó el dorado en
+prod" con una regresión propia.
+
+## 9. Plan de prueba
+
+- **pytest** (`api/tests/test_listing_featured.py`, espejo de `test_realtor_preferido.py`):
+  cupo pago vs gratis (los 8 pagos NO bloquean el 9º gratis), 1 gratis vigente +
+  move, revocación al perder preferido, idempotencia por `pago_ref`, derivación
+  de zona, dedup por listing, inmueble sin agente rechazado.
+- **Gate del repo (CLAUDE.md):** no está "listo" hasta verificar **efecto real en
+  DEV** — correr 0149 en DEV, destacar un inmueble, confirmar que **dora en el
+  mapa** y que respeta la **compuerta de filtro**. `/verify` maneja esto.

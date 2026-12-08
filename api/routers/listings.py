@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from api.db import get_pool
 from api.dependencies import get_current_user, get_optional_user, is_agente
 from api.limiter import _client_ip, limiter, view_throttle
+from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
@@ -120,7 +121,82 @@ _AMENIDADES_VARIANTS: dict[str, list[str]] = {
 }
 
 
-def _build_amenidades_sql(keys: list[str], base: int = 17) -> tuple[str, list]:
+# ── Tipos de agente (multi, calculados EN VIVO) ───────────────────────────────
+# Un agente puede tener varios tipos a la vez y cambian con el tiempo (pago que
+# vence, certificación), por eso NO se guardan: se derivan en cada query con el
+# mismo criterio que realtor_preferido_service.sincronizar_tier:
+#   preferred = slot de PAGO activo y vigente en realtor_preferido_slot
+#   certified = agent.certificado
+#   casa      = agent.es_realtor_casa (realtor de la casa, relleno gratis)
+#   member    = Agente registrado: cuenta activa (registro gratis) y ni certified,
+#               ni preferred, ni casa
+AGENTE_TIPOS = ("member", "certified", "preferred", "casa")
+
+
+def _agente_tipos_sql(a: str = "a") -> str:
+    """SQL text[] con los tipos vigentes del agente `a` (NULL si `a` no existe)."""
+    pref = (f"EXISTS (SELECT 1 FROM realtor_preferido_slot _rps WHERE _rps.agent_id = {a}.id "
+            f"AND _rps.tipo = 'pago' AND _rps.estado = 'activo' "
+            f"AND (_rps.fecha_fin IS NULL OR _rps.fecha_fin >= CURRENT_DATE))")
+    cert = f"COALESCE({a}.certificado, false)"
+    return (
+        f"CASE WHEN {a}.id IS NULL THEN NULL ELSE array_remove(ARRAY["
+        f"CASE WHEN NOT {cert} AND NOT {pref} AND NOT COALESCE({a}.es_realtor_casa, false) THEN 'member' END, "
+        f"CASE WHEN {cert} THEN 'certified' END, "
+        f"CASE WHEN {pref} THEN 'preferred' END, "
+        f"CASE WHEN COALESCE({a}.es_realtor_casa, false) THEN 'casa' END"
+        f"]::text[], NULL) END"
+    )
+
+
+def _preferente_zonas_sql(a: str = "a") -> str:
+    """JSON [{nivel, nombre}] de los cupos PAGADOS vigentes de Realtor Preferido del
+    agente `a` -> etiqueta "Agente preferente de barrio · Laureles". Los cupos 'gratis'
+    (realtor de la casa) no son la distinción de pago y no aparecen aquí."""
+    return (
+        f"(SELECT COALESCE(json_agg(json_build_object('nivel', _pz.zona_nivel, 'nombre', "
+        f"CASE _pz.zona_nivel WHEN 'barrio' THEN (SELECT _b.nombre FROM raw.barrios _b "
+        f"WHERE _b.id::text = _pz.zona_codigo) ELSE (SELECT _b.comuna FROM raw.barrios _b "
+        f"JOIN analytics.barrios_cd _bc ON _bc.barrio_id = _b.id WHERE _bc.cd_comuna::text = _pz.zona_codigo "
+        f"LIMIT 1) END) ORDER BY _pz.zona_nivel DESC, _pz.zona_codigo), '[]'::json)::text "
+        f"FROM realtor_preferido_slot _pz WHERE _pz.agent_id = {a}.id AND _pz.tipo = 'pago' "
+        f"AND _pz.estado = 'activo' AND (_pz.fecha_fin IS NULL OR _pz.fecha_fin >= CURRENT_DATE))"
+    )
+
+
+def _parse_preferente(v) -> list[dict]:
+    if not v:
+        return []
+    try:
+        return [z for z in (json.loads(v) if isinstance(v, str) else v) if z.get("nombre")]
+    except (ValueError, TypeError):
+        return []
+
+
+def _norm_agente_tipos(tipos: Optional[list[str]]) -> Optional[list[str]]:
+    """Valida/normaliza el filtro ?tipo_agente=. None = sin filtro."""
+    if not tipos:
+        return None
+    vals = sorted({t.strip().lower() for t in tipos if t and t.strip()})
+    bad = [t for t in vals if t not in AGENTE_TIPOS]
+    if bad:
+        raise HTTPException(status_code=422, detail=f"tipo_agente inválido: {', '.join(bad)} (use {', '.join(AGENTE_TIPOS)})")
+    return vals or None
+
+
+# Join listing propio → owner (plan) + agente (tipos). LEFT en owner/agente: un
+# listing de agente puede no tener owner y viceversa; sigue siendo 1 fila por listing.
+_LP_JOIN_SELECT = (
+    "SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.destacado_nivel AS destacado_nivel, "
+    + _agente_tipos_sql("a") + " AS agente_tipos\n"
+    "    FROM public.listing lo\n"
+    "    LEFT JOIN public.owner o ON o.id = lo.owner_id\n"
+    "    LEFT JOIN public.usuarios u ON u.id = o.usuario_id\n"
+    "    LEFT JOIN public.agent a ON a.id = lo.agent_id AND a.estado = 'activo'"
+)
+
+
+def _build_amenidades_sql(keys: list[str], base: int = 18) -> tuple[str, list]:
     """Returns (WHERE clauses string, extra positional args). Each key adds one AND EXISTS pair."""
     clauses: list[str] = []
     extra: list = []
@@ -185,6 +261,12 @@ class ListingFull(BaseModel):
     tier: Optional[str] = None
     favoritos_count: Optional[int] = None
     foto_principal: Optional[str] = None
+    # Tipos vigentes del agente que publicó el listing (solo listings propios con
+    # agente; null en scrapeados). Multi y en vivo — ver _agente_tipos_sql.
+    agente_tipos: Optional[list[str]] = None
+    # Alcance del destacado (barrio|comuna) del inmueble propio featured; null si no
+    # destacado o scrapeado. Para el tag "★ Destacado · {zona}" y orden comuna-first.
+    destacado_nivel: Optional[str] = None
     # Barrio context — always included (from analytics.barrios_contexto JOIN)
     barrio_score: Optional[float] = None   # ctx.score_corto
     barrio_yield: Optional[float] = None   # ctx.yield_bruto_pct
@@ -388,7 +470,9 @@ SELECT
     -- portada_r2 guardó URLs rotas (host vacío, objeto inexistente). Servir el CDN
     -- original hasta que R2 esté realmente poblado; re-añadir COALESCE(mm.portada_r2,…) ahí.
     l.foto_principal AS foto_principal,
-    l.nombre_edificio
+    l.nombre_edificio,
+    _lp_owner.agente_tipos,
+    _lp_owner.destacado_nivel
 FROM lraw l
 LEFT JOIN raw.barrios b                ON b.id = l.barrio_id
 LEFT JOIN analytics.listings_georef g  ON g.url = l.url
@@ -402,11 +486,8 @@ LEFT JOIN (
     FROM raw.favoritos_listings GROUP BY url
 ) _fav ON _fav.url = l.url
 LEFT JOIN (
-    -- Modelo unificado (migr 0053): staging.url = listing.id::text → owner → usuario.
-    SELECT lo.id::text AS lp_url, u.plan AS owner_plan
-    FROM public.listing lo
-    JOIN public.owner o ON o.id = lo.owner_id
-    JOIN public.usuarios u ON u.id = o.usuario_id
+    -- Modelo unificado (migr 0053): staging.url = listing.id::text → owner → usuario (+ agente).
+    __LP_JOIN_SELECT__
 ) _lp_owner ON _lp_owner.lp_url = l.url AND l.fuente = 'propio'
 WHERE ($1::text    IS NULL OR UPPER(b.municipio) = UPPER($1))
   AND ($2::int[]   IS NULL OR l.barrio_id = ANY($2))
@@ -433,6 +514,7 @@ WHERE ($1::text    IS NULL OR UPPER(b.municipio) = UPPER($1))
   AND ($17::boolean IS NOT TRUE OR NOT COALESCE(
         l.tier IN ('agente_premium', 'agencia_premium')
         OR (l.fuente = 'propio' AND _lp_owner.owner_plan IN ('pro', 'agente')), FALSE))
+  AND ($18::text[] IS NULL OR COALESCE(_lp_owner.agente_tipos && $18::text[], FALSE))
   {amenidades_filter}
 ORDER BY
     CASE WHEN $9::boolean IS TRUE THEN 0
@@ -448,7 +530,7 @@ ORDER BY
     -- Orden por PRECIO TOTAL, no precio/m²: un lote enorme (768k/m² pero 40B
     -- totales) no debe aparecer entre los "más baratos".
     l.precio ASC NULLS LAST
-""".replace("__COMERCIAL_RE__", _COMERCIAL_RE)
+""".replace("__COMERCIAL_RE__", _COMERCIAL_RE).replace("__LP_JOIN_SELECT__", _LP_JOIN_SELECT)
 _LISTINGS_SQL_TMPL = _LISTINGS_SQL_TMPL.replace("__LINK_ALIVE__", _LINK_ALIVE_STG)
 _LISTINGS_SQL = _LISTINGS_SQL_TMPL.format(amenidades_filter="")
 
@@ -507,10 +589,7 @@ LEFT JOIN raw.barrios b               ON b.id = l.barrio_id
 LEFT JOIN analytics.listings_georef g ON g.url = l.url
 LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
 LEFT JOIN (
-    SELECT lo.id::text AS lp_url, u.plan AS owner_plan
-    FROM public.listing lo
-    JOIN public.owner o ON o.id = lo.owner_id
-    JOIN public.usuarios u ON u.id = o.usuario_id
+    __LP_JOIN_SELECT__
 ) _lp_owner ON _lp_owner.lp_url = l.url AND l.fuente = 'propio'
 WHERE ($1::text   IS NULL OR UPPER(b.municipio) = UPPER($1))
   AND ($2::int[]  IS NULL OR l.barrio_id = ANY($2))
@@ -537,8 +616,9 @@ WHERE ($1::text   IS NULL OR UPPER(b.municipio) = UPPER($1))
   AND ($17::boolean IS NOT TRUE OR NOT COALESCE(
         l.tier IN ('agente_premium', 'agencia_premium')
         OR (l.fuente = 'propio' AND _lp_owner.owner_plan IN ('pro', 'agente')), FALSE))
+  AND ($18::text[] IS NULL OR COALESCE(_lp_owner.agente_tipos && $18::text[], FALSE))
   {amenidades_filter}
-""".replace("__COMERCIAL_RE__", _COMERCIAL_RE)
+""".replace("__COMERCIAL_RE__", _COMERCIAL_RE).replace("__LP_JOIN_SELECT__", _LP_JOIN_SELECT)
 _COUNT_SQL_TMPL = _COUNT_SQL_TMPL.replace("__LINK_ALIVE__", _LINK_ALIVE_STG)
 _COUNT_SQL = _COUNT_SQL_TMPL.format(amenidades_filter="")
 
@@ -554,16 +634,24 @@ _BARRIO_CTX_KEYS = (
 # amenidades, dias_en_mercado) son públicos y NO se tocan. El shape no cambia:
 # los campos siguen existiendo, van null para el público.
 #
-# Público (gancho del usuario gratis, roles doc): si está cara/barata
-# (buena_oferta, pct_bajo_mediana), valor/renta estimados del barrio
-# (precio_m2_mediana_barrio, p25/p75, arriendo_p50_barrio, arr_p25/p75),
-# avaluo_m2_catastro y el historial (var_anual_pct) — NO se gatean.
+# Público: el historial (var_anual_pct). Valor/renta estimados del barrio y el
+# avalúo ya NO son públicos: ver _ESTIMADO_FIELDS (registrado).
 # Gate de 3 niveles (doc de roles):
 #   Registrado (inversionista, gratis con registro): rentabilidad/yields +
 #     historial de precio (gancho de registro; anónimo ve el fallback degradado).
 #   Realtor (paga): scores de inversión + inteligencia profunda.
 # precio_historia pasó a PÚBLICO (estilo Zillow: el historial de precio no se gatea).
-_REGISTERED_FIELDS = ("yield_estimado", "yield_bruto_pct")
+# buena_oferta/pct_bajo_mediana: KPI de perfil inversor ("cara/barata vs mercado")
+# → realtor-only (revierte el #2 que los hacía públicos; decisión producto 2026-11).
+# Valor/renta estimados del barrio + avalúo (el bloque "Valor estimado" del detalle):
+# pasaron a REGISTRADO (2026-12). Antes solo se ocultaban en el cliente y la API se
+# los mandaba al anónimo; ahora van null para él (mismo patrón que buena_oferta).
+_ESTIMADO_FIELDS = (
+    "precio_m2_mediana_barrio", "precio_m2_p25", "precio_m2_p75",
+    "arriendo_p50_barrio", "arr_p25", "arr_p75",
+    "avaluo_m2_catastro",
+)
+_REGISTERED_FIELDS = ("yield_estimado", "yield_bruto_pct") + _ESTIMADO_FIELDS
 # To-do §2: seguridad pasó de realtor-only a PÚBLICA (gratis para todos) — ya no
 # está en esta lista. Los scores de inversión y liquidez siguen siendo realtor.
 _REALTOR_FIELDS = (
@@ -571,6 +659,7 @@ _REALTOR_FIELDS = (
     "score_corto", "score_mediano", "score_largo",
     "indice_nomada", "barrio_score", "barrio_yield",
     "tiempo_estimado_venta",
+    "buena_oferta", "pct_bajo_mediana",
 )
 # Compat: algunos tests/refs esperan el set completo gated.
 _MARKET_INTEL_FIELDS = _REGISTERED_FIELDS + _REALTOR_FIELDS
@@ -745,6 +834,7 @@ async def get_all_listings(
     amenidades: Optional[list[str]] = Query(default=None),
     segmento: Optional[str] = Query(default=None, pattern="^(residencial|comercial|todos)$"),
     ocultar_destacados: bool = Query(default=False),
+    tipo_agente: Optional[list[str]] = Query(default=None, description="member|certified|preferred|casa (OR); solo listings con agente"),
     incluir_inactivos: bool = Query(default=False, description="admin only: include listings retired for a dead link"),
     moneda: str = Query(default="COP", pattern="^(COP|USD)$"),
     limit: int = Query(default=200, ge=1, le=500),
@@ -753,6 +843,7 @@ async def get_all_listings(
 ):
     if estrato_real is not None and estrato_real not in (1, 2, 3, 4, 5, 6):
         raise HTTPException(status_code=422, detail="estrato_real must be 1–6")
+    tipo_agente_arg = _norm_agente_tipos(tipo_agente)
 
     pool = get_pool()
     rate = await get_usd_rate()
@@ -797,7 +888,7 @@ async def get_all_listings(
         return (municipio, barrio_ids, tipo_op, tipo_inmueble_arg,
                 precio_min, precio_max, area_min, habitaciones, only_premium,
                 area_max, banos, cd_comuna, estrato_real, antiguedad, amoblado,
-                seg, ocultar_destacados) + tuple(am_extra)
+                seg, ocultar_destacados, tipo_agente_arg) + tuple(am_extra)
 
     # Unified venta+arriendo path: 2 parallel fetches → balanced results, 1 HTTP round-trip.
     # Only applies when: no tipo_operacion filter, barrio selected, no premium, no personalization, page 0.
@@ -826,7 +917,7 @@ async def get_all_listings(
             municipio is None and barrio_ids is None and cd_comuna is None
             and estrato_real is None and antiguedad is None and not amenidades
             and not only_premium and not perfil_dict and fetch_offset == 0
-            and not ocultar_destacados
+            and not ocultar_destacados and tipo_agente_arg is None
         )
         listings_sql = _lk(_LISTINGS_ALLCITY_SQL, _inc) if allcity_fast else _eff_listings_sql
         total, rows = await asyncio.gather(
@@ -842,10 +933,13 @@ async def get_all_listings(
         # Extraer ctx de barrio ANTES del gate — la personalización lo necesita
         # (comportamiento idéntico al actual para usuarios públicos).
         barrio_ctx = {k: row_d.get(k) for k in _BARRIO_CTX_KEYS} if perfil_dict else None
+        # buena_oferta ahora es realtor-gated, pero la personalización lo pondera
+        # (peso 0.10) → snapshot pre-gate para no degradar el ranking del gratis.
+        _oferta_raw = row_d.get("buena_oferta")
         _gate_market_fields(row_d, current_user)
         _finalize_row(row_d, rate)
         if perfil_dict:
-            score, razones = calcular_relevancia(row_d, barrio_ctx, perfil_dict)
+            score, razones = calcular_relevancia({**row_d, "buena_oferta": _oferta_raw}, barrio_ctx, perfil_dict)
 
             # Apply prefiltro penalties (soft — bias sort, don't hard-remove)
             prefiltros = _get_prefiltros(perfil_dict)
@@ -909,7 +1003,7 @@ WITH listing AS (
            listing_uid,
            fuente, tier, tipo_operacion, tipo_inmueble,
            precio_cop, area_m2, NULLIF(habitaciones, -1) AS habitaciones, banos,
-           direccion_raw, barrio_id, lat, lon, url, fotos, amenidades,
+           direccion_raw, barrio_id, lat, lon, url, fotos, amenidades, estrato_real,
            amoblado, COALESCE(verificado, FALSE) AS verificado,
            fecha_scraping, n_duplicados,
            precio_variable, precio_min_cluster, precio_max_cluster,
@@ -972,7 +1066,9 @@ SELECT
     COALESCE(g.lon, l.lon) AS lon,
     g.url_activa AS disponible_actualmente,
     CASE WHEN _llh.url_status IS NULL OR _llh.url_status = 'blocked' THEN 'unknown' ELSE _llh.url_status END AS link_status,
-    g.estrato_real,
+    -- estrato: preferir el de stg (cobertura ~89%) sobre el georef `g` (más disperso,
+    -- NULL en varias fuentes) — lo necesita la gráfica de tendencia de zona del detalle.
+    COALESCE(l.estrato_real, g.estrato_real) AS estrato_real,
     g.uso_suelo_pot,
     g.estrato_manzana,
     l.barrio_id,
@@ -1147,6 +1243,7 @@ class ViewportListing(BaseModel):
     fuente: Optional[str] = None
     fuente_display: Optional[str] = None
     tier: Optional[str] = None
+    agente_tipos: Optional[list[str]] = None  # tipos vigentes del agente (null = sin agente)
     estrato_real: Optional[int] = None
     barrio_id: Optional[int] = None
     barrio_nombre: Optional[str] = None
@@ -1205,10 +1302,7 @@ _VIEWPORT_DM_JOIN = ""
 # panel list: a premium tier, or an own listing whose owner is on a pro/agente plan.
 # Needs alias `l` for the listing and `_lp` for _VIEWPORT_OWNER_JOIN.
 _VIEWPORT_OWNER_JOIN = """LEFT JOIN (
-    SELECT lo.id::text AS lp_url, u.plan AS owner_plan
-    FROM public.listing lo
-    JOIN public.owner o ON o.id = lo.owner_id
-    JOIN public.usuarios u ON u.id = o.usuario_id
+    """ + _LP_JOIN_SELECT + """
 ) _lp ON _lp.lp_url = l.url AND l.fuente = 'propio'"""
 _VIEWPORT_FEATURED_PRED = (
     "(l.tier IN ('agente_premium', 'agencia_premium') "
@@ -1244,6 +1338,7 @@ _VIEWPORT_EXTRA_WHERE = """\
           AND (_pi.raw_data->>'nroPiso')::int >= $22))
   AND ($23::text   IS NULL OR ($23 = 'comercial') = (lower(coalesce(l.tipo_inmueble, '')) ~ '__COMERCIAL_RE__'))
   AND ($24::boolean IS NOT TRUE OR NOT COALESCE((__FEATURED__), FALSE))
+  AND ($25::text[] IS NULL OR COALESCE(_lp.agente_tipos && $25::text[], FALSE))
 """.replace("__COMERCIAL_RE__", _COMERCIAL_RE)
 
 # UI amenity key → substring patterns matched (ILIKE, OR) against the source
@@ -1369,7 +1464,8 @@ SELECT
     b.nombre                     AS barrio_nombre,
     b.municipio                  AS municipio,
     g.estrato_real,
-    (CURRENT_DATE - g.fecha_primera_vez::date)::int AS dias_en_mercado
+    (CURRENT_DATE - g.fecha_primera_vez::date)::int AS dias_en_mercado,
+    _lp.agente_tipos
 FROM lraw l
 LEFT JOIN analytics.listings_georef g  ON g.url = l.url
 LEFT JOIN public.listing_link_health _llh ON _llh.url = l.url
@@ -1415,7 +1511,7 @@ ORDER BY
 _VIEWPORT_POINTS_THIN_SQL = """
 SELECT * FROM (
     SELECT t.*, ROW_NUMBER() OVER (
-        PARTITION BY floor(t.lat / $25::float8), floor(t.lon / $25::float8)
+        PARTITION BY floor(t.lat / $26::float8), floor(t.lon / $26::float8)
         ORDER BY t._prio, t.url) AS _cell_rn
     FROM (""" + _VIEWPORT_POINTS_BODY + """) t
 ) c
@@ -1482,6 +1578,7 @@ async def get_listings_viewport(
     piso_min: Optional[int] = Query(default=None),
     segmento: Optional[str] = Query(default=None, pattern="^(residencial|comercial|todos)$"),
     ocultar_destacados: bool = Query(default=False),
+    tipo_agente: Optional[list[str]] = Query(default=None, description="member|certified|preferred|casa (OR); solo listings con agente"),
     moneda: str = Query(default="COP", pattern="^(COP|USD)$"),
     zona_completa: bool = Query(default=False),
     compact: bool = Query(default=False),
@@ -1519,6 +1616,7 @@ async def get_listings_viewport(
         (dias_mercado or None), (busqueda.strip() if busqueda and busqueda.strip() else None),
         _amenidad_like_patterns(amenidades),
         estado_inmueble, piso_min, seg, ocultar_destacados,
+        _norm_agente_tipos(tipo_agente),
     )
 
     def _vl(r) -> ViewportListing:
@@ -1588,6 +1686,14 @@ class AgenteDirectorio(BaseModel):
     agencia_verificada: bool = False
     rating_promedio: Optional[float] = None  # None = sin reseñas (nunca 0 falso)
     n_resenas: int = 0
+    tipos: list[str] = []  # member|certified|preferred|casa — varios a la vez, calculados en vivo
+    preferente: list[dict] = []  # [{nivel, nombre}] cupos pagados de Realtor Preferido
+
+
+def _agente_directorio(r) -> "AgenteDirectorio":
+    d = dict(r)
+    d["preferente"] = _parse_preferente(d.pop("preferente_json", None))
+    return AgenteDirectorio(**d)
 
 
 # zonas = nombres de comuna/barrio con sponsorship VIGENTE (fecha activa hoy) del
@@ -1596,20 +1702,35 @@ class AgenteDirectorio(BaseModel):
 # (flag real que ya mantiene el sistema, no inventado). rating_promedio/n_resenas
 # de agent_review — pre-agregados en su propio CTE porque unirlos crudo al de sp
 # (otro 1-a-muchos) infla el array_agg de zonas por producto cartesiano.
-_AGENTES_DIRECTORIO_SQL = """
-WITH sp AS (
-    SELECT am.agent_id,
-           CASE s.zona_nivel
-             WHEN 'comuna' THEN (SELECT b.comuna FROM raw.barrios b
-                                  JOIN analytics.barrios_cd bc ON bc.barrio_id = b.id
-                                  WHERE bc.cd_comuna = s.zona_codigo::int LIMIT 1)
-             WHEN 'barrio' THEN (SELECT nombre FROM raw.barrios WHERE id = s.zona_codigo::int)
-             ELSE NULL
-           END AS zona_nombre
+# Zonas VIGENTES de cada agente = patrocinio exclusivo (modelo viejo, `sponsorship`)
+# + cupos de Realtor Preferido (4/barrio, 8/comuna; pago o gratis). Mismo código
+# de zona en ambos: barrio = raw.barrios.id, comuna = cd_comuna. `exclusivo` solo
+# es true para sponsorship. CTE reutilizable: define `zonas_ag` y `sp` (con nombre).
+_ZONAS_AGENTE_CTE = """
+zonas_ag AS (
+    SELECT am.agent_id, s.zona_nivel::text AS nivel, s.zona_codigo::text AS codigo, true AS exclusivo
     FROM sponsorship s
     JOIN agency_member am ON am.agency_id = s.agency_id
     WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
+    UNION
+    SELECT rps.agent_id, rps.zona_nivel, rps.zona_codigo, false
+    FROM realtor_preferido_slot rps
+    WHERE rps.estado = 'activo' AND (rps.fecha_fin IS NULL OR rps.fecha_fin >= CURRENT_DATE)
 ),
+sp AS (
+    SELECT z.agent_id, z.nivel, z.exclusivo,
+           CASE z.nivel
+             WHEN 'comuna' THEN (SELECT b.comuna FROM raw.barrios b
+                                  JOIN analytics.barrios_cd bc ON bc.barrio_id = b.id
+                                  WHERE bc.cd_comuna = z.codigo::int LIMIT 1)
+             WHEN 'barrio' THEN (SELECT nombre FROM raw.barrios WHERE id = z.codigo::int)
+             ELSE NULL
+           END AS zona_nombre
+    FROM zonas_ag z
+)"""
+
+_AGENTES_DIRECTORIO_SQL = """
+WITH __ZONAS_AGENTE_CTE__,
 rev AS (
     SELECT agent_id,
            ROUND(AVG(calificacion)::numeric, 1)::float8 AS rating_promedio,
@@ -1620,7 +1741,8 @@ rev AS (
 SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono,
        COALESCE(array_agg(DISTINCT sp.zona_nombre) FILTER (WHERE sp.zona_nombre IS NOT NULL), '{}') AS zonas,
        agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada,
-       rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas
+       rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas,
+       __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
 FROM agent a
 LEFT JOIN sp  ON sp.agent_id = a.id
 LEFT JOIN rev ON rev.agent_id = a.id
@@ -1629,20 +1751,208 @@ LEFT JOIN LATERAL (
     FROM agency_member am2 JOIN agency ag ON ag.id = am2.agency_id
     WHERE am2.agent_id = a.id LIMIT 1
 ) agcy ON true
+-- Programa de agentes: el directorio lista a todo agente con cuenta activa
+-- (el registro es gratis; basta verificar el correo para quedar activo).
 WHERE a.estado = 'activo'
 GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono,
          agcy.agencia_nombre, agcy.agencia_verificada, rev.rating_promedio, rev.n_resenas
 ORDER BY a.nombre
-"""
+""".replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__ZONAS_AGENTE_CTE__", _ZONAS_AGENTE_CTE) \
+   .replace("__PREFERENTE__", _preferente_zonas_sql("a"))
 
 
 @router.get("/agentes", response_model=list[AgenteDirectorio])
 @limiter.limit("60/minute")
-async def get_agentes_directorio(request: Request):
-    """Directorio público de agentes activos, para /agentes ('Encuentra un agente')."""
+async def get_agentes_directorio(
+    request: Request,
+    tipo: Optional[list[str]] = Query(default=None, description="member|certified|preferred|casa (OR)"),
+):
+    """Directorio público de agentes activos, para /agentes ('Encuentra un agente').
+    `?tipo=` filtra por tipo de agente (un agente puede tener varios)."""
+    filtro = _norm_agente_tipos(tipo)
     pool = get_pool()
     rows = await pool.fetch(_AGENTES_DIRECTORIO_SQL)
-    return [AgenteDirectorio(**dict(r)) for r in rows]
+    out = [_agente_directorio(r) for r in rows]
+    if filtro:
+        out = [a for a in out if set(a.tipos) & set(filtro)]
+    return out
+
+
+# ── Directorio paginado + filtrado + ordenado (estilo realtor.com) ─────────────
+# OJO orden de rutas: este GET /agentes/buscar DEBE ir antes de GET /agentes/{agent_id}
+# o FastAPI matchea "buscar" como agent_id.
+class AgenteCard(BaseModel):
+    id: str
+    slug: Optional[str] = None
+    nombre: str
+    foto_url: Optional[str] = None
+    telefono: Optional[str] = None
+    agencia_nombre: Optional[str] = None
+    agencia_verificada: bool = False
+    agencia_logo: Optional[str] = None
+    verificado: bool = False
+    rating_promedio: Optional[float] = None
+    n_resenas: int = 0
+    zonas: list[str] = []
+    exclusivo: bool = False
+    destacado: bool = False          # patrocinador de zona flotado arriba en orden 'relevantes'
+    bio_corta: Optional[str] = None
+    idiomas: list[str] = []
+    especialidades: list[str] = []
+    anios_experiencia: Optional[int] = None
+    n_activos: int = 0
+    cerradas_12m: int = 0
+    precio_min: Optional[float] = None
+    precio_max: Optional[float] = None
+    # Programa de agentes: insignias de tipo (member/certified/preferred/casa) y
+    # zonas de Realtor Preferido pagadas — mismos datos que el directorio /agentes.
+    tipos: list[str] = []
+    preferente: list[dict] = []
+
+
+class AgentesBuscarResponse(BaseModel):
+    items: list[AgenteCard]
+    total: int
+    page: int
+    page_size: int
+
+
+# intención/tipo → especialidades que filtran (overlap). Vocabulario del perfil.
+_INTENCION_ESP = {"comprar": ["compra"], "vender": ["venta"], "arrendar": ["arriendo"]}
+_TIPO_ESP = {"compra-venta": ["compra", "venta"], "arrendamiento": ["arriendo"], "inversion": ["inversion"]}
+_ORDEN_SQL = {
+    "relevantes":       "exclusivo DESC, rating_promedio DESC NULLS LAST, n_activos DESC",
+    "mas-vendidos":     "cerradas_12m DESC, rating_promedio DESC NULLS LAST",
+    "mejor-calificados":"rating_promedio DESC NULLS LAST, n_resenas DESC",
+    "mas-propiedades":  "n_activos DESC, rating_promedio DESC NULLS LAST",
+}
+
+# Agregados por agente (sin N+1): agencia, reseñas, listings activos, cierres 12m, zonas.
+_AGENTE_CARD_BASE = """
+    SELECT a.id::text, COALESCE(a.ciudad_id, 1) AS ciudad_id, a.slug, a.nombre, a.foto_url, a.telefono,
+           -- a.verificado no existe en ninguna migración (500 en /agentes/buscar); el
+           -- flag real es a.certificado (migr 0130), igual que _AGENTE_PERFIL_SQL.
+           COALESCE(a.certificado, false) AS verificado,
+           left(a.bio, 180) AS bio_corta, a.anios_experiencia,
+           COALESCE(a.idiomas, '{}') AS idiomas, COALESCE(a.especialidades, '{}') AS especialidades,
+           agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada, agcy.agencia_logo,
+           rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas,
+           COALESCE(lst.n_activos, 0) AS n_activos, lst.precio_min, lst.precio_max,
+           COALESCE(ven.cerradas_12m, 0) AS cerradas_12m,
+           COALESCE(spz.zonas, '{}') AS zonas, COALESCE(spz.exclusivo, false) AS exclusivo,
+           __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
+    FROM agent a
+    LEFT JOIN LATERAL (
+        SELECT ag.nombre AS agencia_nombre, ag.verificada AS agencia_verificada, ag.logo_url AS agencia_logo
+        FROM agency_member am JOIN agency ag ON ag.id = am.agency_id WHERE am.agent_id = a.id LIMIT 1
+    ) agcy ON true
+    LEFT JOIN LATERAL (
+        SELECT ROUND(AVG(calificacion)::numeric, 1)::float8 AS rating_promedio, COUNT(*)::int AS n_resenas
+        FROM agent_review WHERE agent_id = a.id
+    ) rev ON true
+    LEFT JOIN LATERAL (
+        SELECT COUNT(*)::int AS n_activos, MIN(precio)::float8 AS precio_min, MAX(precio)::float8 AS precio_max
+        FROM listing WHERE agent_id = a.id AND estado = 'publicado'
+    ) lst ON true
+    LEFT JOIN LATERAL (
+        SELECT COUNT(DISTINCT matricula_inmobiliaria)::int AS cerradas_12m
+        FROM propiedad_evento WHERE agent_id = a.id AND tipo_evento = 'venta'
+          AND matricula_inmobiliaria IS NOT NULL AND fecha > CURRENT_DATE - INTERVAL '12 months'
+    ) ven ON true
+    LEFT JOIN LATERAL (
+        SELECT array_agg(DISTINCT zn) FILTER (WHERE zn IS NOT NULL) AS zonas, bool_or(true) AS exclusivo
+        FROM sponsorship s
+        JOIN agency_member am2 ON am2.agency_id = s.agency_id AND am2.agent_id = a.id
+        CROSS JOIN LATERAL (SELECT CASE s.zona_nivel
+              WHEN 'comuna' THEN (SELECT b.comuna FROM raw.barrios b JOIN analytics.barrios_cd bc ON bc.barrio_id=b.id WHERE bc.cd_comuna=s.zona_codigo::int LIMIT 1)
+              WHEN 'barrio' THEN (SELECT nombre FROM raw.barrios WHERE id=s.zona_codigo::int) END AS zn) z
+        WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
+    ) spz ON true
+    WHERE a.estado = 'activo'
+""".replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__PREFERENTE__", _preferente_zonas_sql("a"))
+
+
+@router.get("/agentes/buscar", response_model=AgentesBuscarResponse)
+@limiter.limit("60/minute")
+async def buscar_agentes(
+    request: Request,
+    ciudad: Optional[str] = Query(default=None),       # slug de ciudades
+    zona: Optional[str] = Query(default=None),         # nombre/slug de barrio o comuna
+    comuna: Optional[str] = Query(default=None),       # comuna (deep-link del aviso "agente no registrado")
+    nombre: Optional[str] = Query(default=None),       # nombre agente o agencia
+    intencion: Optional[str] = Query(default=None),    # comprar|vender|arrendar
+    tipo: Optional[str] = Query(default=None),         # todos|compra-venta|arrendamiento|inversion
+    tipo_agente: Optional[str] = Query(default=None),  # member|certified|preferred|casa (CSV, OR) — estado del agente
+    idiomas: Optional[str] = Query(default=None),      # csv
+    especialidad: Optional[str] = Query(default=None),
+    precio_min: Optional[float] = Query(default=None),
+    precio_max: Optional[float] = Query(default=None),
+    rating_min: Optional[float] = Query(default=None),
+    orden: str = Query(default="relevantes"),
+    pg: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=50),
+):
+    """Búsqueda paginada de agentes con filtros + orden. 1 query (CTE + window count)."""
+    pool = get_pool()
+    conds, args = [], []
+    def add(expr: str, val):
+        args.append(val)
+        conds.append(expr.replace("$$", f"${len(args)}"))
+
+    if ciudad:
+        cid = await pool.fetchval("SELECT id FROM ciudades WHERE slug = $1 OR lower(nombre) = lower($1)", ciudad)
+        if cid is not None:
+            add("c.ciudad_id = $$", cid)
+    if nombre:
+        add("(c.nombre ILIKE '%'||$$||'%' OR c.agencia_nombre ILIKE '%'||$$||'%')", nombre)
+    if zona:
+        add("EXISTS (SELECT 1 FROM unnest(c.zonas) z WHERE z ILIKE '%'||$$||'%')", zona.replace("-", " "))
+    if comuna:
+        add("EXISTS (SELECT 1 FROM unnest(c.zonas) z WHERE z ILIKE '%'||$$||'%')", comuna.replace("-", " "))
+    # intención + tipo → especialidades (overlap)
+    esp_overlap = list(_INTENCION_ESP.get(intencion or "", [])) + list(_TIPO_ESP.get(tipo or "", []))
+    if especialidad:
+        esp_overlap.append(especialidad)
+    if esp_overlap:
+        add("c.especialidades && $$::text[]", list(set(esp_overlap)))
+    if tipo_agente:
+        # estado del agente (deep-link del aviso "no registrado": ?tipo_agente=certified,preferred).
+        # Valores desconocidos se ignoran (no 422) para no vaciar el directorio por un typo.
+        ta = [x for x in (s.strip() for s in tipo_agente.split(",")) if x in AGENTE_TIPOS]
+        if ta:
+            add("COALESCE(c.tipos && $$::text[], FALSE)", ta)
+    if idiomas:
+        add("c.idiomas && $$::text[]", [s.strip() for s in idiomas.split(",") if s.strip()])
+    if precio_min is not None:
+        add("c.precio_max >= $$", precio_min)
+    if precio_max is not None:
+        add("c.precio_min <= $$", precio_max)
+    if rating_min is not None:
+        add("c.rating_promedio >= $$", rating_min)
+
+    where = (" AND " + " AND ".join(conds)) if conds else ""
+    order_by = _ORDEN_SQL.get(orden, _ORDEN_SQL["relevantes"])
+    offset = (pg - 1) * page_size
+    args_page = args + [page_size, offset]
+    sql = (
+        "WITH c AS (" + _AGENTE_CARD_BASE + ") "
+        "SELECT *, count(*) OVER() AS total FROM c WHERE true" + where +
+        f" ORDER BY {order_by}, nombre LIMIT ${len(args)+1} OFFSET ${len(args)+2}"
+    )
+    rows = await pool.fetch(sql, *args_page)
+    total = int(rows[0]["total"]) if rows else 0
+    destacar = orden == "relevantes"
+    items = []
+    for r in rows:
+        d = {k: r[k] for k in r.keys() if k not in ("total", "ciudad_id")}
+        d["zonas"] = list(d.get("zonas") or [])
+        d["idiomas"] = list(d.get("idiomas") or [])
+        d["especialidades"] = list(d.get("especialidades") or [])
+        d["destacado"] = bool(destacar and d.get("exclusivo"))
+        d["tipos"] = list(d.get("tipos") or [])
+        d["preferente"] = _parse_preferente(d.pop("preferente_json", None))
+        items.append(AgenteCard(**d))
+    return AgentesBuscarResponse(items=items, total=total, page=pg, page_size=page_size)
 
 
 # ── Perfil público de un agente (tipo Zillow) ─────────────────────────────────
@@ -1680,7 +1990,7 @@ class AgentePerfilResena(BaseModel):
 class AgentePerfilZona(BaseModel):
     nivel: str
     nombre: Optional[str] = None
-    exclusivo: bool = True  # zonas vienen de sponsorship = modelo exclusivo por zona
+    exclusivo: bool = True  # true = patrocinio exclusivo (sponsorship); false = cupo de Realtor Preferido
 
 
 class AgentePerfil(BaseModel):
@@ -1691,7 +2001,7 @@ class AgentePerfil(BaseModel):
     foto_url: Optional[str] = None
     bio: Optional[str] = None
     titulo: Optional[str] = None               # rol ("Agente de compra y venta")
-    verificado: bool = False                   # agent.verificado (badge "Agente verificado")
+    verificado: bool = False                   # = agent.certificado (badge "Agente verificado")
     anios_experiencia: Optional[int] = None    # NULL hasta que el agente lo complete
     idiomas: list[str] = []
     especialidades: list[str] = []
@@ -1718,11 +2028,16 @@ class AgentePerfil(BaseModel):
     precio_min: Optional[float] = None
     precio_max: Optional[float] = None
     resenas: list[AgentePerfilResena] = []
+    tipos: list[str] = []  # member|certified|preferred|casa — varios a la vez, calculados en vivo
+    preferente: list[dict] = []  # [{nivel, nombre}] cupos pagados de Realtor Preferido
+    representados: list[dict] = []  # anuncios importados con representación aprobada y cubierta
 
 
 _AGENTE_PERFIL_SQL = """
 SELECT a.id::text, a.slug, COALESCE(a.ciudad_id, 1) AS ciudad_id, a.nombre, a.foto_url,
-       a.bio, a.titulo, COALESCE(a.verificado, false) AS verificado,
+       -- agent.verificado no existe en ninguna migración (500 en /agentes/{id}); el
+       -- flag real de "verificado por el equipo" es agent.certificado (migr 0130).
+       a.bio, a.titulo, COALESCE(a.certificado, false) AS verificado,
        a.anios_experiencia, a.idiomas, a.especialidades, a.licencias,
        a.telefono, a.created_at AS miembro_desde,
        agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada,
@@ -1733,7 +2048,8 @@ SELECT a.id::text, a.slug, COALESCE(a.ciudad_id, 1) AS ciudad_id, a.nombre, a.fo
        COALESCE(resp.n_conversiones, 0) AS n_conversiones,
        (SELECT count(DISTINCT pe.matricula_inmobiliaria) FROM propiedad_evento pe
         WHERE pe.agent_id = a.id AND pe.tipo_evento = 'venta'
-          AND pe.fecha > CURRENT_DATE - INTERVAL '12 months') AS vendidas_12m
+          AND pe.fecha > CURRENT_DATE - INTERVAL '12 months') AS vendidas_12m,
+       __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
 FROM agent a
 LEFT JOIN LATERAL (
     SELECT ag.nombre AS agencia_nombre, ag.verificada AS agencia_verificada, ag.logo_url AS agencia_logo
@@ -1768,6 +2084,20 @@ LEFT JOIN LATERAL (
       AND v.created_at < NOW() - INTERVAL '48 hours'
 ) resp ON true
 WHERE a.id = $1 AND a.estado = 'activo'
+""".replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__PREFERENTE__", _preferente_zonas_sql("a"))
+
+# Anuncios importados que el agente representa (Programa de agentes): representación
+# APROBADA (vincular anuncios es gratis e ilimitado) — nunca un perfil inferido.
+_AGENTE_REPRESENTADOS_SQL = """
+SELECT ('x'||substr(md5(l.url),1,8))::bit(32)::int AS map_id, l.url, l.precio_cop::float8 AS precio,
+       l.tipo_operacion AS operacion, l.tipo_inmueble, l.area_m2::float8 AS area_m2,
+       NULLIF(l.habitaciones, -1) AS habitaciones, b.nombre AS barrio, l.fotos[1] AS foto_portada
+FROM listing_representacion r
+JOIN staging.stg_listings_unificado l ON l.url = r.listing_url
+LEFT JOIN raw.barrios b ON b.id = l.barrio_id
+WHERE r.agent_id = $1::uuid AND r.estado = 'aprobado'
+ORDER BY r.updated_at DESC
+LIMIT 60
 """
 
 _AGENTE_PERFIL_LISTINGS_SQL = """
@@ -1783,18 +2113,12 @@ ORDER BY l.updated_at DESC
 """
 
 _AGENTE_PERFIL_ZONAS_SQL = """
-SELECT DISTINCT s.zona_nivel::text AS nivel,
-       CASE s.zona_nivel
-         WHEN 'comuna' THEN (SELECT b.comuna FROM raw.barrios b
-                              JOIN analytics.barrios_cd bc ON bc.barrio_id = b.id
-                              WHERE bc.cd_comuna = s.zona_codigo::int LIMIT 1)
-         WHEN 'barrio' THEN (SELECT nombre FROM raw.barrios WHERE id = s.zona_codigo::int)
-         ELSE NULL
-       END AS nombre
-FROM sponsorship s
-JOIN agency_member am ON am.agency_id = s.agency_id AND am.agent_id = $1
-WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-"""
+WITH __ZONAS_AGENTE_CTE__
+SELECT sp.nivel, sp.zona_nombre AS nombre, bool_or(sp.exclusivo) AS exclusivo
+FROM sp
+WHERE sp.agent_id = $1::uuid
+GROUP BY sp.nivel, sp.zona_nombre
+""".replace("__ZONAS_AGENTE_CTE__", _ZONAS_AGENTE_CTE)
 
 _AGENTE_PERFIL_RESENAS_SQL = """
 SELECT r.calificacion, r.comentario, r.created_at,
@@ -1831,6 +2155,11 @@ async def get_agente_perfil(request: Request, agent_id: str):
     listings = await pool.fetch(_AGENTE_PERFIL_LISTINGS_SQL, real_id)
     zonas = await pool.fetch(_AGENTE_PERFIL_ZONAS_SQL, real_id)
     resenas = await pool.fetch(_AGENTE_PERFIL_RESENAS_SQL, real_id)
+    try:
+        representados = [dict(r) for r in await pool.fetch(_AGENTE_REPRESENTADOS_SQL, real_id)]
+    except Exception:
+        logger.exception("representados de %s falló", real_id)
+        representados = []
 
     activos, cierres, precios = [], [], []
     for r in listings:
@@ -1859,6 +2188,9 @@ async def get_agente_perfil(request: Request, agent_id: str):
         titulo=base["titulo"], verificado=base["verificado"],
         anios_experiencia=base["anios_experiencia"],
         idiomas=list(base["idiomas"] or []), especialidades=list(base["especialidades"] or []),
+        tipos=list(base["tipos"] or []),
+        preferente=_parse_preferente(base["preferente_json"]),
+        representados=representados,
         licencias=licencias or [],
         telefono=base["telefono"], agencia_nombre=base["agencia_nombre"],
         agencia_verificada=base["agencia_verificada"], agencia_logo=base["agencia_logo"],
@@ -1869,7 +2201,7 @@ async def get_agente_perfil(request: Request, agent_id: str):
         mediana_resp_horas=round(float(base["mediana_resp_horas"]), 1) if base["mediana_resp_horas"] is not None else None,
         n_leads=n_leads, tasa_respuesta=_tasa(base["n_resp"]), tasa_oferta=_tasa(base["n_ofertas"]),
         tasa_conversion=_tasa(base["n_conversiones"]),
-        zonas=[AgentePerfilZona(nivel=z["nivel"], nombre=z["nombre"]) for z in zonas
+        zonas=[AgentePerfilZona(nivel=z["nivel"], nombre=z["nombre"], exclusivo=z["exclusivo"]) for z in zonas
                if z["nombre"]],
         activos=activos, cierres=cierres, n_activos=len(activos), n_cierres=len(cierres),
         vendidas_12m=int(base["vendidas_12m"] or 0),
@@ -1963,32 +2295,13 @@ async def contactar_agente(
 
 # ── Agentes similares (misma zona patrocinada) ────────────────────────────────
 _AGENTES_SIMILARES_SQL = """
-WITH mis_zonas AS (
-    SELECT s.zona_nivel, s.zona_codigo
-    FROM sponsorship s
-    JOIN agency_member am ON am.agency_id = s.agency_id AND am.agent_id = $1
-    WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-),
+WITH __ZONAS_AGENTE_CTE__,
 otros AS (
-    SELECT DISTINCT am.agent_id
-    FROM sponsorship s
-    JOIN mis_zonas mz ON mz.zona_nivel = s.zona_nivel AND mz.zona_codigo = s.zona_codigo
-    JOIN agency_member am ON am.agency_id = s.agency_id
-    WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-      AND am.agent_id <> $1
-),
-sp AS (
-    SELECT am.agent_id,
-           CASE s.zona_nivel
-             WHEN 'comuna' THEN (SELECT b.comuna FROM raw.barrios b
-                                  JOIN analytics.barrios_cd bc ON bc.barrio_id = b.id
-                                  WHERE bc.cd_comuna = s.zona_codigo::int LIMIT 1)
-             WHEN 'barrio' THEN (SELECT nombre FROM raw.barrios WHERE id = s.zona_codigo::int)
-             ELSE NULL
-           END AS zona_nombre
-    FROM sponsorship s
-    JOIN agency_member am ON am.agency_id = s.agency_id
-    WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
+    -- agentes con al menos una zona en común (patrocinio o cupo Preferido)
+    SELECT DISTINCT o.agent_id
+    FROM zonas_ag mine
+    JOIN zonas_ag o ON o.nivel = mine.nivel AND o.codigo = mine.codigo
+    WHERE mine.agent_id = $1::uuid AND o.agent_id <> $1::uuid
 ),
 rev AS (
     SELECT agent_id, ROUND(AVG(calificacion)::numeric, 1)::float8 AS rating_promedio,
@@ -1998,7 +2311,8 @@ rev AS (
 SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono,
        COALESCE(array_agg(DISTINCT sp.zona_nombre) FILTER (WHERE sp.zona_nombre IS NOT NULL), '{}') AS zonas,
        agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada,
-       rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas
+       rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas,
+       __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
 FROM otros o
 JOIN agent a ON a.id = o.agent_id AND a.estado = 'activo'
 LEFT JOIN sp  ON sp.agent_id = a.id
@@ -2012,7 +2326,8 @@ GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono,
          agcy.agencia_nombre, agcy.agencia_verificada, rev.rating_promedio, rev.n_resenas
 ORDER BY rev.rating_promedio DESC NULLS LAST, a.nombre
 LIMIT 6
-"""
+""".replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__ZONAS_AGENTE_CTE__", _ZONAS_AGENTE_CTE) \
+   .replace("__PREFERENTE__", _preferente_zonas_sql("a"))
 
 
 @router.get("/agentes/{agent_id}/similares", response_model=list[AgenteDirectorio])
@@ -2024,7 +2339,7 @@ async def get_agentes_similares(request: Request, agent_id: str):
     if not real_id:
         raise HTTPException(status_code=404, detail="Agente no encontrado")
     rows = await pool.fetch(_AGENTES_SIMILARES_SQL, real_id)
-    return [AgenteDirectorio(**dict(r)) for r in rows]
+    return [_agente_directorio(r) for r in rows]
 
 
 @router.get("/{listing_id}", response_model=ListingDetail)
@@ -2060,47 +2375,81 @@ async def get_listing_by_id(
 # Dentro de cada nivel, preferimos owner de la agencia sobre agente. Público;
 # cada nivel es null si esa zona no está patrocinada.
 class ListingAgente(BaseModel):
-    agent_id: Optional[str] = None
+    id: Optional[str] = None       # agent.id → link al perfil /agentes/<id> (slug no disponible aquí)
+    slug: Optional[str] = None
     nombre: str
     telefono: str
     foto_url: Optional[str] = None
     zona_nivel: str  # 'barrio' | 'comuna'
+    verificado: bool = False    # identidad verificada → label "Verificado"
+    certificado: bool = False   # agente certificado (examen EASE + revisión)
+    licencias: list = []        # certificados/licencias que tiene [{entidad,numero} | str]
+
+
+class ListingRepresentante(BaseModel):
+    id: str
+    slug: Optional[str] = None
+    nombre: str
+    telefono: str
+    foto_url: Optional[str] = None
+    agencia_nombre: Optional[str] = None
+    tipos: list[str] = []
+    preferente: list[dict] = []
+    verificado: bool = False    # identidad verificada (= certificado) → "Verificado" al lado del nombre
+    certificado: bool = False   # agente certificado (examen EASE + revisión)
+    licencias: list = []        # certificados/licencias que tiene [{entidad,numero} | str]
+
+
+class ListingDirecto(BaseModel):
+    # El dueño publicó SIN realtor ("directo con el dueño") → se muestra su contacto,
+    # el que capturamos al subir el listing. El front muestra el mensaje sin X de cerrar.
+    nombre: Optional[str] = None
+    telefono: Optional[str] = None
+    email: Optional[str] = None
 
 
 class ListingAgentes(BaseModel):
     comuna: Optional[ListingAgente] = None
     barrio: Optional[ListingAgente] = None
+    # Programa de agentes: agente registrado que representa ESTE anuncio (representación
+    # aprobada; vincular es gratis). None = el anuncio no tiene agente registrado -> aviso.
+    representante: Optional[ListingRepresentante] = None
+    # Dueño eligió "directo con el dueño" (sin realtor) → su contacto. Gana sobre todo.
+    directo: Optional[ListingDirecto] = None
 
 
-_LISTING_AGENTE_SQL = """
-WITH lz AS (
-    SELECT l.barrio_id, bc.cd_comuna
-    FROM staging.stg_listings_unificado l
-    LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
-    WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1
-    LIMIT 1
-),
-ranked AS (
-    SELECT a.id::text AS agent_id, a.nombre, a.telefono, a.foto_url, s.zona_nivel::text AS zona_nivel,
-           ROW_NUMBER() OVER (
-               PARTITION BY s.zona_nivel
-               ORDER BY CASE WHEN am.rol::text = 'owner' THEN 0 ELSE 1 END, s.fecha_inicio
-           ) AS rn
-    FROM sponsorship s
-    JOIN agency_member am ON am.agency_id = s.agency_id
-    JOIN agent a ON a.id = am.agent_id AND a.estado = 'activo'
-    JOIN lz ON (
-        (s.zona_nivel = 'barrio' AND s.zona_codigo = lz.barrio_id::text)
-        OR (s.zona_nivel = 'comuna' AND s.zona_codigo = lz.cd_comuna::text)
-    )
-    WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-)
-SELECT agent_id, nombre, telefono, foto_url, zona_nivel FROM ranked WHERE rn = 1
-"""
+_LISTING_REPRESENTANTE_SQL = """
+SELECT a.id::text, a.slug, a.nombre, a.telefono, a.foto_url,
+       (SELECT ag.nombre FROM agency_member am JOIN agency ag ON ag.id = am.agency_id
+        WHERE am.agent_id = a.id LIMIT 1) AS agencia_nombre,
+       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias,
+       __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
+FROM staging.stg_listings_unificado l
+JOIN listing_representacion r ON r.listing_url = l.url AND r.estado = 'aprobado'
+JOIN agent a ON a.id = r.agent_id AND a.estado = 'activo'
+WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1
+LIMIT 1
+""".replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__PREFERENTE__", _preferente_zonas_sql("a"))
 
 
-# Realtor Preferido (slots por zona, rotación por ventana de tiempo) → tiene prioridad;
-# si la zona no tiene slots activos se cae al patrocinio (_LISTING_AGENTE_SQL).
+# Agente ASIGNADO de un listing propio (persona natural que lo subió → el realtor
+# que lo tomó/gestiona y cobra la comisión, o el agente que publicó directo). Este
+# gana sobre los sponsors de zona: el listing es suyo, no es vitrina rotatoria.
+_LISTING_AGENTE_PROPIO_SQL = """
+SELECT a.id::text, a.slug, a.nombre, a.telefono, a.foto_url,
+       (SELECT ag.nombre FROM agency_member am JOIN agency ag ON ag.id = am.agency_id
+        WHERE am.agent_id = a.id LIMIT 1) AS agencia_nombre,
+       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias,
+       __AGENTE_TIPOS__ AS tipos, __PREFERENTE__ AS preferente_json
+FROM staging.stg_listings_unificado l
+JOIN public.listing lp ON lp.id::text = l.url AND l.fuente = 'propio' AND lp.agent_id IS NOT NULL
+JOIN public.agent a ON a.id = lp.agent_id AND a.estado = 'activo'
+WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1
+LIMIT 1
+""".replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__PREFERENTE__", _preferente_zonas_sql("a"))
+
+
+# Zona (barrio_id + cd_comuna) del listing scrapeado, por el hash del url.
 _LISTING_ZONA_SQL = """
 SELECT l.barrio_id, bc.cd_comuna
 FROM staging.stg_listings_unificado l
@@ -2109,50 +2458,117 @@ WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1
 LIMIT 1
 """
 
-_AGENTE_FICHA_SQL = """
-SELECT a.id::text AS agent_id, a.nombre, a.telefono, a.foto_url
-FROM agent a WHERE a.id = $1::uuid AND a.estado = 'activo'
+# Dueño directo: listing propio con directo_dueno=TRUE → su contacto (capturado al subir).
+_LISTING_DIRECTO_SQL = """
+SELECT lp.nombre_contacto AS nombre, lp.telefono, lp.email_contacto AS email
+FROM staging.stg_listings_unificado l
+JOIN public.listing lp ON lp.id::text = l.url AND l.fuente = 'propio'
+WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1 AND lp.directo_dueno = TRUE
+LIMIT 1
 """
 
-
-async def _agentes_ficha(pool, listing_id: int) -> dict:
-    """{'comuna': row|None, 'barrio': row|None}: Preferido rotado por nivel, con
-    fallback a sponsorship por nivel."""
-    from api.services.realtor_preferido_service import elegir_rotados, slots_activos
-    out: dict = {"comuna": None, "barrio": None}
-    async with pool.acquire() as conn:
-        z = await conn.fetchrow(_LISTING_ZONA_SQL, listing_id)
-        if z:
-            for nivel, codigo in (("barrio", z["barrio_id"]), ("comuna", z["cd_comuna"])):
-                if codigo is None:
-                    continue
-                activos = [r["agent_id"] for r in await slots_activos(conn, nivel, str(codigo))]
-                for aid in elegir_rotados(activos, 1):
-                    row = await conn.fetchrow(_AGENTE_FICHA_SQL, str(aid))
-                    if row:
-                        out[nivel] = {**dict(row), "zona_nivel": nivel}
-                        break
-        if out["barrio"] is None or out["comuna"] is None:
-            for r in await conn.fetch(_LISTING_AGENTE_SQL, listing_id):
-                if out[r["zona_nivel"]] is None:
-                    out[r["zona_nivel"]] = dict(r)
-    return out
+async def _agente_zona(conn, zona_nivel: str, zona_codigo: str) -> Optional["ListingAgente"]:
+    """El realtor ACTUAL de la zona SIN avanzar el cursor (peek). Congruencia: el
+    carrusel del mapa avanza (`siguiente_realtor`) y el listing lee con éste → muestra
+    EL MISMO agente que el usuario ya vio afuera. None si la zona no tiene slots."""
+    r = await actual_realtor(conn, zona_nivel, zona_codigo)
+    if not r:
+        return None
+    lic = r["licencias"]
+    if isinstance(lic, str):
+        try:
+            lic = json.loads(lic)
+        except (ValueError, TypeError):
+            lic = []
+    return ListingAgente(id=r["id"], nombre=r["nombre"], telefono=r["telefono"] or "",
+                         foto_url=r["foto_url"], email=None, zona_nivel=zona_nivel,
+                         verificado=bool(r["verificado"]), certificado=bool(r["certificado"]),
+                         licencias=lic or [])
 
 
 @router.get("/{listing_id}/agente", response_model=ListingAgentes)
 @limiter.limit("100/minute")
-async def get_listing_agente(request: Request, listing_id: int):
-    ag = await _agentes_ficha(get_pool(), listing_id)
-    return ListingAgentes(
-        comuna=ListingAgente(**ag["comuna"]) if ag["comuna"] else None,
-        barrio=ListingAgente(**ag["barrio"]) if ag["barrio"] else None,
-    )
+async def get_listing_agente(request: Request, listing_id: int, contexto: str = "listing"):
+    """Agente(s) del listing. Precedencia:
+
+      1. directo_dueno → el dueño publicó SIN realtor → su contacto (no rota, sin X).
+      2. representante formal / agente propio asignado → ese, exclusivo, sin rotar.
+      3. rotación de zona (round-robin sobre slots pagados, cursor en DB):
+         - contexto='listing' → 2 bloques: comuna + barrio.
+         - contexto='popup'   → 1 bloque: barrio si existe, si no comuna (fuera del listing).
+    """
+    pool = get_pool()
+    out = ListingAgentes()
+
+    # 1) Dueño directo (sin realtor) — gana sobre todo.
+    try:
+        directo = await pool.fetchrow(_LISTING_DIRECTO_SQL, listing_id)
+    except Exception:
+        logger.exception("directo_dueno de listing %s falló", listing_id)
+        directo = None
+    if directo:
+        out.directo = ListingDirecto(**dict(directo))
+        return out
+
+    # 2) Representante formal o agente propio asignado → exclusivo, sin rotación.
+    try:
+        rep = await pool.fetchrow(_LISTING_REPRESENTANTE_SQL, listing_id)
+        if not rep:
+            rep = await pool.fetchrow(_LISTING_AGENTE_PROPIO_SQL, listing_id)
+    except Exception:
+        logger.exception("representante/agente propio de listing %s falló", listing_id)
+        rep = None
+    if rep:
+        d = dict(rep)
+        d["tipos"] = list(d["tipos"] or [])
+        d["preferente"] = _parse_preferente(d.pop("preferente_json", None))
+        lic = d.get("licencias")
+        if isinstance(lic, str):
+            try:
+                lic = json.loads(lic)
+            except (ValueError, TypeError):
+                lic = []
+        d["licencias"] = lic or []
+        d["verificado"] = bool(d.get("verificado"))
+        d["certificado"] = bool(d.get("certificado"))
+        out.representante = ListingRepresentante(**d)
+        return out
+
+    # 3) Rotación de zona (slots pagados round-robin, avance por carga).
+    try:
+        zona = await pool.fetchrow(_LISTING_ZONA_SQL, listing_id)
+    except Exception:
+        logger.exception("zona de listing %s falló", listing_id)
+        zona = None
+    if not zona:
+        return out
+    barrio_cod = str(zona["barrio_id"]) if zona["barrio_id"] is not None else None
+    comuna_cod = str(zona["cd_comuna"]) if zona["cd_comuna"] is not None else None
+
+    async with pool.acquire() as conn:
+        if contexto == "popup":
+            # Fuera del listing: 1 realtor — barrio si existe, si no comuna.
+            ag = await _agente_zona(conn, "barrio", barrio_cod) if barrio_cod else None
+            if ag is None and comuna_cod:
+                ag = await _agente_zona(conn, "comuna", comuna_cod)
+            if ag is not None:
+                if ag.zona_nivel == "comuna":
+                    out.comuna = ag
+                else:
+                    out.barrio = ag
+        else:
+            # Dentro del listing: 2 bloques (comuna arriba, barrio abajo en el front).
+            if comuna_cod:
+                out.comuna = await _agente_zona(conn, "comuna", comuna_cod)
+            if barrio_cod:
+                out.barrio = await _agente_zona(conn, "barrio", barrio_cod)
+    return out
 
 
 class ContactClickPayload(BaseModel):
     zona_nivel: str = Field(pattern="^(barrio|comuna)$")
-    # El agente que el usuario VIO (la rotación cambia cada 20 s y la ficha se cachea
-    # 5 min). Se valida contra los slots/patrocinios vigentes de la zona.
+    # El agente que el usuario VIO (la rotación avanza y la ficha se cachea). Se valida
+    # contra los slots/patrocinios vigentes de la zona.
     agent_id: Optional[uuid.UUID] = None
 
 
@@ -2176,21 +2592,23 @@ SELECT 1 FROM (
 async def registrar_click_contacto(request: Request, listing_id: int, payload: ContactClickPayload):
     """Registra un clic en "Contactar" del realtor de la zona. Si el cliente manda
     agent_id se valida que sea un agente vigente de esa zona (no se puede inflar el
-    contador de un agente ajeno); si no, el servidor lo resuelve. Alimenta el reporte mensual."""
+    contador de un agente ajeno); si no, el servidor resuelve el realtor actual de la
+    zona. Alimenta el reporte mensual."""
     pool = get_pool()
+    z = await pool.fetchrow(_LISTING_ZONA_SQL, listing_id)
+    codigo = None if not z else (z["barrio_id"] if payload.zona_nivel == "barrio" else z["cd_comuna"])
+    if codigo is None:
+        raise HTTPException(status_code=404, detail="Sin agente en esa zona")
     if payload.agent_id is not None:
-        z = await pool.fetchrow(_LISTING_ZONA_SQL, listing_id)
-        codigo = None if not z else (z["barrio_id"] if payload.zona_nivel == "barrio" else z["cd_comuna"])
-        if codigo is None or not await pool.fetchval(
-            _CLICK_VALIDA_SQL, str(payload.agent_id), payload.zona_nivel, str(codigo)
-        ):
+        if not await pool.fetchval(_CLICK_VALIDA_SQL, str(payload.agent_id), payload.zona_nivel, str(codigo)):
             raise HTTPException(status_code=404, detail="Agente no vigente en esa zona")
         agent_id = str(payload.agent_id)
     else:
-        ag = (await _agentes_ficha(pool, listing_id)).get(payload.zona_nivel)
-        agent_id = ag["agent_id"] if ag else None
-        if not agent_id:
+        async with pool.acquire() as conn:
+            ag = await _agente_zona(conn, payload.zona_nivel, str(codigo))
+        if not ag or not ag.id:
             raise HTTPException(status_code=404, detail="Sin agente en esa zona")
+        agent_id = ag.id
     await pool.execute(
         "INSERT INTO agent_contact_click (agent_id, listing_id, zona_nivel) VALUES ($1::uuid, $2, $3)",
         agent_id, listing_id, payload.zona_nivel,

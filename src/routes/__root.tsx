@@ -1,6 +1,6 @@
 import { OG_IMAGE, SITE_URL } from "@/lib/seo";
 import { organizationLd } from "@/lib/seo";
-import { Outlet, createRootRoute, HeadContent, Scripts, useRouterState } from "@tanstack/react-router";
+import { Outlet, createRootRoute, HeadContent, Scripts, useRouterState, useNavigate } from "@tanstack/react-router";
 import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { track } from "@/lib/tracking";
@@ -13,6 +13,7 @@ import { OnboardingModal } from "@/components/OnboardingModal";
 import { TargetProvider } from "@/contexts/TargetContext";
 import { initSentry } from "@/lib/sentry";
 import { API_BASE_URL } from "@/config/api";
+import { apiFetch, getToken } from "@/lib/apiClient";
 
 initSentry();
 
@@ -219,6 +220,59 @@ function PageViewTracker() {
   return null;
 }
 
+// Guard de rutas protegidas en el cliente. El beforeLoad por-ruta solo redirige en
+// NAVEGACIÓN; en la CARGA INICIAL (SSR + hydration) se salta porque el server no tiene
+// localStorage → un no-logueado veía el panel renderizado. Esto cubre ese hueco: en el
+// cliente, si la ruta es protegida y no hay sesión, manda a /login. (La API igual gatea
+// 401 server-side; esto es la capa de UX.)
+// /agentes/registro es PÚBLICO: quien no tiene cuenta la crea ahí mismo (el form
+// pide correo+contraseña si no hay sesión). Solo mi-programa y certificacion exigen sesión.
+const _RUTAS_PROTEGIDAS = /^\/(realtor|perfil|comparador|simulador|panel-x9k2)(\/|$|\?)|^\/agentes\/(mi-programa|certificacion)(\/|$|\?)|^\/(afiliado|embajador)\/panel(\/|$|\?)/;
+function RouteGuard() {
+  const path = useRouterState({ select: s => s.location.pathname });
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (localStorage.getItem("medellin-social.user")) return;
+    if (_RUTAS_PROTEGIDAS.test(path)) navigate({ to: "/login", search: { redirect: path } as never });
+  }, [path, navigate]);
+  return null;
+}
+
+// Link de referido del afiliado: `?ref=CODIGO` al entrar (link externo = full load)
+// se guarda en cookie 90d; cuando hay sesión se atribuye UNA vez al usuario actual
+// (el backend aplica las guardas: no auto-referido, cuenta reciente, sin repetir).
+async function _atribuirSiPendiente() {
+  if (!getToken()) return; // sin sesión: la cookie espera al registro/login
+  const m = document.cookie.match(/(?:^|; )ms_ref=([^;]+)/);
+  if (!m) return;
+  try {
+    await apiFetch(`${API_BASE_URL}/afiliados/atribuir`, {
+      method: "POST",
+      body: JSON.stringify({ codigo: decodeURIComponent(m[1]) }),
+    });
+    document.cookie = "ms_ref=; path=/; max-age=0"; // one-shot: solo al tener éxito
+  } catch {
+    /* red caída: deja la cookie, se reintenta en la próxima carga */
+  }
+}
+
+function RefCapture() {
+  useEffect(() => {
+    try {
+      const ref = new URLSearchParams(window.location.search).get("ref");
+      if (ref && /^[A-Za-z0-9_-]{1,60}$/.test(ref)) {
+        document.cookie = `ms_ref=${encodeURIComponent(ref)}; path=/; max-age=${90 * 24 * 3600}; SameSite=Lax`;
+      }
+    } catch { /* ignore */ }
+    _atribuirSiPendiente();
+    const onUser = () => _atribuirSiPendiente(); // tras login/registro (mismo evento que AuthCacheSync)
+    window.addEventListener("medellin-social:user", onUser);
+    return () => window.removeEventListener("medellin-social:user", onUser);
+  }, []);
+  return null;
+}
+
 function RootComponent() {
   // Refresca token si expira, LUEGO trae plan/esAgente frescos de /auth/me → los
   // gates de suscripción dejan de mentir cuando el user se suscribió tras loguearse.
@@ -227,6 +281,8 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthCacheSync />
+      <RouteGuard />
+      <RefCapture />
       <PageViewTracker />
       <LanguageProvider>
         <TargetProvider>

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from api.db import get_pool
 from api.dependencies import get_current_user
+from api.utils import ghl_client
 from api.services.zona_sponsor_service import (
     ZonaOcupadaError, get_or_create_agency, precio_para_nivel, precio_zona, procesar_pago_zona,
     zona_ocupada_por_otro,
@@ -25,7 +26,8 @@ router = APIRouter()
 
 
 def _gateway_configurado() -> bool:
-    return bool(os.getenv("STRIPE_SECRET_KEY"))
+    """Link de pago de GHL para zonas. El webhook GHL object_type "sponsorship" asigna la zona."""
+    return bool(os.getenv("GHL_ZONA_CHECKOUT_URL"))
 
 
 def _simulacion_habilitada() -> bool:
@@ -106,9 +108,18 @@ async def checkout(body: ZonaCheckout, user: dict = Depends(get_current_user), p
         if await zona_ocupada_por_otro(conn, body.zona_nivel, body.zona_codigo, agency_id):
             raise HTTPException(status_code=409, detail="Esa zona ya tiene patrocinador")
         precio = await precio_zona(conn, body.zona_nivel, body.zona_codigo)
+        email = await conn.fetchval("SELECT email FROM agent WHERE id = $1", agent_id)
 
-    if _gateway_configurado():
-        # Una sola ruta de pago: Realtor Preferido (GHL/Stripe + ledger por pago_ref).
+    base = {"zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo, "meses": body.meses,
+            "precio_mensual": precio, "total": precio * body.meses}
+    url = ghl_client.checkout_link("GHL_ZONA_CHECKOUT_URL", {
+        "email": email, "zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo, "meses": body.meses})
+    if url:
+        # El workflow GHL "Pago aprobado" llama al webhook con object_type "sponsorship".
+        return {**base, "modo": "ghl_stripe", "checkout_url": url}
+    if os.getenv("STRIPE_SECRET_KEY"):
+        # Sin link GHL de zona pero con Stripe: una sola ruta de pago,
+        # Realtor Preferido (GHL/Stripe + ledger por pago_ref).
         raise HTTPException(status_code=410, detail="Usa POST /realtor-preferido/checkout")
     return {
         "modo": "simulado",

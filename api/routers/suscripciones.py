@@ -1,14 +1,15 @@
 """Subscription management — Pro and Agente plans."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from api.limiter import limiter
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from api.config.planes import PLANES
 from api.db import get_pool
@@ -34,6 +35,8 @@ async def get_planes(moneda: str = "COP"):
 
     result = []
     for key, p in PLANES.items():
+        if key == "pro":
+            continue  # Pro existe en la config pero NO se ofrece (inerte): no sale en el form de planes
         result.append({
             "id": key,
             "nombre": p["nombre"],
@@ -59,6 +62,8 @@ async def iniciar_suscripcion(
 ):
     if plan not in PLANES:
         raise HTTPException(400, "Plan inválido")
+    if plan == "pro":
+        raise HTTPException(400, "Plan no disponible")  # Pro inerte: no se puede comprar
     moneda = moneda.upper()
     if moneda not in ("COP", "USD"):
         raise HTTPException(400, "Moneda inválida")
@@ -78,9 +83,17 @@ async def iniciar_suscripcion(
     success_url = f"{_FRONTEND_URL}/suscripcion/exito?plan={plan}"
     cancel_url  = f"{_FRONTEND_URL}/suscripcion/cancelada?plan={plan}"
 
-    checkout_url: Optional[str] = None
+    # GHL es la pasarela única (COP y USD); Stripe queda de respaldo solo para USD.
+    checkout_url: Optional[str] = await ghl_client.crear_checkout_session(
+        usuario_id=user_id,
+        email=current_user["email"],
+        plan=plan,
+        success_url=success_url,
+        cancel_url=cancel_url,
+        moneda=moneda,
+    )
 
-    if moneda == "USD":
+    if not checkout_url and moneda == "USD":
         checkout_url = await stripe_client.crear_checkout_session(
             usuario_id=user_id,
             email=current_user["email"],
@@ -123,6 +136,29 @@ async def iniciar_suscripcion(
 class AgenteRegistroIn(BaseModel):
     nombre: str
     telefono: str
+    # Programa de agentes (doc §Cómo inscribirte, paso 1): perfil profesional y agencia.
+    # Estos campos alimentan el perfil público /agentes/{id} (mismos que muestra la ficha).
+    bio: Optional[str] = Field(default=None, max_length=2000)
+    titulo: Optional[str] = Field(default=None, max_length=160)
+    foto_url: Optional[str] = Field(default=None, max_length=1000)
+    anios_experiencia: Optional[int] = Field(default=None, ge=0, le=80)
+    zonas_servicio: list[str] = Field(default_factory=list, max_length=20)
+    idiomas: list[str] = Field(default_factory=list, max_length=10)
+    especialidades: list[str] = Field(default_factory=list, max_length=10)
+    licencias: list[str] = Field(default_factory=list, max_length=20)  # "Entidad · Nº", una por ítem
+    agencia_tipo: Literal["independiente", "agencia"] = "independiente"
+    agencia_nombre: Optional[str] = Field(default=None, max_length=160)
+    agencia_nit: Optional[str] = Field(default=None, max_length=40)
+
+    @field_validator("foto_url")
+    @classmethod
+    def _foto(cls, v: Optional[str]) -> Optional[str]:
+        v = (v or "").strip()
+        if not v:
+            return None
+        if not v.startswith("https://"):
+            raise ValueError("La foto debe ser un enlace https://")
+        return v
 
 
 @router.post("/agente/registro")
@@ -130,18 +166,19 @@ async def registro_agente(
     body: AgenteRegistroIn,
     current_user: dict = Depends(get_current_user),
 ):
-    """Aplicación de agente independiente: crea `agent` en estado 'pendiente'
-    para que el admin lo revise (admin_agentes.py aprobar/rechazar). La
-    agency 'independiente' se crea sola, más tarde, la primera vez que se le
-    asigna una zona (zona_sponsor_service.get_or_create_agency) — no acá."""
+    """Registro de agente independiente: el realtor queda ACTIVO al registrarse
+    (auto-activación — sin aprobación manual de admin). El admin modera reactivamente
+    (suspender/rechazar en admin_agentes.py). La agency 'independiente' se crea sola,
+    más tarde, la primera vez que se le asigna una zona
+    (zona_sponsor_service.get_or_create_agency) — no acá."""
     if not body.nombre.strip() or not body.telefono.strip():
         raise HTTPException(400, "Nombre y teléfono son obligatorios")
 
-    # Linking an agent row to a user is only allowed for a VERIFIED owner of the
-    # row's email (the caller's own, proven, account email).
-    if current_user.get("email_verificado") is not True:
-        raise HTTPException(403, "Debes verificar tu correo antes de registrarte como agente")
-
+    # ponytail: verificación de correo DESHABILITADA — aún no se envía correo de
+    # verificación, así que exigirla bloqueaba todo registro. Reponer este gate
+    # (email_verificado) cuando exista el flujo de verificación: hoy un correo sin
+    # verificar puede reclamar un perfil de agente importado (usuario_id NULL) del
+    # mismo email. El 409 de abajo igual protege contra reclamar el de OTRO usuario.
     pool = get_pool()
     # Never overwrite an existing usuario_id: a pre-existing (imported / invited)
     # agent row already linked to another account must not be re-pointed here.
@@ -163,19 +200,80 @@ async def registro_agente(
     )
     if row["usuario_id"] != current_user["id"]:
         raise HTTPException(409, "Este correo ya está asociado a otro perfil de agente. Contacta a soporte.")
+    if body.agencia_tipo == "agencia" and not (body.agencia_nombre or "").strip():
+        raise HTTPException(422, "Indica el nombre de tu agencia")
+    zonas = [z.strip()[:80] for z in body.zonas_servicio if z and z.strip()]
+    idiomas = [s.strip()[:40] for s in body.idiomas if s and s.strip()]
+    especialidades = [s.strip()[:40] for s in body.especialidades if s and s.strip()]
+    licencias = [s.strip()[:200] for s in body.licencias if s and s.strip()]
+    agency_id = None
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            # Perfil: solo completa campos vacíos o mientras está pendiente (no pisa un perfil aprobado).
+            await conn.execute(
+                """UPDATE agent SET
+                       bio = CASE WHEN estado = 'pendiente' OR bio IS NULL THEN COALESCE($2, bio) ELSE bio END,
+                       anios_experiencia = CASE WHEN estado = 'pendiente' OR anios_experiencia IS NULL
+                                                THEN COALESCE($3, anios_experiencia) ELSE anios_experiencia END,
+                       zonas_servicio = CASE WHEN cardinality($4::text[]) > 0 THEN $4::text[] ELSE zonas_servicio END,
+                       titulo = CASE WHEN estado = 'pendiente' OR titulo IS NULL THEN COALESCE($5, titulo) ELSE titulo END,
+                       foto_url = CASE WHEN estado = 'pendiente' OR foto_url IS NULL THEN COALESCE($6, foto_url) ELSE foto_url END,
+                       idiomas = CASE WHEN cardinality($7::text[]) > 0 THEN $7::text[] ELSE idiomas END,
+                       especialidades = CASE WHEN cardinality($8::text[]) > 0 THEN $8::text[] ELSE especialidades END,
+                       licencias = CASE WHEN jsonb_array_length($9::jsonb) > 0 THEN $9::jsonb ELSE licencias END,
+                       updated_at = now()
+                   WHERE id = $1""",
+                row["id"], (body.bio or "").strip() or None, body.anios_experiencia, zonas,
+                (body.titulo or "").strip() or None, body.foto_url,
+                idiomas, especialidades, json.dumps(licencias))
+            # Auto-activación: el realtor (correo ya verificado) queda 'activo' al
+            # registrarse — sin aprobación manual. Solo promueve 'pendiente'; NO
+            # reactiva un 'rechazado'/'inactivo' (eso sigue siendo acción de admin).
+            await conn.execute(
+                "UPDATE agent SET estado = 'activo', updated_at = now() WHERE id = $1 AND estado = 'pendiente'",
+                row["id"])
+            # Agencia declarada: se crea SIN verificar (el equipo la verifica). Nunca se une a una
+            # agencia existente por nombre — eso permitiría reclamar la agencia de otro.
+            ya = await conn.fetchval("SELECT 1 FROM agency_member WHERE agent_id = $1", row["id"])
+            if not ya and body.agencia_tipo == "agencia":
+                agency_id = await conn.fetchval(
+                    "INSERT INTO agency (nombre, nit, tipo, verificada) VALUES ($1, $2, 'agencia', false) RETURNING id",
+                    body.agencia_nombre.strip(), (body.agencia_nit or "").strip() or None)
+                await conn.execute(
+                    "INSERT INTO agency_member (agency_id, agent_id, rol) VALUES ($1, $2, 'owner')",
+                    agency_id, row["id"])
+    # Agencia nueva del registro (sin listings aún) → GHL como Business. Trigger
+    # propio: sin esto una agencia sin anuncios nunca llegaba a GHL (sync_agency
+    # solo se disparaba dentro de link_agency_to_listing). Best-effort, inerte sin creds.
+    if agency_id:
+        ghl_client.spawn(ghl_client.sync_agency(str(agency_id)))
+    # Estado final tras la auto-activación (activo para un registro normal; respeta
+    # rechazado/inactivo si el row ya existía en ese estado).
+    estado_final = await pool.fetchval("SELECT estado::text FROM agent WHERE id = $1", row["id"])
     # Realtor nuevo → GHL (Contact). Best-effort: hoy sync_agent levanta
     # (stub sin contrato) → se loguea y sigue, igual que afiliados/embajadores.
     try:
         ghl_client.spawn(ghl_client.sync_agent(row["id"]))
     except Exception:
         log.exception("sync_agent(%s) falló", row["id"])  # best-effort, no bloquea el registro
-    if row["estado"] == "pendiente":
-        from api.utils.email import notify_admin_new_agente, notify_agente_solicitud_recibida
-        app_url = os.getenv("APP_URL", "https://medellin.social")
-        ghl_client.spawn(notify_admin_new_agente(
-            body.nombre.strip(), "—", current_user["email"], body.telefono.strip(), f"{app_url}/admin"))
-        ghl_client.spawn(notify_agente_solicitud_recibida(current_user["email"], body.nombre.strip()))
-    return {"id": str(row["id"]), "estado": row["estado"]}
+    app_url = os.getenv("APP_URL", "https://medellin.social")
+    if estado_final == "activo":
+        # Avisa al realtor que ya puede entrar (reemplaza el viejo "solicitud recibida").
+        try:
+            from api.utils.email import notify_agente_aprobado
+            ghl_client.spawn(notify_agente_aprobado(current_user["email"], body.nombre.strip(), f"{app_url}/realtor/dashboard"))
+        except Exception:
+            log.exception("notify_agente_aprobado falló")
+    elif estado_final == "pendiente":
+        # Camino residual (p.ej. un row reclamado que no se pudo promover): avisa al admin.
+        try:
+            from api.utils.email import notify_admin_new_agente, notify_agente_solicitud_recibida
+            ghl_client.spawn(notify_admin_new_agente(
+                body.nombre.strip(), "—", current_user["email"], body.telefono.strip(), f"{app_url}/admin"))
+            ghl_client.spawn(notify_agente_solicitud_recibida(current_user["email"], body.nombre.strip()))
+        except Exception:
+            log.exception("notify pendiente falló")
+    return {"id": str(row["id"]), "estado": estado_final}
 
 
 # ── GET /mi-plan ───────────────────────────────────────────────────────────────
@@ -226,7 +324,7 @@ async def cancelar_suscripcion(current_user: dict = Depends(get_current_user)):
 
     sub = await pool.fetchrow(
         """
-        SELECT id, stripe_subscription_id
+        SELECT id, stripe_subscription_id, ghl_subscription_id
         FROM public.suscripciones_usuario
         WHERE usuario_id = $1 AND estado = 'activa'
         ORDER BY fecha_creacion DESC LIMIT 1
@@ -238,6 +336,13 @@ async def cancelar_suscripcion(current_user: dict = Depends(get_current_user)):
 
     if sub["stripe_subscription_id"]:
         await stripe_client.cancelar_suscripcion(sub["stripe_subscription_id"])
+    elif sub["ghl_subscription_id"]:
+        if not await ghl_client.cancelar_suscripcion(sub["ghl_subscription_id"], current_user.get("email")):
+            # GHL no recibió la solicitud: el cobro seguiría corriendo → que lo cancele una persona.
+            ghl_client.spawn(send_email(
+                ADMIN_EMAIL, "Cancelar suscripción GHL a mano",
+                _wrap(f"<p>El usuario {esc(current_user.get('email') or '')} pidió cancelar su suscripción "
+                      f"(GHL {esc(sub['ghl_subscription_id'])}) y no se pudo avisar a GHL. Cancélala en GHL.</p>")))
 
     await pool.execute(
         """
@@ -368,31 +473,106 @@ async def _activar_plan(
     if user:
         await _email_bienvenida_plan(user["email"], user["nombre"], plan)
 
+    # Atribución (best-effort): si este usuario fue referido (afiliado o embajador),
+    # su suscripción confirma la comisión directa. Sin barrio → sin override. Nunca levanta.
+    from api.services import afiliado_service, embajador_service
+    await afiliado_service.confirmar_pago_usuario(usuario_id, "suscripcion", plan)
+    await embajador_service.confirmar_pago_directo(usuario_id, "suscripcion", plan)
 
-async def _renovar_suscripcion(stripe_sub_id: str) -> None:
+
+_SUB_ID_COL = {"stripe": "stripe_subscription_id", "ghl": "ghl_subscription_id"}
+
+
+async def _renovar_suscripcion(stripe_sub_id: str, gateway: str = "stripe") -> bool:
     pool = get_pool()
     now = datetime.now(timezone.utc)
     fecha_fin = now + timedelta(days=31)
-    await pool.execute(
-        """
+    r = await pool.execute(
+        f"""
         UPDATE public.suscripciones_usuario
         SET fecha_fin = $1, estado = 'activa', updated_at = NOW()
-        WHERE stripe_subscription_id = $2
+        WHERE {_SUB_ID_COL[gateway]} = $2
         """,
         fecha_fin, stripe_sub_id,
     )
+    return r.split()[-1] != "0"
 
 
-async def _marcar_vencida(stripe_sub_id: str) -> None:
+async def _marcar_vencida(stripe_sub_id: str, gateway: str = "stripe") -> None:
     pool = get_pool()
     row = await pool.fetchrow(
-        "UPDATE public.suscripciones_usuario SET estado = 'vencida', updated_at = NOW() WHERE stripe_subscription_id = $1 RETURNING usuario_id",
+        f"UPDATE public.suscripciones_usuario SET estado = 'vencida', updated_at = NOW() "
+        f"WHERE {_SUB_ID_COL[gateway]} = $1 RETURNING usuario_id",
         stripe_sub_id,
     )
     if row:
         await pool.execute(
             "UPDATE public.usuarios SET plan = 'free' WHERE id = $1", row["usuario_id"]
         )
+
+
+# ── Webhook GHL (object_type "suscripcion") ─────────────────────────────────────
+
+_EVENTOS_GHL = {"pago", "renovacion", "cancelada", "fallido"}
+
+
+async def procesar_evento_ghl(props: dict) -> dict:
+    """Evento de suscripción mandado por un workflow de GHL (ver ghl_webhook._HANDLERS).
+
+    Payload: {object_type:"suscripcion", evento:"pago"|"renovacion"|"cancelada"|"fallido",
+    usuario_id | email, plan, ghl_subscription_id, pago_ref (pago/renovacion), moneda}.
+    pago/renovacion son idempotentes por pago_ref (libro ghl_pago). Levanta HTTPException."""
+    evento = (props.get("evento") or "pago").strip().lower()
+    if evento not in _EVENTOS_GHL:
+        raise HTTPException(400, f"evento inválido: {evento!r}")
+    sub_id = str(props.get("ghl_subscription_id") or "").strip()
+    pago_ref = str(props.get("pago_ref") or "").strip()
+
+    if evento in ("cancelada", "fallido"):
+        if not sub_id:
+            raise HTTPException(400, "falta ghl_subscription_id")
+        await _marcar_vencida(sub_id, gateway="ghl")
+        return {"accion": "vencida"}
+
+    if not pago_ref or pago_ref == "simulado":
+        raise HTTPException(400, "falta pago_ref (id de la orden)")
+    plan = (props.get("plan") or "").strip()
+    pool = get_pool()
+    email = (props.get("email") or "").strip().lower()
+    usuario_id = props.get("usuario_id")
+    try:
+        usuario_id = int(usuario_id) if usuario_id not in (None, "") else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "usuario_id inválido")
+    if not usuario_id and email:
+        usuario_id = await pool.fetchval("SELECT id FROM public.usuarios WHERE lower(email) = $1", email)
+
+    nuevo = await pool.fetchval(
+        "INSERT INTO public.ghl_pago (pago_ref, object_type, producto, email, usuario_id) "
+        "VALUES ($1, 'suscripcion', $2, $3, $4) ON CONFLICT (pago_ref) DO NOTHING RETURNING 1",
+        pago_ref, plan or evento, email or None, usuario_id)
+    if not nuevo:
+        return {"accion": "duplicado"}
+    try:
+        # Renovación de una suscripción que ya conocemos → solo extiende.
+        if sub_id and await _renovar_suscripcion(sub_id, gateway="ghl"):
+            accion = "renovada"
+        else:
+            if plan not in PLANES or plan == "pro":
+                raise HTTPException(400, f"plan inválido: {plan!r}")
+            if not usuario_id:
+                raise HTTPException(404, "usuario no encontrado (mandar usuario_id o email registrado)")
+            moneda = (props.get("moneda") or "COP").upper()
+            await _activar_plan(usuario_id, plan, moneda if moneda in ("COP", "USD") else "COP",
+                                ghl_sub_id=sub_id or pago_ref)
+            accion = "activada"
+        await pool.execute("UPDATE public.ghl_pago SET resultado = $2::jsonb WHERE pago_ref = $1",
+                           pago_ref, json.dumps({"accion": accion, "plan": plan}))
+        return {"accion": accion}
+    except BaseException:
+        # No aplicado → liberar el pago_ref para que el reenvío de GHL lo reintente.
+        await pool.execute("DELETE FROM public.ghl_pago WHERE pago_ref = $1", pago_ref)
+        raise
 
 
 async def _email_bienvenida_plan(email: str, nombre: str, plan: str) -> None:

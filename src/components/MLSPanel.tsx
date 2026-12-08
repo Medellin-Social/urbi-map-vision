@@ -1,18 +1,23 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useImpression } from "@/lib/impressions";
-import { OriginalListingLink } from "@/components/OriginalListingLink";
 import { motion, AnimatePresence } from "framer-motion";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ArrowLeft, Plus, Check, Heart } from "@/lib/icons";
+import { ArrowLeft, Plus, Check, Heart, Phone, X } from "@/lib/icons";
+import { ScheduleVisitModal } from "@/components/ListingDrawer";
+
+// Línea central de contacto (misma que usa el drawer para "Contactar" por WhatsApp).
+const MS_TEL = "+573122502394";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApiListing, BarrioOption, Neighborhood } from "@/lib/adapters";
 import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
 import { getToken } from "@/lib/apiClient";
-import { useTarget } from "@/contexts/TargetContext";
-import { type SharedFilters, EMPTY_SHARED_FILTERS } from "@/components/MapFilterBar";
+import { useTarget, targetTipoOperacion } from "@/contexts/TargetContext";
+import { type SharedFilters, type SortKey, EMPTY_SHARED_FILTERS, SORT_OPTIONS } from "@/components/MapFilterBar";
+import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
 import { usePriceFormat } from "@/hooks/usePriceFormat";
-import { useIsPro, useIsAgente } from "@/components/LockedField";
+import { useIsAgente } from "@/components/LockedField";
 import { useLang } from "@/lib/i18n";
 import { useUnit, formatArea } from "@/hooks/useUnit";
 import { toast } from "sonner";
@@ -41,6 +46,12 @@ type Props = {
   externalFilters?: SharedFilters;
   /** Resets all filters (empty-state button). */
   onClearFilters?: () => void;
+  /** Cambia el orden (sort) desde la lista — hoja estilo Zillow en móvil. */
+  onSortChange?: (orden: SortKey) => void;
+  /** Abre/cierra la hoja de orden desde fuera (el botón Ordenar vive junto al toggle
+   *  Mapa en map.tsx, pero la hoja la renderiza este panel). */
+  sortOpen?: boolean;
+  onSortOpenChange?: (open: boolean) => void;
   // Commune drill-down
   activeComuna?: string | null;
   activeMunicipio?: string | null;
@@ -97,25 +108,20 @@ function esDestacado(l: ApiListing): boolean {
   return l.fuente_display === "propio_pro" || l.fuente_display === "agente_verificado";
 }
 
-// Orden que elige el usuario. "destacados" = orden del server (pro-first); el resto
+// Orden que elige el usuario (selector "Ordenar por" dentro del panel de filtros,
+// SharedFilters.orden). "destacados" = orden del server (pro-first); el resto
 // reordena por el campo elegido. Los destacados siguen fijos arriba (ver split).
-type SortKey = "destacados" | "precio_asc" | "precio_desc" | "nuevo" | "area_desc";
-const SORT_OPTIONS: { key: SortKey; es: string; en: string }[] = [
-  { key: "destacados",  es: "Destacados",     en: "Featured" },
-  { key: "precio_desc", es: "Precio ↑",       en: "Price ↑" },
-  { key: "precio_asc",  es: "Precio ↓",       en: "Price ↓" },
-  { key: "nuevo",       es: "Más nuevo",      en: "Newest" },
-  { key: "area_desc",   es: "Área ↓",         en: "Area ↓" },
-];
 export function sortListings(list: ApiListing[], key: SortKey): ApiListing[] {
   if (key === "destacados") return list;  // conserva orden del server
   const arr = [...list];
   const num = (v: number | null | undefined, fallback: number) => (v == null ? fallback : v);
   switch (key) {
-    case "precio_asc":  return arr.sort((a, b) => num(a.precio_cop, Infinity) - num(b.precio_cop, Infinity));
-    case "precio_desc": return arr.sort((a, b) => num(b.precio_cop, -Infinity) - num(a.precio_cop, -Infinity));
-    case "nuevo":       return arr.sort((a, b) => num(a.dias_en_mercado, Infinity) - num(b.dias_en_mercado, Infinity));
-    case "area_desc":   return arr.sort((a, b) => num(b.area_m2, -Infinity) - num(a.area_m2, -Infinity));
+    case "precio_asc":       return arr.sort((a, b) => num(a.precio_cop, Infinity) - num(b.precio_cop, Infinity));
+    case "precio_desc":      return arr.sort((a, b) => num(b.precio_cop, -Infinity) - num(a.precio_cop, -Infinity));
+    case "precio_m2_asc":    return arr.sort((a, b) => num(a.precio_m2, Infinity) - num(b.precio_m2, Infinity));
+    case "precio_m2_desc":   return arr.sort((a, b) => num(b.precio_m2, -Infinity) - num(a.precio_m2, -Infinity));
+    case "area_asc":         return arr.sort((a, b) => num(a.area_m2, Infinity) - num(b.area_m2, Infinity));
+    case "area_desc":        return arr.sort((a, b) => num(b.area_m2, -Infinity) - num(a.area_m2, -Infinity));
   }
 }
 
@@ -141,6 +147,7 @@ function ListingCard({
   isFav,
   onToggleFav,
   onSimular,
+  onVerDisponibilidad,
   onHover,
   index = 0,
 }: {
@@ -152,12 +159,12 @@ function ListingCard({
   isFav: boolean;
   onToggleFav: () => void;
   onSimular: () => void;
+  onVerDisponibilidad?: () => void;
   index?: number;
 }) {
   // Entrada escalonada: cascada continua en ciclos de 8 (acotado, sin delays que
   // crezcan sin fin en el infinite scroll). Reduced-motion lo anula vía la clase.
   const enterDelay = `${(index % 8) * 0.04}s`;
-  const isPro = useIsPro();
   const isRealtor = useIsAgente();
   const isMobile = useIsMobile();
   // Alcance (capa 1): impresión de la tarjeta de listing. Merge con cardRef
@@ -187,59 +194,71 @@ function ListingCard({
   ]
     .filter(Boolean)
     .join(" · ");
+  const zona = [listing.barrio_display ?? listing.barrio_nombre, listing.municipio_display]
+    .filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ");
 
-  // Mobile: vertical compact card — photo + tipo badge + price + specs + fav only.
+  // Mobile: tarjeta estilo Zillow — foto grande + precio + zona + specs + fila CTA
+  // (Llamar + Ver disponibilidad). El cuerpo/foto abre el drawer; los CTA no.
   if (isMobile) {
     return (
       <div
         ref={mergedRef}
-        onClick={(e) => onSelect(e)}
         data-tour="listing-card"
-        className="mls-card-enter cursor-pointer rounded-lg border overflow-hidden"
+        className="mls-card-enter overflow-hidden rounded-xl border"
         style={{
           ...(highlighted
-            ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(29,158,117,0.15)' }
-            : { border: '0.5px solid #E5E0D5', background: '#FFFFFF' }),
+            ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 12px rgba(29,158,117,0.18)' }
+            : { border: '0.5px solid #E5E0D5', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(20,32,29,0.06)' }),
           animationDelay: enterDelay,
         }}
       >
-        <div className="relative h-[90px] w-full overflow-hidden" style={{ background: '#F3F0E8' }}>
+        <div onClick={(e) => onSelect(e)} className="relative w-full cursor-pointer overflow-hidden" style={{ height: 186, background: '#F3F0E8' }}>
           {listing.foto_principal ? (
             <img src={listing.foto_principal} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ background: 'linear-gradient(135deg, #0F8A4F 0%, #0A5C36 100%)' }}>
-              <span style={{ color: '#fff', opacity: 0.5, fontSize: 11, fontWeight: 700 }}>Medellín Social</span>
+              <span style={{ color: '#fff', opacity: 0.5, fontSize: 13, fontWeight: 700 }}>Medellín Social</span>
             </div>
           )}
-          <span
-            className="absolute left-1.5 top-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider"
-            style={{ background: listing.tipo_operacion === "arriendo" ? "#0F8A4F" : "#CE1126", color: "#FFFFFF" }}
-          >
-            {tipo}
-          </span>
           {esDestacado(listing) && (
-            <span
-              className="absolute right-1.5 top-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider"
-              style={{ background: DESTACADO_COLOR, color: "#111418" }}
-            >
-              ★
-            </span>
+            <span className="absolute bottom-2 left-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: DESTACADO_COLOR, color: "#111418" }}>★ Destacado</span>
           )}
-        </div>
-        <div className="flex items-start justify-between gap-2 p-2">
-          <div className="min-w-0">
-            <div data-i18n-skip="true" className="text-sm font-bold leading-tight text-[#111418]">{precio}</div>
-            {specs && <div className="mt-0.5 truncate text-[11px] text-[#5B5F5C]">{specs}</div>}
-            <OriginalListingLink listing={listing} variant="compact" className="mt-1.5" report={false} />
-          </div>
           <button
             onClick={(e) => { e.stopPropagation(); onToggleFav(); }}
-            className="grid h-11 w-11 shrink-0 place-items-center text-base leading-none transition hover:scale-110"
+            className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full transition hover:scale-110"
+            style={{ background: "rgba(255,255,255,0.92)" }}
             aria-label={isFav ? "Quitar de favoritos" : "Guardar propiedad"}
-            title={isFav ? "Quitar de favoritos" : "Guardar propiedad"}
           >
-            <Heart className="h-[22px] w-[22px]" style={{ color: isFav ? "#CE1126" : "#374151" }} />
+            <Heart className="h-5 w-5" style={{ color: isFav ? "#CE1126" : "#374151" }} />
           </button>
+        </div>
+        <div className="p-3">
+          <div onClick={(e) => onSelect(e)} className="cursor-pointer">
+            <div className="flex items-baseline gap-2">
+              <span data-i18n-skip="true" className="text-xl font-bold leading-none text-[#111418]">{precio}</span>
+              {precioSub && <span data-i18n-skip="true" className="text-[12px] text-[#5B5F5C]">{precioSub}</span>}
+            </div>
+            {zona && <div className="mt-1 truncate text-[13px] font-semibold text-[#111418]">{zona}</div>}
+            {specs && <div className="mt-0.5 truncate text-[12px] text-[#5B5F5C]">{specs}</div>}
+          </div>
+          <div className="mt-3 flex items-stretch gap-2">
+            <a
+              href={`tel:${MS_TEL}`}
+              onClick={(e) => e.stopPropagation()}
+              className="grid w-12 shrink-0 place-items-center rounded-lg border transition active:scale-95"
+              style={{ borderColor: "#0F8A4F", color: "#0F8A4F" }}
+              aria-label={lang === "en" ? "Call" : "Llamar"}
+            >
+              <Phone className="h-5 w-5" />
+            </a>
+            <button
+              onClick={(e) => { e.stopPropagation(); onVerDisponibilidad?.(); }}
+              className="flex-1 rounded-lg py-2.5 text-sm font-bold text-white transition active:scale-[0.99]"
+              style={{ background: "#0F8A4F" }}
+            >
+              {lang === "en" ? "Check availability" : "Ver disponibilidad"}
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -261,7 +280,7 @@ function ListingCard({
       }}
     >
       {/* Photo */}
-      <div className="relative h-[140px] w-full overflow-hidden" style={{ background: '#F3F0E8' }}>
+      <div className="relative h-[172px] w-full overflow-hidden" style={{ background: '#F3F0E8' }}>
         {listing.foto_principal ? (
           <img
             src={listing.foto_principal}
@@ -288,16 +307,6 @@ function ListingCard({
             </svg>
           </div>
         )}
-        {/* VENTA/ARRIENDO badge over photo */}
-        <span
-          className="absolute top-2 left-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-          style={{
-            background: listing.tipo_operacion === "arriendo" ? "#0F8A4F" : "#CE1126",
-            color:      "#FFFFFF",
-          }}
-        >
-          {tipo}
-        </span>
         {/* Acciones sobre la foto (top-right): me gusta (todos) + comparar/simular
             (solo realtors) apilados debajo del corazón. */}
         <div className="absolute top-2 right-2 flex flex-col items-end gap-1.5">
@@ -344,17 +353,11 @@ function ListingCard({
             ★ Destacado
           </span>
         )}
+        {/* Tipo(s) del agente que publica — en vivo, varios a la vez; nada en scrapeados */}
+        <AgenteTipoBadges tipos={listing.agente_tipos} size="xs" />
         {listing.disponible_actualmente === false && (
           <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground bg-muted/60 border border-border">
             YA NO DISPONIBLE
-          </span>
-        )}
-        {isPro && listing.buena_oferta && listing.disponible_actualmente !== false && (
-          <span
-            className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-            style={{ background: '#E7F4EC', color: '#0A5C36', border: '0.5px solid #0F8A4F' }}
-          >
-            BUENA OFERTA
           </span>
         )}
         {listing.amoblado && (
@@ -365,15 +368,6 @@ function ListingCard({
             AMOBLADO
           </span>
         )}
-        <span
-          className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-          style={{
-            background: listing.tipo_operacion === "arriendo" ? "#0F8A4F" : "#CE1126",
-            color:      "#FFFFFF",
-          }}
-        >
-          {tipo}
-        </span>
         {tipoInmueble && (
           <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={getTipoInmuebleBadgeStyle(tipoInmueble)}>
             {TIPO_LABELS[tipoInmueble] ?? tipoInmueble}
@@ -381,41 +375,14 @@ function ListingCard({
         )}
       </div>
 
-      <div data-i18n-skip="true" className="text-base font-bold leading-tight text-[#111418]">{precio}</div>
-      {precioSub && <div data-i18n-skip="true" className="text-[11px] text-[#5B5F5C]">{precioSub}</div>}
-      {specs && <div className="mt-1 text-xs text-[#5B5F5C]">{specs}</div>}
+      <div className="flex items-baseline gap-2">
+        <span data-i18n-skip="true" className="text-lg font-bold leading-none text-[#111418]">{precio}</span>
+        {precioSub && <span data-i18n-skip="true" className="text-[11px] text-[#5B5F5C]">{precioSub}</span>}
+      </div>
+      {zona && <div className="mt-1 truncate text-[13px] font-semibold text-[#111418]">{zona}</div>}
+      {specs && <div className="mt-0.5 text-xs text-[#5B5F5C]">{specs}</div>}
       {m2 && <div className="text-[11px] text-[#5B5F5C]">{m2}</div>}
 
-      {(listing.pct_bajo_mediana ?? 0) > 5 && (
-        <div className="mt-1.5 text-[11px] font-medium text-[#0A5C36]">
-          {listing.pct_bajo_mediana?.toFixed(0)}% bajo la mediana del barrio
-        </div>
-      )}
-
-      {diasLabel(listing.dias_en_mercado, lang) && (
-        <div
-          className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium"
-          title={listing.fecha_publicacion ? `Publicado el ${listing.fecha_publicacion}` : undefined}
-        >
-          {(listing.dias_en_mercado ?? 0) < 7 && (
-            <span className="rounded px-1.5 py-0 text-[10px] font-bold uppercase tracking-wider" style={{ background: '#FCD116', color: '#111418' }}>
-              NUEVO
-            </span>
-          )}
-          <span className={
-            (listing.dias_en_mercado ?? 0) < 7
-              ? "text-[#0A5C36]"
-              : (listing.dias_en_mercado ?? 0) < 30
-              ? "text-[#5B5F5C]"
-              : (listing.dias_en_mercado ?? 0) < 90
-              ? "text-[#8A6A00]"
-              : "text-[#CE1126]"
-          }>
-            {diasLabel(listing.dias_en_mercado, lang)}
-            {(listing.dias_en_mercado ?? 0) > 90 && " · Lleva tiempo"}
-          </span>
-        </div>
-      )}
 
       </div>
     </div>
@@ -445,6 +412,9 @@ export function MLSPanel({
   onPremiumExpand,
   externalFilters,
   onClearFilters,
+  onSortChange,
+  sortOpen: sortOpenExt,
+  onSortOpenChange,
   activeComuna,
   activeMunicipio,
   onBackToComuna,
@@ -464,10 +434,19 @@ export function MLSPanel({
   // Resolved external filters with safe defaults
   const ef = externalFilters ?? EMPTY_SHARED_FILTERS;
   const navigate = useNavigate();
+  // Agendar visita desde la card móvil ("Ver disponibilidad"). UNA sola instancia a
+  // nivel panel (portal a body) — no dentro de la card: evita el clip de la foto
+  // (overflow-hidden) y del transform de la animación de entrada.
+  const [visitListing, setVisitListing] = useState<ApiListing | null>(null);
+  // Hoja de orden (sort) estilo Zillow en móvil. El botón Ordenar vive junto al toggle
+  // Mapa (map.tsx) y abre vía onSortOpenChange; fallback interno si no se controla afuera.
+  const [sortOpenInternal, setSortOpenInternal] = useState(false);
+  const sortOpen = sortOpenExt ?? sortOpenInternal;
+  const setSortOpen = onSortOpenChange ?? setSortOpenInternal;
   const { isFav, toggle: toggleFav } = useFavoritosListings();
   const { target } = useTarget();
   const { lang } = useLang();
-  const [sortBy, setSortBy] = useState<SortKey>("destacados");
+  const sortBy: SortKey = ef.orden ?? "destacados";
 
   // Reset internal filters when target or barrio changes
   useEffect(() => {
@@ -476,12 +455,27 @@ export function MLSPanel({
 
   const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const listContainerRef = useRef<HTMLDivElement>(null);
+  // Esconder el header (ubicación + contador) al scrollear la lista hacia abajo
+  // (móvil, estilo Zillow); reaparece al subir. Umbral de 6px evita jitter.
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const lastScrollRef = useRef(0);
+  const onListScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const st = e.currentTarget.scrollTop;
+    if (st > lastScrollRef.current + 6 && st > 48) setHeaderHidden(true);
+    else if (st < lastScrollRef.current - 6) setHeaderHidden(false);
+    lastScrollRef.current = st;
+  };
 
   // Render progresivo: pinta un lote y crece al scrollear (evita renderizar 500
   // cards de golpe → primer paint ~10 cards en vez de segundos).
   const RENDER_STEP = 30;
   const [visibleCount, setVisibleCount] = useState(RENDER_STEP);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  // Rotación de destacados: ventana de 10 min, estable durante la vista (useRef capta
+  // una vez → no se re-baraja mientras scrolleás) pero cambia entre visitas → cada
+  // featured pasa por los slots de arriba con el tiempo (exposición pareja, no solo
+  // los primeros del pool). Mismo espíritu que elegir_rotados del backend.
+  const rotWindow = useRef(Math.floor(Date.now() / 600000)).current;
   useEffect(() => { setVisibleCount(RENDER_STEP); listContainerRef.current?.scrollTo({ top: 0 }); }, [listings, sortBy, activeBarrioName]);
 
 
@@ -554,15 +548,40 @@ export function MLSPanel({
 
   const panelVars = { '--background': '#FFFFFF', '--foreground': '#111418', '--surface': '#FAF8F3', '--surface-elevated': '#F3F0E8', '--muted': '#F3F0E8', '--muted-foreground': '#5B5F5C', '--border': 'rgb(184 164 138 / 50%)', '--input': '#FAF8F3', '--card': '#FFFFFF', '--card-foreground': '#111418' } as React.CSSProperties;
 
-  // Destacados (visibilidad pagada) arriba en su propia sección; el resto abajo.
-  // filtered ya viene ordenado pro-first del API; el split solo agrega los encabezados.
   const ordenados = sortListings(filtered, sortBy);
-  // "Ocultar destacados": no pinned section, and featured rows (if any slip through) rank like the rest.
-  const destacados = ef.ocultarDestacados ? [] : ordenados.filter(esDestacado);
-  const resto = ef.ocultarDestacados ? ordenados : ordenados.filter((l) => !esDestacado(l));
-  // Solo renderiza los primeros `visibleCount` del resto; crece al scrollear.
-  const restoVisible = resto.slice(0, Math.max(0, visibleCount - destacados.length));
-  const hayMas = restoVisible.length < resto.length;
+  // Destacados: NO en un bloque arriba. Se SALPICAN entre los orgánicos (patrón Zillow
+  // móvil) → la lista se ve natural, no un muro de dorados. Comuna antes que barrio en el
+  // pool featured (cobertura > local). "Ocultar destacados" → sin salpicar, lista pura.
+  // La compuerta de filtro se respeta: el pool ya está filtrado por el server.
+  const _rankNivel = (l: ApiListing) => (l.destacado_nivel === "comuna" ? 0 : l.destacado_nivel === "barrio" ? 1 : 2);
+  // Pool featured, comuna-first como orden base; luego ROTADO por la ventana → distinto
+  // featured arranca arriba en cada visita (los de más abajo del pool igual se ven).
+  const _pool = ef.ocultarDestacados
+    ? []
+    : ordenados.filter(esDestacado).sort((a, b) => _rankNivel(a) - _rankNivel(b));
+  const destacados = _pool.length
+    ? _pool.map((_, i) => _pool[(i + (rotWindow % _pool.length)) % _pool.length])
+    : _pool;
+  const organicos = ef.ocultarDestacados ? ordenados : ordenados.filter((l) => !esDestacado(l));
+  // Entreteje: los primeros FEATURED_FIRST slots quedan ORGÁNICOS (como Zillow) — el
+  // top es el de más confianza/engagement; abrir con un sponsored lee como anuncio y
+  // mata la sensación de resultados relevantes. Recién ahí mete un destacado y luego
+  // cada EVERY. La rotación reparte el resto del pool en visitas siguientes. Tuneable.
+  const FEATURED_FIRST = 3, FEATURED_EVERY = 3;
+  const entretejidos = (() => {
+    if (destacados.length === 0) return organicos;
+    const out: ApiListing[] = [];
+    let f = 0;
+    for (let idx = 0; idx < organicos.length; idx++) {
+      if (f < destacados.length && idx >= FEATURED_FIRST && (idx - FEATURED_FIRST) % FEATURED_EVERY === 0) out.push(destacados[f++]);
+      out.push(organicos[idx]);
+    }
+    while (f < destacados.length) out.push(destacados[f++]);  // sobrantes (lista corta) al final
+    return out;
+  })();
+  // Render progresivo sobre la lista ya entretejida; crece al scrollear.
+  const visibles = entretejidos.slice(0, visibleCount);
+  const hayMas = visibles.length < entretejidos.length;
 
   // IntersectionObserver: al acercarse al final, muestra el siguiente lote.
   useEffect(() => {
@@ -574,7 +593,7 @@ export function MLSPanel({
     );
     io.observe(s);
     return () => io.disconnect();
-  }, [hayMas, restoVisible.length]);
+  }, [hayMas, visibles.length]);
   const renderCard = (l: ApiListing, i: number) => (
     <ListingCard
       key={`${l.fuente ?? "x"}-${l.id}`}
@@ -592,13 +611,69 @@ export function MLSPanel({
       onSimular={() => {
         navigate({ to: "/simulador", search: { barrio: l.barrio_id ?? undefined, precio: l.precio_cop ?? undefined } });
       }}
+      onVerDisponibilidad={() => setVisitListing(l)}
     />
   );
 
   const body = (
     <>
-        {/* Header — desktop clears the navbar+filterbar (104px); mobile list sits below them */}
-        <div className={`${embedded ? "" : "border-b border-border"} px-4 pb-3 ${isMobile ? "pt-2" : embedded ? "pt-3" : "pt-[104px]"}`}>
+        {visitListing && typeof document !== "undefined" && createPortal(
+          <ScheduleVisitModal
+            listingId={visitListing.id}
+            listingUrl={visitListing.url}
+            barrioId={visitListing.barrio_id}
+            onClose={() => setVisitListing(null)}
+          />,
+          document.body,
+        )}
+        {/* Hoja de orden estilo Zillow (móvil): título + opciones ancho completo, la
+            activa resaltada. Portal a body → flota sobre la lista y el mapa. */}
+        {isMobile && onSortChange && sortOpen && typeof document !== "undefined" && createPortal(
+          <div className="fixed inset-0 z-[60] flex flex-col justify-end" onClick={() => setSortOpen(false)}>
+            <div className="absolute inset-0 bg-black/40" />
+            <div
+              className="relative rounded-t-2xl"
+              style={{ background: "#FFFFFF", paddingBottom: "env(safe-area-inset-bottom)" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b px-5 pb-3 pt-4" style={{ borderColor: "#E5E0D5" }}>
+                <h3 className="text-base font-bold" style={{ color: "#111418" }} data-i18n-skip>
+                  {lang === "en" ? "Sort results by" : "Ordenar resultados por"}
+                </h3>
+                <button onClick={() => setSortOpen(false)} aria-label={lang === "en" ? "Close" : "Cerrar"}
+                  className="grid h-8 w-8 place-items-center rounded-lg text-[#5B5F5C] transition hover:bg-[#F3F0E8]">
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="space-y-1.5 p-3">
+                {SORT_OPTIONS.map((o) => {
+                  const active = o.key === sortBy;
+                  return (
+                    <button
+                      key={o.key}
+                      type="button"
+                      onClick={() => { onSortChange(o.key); setSortOpen(false); }}
+                      className="flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-[15px] font-semibold transition"
+                      style={active
+                        ? { background: "#E7F4EC", border: "1.5px solid #0F8A4F", color: "#0A5C36" }
+                        : { background: "#FFFFFF", border: "1px solid #E5E0D5", color: "#111418" }}
+                    >
+                      <span data-i18n-skip>{lang === "en" ? o.en : o.es}</span>
+                      {active && <Check size={18} style={{ color: "#0F8A4F" }} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+        {/* Header — desktop clears navbar+filterbar vía la altura real de la barra
+            (--filter-bar-h: 48 en ≥1180, ~96 en el rango 768-1180 donde la barra es
+            de 2 filas); mobile list sits below them */}
+        <div className={`${embedded ? "" : "border-b border-border"} px-4 pb-3 ${isMobile ? "pt-2" : embedded ? "pt-3" : "pt-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+3px)]"} ${isMobile ? `transition-all duration-200 ${headerHidden ? "max-h-0 !pt-0 !pb-0 opacity-0 overflow-hidden border-0" : "max-h-40 opacity-100"}` : ""}`}>
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
           {isAtTopLevel ? (
             embedded ? null : (
             <button
@@ -640,6 +715,19 @@ export function MLSPanel({
               )}
             </div>
           )}
+            </div>
+            {/* Contador al otro lado del breadcrumb (Medellín › comuna › barrio  …  {n} propiedades) */}
+            {!isLoading && (
+              <span className="shrink-0 pt-0.5 text-xs font-medium text-muted-foreground" data-i18n-skip>
+                {(() => {
+                  const noLocalFilters = !premiumFilterActive && filters.scoreMin === null && filters.scoreMax === null
+                    && filters.yieldMin === null && filters.yieldMax === null;
+                  const count = noLocalFilters && total != null ? total : filtered.length;
+                  return `${count} ${lang === "en" ? (count === 1 ? "property" : "properties") : (count === 1 ? "propiedad" : "propiedades")}`;
+                })()}
+              </span>
+            )}
+          </div>
 
           {/* El filtro barrio-de-comuna se movió a la barra de filtros (ZonaCascader). */}
           {!isLoading && !premiumIsLoading && effectiveRadio != null && effectiveRadio > 0 && (
@@ -669,33 +757,8 @@ export function MLSPanel({
           </div>
         )}
 
-        {/* Contador de resultados + orden */}
-        {!isLoading && (
-          <div className={`flex items-center justify-between gap-2 px-4 py-2 ${embedded ? "" : "border-b border-border"}`}>
-            <span className="text-xs font-medium text-muted-foreground">
-              {(() => {
-                const noLocalFilters = !premiumFilterActive && filters.scoreMin === null && filters.scoreMax === null
-                  && filters.yieldMin === null && filters.yieldMax === null;
-                const count = noLocalFilters && total != null ? total : filtered.length;
-                return `${count} ${lang === "en" ? (count === 1 ? "property" : "properties") : (count === 1 ? "propiedad" : "propiedades")}`;
-              })()}
-            </span>
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as SortKey)}
-                className="cursor-pointer rounded-md border border-border bg-surface-elevated px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary/50"
-              >
-                {SORT_OPTIONS.map((o) => (
-                  <option key={o.key} value={o.key}>{lang === "en" ? o.en : o.es}</option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-
         {/* Lista */}
-        <div ref={listContainerRef} data-tour="listing-panel" className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${embedded ? "grid grid-cols-2 content-start items-start auto-rows-min gap-2.5" : "space-y-2.5"} ${isMobile ? "pb-24" : ""}`}>
+        <div ref={listContainerRef} onScroll={onListScroll} data-tour="listing-panel" className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${embedded ? "grid grid-cols-2 content-start items-start auto-rows-min gap-2.5" : "space-y-2.5"} ${isMobile ? "pb-24" : ""}`}>
           {isLoading && (
             <div className={`${spanAll} flex flex-col items-center justify-center gap-3 py-12 text-muted-foreground text-sm`}>
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0F8A4F] border-t-transparent" />
@@ -720,26 +783,9 @@ export function MLSPanel({
               )}
             </div>
           )}
-          {destacados.length > 0 && (
-            <>
-              <div className={`${spanAll} flex items-center gap-2 px-1 pt-1 pb-0.5`}>
-                <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: DESTACADO_COLOR }}>
-                  ★ {lang === "en" ? "Featured in this area" : "Destacados en esta zona"}
-                </span>
-                <span className="h-px flex-1" style={{ background: "#E5E0D5" }} />
-              </div>
-              {destacados.map(renderCard)}
-              {resto.length > 0 && (
-                <div className={`${spanAll} flex items-center gap-2 px-1 pt-2 pb-0.5`}>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {lang === "en" ? "All properties" : "Todas las propiedades"}
-                  </span>
-                  <span className="h-px flex-1" style={{ background: "#E5E0D5" }} />
-                </div>
-              )}
-            </>
-          )}
-          {restoVisible.map(renderCard)}
+          {/* Sin bloque "Destacados": los featured ya vienen salpicados entre los
+              orgánicos (entretejidos). Cada card dorada se distingue sola por su estilo. */}
+          {visibles.map(renderCard)}
           {/* Sentinel para render progresivo — dispara el siguiente lote */}
           {hayMas && (
             <div ref={sentinelRef} className={`${spanAll} flex justify-center py-4`}>
@@ -777,7 +823,7 @@ export function MLSPanel({
         exit={{ x: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 280 }}
         className="fixed inset-x-0 bottom-0 z-20 flex flex-col"
-        style={{ top: 'calc(var(--map-header-h, 53px) + 48px)', background: '#FAF8F3', ...panelVars }}
+        style={{ top: 'calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))', background: '#FAF8F3', ...panelVars }}
       >
         {body}
       </motion.div>

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { BREAKPOINTS, MOBILE_QUERY, TABLET_QUERY } from "@/lib/breakpoints";
+import { BREAKPOINTS, MOBILE_QUERY, TABLET_QUERY, FILTER_BAR_QUERY } from "@/lib/breakpoints";
 
 // Re-exported so existing imports keep working; the value lives in lib/breakpoints.
 export const MOBILE_BREAKPOINT = BREAKPOINTS.mobile;
@@ -26,3 +26,5 @@ function makeMatchMediaHook(query: string) {
 export const useIsMobile = makeMatchMediaHook(MOBILE_QUERY);
 /** < 1024px (phone + tablet portrait). Tailwind `lg:`. */
 export const useIsTablet = makeMatchMediaHook(TABLET_QUERY);
+/** < 1180px: barra de filtros del mapa en layout móvil de 2 filas (buscador arriba). */
+export const useIsNarrowFilterBar = makeMatchMediaHook(FILTER_BAR_QUERY);

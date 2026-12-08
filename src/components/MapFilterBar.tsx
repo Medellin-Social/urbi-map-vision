@@ -12,15 +12,40 @@ import { usePriceFormat } from "@/hooks/usePriceFormat";
 import { CurrencyToggle } from "@/components/CurrencyToggle";
 import { parsePriceInput } from "@/lib/format";
 import { useUnit } from "@/hooks/useUnit";
-import { useIsTablet } from "@/hooks/use-mobile";
+import { useIsTablet, useIsNarrowFilterBar } from "@/hooks/use-mobile";
 import { useBarrioSearch } from "@/hooks/useBarrioSearch";
 import { TIPOS_POR_SEGMENTO, type Segmento } from "@/lib/segmento";
 import type { SearchOption } from "@/lib/barrioSearch";
+import { normSearch } from "@/lib/barrioSearch";
 import type { MapTab } from "./MapNavbar";
 import type { BarrioOption } from "@/lib/adapters";
 
 // ─── Shared filter state (lifted to map.tsx, passed down to both FilterBar and MLSPanel) ────
+// Orden de la lista que elige el usuario. "destacados" = orden del server (pro-first);
+// el resto reordena en cliente (MLSPanel.sortListings). Vive aquí, junto a los filtros,
+// porque el selector "Ordenar por" está dentro del panel de filtros.
+export type SortKey =
+  | "destacados" | "precio_asc" | "precio_desc"
+  | "precio_m2_asc" | "precio_m2_desc" | "area_asc" | "area_desc";
+export const SORT_OPTIONS: { key: SortKey; es: string; en: string }[] = [
+  { key: "destacados",     es: "Destacados",   en: "Featured" },
+  { key: "precio_asc",     es: "Precio ↑",     en: "Price ↑" },
+  { key: "precio_desc",    es: "Precio ↓",     en: "Price ↓" },
+  { key: "precio_m2_asc",  es: "Precio/m² ↑",  en: "Price/m² ↑" },
+  { key: "precio_m2_desc", es: "Precio/m² ↓",  en: "Price/m² ↓" },
+  { key: "area_asc",       es: "Área ↑",       en: "Area ↑" },
+  { key: "area_desc",      es: "Área ↓",       en: "Area ↓" },
+];
+
+/** Label of the combined sort + filters control, in both languages. */
+export function sortFiltersLabel(lang: string, count = 0): string {
+  const base = lang === "en" ? "Sort & filter" : "Ordenar & filtro";
+  return count > 0 ? `${base} (${count})` : base;
+}
+
 export type SharedFilters = {
+  /** List order (client-side sort; not sent to the API). */
+  orden: SortKey;
   tipoOp: "todos" | "venta" | "arriendo";
   precioMin: number | null;
   precioMax: number | null;
@@ -45,6 +70,7 @@ export type SharedFilters = {
 };
 
 export const EMPTY_SHARED_FILTERS: SharedFilters = {
+  orden: "destacados",
   tipoOp: "todos",
   precioMin: null,
   precioMax: null,
@@ -91,7 +117,11 @@ type MapFilterBarProps = {
   // Cascader Comuna → Barrio (entre buscador y precio)
   activeComunaCd?: number | null;
   activeMunicipio?: string | null;
+  selectedBarrioId?: number | null;
   onComunaSelect?: (cd: number | null, nombre: string | null, municipio?: string | null) => void;
+  // En split-view la lista ocupa este % a la izquierda; el backdrop del dropdown
+  // arranca ahí (solo tapa el mapa) para no bloquear el scroll de la lista.
+  listWidthPct?: number;
 };
 
 function titleCase(s: string): string {
@@ -122,10 +152,11 @@ function groupMunicipios(allBarrios?: BarrioOption[]): ComunaGroup[] {
 }
 
 /** Dos filtros independientes: [Comunas ▾] [Barrios ▾] */
-function ZonaDosFiltros({ allBarrios, activeComunaCd, activeMunicipio, onComunaSelect, onBarrioNavigate }: {
+function ZonaDosFiltros({ allBarrios, activeComunaCd, activeMunicipio, selectedBarrioId, onComunaSelect, onBarrioNavigate }: {
   allBarrios?: BarrioOption[];
   activeComunaCd?: number | null;
   activeMunicipio?: string | null;
+  selectedBarrioId?: number | null;
   onComunaSelect?: (cd: number | null, nombre: string | null, municipio?: string | null) => void;
   onBarrioNavigate?: (opt: BarrioOption) => void;
 }) {
@@ -194,16 +225,28 @@ function ZonaDosFiltros({ allBarrios, activeComunaCd, activeMunicipio, onComunaS
       </div>
 
       {/* Barrios — solo aparece cuando hay una zona activa */}
-      {activeGroup && barriosDeZona.length > 0 && (
+      {activeGroup && barriosDeZona.length > 0 && (() => {
+        // Controlado: refleja el barrio realmente seleccionado (mlsBarrio) si cae en
+        // esta zona; si no, muestra "Todo {Comuna}". Antes era defaultValue="" con
+        // reset tras cada pick → siempre mostraba "Todo {Comuna}".
+        const selectedInZone =
+          selectedBarrioId != null && barriosDeZona.some((b) => b.id === selectedBarrioId)
+            ? String(selectedBarrioId) : "";
+        return (
         <div style={{ position: "relative" }}>
           <select
-            defaultValue=""
+            value={selectedInZone}
             onChange={(e) => {
-              const b = barriosDeZona.find((x) => String(x.id) === e.target.value);
+              const v = e.target.value;
+              if (!v) {
+                // "Todo {Comuna}" → limpia el barrio volviendo al nivel comuna/municipio.
+                onComunaSelect?.(activeGroup.cd, activeGroup.nombre, activeGroup.municipio ?? null);
+                return;
+              }
+              const b = barriosDeZona.find((x) => String(x.id) === v);
               if (b) onBarrioNavigate?.(b);
-              e.target.value = "";
             }}
-            style={selectStyle(false)}
+            style={selectStyle(!!selectedInZone)}
           >
             <option value="">Todo {titleCase(activeGroup.nombre)}</option>
             {barriosDeZona.map((b) => (
@@ -211,7 +254,8 @@ function ZonaDosFiltros({ allBarrios, activeComunaCd, activeMunicipio, onComunaS
             ))}
           </select>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
@@ -241,10 +285,11 @@ export function tipoOptionsFor(segmento: Segmento) {
   return TIPO_OPTIONS.filter((o) => TIPOS_POR_SEGMENTO[segmento].includes(o.value));
 }
 
-type DropdownId = "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
+type DropdownId = "operacion" | "segmento" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
 
 function countActive(f: SharedFilters): number {
   let n = 0;
+  if (f.orden !== "destacados") n++;
   if (f.precioMax !== null || f.precioMin !== null) n++;
   if (f.habitaciones !== null) n++;
   if (f.ocultarDestacados) n++;
@@ -976,7 +1021,7 @@ function PanelShell({ innerRef, style, onDone, en, children }: {
 
 export function MapFilterBar({
   activeTab, onTabChange, filters, onFiltersChange, onResetAll, allBarrios, onBarrioNavigate, onBarrioClear,
-  activeComunaCd, activeMunicipio, onComunaSelect,
+  activeComunaCd, activeMunicipio, selectedBarrioId, onComunaSelect, listWidthPct = 0,
 }: MapFilterBarProps) {
   const isPro = useIsPro();
   const { lang } = useLang();
@@ -1005,12 +1050,33 @@ export function MapFilterBar({
   const barRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // <1180px: layout móvil de 2 filas (buscador arriba = filtro principal estilo
+  // Zillow, controles abajo). Render JS (no CSS dual) → un solo <input>/ref de
+  // búsqueda montado (dos montados pelean por searchInputRef y el popover ancla mal).
+  // useSyncExternalStore (SSR-safe) en vez de leer window → sin mismatch de hidratación.
+  const narrow = useIsNarrowFilterBar();
+  // Publica la altura REAL de la barra (48 desktop / ~96 móvil 2-filas) para que los
+  // offsets del mapa (carrusel, "volver", controles) se auto-ajusten sin números mágicos.
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el || typeof document === "undefined") return;
+    const pub = () => document.documentElement.style.setProperty("--filter-bar-h", `${el.offsetHeight}px`);
+    pub();
+    const ro = new ResizeObserver(pub);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [narrow]);
+
   // ── Search autocomplete state ──────────────────────────────────────────────
   const [searchQ, setSearchQ] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchSelected, setSearchSelected] = useState<BarrioOption | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const suggestionsRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // Commit de `busqueda` al padre DIFERIDO: escribir sharedFilters en cada tecla
+  // re-renderiza todo el mapa y le roba el foco al input (solo entraba 1 letra).
+  const busquedaTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sync when busqueda cleared externally (Reset All)
   useEffect(() => {
@@ -1019,7 +1085,22 @@ export function MapFilterBar({
 
   const suggestions = useBarrioSearch(searchQ, allBarrios);
 
+  // Buscar también por COMUNA/municipio: seleccionar la zona completa (no solo un
+  // barrio). Aparecen arriba en el dropdown y enrutan a onComunaSelect.
+  const comunaMatches = useMemo(() => {
+    const nq = normSearch(searchQ);
+    if (nq.length < 2) return [];
+    const comunas = groupComunas(allBarrios)
+      .filter((c) => c.cd != null && normSearch(c.nombre).includes(nq))
+      .map((c) => ({ cd: c.cd as number, nombre: c.nombre, municipio: null as string | null }));
+    const muns = groupMunicipios(allBarrios)
+      .filter((m) => normSearch(m.nombre).includes(nq))
+      .map((m) => ({ cd: null as number | null, nombre: m.nombre, municipio: m.municipio ?? null }));
+    return [...comunas, ...muns].slice(0, 5);
+  }, [searchQ, allBarrios]);
+
   const handleSearchSelect = useCallback((opt: SearchOption) => {
+    if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
     setSearchSelected(opt);
     setSearchQ(opt.label);
     setSearchOpen(false);
@@ -1027,7 +1108,17 @@ export function MapFilterBar({
     onBarrioNavigate?.(opt);
   }, [onBarrioNavigate, onFiltersChange]);
 
+  const handleComunaFromSearch = useCallback((m: { cd: number | null; nombre: string; municipio: string | null }) => {
+    if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
+    setSearchSelected(null);
+    setSearchQ(titleCase(m.nombre));
+    setSearchOpen(false);
+    onFiltersChange({ busqueda: null });
+    onComunaSelect?.(m.cd, m.nombre, m.municipio ?? undefined);
+  }, [onComunaSelect, onFiltersChange]);
+
   const handleSearchClear = useCallback(() => {
+    if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
     setSearchQ("");
     setSearchSelected(null);
     setSearchOpen(false);
@@ -1064,7 +1155,7 @@ export function MapFilterBar({
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!searchRef.current?.contains(t)) setSearchOpen(false);
+      if (!searchRef.current?.contains(t) && !suggestionsRef.current?.contains(t)) setSearchOpen(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -1106,6 +1197,7 @@ export function MapFilterBar({
   // ── Desktop pill row ───────────────────────────────────────────────────────
   const habBanosActive = filters.habitaciones !== null || filters.banos !== null;
   const filtrosCount = [
+    filters.orden !== "destacados",
     (filters.estrato?.length ?? 0) > 0,
     filters.diasMercado !== null,
     filters.areaMin !== null || filters.areaMax !== null,
@@ -1115,59 +1207,10 @@ export function MapFilterBar({
   ].filter(Boolean).length;
   const amenCount = filters.amenidades?.length ?? 0;
 
-  const desktopContent = (
-    <div style={{ display: "flex", alignItems: "center", gap: 7, overflowX: "auto", paddingBottom: 2 }}>
-
-      {/* Search autocomplete */}
-      <div ref={searchRef} style={{ position: "relative", flexShrink: 0 }}>
-        <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: C.muted, pointerEvents: "none", zIndex: 1 }} />
-        <input
-          ref={searchInputRef}
-          type="text"
-          placeholder="Buscar barrio o municipio..."
-          aria-label="Buscar barrio o municipio"
-          value={searchQ}
-          onChange={(e) => {
-            const v = e.target.value;
-            setSearchQ(v);
-            setSearchSelected(null);
-            setSearchOpen(!!v.trim());
-            onFiltersChange({ busqueda: v || null });
-          }}
-          onFocus={() => {
-            if (searchQ.trim()) setSearchOpen(true);
-          }}
-          style={{
-            height: 32, paddingLeft: 28, paddingRight: (searchQ || searchSelected) ? 26 : 10,
-            border: `1px solid ${searchSelected ? C.teal : searchQ ? C.teal : C.border}`,
-            borderRadius: 8, fontSize: 12, color: C.ink, background: C.white,
-            outline: "none", width: 210, flexShrink: 0,
-          }}
-        />
-        {(searchQ || searchSelected) && (
-          <button
-            onClick={handleSearchClear}
-            aria-label="Limpiar búsqueda"
-            style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: C.muted, display: "flex", padding: 9, zIndex: 1 }}
-          >
-            <X size={12} />
-          </button>
-        )}
-      </div>
-
-      {/* Zona: 2 filtros separados — Comunas | Barrios */}
-      <ZonaDosFiltros
-        allBarrios={allBarrios}
-        activeComunaCd={activeComunaCd}
-        activeMunicipio={activeMunicipio}
-        onComunaSelect={onComunaSelect}
-        onBarrioNavigate={onBarrioNavigate}
-      />
-
-      {/* Separador visual */}
-      <div style={{ width: 1, height: 20, background: C.border, flexShrink: 0, margin: "0 2px" }} />
-
-      {/* Precio */}
+  // Pills rápidos (Precio / Hab-Baños / Tipo) — compartidos por la fila desktop y la
+  // barra móvil scrollable, para que el look Zillow (pills) exista en ambas.
+  const quickPills = (
+    <>
       <div style={{ position: "relative", flexShrink: 0 }}>
         <FilterPill
           label={precioLabel(filters, isRent, lang, pf.formatPriceCompact)}
@@ -1178,8 +1221,6 @@ export function MapFilterBar({
           computedLabel
         />
       </div>
-
-      {/* Habitaciones y Baños */}
       <div style={{ position: "relative", flexShrink: 0 }}>
         <FilterPill
           label={habBanosLabel(filters)}
@@ -1189,8 +1230,6 @@ export function MapFilterBar({
           isOpen={open === "habBanos"}
         />
       </div>
-
-      {/* Tipo de inmueble */}
       <div style={{ position: "relative", flexShrink: 0 }}>
         <FilterPill
           label={tipoLabel(filters)}
@@ -1200,13 +1239,81 @@ export function MapFilterBar({
           isOpen={open === "tipo"}
         />
       </div>
+    </>
+  );
 
-      {/* Filtros */}
-      <div style={{ position: "relative", flexShrink: 0 }}>
+  // Buscador barrio/municipio — en móvil (<1180) es el filtro PRINCIPAL (fila de
+  // arriba, ancho completo, estilo Zillow); en desktop va inline en la barra (210px).
+  const searchBox = (
+    <div ref={searchRef} style={{ position: "relative", flexShrink: 0, width: narrow ? "100%" : undefined }}>
+      <Search size={13} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", color: C.muted, pointerEvents: "none", zIndex: 1 }} />
+      <input
+        ref={searchInputRef}
+        type="text"
+        placeholder="Buscar barrio o municipio..."
+        aria-label="Buscar barrio o municipio"
+        value={searchQ}
+        onChange={(e) => {
+          const v = e.target.value;
+          setSearchQ(v);
+          setSearchSelected(null);
+          setSearchOpen(!!v.trim());
+          // Diferido (350ms): no reescribir sharedFilters en cada tecla → el padre
+          // no re-renderiza el mapa entero por letra y el input conserva el foco.
+          if (busquedaTimer.current) clearTimeout(busquedaTimer.current);
+          busquedaTimer.current = setTimeout(() => onFiltersChange({ busqueda: v || null }), 350);
+        }}
+        onFocus={() => {
+          if (searchQ.trim()) setSearchOpen(true);
+        }}
+        style={{
+          height: narrow ? 38 : 32, paddingLeft: 28, paddingRight: (searchQ || searchSelected) ? 26 : 10,
+          border: `1px solid ${searchSelected ? C.teal : searchQ ? C.teal : C.border}`,
+          // fontSize ≥16 en móvil: iOS Safari auto-zoomea al enfocar un input <16px
+          // y no vuelve atrás (el user queda haciendo zoom-out a mano). 16 lo evita.
+          borderRadius: 8, fontSize: narrow ? 16 : 12, color: C.ink, background: C.white,
+          outline: "none", width: narrow ? "100%" : 210, flexShrink: 0,
+        }}
+      />
+      {(searchQ || searchSelected) && (
+        <button
+          onClick={handleSearchClear}
+          aria-label="Limpiar búsqueda"
+          style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", color: C.muted, display: "flex", padding: 9, zIndex: 1 }}
+        >
+          <X size={12} />
+        </button>
+      )}
+    </div>
+  );
+
+  const desktopContent = (
+    <div style={{ display: "flex", alignItems: "center", gap: 7, overflowX: "auto", paddingBottom: 2 }}>
+
+      {searchBox}
+
+      {/* Zona: 2 filtros separados — Comunas | Barrios */}
+      <ZonaDosFiltros
+        allBarrios={allBarrios}
+        activeComunaCd={activeComunaCd}
+        activeMunicipio={activeMunicipio}
+        selectedBarrioId={selectedBarrioId}
+        onComunaSelect={onComunaSelect}
+        onBarrioNavigate={onBarrioNavigate}
+      />
+
+      {/* Separador visual */}
+      <div style={{ width: 1, height: 20, background: C.border, flexShrink: 0, margin: "0 2px" }} />
+
+      {/* Precio / Hab-Baños / Tipo (pills compartidos con móvil) */}
+      {quickPills}
+
+      {/* Ordenar por & filtros */}
+      <div style={{ position: "relative", flexShrink: 0 }} data-i18n-skip>
         <FilterPill
-          label={filtrosCount > 0 ? `Filtros (${filtrosCount})` : "Filtros"}
+          label={sortFiltersLabel(lang, filtrosCount)}
           active={filtrosCount > 0}
-          onClear={filtrosCount > 0 ? () => onFiltersChange({ antiguedad: null, estrato: null, diasMercado: null, soloPromium: false, areaMin: null, areaMax: null, estadoInmueble: null, pisoMin: null, ocultarDestacados: false }) : undefined}
+          onClear={filtrosCount > 0 ? () => onFiltersChange({ orden: "destacados", antiguedad: null, estrato: null, diasMercado: null, soloPromium: false, areaMin: null, areaMax: null, estadoInmueble: null, pisoMin: null, ocultarDestacados: false }) : undefined}
           onClick={(a) => toggle("filtros", a)}
           isOpen={open === "filtros"}
         />
@@ -1256,10 +1363,16 @@ export function MapFilterBar({
       {label}
     </button>
   );
+  // Residencial/Comercial = dropdown (igual que Comprar/Arrendar), no toggle de 2 botones.
   const segmentToggle = (
-    <div role="group" aria-label="Tipo de propiedad" style={{ display: "flex", border: `1px solid ${C.border}`, borderRadius: 999, overflow: "hidden", flexShrink: 0, width: isMobile ? "100%" : undefined }}>
-      {segBtn("residencial", "Residencial")}
-      {segBtn("comercial", "Comercial")}
+    <div style={{ position: "relative", flexShrink: 0 }}>
+      <FilterPill
+        label={filters.segmento === "comercial" ? (lang === "en" ? "Commercial" : "Comercial") : (lang === "en" ? "Residential" : "Residencial")}
+        active={false}
+        onClick={(a) => toggle("segmento", a)}
+        isOpen={open === "segmento"}
+        computedLabel
+      />
     </div>
   );
 
@@ -1282,10 +1395,26 @@ export function MapFilterBar({
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-          <span style={{ fontSize: 16, fontWeight: 700, color: C.ink }}>Filtros</span>
+          <span style={{ fontSize: 16, fontWeight: 700, color: C.ink }} data-i18n-skip>{sortFiltersLabel(lang)}</span>
           <button onClick={() => setMobileOpen(false)} aria-label="Cerrar" style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center" }}>
             <X size={20} />
           </button>
+        </div>
+
+        {/* Ordenar por — primera opción de la hoja */}
+        <div style={{ marginBottom: 20 }}>
+          <span style={labelSm} data-i18n-skip>{lang === "en" ? "Sort by" : "Ordenar por"}</span>
+          <select
+            data-testid="orden-select-mobile"
+            data-i18n-skip
+            value={filters.orden}
+            onChange={(e) => onFiltersChange({ orden: e.target.value as SortKey })}
+            style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${filters.orden !== "destacados" ? C.teal : C.border}`, borderRadius: 8, minHeight: 44, padding: "8px 10px", fontSize: 16, color: C.ink, background: "#fff", cursor: "pointer" }}
+          >
+            {SORT_OPTIONS.map((o) => (
+              <option key={o.key} value={o.key}>{lang === "en" ? o.en : o.es}</option>
+            ))}
+          </select>
         </div>
 
         {/* Segmento */}
@@ -1332,22 +1461,29 @@ export function MapFilterBar({
                 </optgroup>
               )}
             </select>
-            {activeComunaCd != null && (
+            {activeComunaCd != null && (() => {
+              const comunaG = groupComunas(allBarrios).find((g) => g.cd === activeComunaCd);
+              const barrios = comunaG?.barrios ?? [];
+              const selInZone =
+                selectedBarrioId != null && barrios.some((b) => b.id === selectedBarrioId)
+                  ? String(selectedBarrioId) : "";
+              return (
               <select
-                value=""
+                value={selInZone}
                 onChange={(e) => {
-                  const b = groupComunas(allBarrios).find((g) => g.cd === activeComunaCd)
-                    ?.barrios.find((x) => String(x.id) === e.target.value);
+                  const v = e.target.value;
+                  if (!v) { onComunaSelect?.(activeComunaCd, comunaG?.nombre ?? null); setMobileOpen(false); return; }
+                  const b = barrios.find((x) => String(x.id) === v);
                   if (b) { onBarrioNavigate?.(b); setMobileOpen(false); }
                 }}
                 style={{ flex: 1, minWidth: 0, boxSizing: "border-box", border: `1px solid ${C.border}`, borderRadius: 8, minHeight: 44, padding: "8px 10px", fontSize: 16, color: C.ink, background: "#fff" }}
               >
                 <option value="">Toda la comuna</option>
-                {(groupComunas(allBarrios).find((g) => g.cd === activeComunaCd)?.barrios ?? [])
-                  .slice().sort((a, b) => a.nombre.localeCompare(b.nombre))
+                {barrios.slice().sort((a, b) => a.nombre.localeCompare(b.nombre))
                   .map((b) => <option key={b.id} value={b.id}>{titleCase(b.nombre)}</option>)}
               </select>
-            )}
+              );
+            })()}
           </div>
         </div>
 
@@ -1553,32 +1689,6 @@ export function MapFilterBar({
               </div>
             </div>
 
-            {/* Tiempo en mercado */}
-            <div style={{ marginBottom: 20 }}>
-              <span style={labelSm}>{isRent ? "Tiempo publicado" : "Tiempo en mercado"}</span>
-              <div style={{ display: "flex", gap: 6 }}>
-                {(isRent
-                  ? ([{ val: "nuevo", label: "Reciente" }, { val: "mas30", label: "+30 días" }, { val: "mas60", label: "+60 días" }] as const)
-                  : ([{ val: "nuevo", label: "Nuevo" }, { val: "reciente", label: "Reciente" }, { val: "demorado", label: "Demorado" }] as const)
-                ).map((opt) => {
-                  const active = filters.diasMercado === opt.val;
-                  return (
-                    <button
-                      key={opt.val}
-                      onClick={() => onFiltersChange({ diasMercado: active ? null : opt.val })}
-                      style={{
-                        flex: 1, minHeight: 44, padding: "8px 4px", borderRadius: 8, fontSize: 12,
-                        border: `1px solid ${active ? C.teal : C.border}`,
-                        background: active ? C.teal : C.white, color: active ? "#fff" : C.ink, cursor: "pointer",
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             {/* Amenidades */}
             <div style={{ marginBottom: 20 }}>
               <span style={labelSm}>Amenidades</span>
@@ -1638,7 +1748,9 @@ export function MapFilterBar({
   const wrapStyle: React.CSSProperties | null = anchor ? {
     position: "fixed",
     top: anchor.bottom + 4,
-    left: Math.max(8, Math.min(anchor.left, vw - 300)),
+    // En móvil (angosto) el panel es casi full-width (maxWidth=100vw-16) → anclarlo al
+    // pill lo desborda por la derecha; se alinea a la izquierda con 8px de margen.
+    left: vw < 640 ? 8 : Math.max(8, Math.min(anchor.left, vw - 300)),
     maxWidth: "calc(100vw - 16px)",
     maxHeight: "calc(100dvh - 120px)",
     overflowY: "auto",
@@ -1679,19 +1791,51 @@ export function MapFilterBar({
             />
           </div>
         );
+      case "segmento":
+        return (
+          <div ref={dropdownRef} style={{ ...wrapStyle, maxWidth: undefined, width: 220 }}>
+            <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, padding: 6, boxShadow: "0 12px 30px rgba(26,18,8,0.14)" }}>
+              {(["residencial", "comercial"] as const).map((id) => (
+                <button
+                  key={id}
+                  onClick={() => { onFiltersChange({ segmento: id }); close(); }}
+                  style={{
+                    display: "flex", width: "100%", alignItems: "center", gap: 8,
+                    padding: "11px 12px", borderRadius: 8, border: "none",
+                    background: filters.segmento === id ? "#E7F4EC" : "transparent",
+                    color: C.ink, fontSize: 14, fontWeight: filters.segmento === id ? 700 : 500,
+                    cursor: "pointer", textAlign: "left",
+                  }}
+                >
+                  <span data-i18n-skip>{id === "residencial" ? (lang === "en" ? "Residential" : "Residencial") : (lang === "en" ? "Commercial" : "Comercial")}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      case "operacion":
+        return (
+          <div ref={dropdownRef} style={{ ...wrapStyle, maxWidth: undefined, width: 190 }}>
+            <div style={{ background: C.white, border: `1px solid ${C.border}`, borderRadius: 10, padding: 6, boxShadow: "0 12px 30px rgba(26,18,8,0.14)" }}>
+              {(["buy", "rent"] as const).map((id) => (
+                <button
+                  key={id}
+                  onClick={() => { onTabChange?.(id); close(); }}
+                  style={{
+                    display: "flex", width: "100%", alignItems: "center", gap: 8,
+                    padding: "11px 12px", borderRadius: 8, border: "none",
+                    background: activeTab === id ? "#E7F4EC" : "transparent",
+                    color: C.ink, fontSize: 14, fontWeight: activeTab === id ? 700 : 500,
+                    cursor: "pointer", textAlign: "left",
+                  }}
+                >
+                  <span data-i18n-skip>{id === "buy" ? (lang === "en" ? "Buy" : "Comprar") : (lang === "en" ? "Rent" : "Arrendar")}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
       case "filtros": {
-        const tiempoOpts = isRent
-          ? ([
-              { val: "nuevo",  label: "Recién publicado", sub: "< 7 días" },
-              { val: "mas30",  label: "Más de 30 días",   sub: "lleva tiempo" },
-              { val: "mas60",  label: "Más de 60 días",   sub: "negociable" },
-            ] as const)
-          : ([
-              { val: "nuevo",    label: "Nuevo",    sub: "< 7 días" },
-              { val: "reciente", label: "Reciente", sub: "< 30 días" },
-              { val: "demorado", label: "Demorado", sub: "> 90 días" },
-            ] as const);
-
         const proTeasers = isRent
           ? [
               { label: "Canon mediano del barrio", desc: "¿Está por encima o debajo del mercado?" },
@@ -1707,9 +1851,23 @@ export function MapFilterBar({
         return (
           <PanelShell innerRef={dropdownRef} style={wrapStyle} onDone={close} en={lang === "en"}>
             <div style={{ ...panelBase, minWidth: 300 }}>
-              <span style={{ ...labelSm, fontSize: 13, fontWeight: 700, marginBottom: 16 }}>
-                Filtros
+              <span style={{ ...labelSm, fontSize: 13, fontWeight: 700, marginBottom: 16 }} data-i18n-skip>
+                {sortFiltersLabel(lang)}
               </span>
+
+              {/* Ordenar por */}
+              <span style={labelSm} data-i18n-skip>{lang === "en" ? "Sort by" : "Ordenar por"}</span>
+              <select
+                data-testid="orden-select"
+                data-i18n-skip
+                value={filters.orden}
+                onChange={(e) => onFiltersChange({ orden: e.target.value as SortKey })}
+                style={{ width: "100%", boxSizing: "border-box", border: `1px solid ${filters.orden !== "destacados" ? C.teal : C.border}`, borderRadius: 8, height: 34, padding: "0 10px", fontSize: 12, color: C.ink, background: C.white, cursor: "pointer", marginBottom: 16 }}
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.key} value={o.key}>{lang === "en" ? o.en : o.es}</option>
+                ))}
+              </select>
 
               {/* Área */}
               <span style={labelSm}>Área {areaUnitLabel}</span>
@@ -1754,29 +1912,6 @@ export function MapFilterBar({
                       }}
                     >
                       {e}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Tiempo en mercado */}
-              <span style={labelSm}>{isRent ? "Tiempo publicado" : "Tiempo en mercado"}</span>
-              <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
-                {tiempoOpts.map((opt) => {
-                  const active = filters.diasMercado === opt.val;
-                  return (
-                    <button
-                      key={opt.val}
-                      onClick={() => onFiltersChange({ diasMercado: active ? null : opt.val })}
-                      style={{
-                        flex: 1, padding: "6px 4px", borderRadius: 8, cursor: "pointer",
-                        border: `1.5px solid ${active ? C.teal : C.border}`,
-                        background: active ? C.teal : "transparent",
-                        textAlign: "center",
-                      }}
-                    >
-                      <div style={{ fontSize: 11, fontWeight: 700, color: active ? "#fff" : C.ink, lineHeight: 1.3 }}>{opt.label}</div>
-                      <div style={{ fontSize: 9, color: active ? "rgba(255,255,255,0.75)" : C.muted }}>{opt.sub}</div>
                     </button>
                   );
                 })}
@@ -1879,22 +2014,16 @@ export function MapFilterBar({
 
   // Comprar/Arrendar — vivía en el header (MapNavbar), ahora en el borde
   // izquierdo de esta barra al traer ComunidadNavbar como header nuevo.
+  // Comprar/Arrendar = dropdown (estilo Zillow "For sale ▾"), no un toggle de 2 botones.
   const opToggle = onTabChange && activeTab !== "sell" && (
-    <div data-tour="tabs-comprar-arrendar" style={{ display: "flex", border: `1px solid ${C.border}`, borderRadius: 8, overflow: "hidden", flexShrink: 0 }}>
-      {(["buy", "rent"] as const).map((id) => (
-        <button
-          key={id}
-          onClick={() => onTabChange(id)}
-          style={{
-            border: "none", background: activeTab === id ? C.teal : "transparent",
-            color: activeTab === id ? "#fff" : C.muted, padding: "5px 12px",
-            minHeight: isMobile ? 36 : 30,
-            fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
-          }}
-        >
-          {id === "buy" ? "Comprar" : "Arrendar"}
-        </button>
-      ))}
+    <div data-tour="tabs-comprar-arrendar" style={{ position: "relative", flexShrink: 0 }}>
+      <FilterPill
+        label={activeTab === "buy" ? (lang === "en" ? "Buy" : "Comprar") : (lang === "en" ? "Rent" : "Arrendar")}
+        active={false}
+        onClick={(a) => toggle("operacion", a)}
+        isOpen={open === "operacion"}
+        computedLabel
+      />
     </div>
   );
 
@@ -1913,63 +2042,64 @@ export function MapFilterBar({
           background: C.white,
           borderBottom: `1px solid ${C.border}`,
           boxShadow: "0 1px 2px rgba(26,18,8,0.05), 0 10px 24px -14px rgba(26,18,8,0.22)",
-          height: 48,
+          minHeight: 48,
           display: "flex", alignItems: "center", gap: 10,
-          padding: "0 16px",
+          padding: narrow ? "7px 12px" : "0 16px",
         }}
       >
-        {/* Desktop — fila de 9 filtros, solo cabe completa ≥1180px (a 1024-1180 se clipeaba "Amenities") */}
-        <div className="hidden min-[1180px]:flex w-full items-center" style={{ gap: 10 }}>
-          {opToggle}
-          {activeTab !== "sell" && segmentToggle}
-          {activeTab === "sell" ? sellContent : desktopContent}
-        </div>
-
-        {/* Compacta (Buy/Rent + botón Filtros) para <1180px */}
-        <div className="flex min-[1180px]:hidden w-full items-center justify-between" style={{ gap: 8 }}>
-          {opToggle}
-          {activeTab === "sell" ? sellContent : (
-            <>
-              <button
-                onClick={() => setMobileOpen(true)}
-                style={{
-                  display: "flex", alignItems: "center", gap: 6,
-                  background: activeCount > 0 ? C.teal : C.white,
-                  color: activeCount > 0 ? "#fff" : C.ink,
-                  border: `1px solid ${activeCount > 0 ? C.teal : C.border}`,
-                  borderRadius: 8, padding: "0 14px", height: 44,
-                  fontSize: 12, fontWeight: 600, cursor: "pointer",
-                }}
-              >
-                <SlidersHorizontal size={13} />
-                Filtros
-                {activeCount > 0 && (
-                  <span style={{
-                    background: "#fff", color: C.teal,
-                    borderRadius: 999, padding: "0 6px",
-                    fontSize: 10, fontWeight: 700,
-                  }}>
-                    {activeCount}
-                  </span>
-                )}
-              </button>
-              {activeCount > 0 && (
-                <button
-                  onClick={onResetAll}
-                  style={{ background: "none", border: "none", color: C.teal, fontSize: 12, fontWeight: 600, cursor: "pointer", minHeight: 44, padding: "0 8px" }}
-                >
-                  Limpiar
-                </button>
+        {narrow ? (
+          /* Móvil (<1180) estilo Zillow: buscador barrio/municipio = filtro PRINCIPAL
+             arriba (ancho completo), controles (Comprar/Arrendar + Filtros) abajo. */
+          <div className="w-full" style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+            {activeTab !== "sell" && searchBox}
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {opToggle}
+              {activeTab === "sell" ? sellContent : (
+                <>
+                  {/* Un solo botón "Filtros" con TODO adentro (zona, precio, hab, tipo, orden, …). */}
+                  <div style={{ flex: 1 }} />
+                  <button
+                    onClick={() => setMobileOpen(true)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 5, flexShrink: 0,
+                      background: activeCount > 0 ? C.teal : C.white,
+                      color: activeCount > 0 ? "#fff" : C.ink,
+                      border: `1px solid ${activeCount > 0 ? C.teal : C.border}`,
+                      borderRadius: 8, padding: "0 12px", height: 38,
+                      fontSize: 12, fontWeight: 600, cursor: "pointer",
+                    }}
+                    aria-label={lang === "en" ? "All filters" : "Todos los filtros"}
+                  >
+                    <SlidersHorizontal size={13} />
+                    <span data-i18n-skip>{lang === "en" ? "Filters" : "Filtros"}</span>
+                    {activeCount > 0 && (
+                      <span style={{
+                        background: "#fff", color: C.teal,
+                        borderRadius: 999, padding: "0 6px",
+                        fontSize: 10, fontWeight: 700,
+                      }}>
+                        {activeCount}
+                      </span>
+                    )}
+                  </button>
+                </>
               )}
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        ) : (
+          /* Desktop — fila de 9 filtros (≥1180px) */
+          <div className="flex w-full items-center" style={{ gap: 10 }}>
+            {opToggle}
+            {activeTab !== "sell" && segmentToggle}
+            {activeTab === "sell" ? sellContent : desktopContent}
+          </div>
+        )}
       </div>
 
       {/* Search suggestions — position:fixed so it floats above map/WebGL */}
-      {searchOpen && suggestions.length > 0 && searchInputRef.current && (
+      {searchOpen && (suggestions.length > 0 || comunaMatches.length > 0) && searchInputRef.current && (
         <div
-          ref={searchRef}
+          ref={suggestionsRef}
           style={{
             position: "fixed",
             top: searchInputRef.current.getBoundingClientRect().bottom + 4,
@@ -1981,6 +2111,25 @@ export function MapFilterBar({
             minWidth: 240, maxHeight: 280, overflowY: "auto",
           }}
         >
+          {comunaMatches.map((m) => (
+            <button
+              key={`comuna-${m.cd ?? m.municipio}`}
+              onMouseDown={(e) => { e.preventDefault(); handleComunaFromSearch(m); }}
+              style={{
+                display: "block", width: "100%", textAlign: "left",
+                padding: "9px 14px", background: C.surface, border: "none",
+                cursor: "pointer", fontSize: 13, color: C.ink,
+                borderBottom: `1px solid ${C.border}`,
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "#E7F4EC")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = C.surface)}
+            >
+              <span data-i18n-skip style={{ fontWeight: 700 }}>{titleCase(m.nombre)}</span>
+              <span data-i18n-skip style={{ color: C.muted, fontSize: 11, marginLeft: 6 }}>
+                → {m.municipio ? "Municipio completo" : "Comuna completa"}
+              </span>
+            </button>
+          ))}
           {suggestions.map((opt) => (
             <button
               key={`${opt.id}-${opt.label}`}
@@ -2014,7 +2163,7 @@ export function MapFilterBar({
         // Capa transparente bajo el pop-up: un click afuera SOLO lo cierra y no llega
         // al mapa (antes seleccionaba otra zona y cambiaba la búsqueda). Empieza bajo
         // la barra, así clickear otra pill sigue cambiando de filtro directo.
-        <div aria-hidden onClick={close} style={{ position: "fixed", left: 0, right: 0, bottom: 0, top: barRef.current?.getBoundingClientRect().bottom ?? 0, zIndex: 199 }} />
+        <div aria-hidden onClick={close} style={{ position: "fixed", left: `${listWidthPct}%`, right: 0, bottom: 0, top: barRef.current?.getBoundingClientRect().bottom ?? 0, zIndex: 199 }} />
       )}
       {activePanel}
       {mobileSheet}

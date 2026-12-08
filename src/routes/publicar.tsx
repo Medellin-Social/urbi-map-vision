@@ -3,15 +3,17 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useTrm } from "@/hooks/useTrm";
 import { formatMoney } from "@/lib/format";
 import { useEffect, useRef, useState } from "react";
-import mapboxgl from "mapbox-gl";
-import "mapbox-gl/dist/mapbox-gl.css";
 import { motion, AnimatePresence } from "framer-motion";
 import { API_ENDPOINTS } from "@/config/api";
 import { apiFetch, getToken, authHeaders, authCredentials } from "@/lib/apiClient";
 import { auth } from "@/lib/auth";
 import { MAPBOX_TOKEN } from "@/lib/mapboxToken";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
+import { LocationPicker } from "@/components/LocationPicker";
+import { BarrioEstimador } from "@/components/BarrioEstimador";
+import { CalendarDatePicker } from "@/components/CalendarDatePicker";
 import { K as TOKENS } from "@/design/tokens";
+import { PublicarTourModal } from "@/components/PublicarTourModal";
 
 export const Route = createFileRoute("/publicar")({
   component: PublicarRoot,
@@ -72,6 +74,7 @@ type FormData = {
   acepta_permuta: boolean;
   acepta_credito: boolean;
   comision_incluida: boolean;
+  comision_pct: string;        // % que el owner ofrece al realtor que cierre (venta/arriendo)
   // Paso 3
   barrio_id: string;
   barrio_nombre: string;
@@ -103,6 +106,7 @@ type FormData = {
   acepta_terminos: boolean;
   acepta_propietario: boolean;
   acepta_comision: boolean;
+  directo_dueno: boolean;   // vender SIN realtor (solo dueños, no agentes)
 };
 
 const INITIAL_FORM: FormData = {
@@ -117,7 +121,7 @@ const INITIAL_FORM: FormData = {
   amenidades_int: [], amenidades_ext: [],
   deposito_meses: "", estadia_minima_meses: "", disponible_desde: "",
   requisitos: [], servicios_incluidos: [],
-  acepta_permuta: false, acepta_credito: false, comision_incluida: false,
+  acepta_permuta: false, acepta_credito: false, comision_incluida: false, comision_pct: "3",
   barrio_id: "", barrio_nombre: "", municipio: "", comuna: "",
   direccion: "", matricula_inmobiliaria: "", cedula_catastral: "",
   lat: null, lon: null, descripcion: "", tour_url: "", video_url: "",
@@ -127,6 +131,7 @@ const INITIAL_FORM: FormData = {
   nombre_contacto: "", telefono: "", email_contacto: "",
   horario_contacto: "", acepta_terminos: false,
   acepta_propietario: false, acepta_comision: false,
+  directo_dueno: false,
 };
 
 const STEPS = ["Información básica", "Características", "Ubicación y fotos", "Información legal", "Contacto"];
@@ -138,7 +143,10 @@ const TIPOS_OP = [
   { v: "arriendo", l: "Arriendo" },
 ];
 const TIPOS_IN = [
-  { v: "apartamento", l: "Apartamento" }, { v: "casa", l: "Casa" },
+  // "apartaestudio" es solo de UI: se envía como apartamento con 0 habitaciones
+  // (así lo modela todo el sistema — migración 0105 — y el enum intake_tipo_inmueble).
+  { v: "apartamento", l: "Apartamento" }, { v: "apartaestudio", l: "Apartaestudio" },
+  { v: "casa", l: "Casa" }, { v: "finca", l: "Finca" },
   { v: "lote", l: "Lote" },
   { v: "local", l: "Local" }, { v: "oficina", l: "Oficina" },
   { v: "bodega", l: "Bodega" }, { v: "otro", l: "Otro" },
@@ -355,142 +363,56 @@ function Toggle({
   );
 }
 
-// ── Location picker ────────────────────────────────────────────────────────────
+// ── Geocoding (dirección → pin) ────────────────────────────────────────────────
 
-function LocationPicker({
-  lat, lon, onChange,
-}: {
-  lat: number | null; lon: number | null;
-  onChange: (lat: number, lon: number) => void;
-}) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef       = useRef<mapboxgl.Map | null>(null);
-  const markerRef    = useRef<mapboxgl.Marker | null>(null);
-  const [mapError, setMapError] = useState<string | null>(null);
+// Valle de Aburrá + alrededores: acota resultados para que "Calle 10" no caiga en otra ciudad.
+const GEO_BBOX = "-75.80,5.95,-75.25,6.55";
+const GEO_PROXIMITY = "-75.5812,6.2442";
 
-  useEffect(() => {
-    if (!containerRef.current || mapRef.current) return;
+/** Quita lo que el geocoder no entiende (apto, interior, torre…) y normaliza "#". */
+function limpiarDireccion(dir: string): string {
+  return dir
+    .split(/,|\b(?:apto|apartamento|apt|int|interior|torre|bloque|piso|oficina|of|local|casa)\b\.?/i)[0]
+    .replace(/[#№]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
-    try {
-      if (!mapboxgl.supported()) {
-        setMapError("Tu navegador no soporta mapas WebGL. Ingresa las coordenadas manualmente.");
-        return;
-      }
+type GeoHit = { lat: number; lon: number; exacta: boolean; tipos?: string[] };
 
-      mapboxgl.accessToken = MAPBOX_TOKEN;
-      const initLat = lat ?? 6.2442;
-      const initLon = lon ?? -75.5812;
+async function geocodificar(q: string, signal: AbortSignal): Promise<GeoHit | null> {
+  const url =
+    `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json` +
+    `?access_token=${MAPBOX_TOKEN}&country=co&language=es&limit=1` +
+    `&bbox=${GEO_BBOX}&proximity=${GEO_PROXIMITY}`;
+  const r = await fetch(url, { signal });
+  if (!r.ok) return null;
+  const f = (await r.json())?.features?.[0];
+  if (!f?.center) return null;
+  const tipos: string[] = f.place_type ?? [];
+  return {
+    lon: f.center[0], lat: f.center[1], tipos,
+    exacta: tipos.includes("address") || tipos.includes("poi"),
+  };
+}
 
-      const map = new mapboxgl.Map({
-        container: containerRef.current,
-        style: "mapbox://styles/mapbox/light-v11",
-        center: [initLon, initLat],
-        zoom: lat ? 15 : 12,
-        attributionControl: false,
-      });
-      mapRef.current = map;
-
-      map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right");
-
-      const marker = new mapboxgl.Marker({ draggable: true, color: K.teal })
-        .setLngLat([initLon, initLat])
-        .addTo(map);
-      markerRef.current = marker;
-
-      marker.on("dragend", () => {
-        const pos = marker.getLngLat();
-        onChange(pos.lat, pos.lng);
-      });
-
-      map.on("click", (e) => {
-        marker.setLngLat(e.lngLat);
-        onChange(e.lngLat.lat, e.lngLat.lng);
-      });
-
-      map.on("error", () => {
-        setMapError("Error cargando el mapa. Verifica tu conexión.");
-      });
-    } catch (err) {
-      setMapError("No se pudo inicializar el mapa. Ingresa las coordenadas manualmente.");
-    }
-
-    return () => {
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; }
-    };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (mapError) {
-    return (
-      <div>
-        <div
-          style={{
-            background: "#FFF8F0",
-            border: `1px solid ${K.coral}`,
-            borderRadius: 10,
-            padding: "16px",
-            marginBottom: 12,
-            fontSize: 13,
-            color: K.coral,
-          }}
-        >
-          {mapError}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <Field label="Latitud">
-            <input
-              className={inputCls}
-              style={inputStyle}
-              type="number"
-              step="0.00001"
-              placeholder="6.24220"
-              value={lat ?? ""}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                if (!isNaN(v) && lon !== null) onChange(v, lon);
-                else if (!isNaN(v)) onChange(v, -75.5812);
-              }}
-            />
-          </Field>
-          <Field label="Longitud">
-            <input
-              className={inputCls}
-              style={inputStyle}
-              type="number"
-              step="0.00001"
-              placeholder="-75.58120"
-              value={lon ?? ""}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                if (!isNaN(v) && lat !== null) onChange(lat, v);
-                else if (!isNaN(v)) onChange(6.2442, v);
-              }}
-            />
-          </Field>
-        </div>
-      </div>
-    );
+/** Dirección exacta (Mapbox) primero; si no aparece, el punto del barrio elegido
+ *  (de nuestra base — Mapbox no conoce bien los barrios). Pin aproximado que la persona ajusta. */
+async function ubicarDireccion(
+  direccion: string, barrio: BarrioOpt | undefined, municipio: string, signal: AbortSignal,
+): Promise<GeoHit | null> {
+  const ciudad = [municipio || "Medellín", "Antioquia"].join(", ");
+  const dir = limpiarDireccion(direccion);
+  let calle: GeoHit | null = null;
+  if (dir.length >= 5) {
+    // Sin el nombre del barrio en la query: Mapbox lo confunde y empeora el match.
+    const hit = await geocodificar(`${dir}, ${ciudad}`, signal);
+    if (hit?.exacta) return hit;
+    // Calle/vía sin número: mejor que nada, pero el barrio (si lo hay) es más preciso.
+    if (hit && !hit.tipos?.some((t) => ["place", "region", "district", "country"].includes(t))) calle = hit;
   }
-
-  return (
-    <div>
-      <div
-        ref={containerRef}
-        style={{
-          width: "100%", height: 340, borderRadius: 12,
-          overflow: "hidden", border: `1px solid ${K.line}`,
-        }}
-      />
-      {lat && lon ? (
-        <p style={{ fontSize: 12, color: K.teal, marginTop: 6, fontWeight: 600 }}>
-          ✓ Ubicación marcada: {lat.toFixed(5)}, {lon.toFixed(5)}
-        </p>
-      ) : (
-        <p style={{ fontSize: 12, color: K.muted, marginTop: 6 }}>
-          Haz clic en el mapa o arrastra el pin para marcar la ubicación exacta de la propiedad.
-        </p>
-      )}
-    </div>
-  );
+  if (barrio?.lat != null && barrio?.lon != null) return { lat: barrio.lat, lon: barrio.lon, exacta: false };
+  return calle ? { ...calle, exacta: false } : null;
 }
 
 // ── Photo upload ───────────────────────────────────────────────────────────────
@@ -663,7 +585,7 @@ function Step1({
           <Chips options={TIPOS_OP} value={data.tipo_operacion} onSelect={(v) => setData({ tipo_operacion: v })} />
         </Field>
         <Field label="Tipo de inmueble" required info="Determina qué compradores lo ven y con qué propiedades se compara para estimar su precio.">
-          <Chips options={TIPOS_IN} value={data.tipo_inmueble} onSelect={(v) => setData({ tipo_inmueble: v })} />
+          <Chips options={TIPOS_IN} value={data.tipo_inmueble} onSelect={(v) => setData(v === "apartaestudio" ? { tipo_inmueble: v, habitaciones: "" } : { tipo_inmueble: v })} />
         </Field>
       </Section>
 
@@ -734,12 +656,12 @@ function Step2({
 }: {
   data: FormData; setData: (p: Partial<FormData>) => void;
 }) {
-  const showLote     = ["lote", "casa", "otro"].includes(data.tipo_inmueble);
-  const showHab      = !["lote", "local", "bodega", "oficina"].includes(data.tipo_inmueble);
-  const showPiso     = !["lote", "casa"].includes(data.tipo_inmueble);
-  const showEdificio = !["lote", "casa", "bodega"].includes(data.tipo_inmueble);
-  const showNiveles  = ["casa", "otro"].includes(data.tipo_inmueble);
-  const esResidencial = ["apartamento", "casa", "otro"].includes(data.tipo_inmueble);
+  const showLote     = ["lote", "casa", "finca", "otro"].includes(data.tipo_inmueble);
+  const showHab      = !["lote", "local", "bodega", "oficina", "apartaestudio"].includes(data.tipo_inmueble);
+  const showPiso     = !["lote", "casa", "finca"].includes(data.tipo_inmueble);
+  const showEdificio = !["lote", "casa", "finca", "bodega"].includes(data.tipo_inmueble);
+  const showNiveles  = ["casa", "finca", "otro"].includes(data.tipo_inmueble);
+  const esResidencial = ["apartamento", "apartaestudio", "casa", "finca", "otro"].includes(data.tipo_inmueble);
   const esVenta      = data.tipo_operacion === "venta";
   const esArriendo   = data.tipo_operacion === "arriendo";
   const tieneParq    = !!data.parqueaderos && data.parqueaderos !== "0";
@@ -749,21 +671,21 @@ function Step2({
       <Section title="Medidas y distribución" subtitle="La base para tasar y comparar tu inmueble con la zona.">
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <Field label="Área construida m²" info="Es la base del precio por m², la medida con la que comparamos tu inmueble con otros de la zona. Sin ella no se puede estimar bien su valor.">
-            <Input inputMode="decimal" value={data.area_m2} onChange={(e) => setData({ area_m2: e.target.value })} placeholder="0" />
+            <Input inputMode="numeric" value={data.area_m2} onChange={(e) => setData({ area_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
           </Field>
           {esResidencial ? (
             <Field label="Área privada m²" hint="(opcional)" info="El área privada (sin muros ni zonas comunes) es lo que figura en la escritura. Da transparencia y evita reclamos.">
-              <Input inputMode="decimal" value={data.area_privada_m2} onChange={(e) => setData({ area_privada_m2: e.target.value })} placeholder="0" />
+              <Input inputMode="numeric" value={data.area_privada_m2} onChange={(e) => setData({ area_privada_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
             </Field>
           ) : showLote ? (
             <Field label="Área del lote m²" info="En casas y lotes el valor del suelo suele pesar más que lo construido. Clave para tasar bien.">
-              <Input inputMode="decimal" value={data.area_lote_m2} onChange={(e) => setData({ area_lote_m2: e.target.value })} placeholder="0" />
+              <Input inputMode="numeric" value={data.area_lote_m2} onChange={(e) => setData({ area_lote_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
             </Field>
           ) : <div />}
         </div>
         {esResidencial && showLote && (
           <Field label="Área del lote m²" info="En casas y lotes el valor del suelo suele pesar más que lo construido. Clave para tasar bien.">
-            <Input inputMode="decimal" value={data.area_lote_m2} onChange={(e) => setData({ area_lote_m2: e.target.value })} placeholder="0" />
+            <Input inputMode="numeric" value={data.area_lote_m2} onChange={(e) => setData({ area_lote_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
           </Field>
         )}
 
@@ -883,12 +805,10 @@ function Step2({
             </Field>
           </div>
           <Field label="Disponible desde" hint="(opcional)" info="La fecha a partir de la cual se puede habitar. Clave para quien necesita mudarse pronto.">
-            <input
-              type="date"
-              className={inputCls}
-              style={inputStyle}
+            <CalendarDatePicker
               value={data.disponible_desde}
-              onChange={(e) => setData({ disponible_desde: e.target.value })}
+              onChange={(v) => setData({ disponible_desde: v })}
+              placeholder="Elige una fecha"
             />
           </Field>
           <Field label="Requisitos para arrendar" info="Codeudor, fiador o seguro: decirlo de entrada ahorra tiempo y filtra interesados serios.">
@@ -919,7 +839,10 @@ function Step2({
 
 // ── Step 3 ─────────────────────────────────────────────────────────────────────
 
-type BarrioOpt = { id: number; nombre: string; municipio: string; comuna: string };
+type BarrioOpt = {
+  id: number; nombre: string; municipio: string; comuna: string;
+  lat?: number | null; lon?: number | null;
+};
 
 function Step3({
   data, setData, photos, setPhotos,
@@ -948,6 +871,42 @@ function Step3({
   const barriosFiltrados = data.municipio && data.comuna
     ? barrios.filter((b) => b.municipio === data.municipio && b.comuna === data.comuna)
     : [];
+
+  // ── Dirección → pin automático. Si la persona mueve el pin, se respeta: ya no se
+  // auto-mueve (puede volver a ubicarlo con el botón "Ubicar por dirección").
+  const [geo, setGeo] = useState<"idle" | "buscando" | "exacta" | "aprox" | "barrio" | "no" | "manual">("idle");
+  const pinManual = useRef(false);
+  const geoQuery = [data.direccion.trim(), data.barrio_id, data.municipio].join("|");
+  // Al volver a este paso con pin ya puesto, no re-geocodificar lo mismo.
+  const lastQuery = useRef(data.lat != null ? geoQuery : "");
+  const abortRef = useRef<AbortController | null>(null);
+
+  const ubicar = (forzar: boolean) => {
+    if (!forzar && (pinManual.current || geoQuery === lastQuery.current)) return;
+    if (!data.direccion.trim() && !data.barrio_nombre) return;
+    lastQuery.current = geoQuery;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    setGeo("buscando");
+    const barrioSel = barrios.find((b) => String(b.id) === data.barrio_id);
+    ubicarDireccion(data.direccion, barrioSel, data.municipio, ctrl.signal)
+      .then((hit) => {
+        if (ctrl.signal.aborted) return;
+        if (!hit) { setGeo("no"); return; }
+        if (forzar) pinManual.current = false;
+        setData({ lat: hit.lat, lon: hit.lon });
+        setGeo(hit.exacta ? "exacta" : data.direccion.trim() ? "aprox" : "barrio");
+      })
+      .catch(() => { if (!ctrl.signal.aborted) setGeo("no"); });
+  };
+
+  useEffect(() => {
+    const t = setTimeout(() => ubicar(false), 900);
+    return () => clearTimeout(t);
+  }, [geoQuery]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
@@ -1003,7 +962,7 @@ function Step3({
           </Field>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <Field label="Matrícula inmobiliaria" hint={data.tipo_operacion === "venta" ? "(obligatoria · en la escritura)" : "(opcional · en la escritura)"} info="Es la cédula del inmueble en el registro público (ORIP). Nos deja seguir la MISMA propiedad entre portales y en el tiempo, sin confundirla con otra. Obligatoria para ventas.">
+            <Field label="Matrícula inmobiliaria" hint="(opcional · desbloquea sello Verificada)" info="Es la cédula del inmueble en el registro público (ORIP). Opcional: sin ella publicas normal. Si la agregas, tu aviso puede obtener el sello «Verificada» (la cruzamos con catastro) y gana confianza con los compradores.">
               <Input
                 value={data.matricula_inmobiliaria}
                 onChange={(e) => setData({ matricula_inmobiliaria: e.target.value })}
@@ -1026,13 +985,38 @@ function Step3({
           <span>Ubicación en el mapa <span style={{ color: K.coral, fontSize: 12 }}>*</span></span>
           <InfoDot text="El pin fija el punto exacto para mostrar tu inmueble en el lugar correcto del mapa (al público se muestra aproximado). También ayuda a no duplicarlo con otros avisos." />
         </h3>
-        <p style={{ fontSize: 13, color: K.muted, marginBottom: 12 }}>
-          Haz clic en el mapa o arrastra el pin para marcar la ubicación exacta de la propiedad.
+        <p style={{ fontSize: 13, color: K.muted, marginBottom: 8 }}>
+          Ubicamos el pin con la dirección que escribiste. Si no quedó exacto, haz clic en el mapa o arrastra el pin.
         </p>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10, minHeight: 28 }}>
+          <button
+            type="button"
+            onClick={() => ubicar(true)}
+            disabled={geo === "buscando" || (!data.direccion.trim() && !data.barrio_nombre)}
+            style={{
+              fontSize: 12, fontWeight: 600, padding: "5px 12px", borderRadius: 999,
+              border: `1px solid ${K.teal}`, background: "transparent", color: K.teal,
+              cursor: "pointer", opacity: geo === "buscando" ? 0.6 : 1,
+            }}
+          >
+            {geo === "buscando" ? "Buscando…" : "Ubicar por dirección"}
+          </button>
+          <span role="status" style={{ fontSize: 12, color: geo === "no" ? K.coral : K.muted }}>
+            {geo === "exacta" && "Pin ubicado en la dirección. Revisa que esté en el lugar correcto."}
+            {geo === "aprox" && "No encontramos la dirección exacta; pusimos el pin en el barrio. Ajústalo en el mapa."}
+            {geo === "barrio" && "Pusimos el pin en el barrio. Escribe la dirección para afinarlo."}
+            {geo === "no" &&"No pudimos ubicar la dirección. Marca el punto en el mapa."}
+            {geo === "manual" && "Ubicación ajustada por ti."}
+          </span>
+        </div>
         <LocationPicker
           lat={data.lat}
           lon={data.lon}
-          onChange={(lat, lon) => setData({ lat, lon })}
+          onChange={(lat, lon) => {
+            pinManual.current = true;
+            setGeo("manual");
+            setData({ lat, lon });
+          }}
         />
       </div>
 
@@ -1379,14 +1363,36 @@ function Step4({
       )}
 
       {!esAgente && (
-        <div
-          style={{
-            background: K.surface,
-            border: `1px solid ${K.line}`,
-            borderRadius: 12,
-            padding: "16px",
-          }}
-        >
+        <div style={{ background: K.surface, border: `1px solid ${K.line}`, borderRadius: 12, padding: "16px" }}>
+          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={data.directo_dueno}
+              onChange={(e) => setData({ directo_dueno: e.target.checked })}
+              style={{ marginTop: 3, width: 16, height: 16, accentColor: K.ink, flexShrink: 0 }}
+            />
+            <span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: K.ink }}>
+                Quiero venderlo yo mismo, sin agente inmobiliario
+              </span>
+              <span style={{ display: "block", fontSize: 12.5, color: K.muted, marginTop: 2, lineHeight: 1.5 }}>
+                Tu inmueble aparecerá como “Directo con el dueño” con tu contacto. No participará ningún realtor.
+              </span>
+            </span>
+          </label>
+          {data.directo_dueno && (
+            <div style={{ marginTop: 12, background: "rgba(252,209,22,0.14)", border: `1px solid ${K.amber}`, borderRadius: 10, padding: "10px 12px" }}>
+              {/* ponytail: 50% es el número a calibrar — ajústalo cuando tengas el dato real. */}
+              <span style={{ fontSize: 12.5, color: K.amber, fontWeight: 600, lineHeight: 1.5 }}>
+                ⚠️ Sin la ayuda de un agente inmobiliario, tu inmueble puede tardar hasta un 50% más en venderse. ¿Estás seguro?
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!esAgente && !data.directo_dueno && (
+        <div style={{ background: K.surface, border: `1px solid ${K.line}`, borderRadius: 12, padding: "16px" }}>
           <p style={{ fontSize: 13, fontWeight: 700, color: K.ink, marginBottom: 6 }}>
             ¿Quieres más visibilidad?
           </p>
@@ -1400,6 +1406,28 @@ function Step4({
         </div>
       )}
 
+      {!data.directo_dueno && (data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo") && (
+        <Field
+          label="Comisión para el realtor"
+          info="El porcentaje que ofreces al agente que cierre la operación. Solo se cobra si se cierra. Un % más alto atrae a más realtors a trabajar tu inmueble."
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ position: "relative", width: 120 }}>
+              <Input
+                inputMode="decimal"
+                value={data.comision_pct}
+                onChange={(e) => setData({ comision_pct: e.target.value.replace(/[^\d.]/g, "") })}
+                placeholder="3"
+              />
+              <span style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", color: K.muted, fontSize: 13 }}>%</span>
+            </div>
+            <span style={{ fontSize: 13, color: K.muted }}>
+              {data.tipo_operacion === "venta" ? "sobre el precio de venta" : "sobre el canon mensual"}
+            </span>
+          </div>
+        </Field>
+      )}
+
       <div style={{ display: "grid", gap: 10 }}>
         {[
           {
@@ -1410,10 +1438,10 @@ function Step4({
             key: "acepta_propietario" as const,
             label: "Confirmo que soy el propietario o tengo autorización para publicar esta propiedad",
           },
-          ...(esVenta
+          ...(!data.directo_dueno && (data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo")
             ? [{
                 key: "acepta_comision" as const,
-                label: "Acepto el modelo de comisión del 3% sobre el precio de venta (solo aplica si se cierra la venta)",
+                label: `Acepto el modelo de comisión del ${data.comision_pct || "3"}% ${data.tipo_operacion === "venta" ? "sobre el precio de venta" : "sobre el canon"} (solo aplica si se cierra la operación)`,
               }]
             : []),
         ].map(({ key, label }) => (
@@ -1446,7 +1474,7 @@ function Step4({
 
 // ── Success screens ────────────────────────────────────────────────────────────
 
-function SuccessAgente({ listingId: _listingId }: { listingId: string }) {
+function SuccessAgente({ listingId: _listingId, mapId }: { listingId: string; mapId: number | null }) {
   return (
     <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }}>
       <div style={{ fontSize: 52, marginBottom: 16 }}>✅</div>
@@ -1457,15 +1485,17 @@ function SuccessAgente({ listingId: _listingId }: { listingId: string }) {
         Ya aparece en el mapa de Medellín Social con tu badge de agente verificado.
       </p>
       <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-        <Link
-          to="/map"
+        {/* href plano (no <Link>): /map lee ?listing= de window.location, no de search
+            tipado; vuela al pin del inmueble recién publicado. */}
+        <a
+          href={mapId != null ? `/map?listing=${mapId}` : "/map"}
           style={{
             background: K.teal, color: "#fff", padding: "11px 24px",
             borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none",
           }}
         >
           Ver en el mapa →
-        </Link>
+        </a>
         <Link
           to="/publicar"
           style={{
@@ -1473,6 +1503,37 @@ function SuccessAgente({ listingId: _listingId }: { listingId: string }) {
             borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none",
             border: `1.5px solid ${K.teal}`,
           }}
+          onClick={() => window.location.reload()}
+        >
+          Publicar otra →
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// Dueño directo (sin realtor): se publica de una. Mismo CTA de mapa que el agente,
+// pero con copy de "directo con el dueño".
+function SuccessDirecto({ listingId: _listingId, mapId }: { listingId: string; mapId: number | null }) {
+  return (
+    <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }}>
+      <div style={{ fontSize: 52, marginBottom: 16 }}>🏡</div>
+      <h2 style={{ fontFamily: K.serif, color: K.ink, fontSize: "1.5rem", fontWeight: 800, marginBottom: 12 }}>
+        Tu propiedad ya está en el mapa
+      </h2>
+      <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 28 }}>
+        Aparece como <strong>“Directo con el dueño”</strong> con tu contacto. No participa ningún realtor.
+      </p>
+      <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+        <a
+          href={mapId != null ? `/map?listing=${mapId}` : "/map"}
+          style={{ background: K.teal, color: "#fff", padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none" }}
+        >
+          Ver en el mapa →
+        </a>
+        <Link
+          to="/publicar"
+          style={{ background: "#fff", color: K.teal, padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none", border: `1.5px solid ${K.teal}` }}
           onClick={() => window.location.reload()}
         >
           Publicar otra →
@@ -1697,9 +1758,8 @@ function validateStep(step: number, data: FormData): string | null {
   }
   if (step === 2) {
     if (!data.direccion.trim()) return "Ingresa la dirección exacta del inmueble";
-    // #11: matrícula obligatoria en VENTAS (identidad de propiedad / ORIP). En arriendo no aplica.
-    if (data.tipo_operacion === "venta" && !data.matricula_inmobiliaria.trim())
-      return "Ingresa la matrícula inmobiliaria (está en la escritura)";
+    // Matrícula (ORIP) OPCIONAL: sin ella el aviso se publica normal; con ella el
+    // inmueble puede obtener el sello "Verificada" (cross-check catastro). No bloquea.
     if (!data.lat || !data.lon) return "Marca la ubicación en el mapa";
     if (data.descripcion.length < 50) return "La descripción debe tener al menos 50 caracteres";
   }
@@ -1721,8 +1781,8 @@ function validateStep(step: number, data: FormData): string | null {
     if (!data.telefono.trim()) return "Ingresa tu teléfono";
     if (!data.acepta_terminos) return "Debes aceptar los términos y condiciones";
     if (!data.acepta_propietario) return "Debes confirmar que eres propietario o tienes autorización";
-    const esVenta = data.tipo_operacion === "venta";
-    if (esVenta && !data.acepta_comision) return "Debes aceptar el modelo de comisión";
+    const tieneOperacion = data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo";
+    if (tieneOperacion && !data.directo_dueno && !data.acepta_comision) return "Debes aceptar el modelo de comisión";
   }
   return null;
 }
@@ -1737,7 +1797,7 @@ function PublicarPage() {
   const [photos, setPhotos]   = useState<PhotoEntry[]>([]);
   const [error, setError]     = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [done, setDone]       = useState<{ id: string; es_agente: boolean } | null>(null);
+  const [done, setDone]       = useState<{ id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean } | null>(null);
   const [esAgente, setEsAgente] = useState(false);
 
   const setData = (p: Partial<FormData>) => setFormRaw((f) => ({ ...f, ...p }));
@@ -1757,9 +1817,9 @@ function PublicarPage() {
 
   if (!user) return <NotLoggedIn />;
   if (done) {
-    return done.es_agente
-      ? <SuccessAgente listingId={done.id} />
-      : <SuccessPropietario listingId={done.id} />;
+    if (done.es_agente) return <SuccessAgente listingId={done.id} mapId={done.map_id ?? null} />;
+    if (done.directo)   return <SuccessDirecto listingId={done.id} mapId={done.map_id ?? null} />;
+    return <SuccessPropietario listingId={done.id} />;
   }
 
   const next = () => {
@@ -1782,18 +1842,26 @@ function PublicarPage() {
       const fd = new FormData();
       const cop = parseCOP(form.precio_cop);
       fd.append("tipo_operacion",    form.tipo_operacion);
-      fd.append("tipo_inmueble",     form.tipo_inmueble);
+      const esEstudio = form.tipo_inmueble === "apartaestudio";
+      fd.append("tipo_inmueble",     esEstudio ? "apartamento" : form.tipo_inmueble);
+      if (esEstudio) fd.append("habitaciones", "0");
       if (form.titulo.trim())        fd.append("titulo_custom", form.titulo.trim());
       fd.append("precio_cop",        String(cop));
       if (form.tiene_admin && form.administracion_cop)
         fd.append("administracion_cop", String(parseCOP(form.administracion_cop)));
-      if (form.area_m2)     fd.append("area_m2",      form.area_m2);
-      if (form.area_lote_m2) fd.append("area_lote_m2", form.area_lote_m2);
-      if (form.habitaciones) fd.append("habitaciones", form.habitaciones === "5+" ? "5" : form.habitaciones);
+      // Áreas y piso son enteros (sin decimales). Los inputs ya filtran a dígitos;
+      // esto es defensa extra para que el backend nunca reciba coma/punto/letras (→422).
+      const numInt = (s: string) => s.replace(/[^\d]/g, "");
+      const areaM2 = numInt(form.area_m2);
+      const areaLote = numInt(form.area_lote_m2);
+      const pisoN = numInt(form.piso);
+      if (areaM2)     fd.append("area_m2",      areaM2);
+      if (areaLote)   fd.append("area_lote_m2", areaLote);
+      if (form.habitaciones && !esEstudio) fd.append("habitaciones", form.habitaciones === "5+" ? "5" : form.habitaciones);
       if (form.banos)        fd.append("banos",        form.banos === "4+" ? "4" : form.banos);
       if (form.parqueaderos) fd.append("parqueaderos", form.parqueaderos === "3+" ? "3" : form.parqueaderos);
       if (form.estrato)           fd.append("estrato",           form.estrato);
-      if (form.piso)              fd.append("piso",              form.piso);
+      if (pisoN)                  fd.append("piso",              pisoN);
       if (form.nombre_edificio)   fd.append("nombre_edificio",   form.nombre_edificio);
       if (form.antiguedad)        fd.append("antiguedad",        form.antiguedad);
       if (form.amoblado)     fd.append("amoblado",     form.amoblado === "si" ? "true" : "false");
@@ -1817,6 +1885,7 @@ function PublicarPage() {
       fd.append("acepta_terminos",    String(form.acepta_terminos));
       fd.append("acepta_propietario", String(form.acepta_propietario));
       if (form.acepta_comision) fd.append("acepta_comision", "true");
+      if (form.directo_dueno) fd.append("directo_dueno", "true");
 
       // Declaraciones legales → JSON (booleans; strings/null para el resto).
       const b = (v: string) => (v === "si" ? true : v === "no" ? false : null);
@@ -1859,6 +1928,8 @@ function PublicarPage() {
         acepta_permuta:     esVta ? (form.acepta_permuta || undefined) : undefined,
         acepta_credito:     esVta ? (form.acepta_credito || undefined) : undefined,
         comision_incluida:  form.comision_incluida || undefined,
+        // % de comisión que el owner ofrece al realtor que cierre (venta/arriendo).
+        comision_pct:       (form.tipo_operacion === "venta" || form.tipo_operacion === "arriendo") ? num(form.comision_pct) : undefined,
       };
       const caracsLimpias = Object.fromEntries(
         Object.entries(caracteristicas).filter(([, v]) => v !== undefined),
@@ -1883,7 +1954,7 @@ function PublicarPage() {
         throw new Error((body as { detail?: string }).detail ?? `Error ${res.status}`);
       }
 
-      const result = await res.json() as { id: string; es_agente: boolean };
+      const result = await res.json() as { id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean };
       setDone(result);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Error al publicar. Intenta de nuevo.";
@@ -1901,6 +1972,7 @@ function PublicarPage() {
 
   return (
     <div style={{ background: K.paper, minHeight: "100dvh", padding: "0 0 60px" }}>
+      <PublicarTourModal />
       {/* Header */}
       <div
         style={{
@@ -1944,10 +2016,12 @@ function PublicarPage() {
 
       {/* Form + vista previa en vivo */}
       <div className="mx-auto" style={{ maxWidth: 1040, padding: "32px 24px" }}>
-        <StepperBar step={step} />
+        <div data-tour="publicar-stepper">
+          <StepperBar step={step} />
+        </div>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-7 lg:items-start">
-        <div className="min-w-0">
+        <div className="min-w-0" data-tour="publicar-form">
 
         {!esAgente && user?.plan !== "pro" && user?.plan !== "agente" && (
           <div
@@ -2071,6 +2145,7 @@ function PublicarPage() {
           )}
 
           <div
+            data-tour="publicar-nav"
             style={{
               display: "flex",
               gap: 12,
@@ -2133,6 +2208,12 @@ function PublicarPage() {
               </button>
             )}
           </div>
+        </div>
+
+        {/* Estimador de precio por barrio: debajo del formulario (no dentro), disponible
+            en todos los pasos. Lleva su propio toggle venta/arriendo. */}
+        <div style={{ marginTop: 20 }}>
+          <BarrioEstimador defaultM2={form.area_m2} />
         </div>
         </div>{/* /columna formulario */}
 

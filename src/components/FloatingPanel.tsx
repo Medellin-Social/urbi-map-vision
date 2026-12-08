@@ -1584,13 +1584,16 @@ function MercadoRealSection({ n }: { n: Neighborhood }) {
   // #15 Temperatura: mercado_real (clasificacion vendedor/comprador) sólo viene en
   // el detalle get_barrio — el LATERAL de compraventas es caro, por eso el mapa no
   // lo trae. Barrios reales (<800k) piden el detalle; sintéticos quedan sin sección.
-  const { data: detalle } = useBarrio(n.id < 800_000 ? n.id : null);
+  // Temperatura del mercado = SOLO realtor (el backend también la nullea al resto).
+  const isAgente = useIsAgente();
+  const real = isAgente && n.id < 800_000 ? n.id : null;
+  const { data: detalle } = useBarrio(real);
   // #14: serie de precios del municipio (9 años) → momentum que da firmeza a la temperatura.
-  const { data: serieData } = useBarrioMercadoSerie(n.id < 800_000 ? n.id : null);
+  const { data: serieData } = useBarrioMercadoSerie(real);
   const serie = serieData?.serie ?? [];
   const cagr = serieData?.cagr_pct ?? null;
   const mr = detalle?.mercado_real ?? n.mercado_real;
-  if (!mr || mr.anio_dato == null) return null;
+  if (!isAgente || !mr || mr.anio_dato == null) return null;
 
   const color = mr.clasificacion_mercado ? MERCADO_REAL_COLORS[mr.clasificacion_mercado] ?? "#5B5F5C" : "#5B5F5C";
   const clasifLabel = mr.clasificacion_mercado === "vendedor" ? "Mercado de vendedor"
@@ -1802,9 +1805,9 @@ function ListingCard({ l }: { l: ApiListing }) {
               {l.match_label}
             </span>
           )}
-          {l.buena_oferta && (
-            <span style={{ borderRadius: 6, background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.3)', padding: '3px 8px', fontSize: 10, fontWeight: 800, textTransform: 'uppercase', color: '#0F8A4F' }}>
-              Buena oferta
+          {l.buena_oferta && l.pct_bajo_mediana != null && (
+            <span style={{ fontSize: 10, fontWeight: 700, color: '#0F8A4F', textAlign: 'right' }}>
+              {l.pct_bajo_mediana.toFixed(0)}% bajo la mediana del barrio
             </span>
           )}
           {l.precio_m2 != null && (

@@ -132,7 +132,7 @@ with todas_fuentes_raw as (
     select
         id::text || '_pr'                  as listing_uid,
         fuente,
-        coalesce(fuente_tipo, 'standard')  as tier,
+        'standard'                         as tier,  -- fuente_tipo NO auto-destaca: premium se gana por sponsorship/admin, no por raspado (keep in sync con api/cache.py)
         tipo_operacion,
         tipo_inmueble,
         precio_cop,

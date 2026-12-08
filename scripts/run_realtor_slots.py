@@ -1,5 +1,6 @@
 """Mantenimiento diario de Realtor Preferido (cron, un solo job para evitar carreras):
-vence slots → siembra 1 preferido gratis por barrio → sincroniza agent.tier → avisa por vencer.
+vence slots → siembra 1 preferido gratis por barrio → vence planes del Programa de agentes
+(cobertura de anuncios + agent.certificado) → sincroniza agent.tier → avisa por vencer.
 
 Run: python scripts/run_realtor_slots.py
 """
@@ -12,6 +13,9 @@ import asyncpg
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from api.services import realtor_preferido_service as svc  # noqa: E402
+from api.services import agent_program_service as prog  # noqa: E402
+from api.services import listing_featured_service as feat  # noqa: E402
+from api.services import planes_pago_service as planes_pago  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 log = logging.getLogger("realtor_slots")
@@ -62,10 +66,18 @@ async def main() -> int:
         vencidos = await svc.vencer_slots(conn)
         seed = await svc.seed_gratis(conn)
         await _sync_ghl(conn)
+        planes = await prog.vencer_planes(conn)
         tiers = await svc.sincronizar_tier(conn)
+        # Inmueble destacado (listing featured): correr DESPUÉS de vencer_slots —
+        # sincronizar_gratis baja el gratis de quien ya no es preferente (estado fresco).
+        feat_venc = await feat.vencer_destacados(conn)
+        feat_gratis = await feat.sincronizar_gratis(conn)
+        # Planes de /planes pagados por GHL (Hot Spot / Business Pro / Deal) vencidos.
+        negocios = await planes_pago.vencer(conn)
         avisos = await svc.por_vencer(conn)
         enviados = await _avisar(avisos)
-        log.info("vencidos=%s seed=%s tiers=%s avisos=%s/%s", vencidos, seed, tiers, enviados, len(avisos))
+        log.info("vencidos=%s seed=%s planes=%s tiers=%s feat_venc=%s feat_gratis=%s negocios=%s avisos=%s/%s",
+                 vencidos, seed, planes, tiers, feat_venc, feat_gratis, negocios, enviados, len(avisos))
     finally:
         await conn.close()
     return 0

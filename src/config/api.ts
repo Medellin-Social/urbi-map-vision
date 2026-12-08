@@ -27,6 +27,7 @@ export const API_ENDPOINTS = {
   // Barrios
   barrios: `${API_BASE_URL}/barrios`,
   barrio: (id: number) => `${API_BASE_URL}/barrios/${id}`,
+  barrioEstimador: (id: number, qs: string) => `${API_BASE_URL}/barrios/${id}/estimador?${qs}`,
   barrioMercadoSerie: (id: number) => `${API_BASE_URL}/barrios/${id}/mercado-serie`,
   barrioInfo: (id: number) => `${API_BASE_URL}/barrios/${id}/info`,
   comparar: `${API_BASE_URL}/barrios/comparar`,
@@ -43,6 +44,7 @@ export const API_ENDPOINTS = {
   listingEntorno: (id: number) => `${API_BASE_URL}/listings/${id}/entorno`,
   listingAgente: (id: number) => `${API_BASE_URL}/listings/${id}/agente`,
   agentesDirectorio: `${API_BASE_URL}/listings/agentes`,
+  agentesBuscar: (qs: string) => `${API_BASE_URL}/listings/agentes/buscar${qs ? `?${qs}` : ""}`,
   agentePerfil: (id: string) => `${API_BASE_URL}/listings/agentes/${id}`,
   agenteResenas: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/resenas`,
   agenteContactar: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/contactar`,
@@ -53,6 +55,8 @@ export const API_ENDPOINTS = {
   visitas: `${API_BASE_URL}/visitas`,
   realtorPreferidoSiguiente: (zonaNivel: string, zonaCodigo: string | number) =>
     `${API_BASE_URL}/realtor-preferido/siguiente?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}`,
+  realtorsZona: (zonaNivel: string, zonaCodigo: string | number) =>
+    `${API_BASE_URL}/realtor-preferido/zona-realtors?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}`,
   track: `${API_BASE_URL}/track`,
   trackImpressions: `${API_BASE_URL}/track/impressions`,
 
@@ -114,13 +118,44 @@ export const API_ENDPOINTS = {
   adminListingsEnRevision: `${API_BASE_URL}/admin/listings/en-revision`,
   adminListingAprobar: (id: string) => `${API_BASE_URL}/admin/listings/${id}/aprobar`,
   adminListingRechazar: (id: string) => `${API_BASE_URL}/admin/listings/${id}/rechazar`,
+
+  // Consola — seguridad de entrada (step-up unlock)
+  adminUnlock: `${API_BASE_URL}/admin/unlock`,
+  adminUnlockConfig: `${API_BASE_URL}/admin/unlock-config`,
+
+  // Consola — colas de aprobación (bandeja)
+  adminPostsPendientes: `${API_BASE_URL}/admin/posts/pendientes`,
+  adminPostAprobar: (id: number) => `${API_BASE_URL}/admin/posts/${id}/aprobar`,
+  adminPostRechazar: (id: number) => `${API_BASE_URL}/admin/posts/${id}/rechazar`,
+  adminEventosPendientes: `${API_BASE_URL}/admin/eventos/pendientes`,
+  adminEventoAprobar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}/aprobar`,
+  adminTiendasPendientes: `${API_BASE_URL}/admin/tiendas/pendientes`,
+  adminTiendaAprobar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}/aprobar`,
+  adminLinkHealthSummary: `${API_BASE_URL}/admin/link-health/summary`,
+
+  // Consola — embajadores & afiliados (gestión: listar, ver, activar/desactivar)
+  adminEmbajadores: `${API_BASE_URL}/admin/embajadores`,
+  adminEmbajador: (id: number) => `${API_BASE_URL}/admin/embajadores/${id}`,
+  adminEmbajadoresAssurance: `${API_BASE_URL}/admin/embajadores/assurance`,
+  adminEmbajadoresComisiones: `${API_BASE_URL}/admin/embajadores/comisiones`,
+  adminAfiliados: `${API_BASE_URL}/admin/afiliados`,
+  adminAfiliado: (id: number) => `${API_BASE_URL}/admin/afiliados/${id}`,
+  adminAfiliadosComisiones: `${API_BASE_URL}/admin/afiliados/comisiones`,
   // Compra de zonas (realtor self-serve)
   zonasDisponibles: `${API_BASE_URL}/zonas/disponibles`,
   zonasCheckout: `${API_BASE_URL}/zonas/checkout`,
   zonasConfirmarSimulado: `${API_BASE_URL}/zonas/confirmar-simulado`,
 
+  // Inmueble destacado (listing featured) — self-serve del realtor
+  featuredOpciones: (listingId: string) =>
+    `${API_BASE_URL}/listing-featured/opciones?listing_id=${encodeURIComponent(listingId)}`,
+  featuredRedeem: `${API_BASE_URL}/listing-featured/redeem`,
+  featuredCheckout: `${API_BASE_URL}/listing-featured/checkout`,
+  featuredConfirmarSimulado: `${API_BASE_URL}/listing-featured/confirmar-simulado`,
+  featuredQuitar: (listingId: string) => `${API_BASE_URL}/listing-featured/${encodeURIComponent(listingId)}`,
+
   // Listings propios
-  listingsPropios: `${API_BASE_URL}/listings-propios`,
+  listingsPropios: `${API_BASE_URL}/listings-propios/`,
   listingsPropiosMe: `${API_BASE_URL}/listings-propios/me`,
   listingsPropiosMis: `${API_BASE_URL}/listings-propios/mis-listings`,
   listingsPropiosById: (id: number) => `${API_BASE_URL}/listings-propios/${id}`,
@@ -143,6 +178,24 @@ export const API_ENDPOINTS = {
   suscripcionesMiPlan: `${API_BASE_URL}/suscripciones/mi-plan`,
   suscripcionesCancelar: `${API_BASE_URL}/suscripciones/cancelar`,
   agenteRegistro: `${API_BASE_URL}/suscripciones/agente/registro`,
+
+  // Programa de agentes (registro pagado, certificación, cobertura de anuncios)
+  agentProgramMiEstado: `${API_BASE_URL}/agent-program/mi-estado`,
+  agentProgramCheckout: `${API_BASE_URL}/agent-program/checkout`,
+  agentProgramConfirmarSimulado: `${API_BASE_URL}/agent-program/confirmar-simulado`,
+  agentProgramCertificacion: `${API_BASE_URL}/agent-program/certificacion`,
+  agentProgramEvidenciaExamen: `${API_BASE_URL}/agent-program/certificacion/evidencia-examen`,
+  agentProgramRepresentacion: `${API_BASE_URL}/agent-program/representacion`,
+  agentProgramRepresentacionItem: (id: string) => `${API_BASE_URL}/agent-program/representacion/${id}`,
+  adminCertificaciones: (estado: string) => `${API_BASE_URL}/agent-program/admin/certificaciones?estado=${estado}`,
+  adminCertificacionResolver: (id: string) => `${API_BASE_URL}/agent-program/admin/certificaciones/${id}/resolver`,
+  adminRepresentaciones: (estado: string) => `${API_BASE_URL}/agent-program/admin/representaciones?estado=${estado}`,
+  adminRepresentacionResolver: (id: string) => `${API_BASE_URL}/agent-program/admin/representaciones/${id}/resolver`,
+  adminReclamos: (estado: string) => `${API_BASE_URL}/agent-program/admin/reclamos?estado=${estado}`,
+  adminReclamoResolver: (id: string) => `${API_BASE_URL}/agent-program/admin/reclamos/${id}/resolver`,
+  adminLeadsServicio: `${API_BASE_URL}/agent-program/admin/leads-servicio`,
+  adminLeadServicio: (id: string) => `${API_BASE_URL}/agent-program/admin/leads-servicio/${id}`,
+  leadServicio: `${API_BASE_URL}/leads/servicio`,
 
   // Comparador
   comparadorHistorial: `${API_BASE_URL}/comparador/historial`,

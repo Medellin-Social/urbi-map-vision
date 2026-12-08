@@ -11,8 +11,10 @@ import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { SegmentGate } from "@/components/SegmentGate";
 import { getStoredSegmento, setStoredSegmento, pruneTiposForSegmento, mapTourReady, type Segmento } from "@/lib/segmento";
 import { MapFilterBar, EMPTY_SHARED_FILTERS, TAB_TIPO_OP, type SharedFilters } from "@/components/MapFilterBar";
+import { saveSearch, getSearches, describeSearch, hasAnyFilter, type SavedSearch } from "@/lib/searchHistory";
 import { MapView } from "@/components/MapView";
 import { OpportunitiesPanel } from "@/components/OpportunitiesPanel";
+import { useIsAgente } from "@/components/LockedField";
 import type { Neighborhood } from "@/lib/adapters";
 import type { ApiListing } from "@/lib/adapters";
 import { auth } from "@/lib/auth";
@@ -24,9 +26,10 @@ import { useMemo } from "react";
 import { ListingMiniPopup } from "@/components/ListingMiniPopup";
 import { ListingPopup } from "@/components/listing-popup/ListingPopup";
 import { ComparadorBadge } from "@/components/ComparadorBadge";
+import { RealtorsZonaCarousel } from "@/components/RealtorsZonaCarousel";
 import { MapTourModal } from "@/components/MapTourModal";
 import { useIsMobile, useIsTablet } from "@/hooks/use-mobile";
-import { List, Map as MapIcon } from "@/lib/icons";
+import { List, Map as MapIcon, ArrowUpDown } from "@/lib/icons";
 import { AnimatePresence } from "framer-motion";
 
 // Heavy panels load on demand (own chunks) instead of inside the map route chunk.
@@ -48,6 +51,19 @@ const NEW_POPUP = true;
 // (solo ≥1024px). false = layout clásico (mapa full-screen + panel flotante).
 // Móvil/tablet conservan el toggle de pantalla completa en ambos casos.
 const SPLIT_LAYOUT = true;
+
+// Municipios del Valle (sin comunas propias) → pseudo-código de "comuna", igual que el
+// backend (_MUNICIPIO_A_PSEUDO_COMUNA). Sin esto, el agente preferencial por zona solo
+// salía por barrio en Envigado/Bello/Sabaneta/etc., no a nivel municipio.
+const MUNICIPIO_PSEUDO_COMUNA: Record<string, number> = {
+  BELLO: 101, ENVIGADO: 102, ITAGUI: 103, SABANETA: 104, "LA ESTRELLA": 105,
+  CALDAS: 106, COPACABANA: 107, GIRARDOTA: 108, BARBOSA: 109,
+};
+function pseudoComunaMunicipio(m?: string | null): number | null {
+  if (!m) return null;
+  const k = m.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+  return MUNICIPIO_PSEUDO_COMUNA[k] ?? null;
+}
 
 // Capa 2 (Interés): metadata normalizada del listing. tipo_inmueble revive
 // user_interests.tipo_inmueble_top (el cron lo lee) y da dimensiones al funnel.
@@ -132,9 +148,13 @@ function MapPageInner() {
     }
   }, []);
   const [selected, setSelected] = useState<Neighborhood | null>(null);
-  const [mostrarOportunidades, setMostrarOportunidades] = useState(
+  const isAgente = useIsAgente();
+  const [mostrarOportunidadesPref, setMostrarOportunidades] = useState(
     () => auth.get()?.mostrarOportunidades ?? false
   );
+  // Oportunidad detectada = KPI inversor → solo realtors. Gate cliente (el server
+  // además nullea barrio.oportunidad y 403ea /oportunidades para no-agentes).
+  const mostrarOportunidades = isAgente && mostrarOportunidadesPref;
   const [perfil, setPerfil] = useState<string | undefined>(
     () => GOAL_TO_PERFIL[auth.get()?.goal ?? ""] as string | undefined,
   );
@@ -191,6 +211,20 @@ function MapPageInner() {
 
   const [globalSearch, setGlobalSearch] = useState(false);
 
+  // Historial de búsquedas (localStorage). `lastSearch` alimenta el chip "Ver
+  // última búsqueda"; se hidrata post-mount para no romper SSR.
+  const [lastSearch, setLastSearch] = useState<SavedSearch | null>(null);
+  useEffect(() => {
+    const sync = () => setLastSearch(getSearches()[0] ?? null);
+    sync();
+    window.addEventListener("search-history-changed", sync);
+    window.addEventListener("medellin-social:user", sync);  // al cambiar de sesión, leer el historial del usuario actual
+    return () => {
+      window.removeEventListener("search-history-changed", sync);
+      window.removeEventListener("medellin-social:user", sync);
+    };
+  }, []);
+
   // Mobile: Zillow-style toggle between two FULL-SCREEN views (map ⟷ list).
   // Desktop ignores it — map + right panel show together. Full-screen map means the
   // screen center IS the real center, so camera auto-select (FIX 1d) needs no offset.
@@ -198,6 +232,9 @@ function MapPageInner() {
   const isTablet = useIsTablet();           // < 1024px (phone + tablet portrait)
   const showSplit = SPLIT_LAYOUT && !isTablet;  // split solo en desktop ≥1024
   const [mobileView, setMobileView] = useState<"map" | "list">("map");
+  // Hoja de orden (sort) móvil — el botón vive junto al toggle Mapa (abajo); la hoja
+  // la renderiza MLSPanel (lee este estado por prop).
+  const [sortOpen, setSortOpen] = useState(false);
 
   // Count active filters for hint banner
   const activeFilterCount = [
@@ -207,6 +244,15 @@ function MapPageInner() {
     sharedFilters.banos, sharedFilters.antiguedad,
     sharedFilters.busqueda,
   ].filter((v) => v !== null).length;
+
+  // Captura la búsqueda actual al historial, debounced, cuando hay filtros reales.
+  // ponytail: estados intermedios "asentados" (1.5s) pueden crear varias entradas;
+  // el dedup exacto colapsa repetidos. Upgrade: capturar solo on-commit explícito.
+  useEffect(() => {
+    if (!hasAnyFilter(sharedFilters)) return;
+    const id = setTimeout(() => saveSearch(sharedFilters), 1500);
+    return () => clearTimeout(id);
+  }, [sharedFilters]);
 
   // API-level filters derived from sharedFilters — trigger refetch when changed
   const apiFilters = useMemo<ListingsApiFilters>(() => ({
@@ -326,6 +372,10 @@ function MapPageInner() {
 
   // Panel zone label — real barrio > active commune > active municipality > Medellín default
   const activePanelName = activeComuna ?? activeMunicipio;
+  // Código de "comuna" para el agente preferencial por zona: comuna real (Medellín) o
+  // pseudo-comuna del municipio (Envigado/Bello/Sabaneta/…) — así la card sale a nivel
+  // municipio, no solo por barrio.
+  const zonaComunaCd = activeComunaCd ?? pseudoComunaMunicipio(activeMunicipio);
   const panelBarrio: Neighborhood | null = mlsBarrio ?? (globalSearch ? {
     id: -1,
     nombre: "Valle de Aburrá",
@@ -546,6 +596,26 @@ function MapPageInner() {
     setSharedFilters((f) => ({ ...EMPTY_SHARED_FILTERS, segmento: f.segmento, tipoOp: TAB_TIPO_OP[activeTab] }));
   }
 
+  // Aplica una búsqueda guardada: re-sincroniza tab por tipoOp, carga filtros y
+  // salta directo a resultados. Usado por el chip y por el deep-link ?restore=.
+  function restoreSearch(s: SavedSearch) {
+    setActiveTab(s.filters.tipoOp === "arriendo" ? "rent" : "buy");
+    setSharedFilters(s.filters);
+    setSegmentoGate("done");
+    setGlobalSearch(true);
+    setMapView("listings");
+  }
+
+  // Deep-link desde /perfil → Historial: /map?restore=<id>. Aplica y limpia el param.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("restore");
+    if (!id) return;
+    const s = getSearches().find((x) => x.id === id);
+    if (s) restoreSearch(s);
+    window.history.replaceState({}, "", "/map");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Called from barrio popup "Ver inversiones"
   function handleGoToMLS(barrio: Neighborhood) {
     const resolvedId = (barrio as Neighborhood & { barrio_id?: number }).barrio_id ?? barrio.id;
@@ -681,6 +751,17 @@ function MapPageInner() {
     if (listing.lat && listing.lon) {
       flyToListingRef.current?.(listing.lat, listing.lon);
     }
+    // Entrar a la zona del listing (barrio → comuna) para que aparezca el realtor
+    // que paga por esa zona (RealtorsZonaCarousel). Antes el click solo volaba +
+    // abría el popup, sin scopear la zona → el carrusel de realtor no salía.
+    const bZona = (barriosRaw ?? []).find((x) => x.barrio_id === listing.barrio_id);
+    if (bZona) {
+      const nZona = barrioToNeighborhood(bZona);
+      applyGeoSelection(geoSelectionForBarrio(nZona));
+      setMlsBarrio(nZona);
+      setGlobalSearch(false);
+      setMapView("listings");
+    }
     track('listing_preview', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     track('card_click', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     if (listing.fuente_display === "propio_pro" || listing.fuente_display === "agente_verificado") {
@@ -724,7 +805,7 @@ function MapPageInner() {
     <div className="relative h-dvh w-full max-w-full overflow-hidden bg-background">
       <div
         className={showSplit ? "absolute z-0 overflow-hidden" : "absolute inset-0 z-0"}
-        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + 48px)", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
+        style={showSplit ? { top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
         data-tour="map-canvas"
       >
         <MapView
@@ -772,7 +853,7 @@ function MapPageInner() {
       {showSplit && (
         <div
           className="absolute left-0 z-10 overflow-hidden"
-          style={{ top: "calc(var(--map-header-h, 53px) + 48px)", bottom: 0, width: "45%", background: "#FAF8F3" }}
+          style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", bottom: 0, width: "45%", background: "#FAF8F3" }}
         >
           <Suspense fallback={null}>
             <MLSPanel
@@ -811,12 +892,25 @@ function MapPageInner() {
       {/* Gradiente superior */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[108px] bg-gradient-to-b from-background/40 to-transparent" />
 
+      {/* Realtors de la zona (carrusel, esquina sup-derecha): al clickear comuna/barrio
+          muestra sus preferidos deslizando uno a uno. Barrio vacío → cae a comuna. */}
+      {(mlsBarrio || zonaComunaCd != null) && (
+        <div className="absolute right-3 z-20" style={{ top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)" }}>
+          <RealtorsZonaCarousel
+            barrioId={mlsBarrio?.id ?? null}
+            cdComuna={mlsBarrio?.cd_comuna ?? zonaComunaCd ?? null}
+            zonaNombre={mlsBarrio?.nombre ?? activeComuna ?? activeMunicipio ?? null}
+            isMobile={isMobile}
+          />
+        </div>
+      )}
+
       {/* Botón volver a comunas — solo en vista de barrios y cuando no estamos en listings.
           En split lo reemplaza el breadcrumb de la columna izquierda. */}
       {!showSplit && viewLevel === "barrios" && mapView === "zonas" && (
         <button
           onClick={handleBack}
-          className="absolute left-4 top-[calc(var(--map-header-h,53px)+56px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
+          className="absolute left-4 top-[calc(var(--map-header-h,53px)+var(--filter-bar-h,48px)+8px)] z-20 flex items-center gap-2 rounded-lg border border-white/10 bg-background/80 px-3 py-2 text-sm font-medium text-foreground backdrop-blur-md transition hover:bg-background/95"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className="shrink-0">
             <path d="M10 12L6 8l4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -830,7 +924,7 @@ function MapPageInner() {
           z-index propio: el canvas del mapa (absolute, z-0) pinta por encima de
           elementos static sin esto — el ticker quedaba tapado. */}
       <div ref={headerRef} style={{ position: "relative", zIndex: 41 }}>
-        <ComunidadNavbar hideTicker />
+        <ComunidadNavbar hideTicker compact />
       </div>
       <MapFilterBar
         activeTab={activeTab}
@@ -845,13 +939,34 @@ function MapPageInner() {
         hasActiveScope={!!mlsBarrio || !!activePanelName}
         activeComunaCd={activeComunaCd}
         activeMunicipio={activeMunicipio}
+        selectedBarrioId={mlsBarrio?.id ?? null}
         onComunaSelect={handleComunaSelect}
+        listWidthPct={showSplit ? 45 : 0}
       />
       <ProfileChipMobile />
       {/* El gate de segmento filtra el MAPA; no debe taparse sobre un inmueble
           abierto (popup/drawer). Si hay uno abierto (p.ej. deep-link /map?listing=),
           su z-120 bloqueaba clics del drawer — el corazón "no se podía activar". */}
       {segmentoGate === "open" && !listingDetailId && miniPopupData == null && <SegmentGate onChoose={handleChooseSegmento} />}
+
+      {/* Ver última búsqueda — al reabrir el mapa en limpio (sin filtros activos),
+          ofrece retomar la búsqueda anterior sin auto-aplicarla. */}
+      {lastSearch && !hasAnyFilter(sharedFilters) && !mlsBarrio && !globalSearch && activeTab !== "agent" && !listingDetailId && segmentoGate !== "open" && (
+        <button
+          onClick={() => restoreSearch(lastSearch)}
+          title={describeSearch(lastSearch.filters)}
+          style={{
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
+            zIndex: 24, background: "#FAF8F3", color: "#1e3a5f",
+            borderRadius: 999, padding: "6px 16px", fontSize: 12, fontWeight: 600,
+            border: "1px solid #1e3a5f", cursor: "pointer", whiteSpace: "nowrap",
+            maxWidth: "min(90vw, 420px)", overflow: "hidden", textOverflow: "ellipsis",
+            boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+          }}
+        >
+          ↩ Ver última búsqueda · <span style={{ fontWeight: 400, opacity: 0.8 }}>{describeSearch(lastSearch.filters)}</span>
+        </button>
+      )}
 
       {/* Buscar en el Valle — filtros activos pero sin barrio/zona seleccionada.
           En split la lista ya muestra el baseline del Valle → innecesario. */}
@@ -860,7 +975,7 @@ function MapPageInner() {
           onClick={() => { setGlobalSearch(true); setMapView("listings"); }}
           style={{
             // Mobile: the "Tutorial de la página" pill sits on this row (right side) — go one row lower.
-            position: "absolute", top: isMobile ? "calc(var(--map-header-h, 53px) + 98px)" : "calc(var(--map-header-h, 53px) + 56px)", left: "50%", transform: "translateX(-50%)",
+            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
             zIndex: 24, background: "#1e3a5f", color: "#FAF8F3",
             borderRadius: 8, padding: "6px 16px", fontSize: 12, fontWeight: 600,
             border: "none", cursor: "pointer", whiteSpace: "nowrap",
@@ -911,6 +1026,9 @@ function MapPageInner() {
           onPremiumExpand={setPremiumExpand}
           externalFilters={sharedFilters}
           onClearFilters={handleResetFilters}
+          onSortChange={(orden) => handleFiltersChange({ orden })}
+          sortOpen={sortOpen}
+          onSortOpenChange={setSortOpen}
           activeComuna={activeComuna}
           activeMunicipio={activeMunicipio}
           comunaBarrios={comunaBarriosList}
@@ -921,18 +1039,32 @@ function MapPageInner() {
         )}
       </AnimatePresence>
 
-      {/* Toggle mapa ⟷ lista (solo móvil, en modo listings) — estilo Zillow */}
+      {/* Toggle mapa ⟷ lista (solo móvil, en modo listings) — estilo Zillow. En la
+          sección de lista, el botón Ordenar va a la DERECHA del botón Mapa. */}
       {isMobile && mapView === "listings" && panelBarrio && (
-        <button
-          onClick={() => setMobileView((v) => { const to = v === "map" ? "list" : "map"; track('mobile_toggle_map_list', { metadata: { to } }); return to; })}
-          data-tour="mobile-toggle-view"
-          className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg"
-          style={{ bottom: 24, background: "#111418" }}
-        >
-          {mobileView === "map"
-            ? (<><List size={16} /> Lista</>)
-            : (<><MapIcon size={16} /> Mapa</>)}
-        </button>
+        <div className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2" style={{ bottom: 24 }}>
+          <button
+            onClick={() => setMobileView((v) => { const to = v === "map" ? "list" : "map"; track('mobile_toggle_map_list', { metadata: { to } }); return to; })}
+            data-tour="mobile-toggle-view"
+            className="flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-white shadow-lg"
+            style={{ background: "#111418" }}
+          >
+            {mobileView === "map"
+              ? (<><List size={16} /> Lista</>)
+              : (<><MapIcon size={16} /> Mapa</>)}
+          </button>
+          {mobileView === "list" && (
+            <button
+              onClick={() => setSortOpen(true)}
+              aria-label="Ordenar resultados"
+              data-tour="mobile-sort"
+              className="flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold shadow-lg"
+              style={{ background: "#FFFFFF", color: "#111418", border: "1px solid #E5E0D5" }}
+            >
+              <ArrowUpDown size={15} /> Ordenar
+            </button>
+          )}
+        </div>
       )}
 
       {/* Mini popup — single click on card or map point */}

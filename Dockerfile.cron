@@ -102,7 +102,15 @@ RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
 #                          (load_pois TRUNCA+reconstruye cols viejas; compute RELLENA
 #                           cols nuevas colegios/canchas/internet/ruido/icfes/obra/walk.
 #                           Encadenados con && — compute SIEMPRE tras load_pois o se pierden.)
+#     06:00 diario         link_checker --retire-only (drena pending_review en segundos, SQL puro;
+#                          independiente del barrido pesado — un OOM/kill del sweep ya no varaba el retiro)
 #     09:30 diario         scraping.link_checker      (reemplaza validate_listings_urls.py semanal)
+#                          --limit 200000 cubre TODO el catálogo activo (~161k) en UNA corrida diaria.
+#                          Posible por 2 cambios: (a) runner.py dropea f.body tras classify => sin OOM al
+#                          retener 161k resultados (antes 180k con bodies => SIGKILL ~16h); (b) domain_
+#                          concurrency 1->4 (config.py) => ~6.5 req/s medido (era ~2, conc=1 serializaba
+#                          los GET) => 161k en ~7h. Bloqueo medido 0.3% (freno mass-blocked protege).
+#                          pending_review se re-chequea primero en cada run.
 #     02:00 día 1 del mes  seed_obras_publicas.py (upsert idempotente del seed curado)
 #     02:15 día 1 ene/abr/jul/oct  load_icfes_municipio.py (Socrata, upsert)
 #     02:30 día 10 ene/abr/jul/oct load_internet_speed.py (Ookla trimestral, upsert; reintenta trimestre anterior)
@@ -138,7 +146,8 @@ RUN printf '%s\n' \
     "PATH=/usr/local/bin:/usr/bin:/bin" \
     "0 3 * * * app cd /app && python3 scripts/run_job.py refresh python3 scripts/refresh_data.py >> /var/log/urbi/refresh.log 2>&1" \
     "0 */6 * * * app cd /app && python3 scripts/run_job.py comunidad python3 scraping/run_comunidad.py >> /var/log/urbi/comunidad.log 2>&1" \
-    "30 9 * * * app cd /app && python3 scripts/run_job.py link_check python3 -m scraping.link_checker --limit 15000 >> /var/log/urbi/link_check.log 2>&1" \
+    "0 6 * * * app cd /app && python3 scripts/run_job.py link_retire python3 -m scraping.link_checker --retire-only >> /var/log/urbi/link_check.log 2>&1" \
+    "30 9 * * * app cd /app && python3 scripts/run_job.py link_check python3 -m scraping.link_checker --limit 200000 >> /var/log/urbi/link_check.log 2>&1" \
     "0 8 * * * app cd /app && python3 scripts/run_job.py listings_m2 python3 scripts/run_listings_metrocuadrado.py >> /var/log/urbi/listings_m2.log 2>&1" \
     "0 13 * * * app cd /app && python3 scripts/run_job.py data_quality python3 scripts/data_quality_check.py >> /var/log/urbi/data_quality.log 2>&1" \
     "0 15 */3 * * app cd /app && python3 scripts/run_job.py qc_report python3 scripts/qc_report.py --no-email >> /var/log/urbi/qc_report.log 2>&1" \

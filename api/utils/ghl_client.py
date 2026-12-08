@@ -1,18 +1,13 @@
 """GoHighLevel integration — target replacement for stripe_client.py
 (decided 2026-08-23: GHL becomes the single payment gateway, both COP and USD).
 
-STATUS: skeleton only. crear_checkout_session() and verificar_webhook() raise
-NotImplementedError — do not wire /suscripciones/iniciar or a /webhook/ghl
-endpoint to this until the real contract exists. Needed from Talal before
-those can be filled in:
-  - GHL location ID + API key (or OAuth) for this account
-  - Payments/Products configured in GHL with a price per PLANES key (ver
-    api/config/planes.py) — need the GHL price/product ID per plan
-  - Webhook signing scheme (header name + verification method) and a real
-    sample payload for a completed payment + a cancelled/failed one
-  - Confirmation GHL can actually process COP/PSE/Nequi (GHL Payments runs
-    on Stripe under the hood — Stripe's Colombia/local-method support is
-    thin; if it can't, this isn't a full COP gateway replacement)
+Pagos: mismo patrón para todos los productos. El checkout es un link de GHL (order
+form / payment link, configurado por env var) al que le pasamos email + datos del
+producto como query params; tras el pago, un workflow de GHL llama a
+POST /api/v1/webhook/ghl con el object_type del producto (ver ghl_webhook._HANDLERS).
+Suscripciones: crear_checkout_session() arma el link (GHL_SUB_CHECKOUT_URL_<PLAN>);
+cancelar_suscripcion() marca el contacto con un tag para que el workflow de GHL
+cancele (la API pública v2 no expone cancelar una suscripción).
 """
 from __future__ import annotations
 
@@ -21,6 +16,7 @@ import hmac
 import json
 import logging
 import os
+from datetime import timedelta
 from decimal import Decimal
 from typing import Optional
 
@@ -43,10 +39,10 @@ def is_configured() -> bool:
     return bool(_GHL_PRIVATE_TOKEN and _GHL_LOCATION_ID)
 
 
-def _headers() -> dict:
+def _headers(version: str = _VERSION) -> dict:
     return {
         "Authorization": f"Bearer {_GHL_PRIVATE_TOKEN}",
-        "Version": _VERSION,
+        "Version": version,
         "Accept": "application/json",
         "Content-Type": "application/json",
     }
@@ -58,7 +54,7 @@ _RETRY_BACKOFF = 0.5          # seconds; doubles each attempt (patched to 0 in t
 _RETRY_AFTER_CAP = 5.0        # never sleep longer than this for a Retry-After header
 _IDEMPOTENT = {"GET", "PUT", "DELETE", "HEAD"}
 _ALLOWED_METHODS = {"POST", "PUT"}
-_ALLOWED_PATH_PREFIXES = ("/contacts/", "/businesses/", "/objects/", "/associations/relations", "/opportunities/upsert")
+_ALLOWED_PATH_PREFIXES = ("/contacts/", "/businesses/", "/objects/", "/associations/relations", "/opportunities/upsert", "/calendars/")
 _RETRY_STATUS_ALWAYS = {429, 502, 503, 504}   # request not processed (or safe to replay)
 _RETRY_STATUS_IDEMPOTENT = {500}
 
@@ -117,9 +113,10 @@ def spawn(coro) -> None:
     task.add_done_callback(_done)
 
 
-async def _request(method: str, path: str, **kwargs) -> httpx.Response:
+async def _request(method: str, path: str, *, version: str = _VERSION, **kwargs) -> httpx.Response:
     """HTTP call to GHL with timeout + bounded retries (see _should_retry).
-    Raises httpx.HTTPStatusError / httpx.TransportError after the last attempt."""
+    Raises httpx.HTTPStatusError / httpx.TransportError after the last attempt.
+    `version` overrides el header Version (Calendars usa una distinta a la default)."""
     # Mínimo privilegio: el sitio solo ESCRIBE en GHL. Nunca lee ni borra.
     if method.upper() not in _ALLOWED_METHODS or not path.startswith(_ALLOWED_PATH_PREFIXES):
         raise PermissionError(f"GHL {method} {path} no permitido (solo escritura a rutas allowlist)")
@@ -128,7 +125,7 @@ async def _request(method: str, path: str, **kwargs) -> httpx.Response:
         resp: Optional[httpx.Response] = None
         exc: Optional[Exception] = None
         try:
-            resp = await _get_client().request(method, f"{_BASE_URL}{path}", headers=_headers(), **kwargs)
+            resp = await _get_client().request(method, f"{_BASE_URL}{path}", headers=_headers(version), **kwargs)
         except httpx.TransportError as e:
             exc = last_exc = e
         if resp is not None and resp.status_code < 400:
@@ -245,24 +242,49 @@ async def find_or_create_contact(usuario_id: int, email: str, nombre: str) -> Op
     return contact_id
 
 
+def checkout_link(env_var: str, params: dict) -> Optional[str]:
+    """Link de pago de GHL (env var) + params en el query string. None si no está configurado.
+    Solo acepta https: un valor mal puesto en el env nunca redirige a cualquier sitio."""
+    from urllib.parse import urlencode
+    link = (os.getenv(env_var) or "").strip()
+    if not link.startswith("https://"):
+        return None
+    q = urlencode({k: v for k, v in params.items() if v not in (None, "")})
+    return f"{link}{'&' if '?' in link else '?'}{q}" if q else link
+
+
 async def crear_checkout_session(
     usuario_id: int,
     email: str,
     plan: str,
     success_url: str,
     cancel_url: str,
+    moneda: str = "COP",
 ) -> Optional[str]:
-    """Returns a GHL payment/checkout URL, or None if not configured.
-    Mirrors stripe_client.crear_checkout_session's shape."""
-    raise NotImplementedError(
-        "ghl_client.crear_checkout_session: needs GHL price/product ID per plan + Payments API contract from Talal"
-    )
+    """Link de checkout de GHL para el plan de suscripción (GHL_SUB_CHECKOUT_URL_<PLAN>),
+    o None si no está configurado. Misma forma que stripe_client.crear_checkout_session.
+    El workflow GHL "Pago aprobado" debe devolver usuario_id/email + plan en el webhook
+    (object_type "suscripcion")."""
+    return checkout_link(f"GHL_SUB_CHECKOUT_URL_{plan.upper()}", {
+        "email": email, "usuario_id": usuario_id, "plan": plan, "moneda": moneda,
+    })
 
 
-async def cancelar_suscripcion(ghl_subscription_id: str) -> None:
-    raise NotImplementedError(
-        "ghl_client.cancelar_suscripcion: needs GHL subscriptions API contract from Talal"
-    )
+async def cancelar_suscripcion(ghl_subscription_id: str, email: Optional[str] = None) -> bool:
+    """Pide a GHL cancelar la suscripción: tag `cancelar-suscripcion` + nota en el contacto.
+    El workflow de GHL (trigger: tag agregado) cancela el cobro recurrente y nos avisa con
+    object_type "suscripcion", evento "cancelada". True si GHL recibió la solicitud."""
+    if not is_configured() or not email:
+        return False
+    try:
+        cid = await upsert_contact(email=email)
+        # POST /contacts/{id}/tags AGREGA (el upsert con tags puede reemplazar los existentes).
+        await _request("POST", f"/contacts/{cid}/tags", json={"tags": ["cancelar-suscripcion"]})
+        await add_contact_note(cid, f"Solicitud de cancelación desde la app. Suscripción GHL: {ghl_subscription_id}")
+        return True
+    except Exception as e:  # noqa: BLE001
+        logger.error("cancelar_suscripcion(%s) falló: %s", ghl_subscription_id, e)
+        return False
 
 
 class WebhookNotConfigured(Exception):
@@ -886,10 +908,12 @@ async def push_evento_to_ghl(evento_id: int, campos: dict) -> Optional[str]:
     """evento_id = public.eventos.id (integer). Custom object custom_objects.event.
     Best-effort, nunca lanza (mismo patrón que push_tienda/push_listing).
 
-    ⚠️ NO wireado a ningún call site todavía (submit/aprobar/editar): custom_objects.event
-    aún no existe del lado GHL — conectarlo ahora dispararía POSTs 400 contra la
-    location real (hay creds en .env → is_configured()=True). Wire cuando Talal
-    confirme el objeto creado (ver §1 del contrato y nota en ghl_client.py:216)."""
+    Wireado a submit (comunidad.py) + aprobar/editar (admin.py) — evento es
+    bidireccional (la entrada vive en ghl_webhook._upsert_evento_from_ghl).
+    ⚠️ DEPENDENCIA GHL: `_EVENTO_OBJECT_KEY` ("custom_objects.event") es PROPUESTO —
+    hasta que Talal cree ese custom object y confirme el key real, cada push da 400
+    y queda en ghl_push_failures (el cron de reintentos lo resuelve solo cuando el
+    objeto exista; no rompe el submit porque es best-effort). Ver §1 del contrato."""
     if not is_configured():
         return None
 
@@ -995,7 +1019,9 @@ async def push_referidor_to_ghl(referidor_id: int, campos: dict) -> Optional[str
             f"Experience: {campos.get('experiencia')}\nMotivation: {campos.get('motivacion')}"
         ))
         await upsert_opportunity(contact_id, "embajadores", f"{tipo.capitalize()}: {campos.get('nombre') or referidor_id}")
-        await resolve_push_failure("referidor", referidor_id)
+        # Guarda el contact_id en ghl_object_mapping (+ marca synced + resuelve el
+        # fallo). Antes solo resolvía el fallo → el vínculo GHL se perdía.
+        await _record_sync_result("referidor", referidor_id, contact_id, "synced", None)
         return contact_id
     except Exception as e:
         logger.error("push_referidor_to_ghl(%s) falló: %s", referidor_id, e)
@@ -1135,12 +1161,55 @@ async def sync_contact_safe(email, nombre=None, phone=None, tags=None, source: s
 
 
 # ── Visita (solicitud de cita a un listing) → Appointment / Calendar ────────
-# NO está en el contrato de Talal todavía — ningún §lo cubre. Flujo pedido por
-# negocio: el botón "Agendar visita" lleva al comprador a la página de
-# disponibilidad del agente (GHL Calendar booking). Eso implica que cada agent
-# tenga un Calendar en GHL + booking URL — nada de eso existe ni se ha hablado
-# con Talal. Sin contrato NO se arma mapeo de campos (a diferencia de evento/
-# deal/referidor, que sí tenían mapeo propuesto). Ver §7 Visita del contrato.
+# ponytail: la forma del lado GHL (endpoint, Version, nombres de campo,
+# appointmentStatus) está ASUMIDA de la API pública de Calendars de
+# LeadConnector v2 — NO verificada contra un appointment real de la location.
+# Todo lo incierto vive en estas constantes/mapeos: un solo punto de corrección
+# cuando llegue un payload de muestra. Confirmar antes de darlo por cerrado.
+_CALENDARS_VERSION = "2021-04-15"                        # ASUMIDO: Calendars usa Version distinta a _VERSION
+_APPOINTMENTS_PATH = "/calendars/events/appointments"   # ASUMIDO
+_VISITAS_CALENDAR_ID = os.getenv("GHL_VISITAS_CALENDAR_ID")   # calendario compartido de visitas (config de cuenta)
+# SEGURIDAD: encender el calendario (set del env) crea appointments REALES; GHL
+# normalmente dispara SMS/email de confirmación al contacto (comprador real). Por
+# eso la notificación nace SUPRIMIDA — se activa a propósito con GHL_APPOINTMENT_NOTIFY=1.
+_APPOINTMENT_NOTIFY = os.getenv("GHL_APPOINTMENT_NOTIFY", "").strip().lower() in ("1", "true", "yes")
+# estado (visita_solicitud) ↔ appointmentStatus (GHL). ASUMIDO el set de GHL.
+_ESTADO_TO_APPT = {
+    "pendiente": "new", "confirmada": "confirmed", "realizada": "showed",
+    "no_asistio": "noshow", "cancelada": "cancelled",
+}
+_APPT_DURACION_MIN = 60   # la solicitud no trae hora_fin → bloque de 1h
+
+
+def _visita_nota(visita_id, campos: dict) -> str:
+    return (f"Visit request #{visita_id}\nListing: {campos.get('listing_url')}\n"
+            f"Requested date: {campos.get('fecha_visita')}\nMessage: {campos.get('mensaje')}\n"
+            f"Agent: {campos.get('agent_id')}\n"
+            f"Intent: {campos.get('intencion')} · Budget: {campos.get('presupuesto')}")
+
+async def push_lead_servicio_to_ghl(lead_id, campos: dict, label: str) -> Optional[str]:
+    """leads_servicio ("Más información": realtor de la casa / property manager /
+    administración) -> Contact (tag servicio-<tipo>) + nota + oportunidad en el
+    pipeline "visitas" (leads de clientes). Best-effort: no levanta."""
+    if not is_configured():
+        return None
+    try:
+        tipo = campos.get("tipo") or "servicio"
+        contact_id = await upsert_contact(
+            email=campos.get("email"), nombre=campos.get("nombre"),
+            phone=campos.get("telefono"), tags=["mas-informacion", f"servicio-{tipo.replace('_', '-')}"],
+        )
+        await add_contact_note(contact_id, (
+            f"Más información #{lead_id}\nNecesita: {label}\nBarrio: {campos.get('barrio')}\n"
+            f"Anuncio: {campos.get('listing_url')}\nMensaje: {campos.get('mensaje')}"
+        ))
+        await upsert_opportunity(contact_id, "visitas", f"{label}: {campos.get('nombre')}")
+        return contact_id
+    except Exception as e:
+        logger.error("push_lead_servicio_to_ghl(%s) falló: %s", lead_id, e)
+        await _record_push_failure("lead_servicio", lead_id, str(e))
+        return None
+
 
 async def push_negocio_lead_to_ghl(lead_id, campos: dict) -> Optional[str]:
     """leads_negocio -> Contact (tag local-business) + nota + oportunidad en
@@ -1158,7 +1227,8 @@ async def push_negocio_lead_to_ghl(lead_id, campos: dict) -> Optional[str]:
             f"Plan: {campos.get('plan_tipo')}\nMessage: {campos.get('mensaje')}"
         ))
         await upsert_opportunity(contact_id, "negocios", f"Business: {campos.get('nombre_negocio')}")
-        await resolve_push_failure("negocio", lead_id)
+        # Guarda el contact_id en ghl_object_mapping (+ synced + resuelve fallo).
+        await _record_sync_result("negocio", lead_id, contact_id, "synced", None)
         return contact_id
     except Exception as e:
         logger.error("push_negocio_lead_to_ghl(%s) falló: %s", lead_id, e)
@@ -1166,38 +1236,134 @@ async def push_negocio_lead_to_ghl(lead_id, campos: dict) -> Optional[str]:
         return None
 
 
+# Re-readers para el cron de reintentos (ghl_retry_service): un push fallido de
+# estos leads quedaba huérfano en ghl_push_failures porque no había sync_X(id) que
+# lo re-leyera. Mismo patrón que sync_visita/sync_referidor.
+_LEADS_NEGOCIO_SELECT = """
+    SELECT nombre_negocio, email, telefono, categoria, barrio_id, plan_tipo, mensaje
+    FROM public.leads_negocio WHERE id = $1
+"""
+
+
+async def sync_negocio_lead(lead_id: int) -> Optional[str]:
+    if not is_configured():
+        return None
+    pool = get_pool()
+    row = await pool.fetchrow(_LEADS_NEGOCIO_SELECT, lead_id)
+    if row is None:
+        return None
+    return await push_negocio_lead_to_ghl(lead_id, dict(row))
+
+
+_LEADS_SERVICIO_SELECT = """
+    SELECT tipo, nombre, email, telefono, barrio, listing_url, mensaje
+    FROM public.leads_servicio WHERE id = $1
+"""
+
+
+async def sync_lead_servicio(lead_id) -> Optional[str]:
+    if not is_configured():
+        return None
+    pool = get_pool()
+    row = await pool.fetchrow(_LEADS_SERVICIO_SELECT, str(lead_id))
+    if row is None:
+        return None
+    campos = dict(row)
+    try:  # import tardío: el label vive en el router (evita ciclo util→router)
+        from api.routers.agent_program import TIPO_LEAD_LABEL
+        label = TIPO_LEAD_LABEL.get(campos.get("tipo"), campos.get("tipo") or "servicio")
+    except Exception:  # noqa: BLE001
+        label = campos.get("tipo") or "servicio"
+    return await push_lead_servicio_to_ghl(lead_id, campos, label)
+
+
+@_serialized("visita")
 async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
-    """visita_solicitud -> Contact (el comprador) con tag y nota de la visita
-    pedida. El Calendar/Appointment por agente sigue pendiente de Talal. Si la
-    solicitud no trae teléfono ni email no hay con qué crear el Contact. Best-effort."""
+    """visita_solicitud -> Contact (comprador) + Appointment en el calendario de
+    visitas (Calendars API). UPSERT idempotente por ghl_object_mapping(visita):
+    existe -> PUT (actualiza estado/hora), nuevo -> POST + nota (la nota solo al
+    crear, no re-notea en cada cambio de estado). Si no hay calendario configurado
+    o la solicitud no trae fecha -> cae al lead básico (Contact + nota + oportunidad)
+    para igual capturarlo. Best-effort: nunca levanta. Devuelve el event_id del
+    appointment, o el contact_id en el modo lead básico."""
     try:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
             phone=campos.get("telefono"), tags=["visit-requested"],
         )
-        await add_contact_note(contact_id, (
-            f"Visit request #{visita_id}\nListing: {campos.get('listing_url')}\n"
-            f"Requested date: {campos.get('fecha_visita')}\nMessage: {campos.get('mensaje')}\n"
-            f"Agent: {campos.get('agent_id')}"
-        ))
-        await upsert_opportunity(contact_id, "visitas", f"Visit: {campos.get('listing_url') or visita_id}")
-        await resolve_push_failure("visita", visita_id)
-        return contact_id
     except Exception as e:
-        logger.error("push_visita_to_ghl(%s) falló: %s", visita_id, e)
+        logger.error("push_visita_to_ghl(%s) contacto falló: %s", visita_id, e)
         await _record_push_failure("visita", visita_id, str(e))
         return None
 
+    fecha = campos.get("fecha_visita")
+    # Sin calendario de cuenta o sin fecha propuesta → lead básico (como antes).
+    if not _VISITAS_CALENDAR_ID or fecha is None:
+        try:
+            await add_contact_note(contact_id, _visita_nota(visita_id, campos))
+            await upsert_opportunity(contact_id, "visitas", f"Visit: {campos.get('listing_url') or visita_id}")
+            await resolve_push_failure("visita", visita_id)
+        except Exception as e:
+            logger.error("push_visita_to_ghl(%s) lead básico falló: %s", visita_id, e)
+            await _record_push_failure("visita", visita_id, str(e))
+            return None
+        return contact_id
+
+    pool = get_pool()
+    existing = await pool.fetchrow(
+        "SELECT ghl_object_id FROM public.ghl_object_mapping WHERE object_type = 'visita' AND internal_object_id = $1",
+        str(visita_id),
+    )
+    start = fecha.isoformat() if hasattr(fecha, "isoformat") else str(fecha)  # timestamptz → ISO con offset
+    body = {
+        "calendarId": _VISITAS_CALENDAR_ID,
+        "locationId": _GHL_LOCATION_ID,
+        "contactId": contact_id,
+        "startTime": start,
+        "title": f"Visit: {campos.get('listing_url') or visita_id}"[:200],
+        "appointmentStatus": _ESTADO_TO_APPT.get(campos.get("estado") or "pendiente", "new"),
+        "toNotify": _APPOINTMENT_NOTIFY,
+    }
+    if hasattr(fecha, "isoformat"):
+        body["endTime"] = (fecha + timedelta(minutes=_APPT_DURACION_MIN)).isoformat()
+
+    try:
+        if existing:
+            event_id = existing["ghl_object_id"]
+            await _request("PUT", f"{_APPOINTMENTS_PATH}/{event_id}", version=_CALENDARS_VERSION, json=body)
+        else:
+            resp = await _request("POST", _APPOINTMENTS_PATH, version=_CALENDARS_VERSION, json=body)
+            data = resp.json() or {}
+            # ASUMIDO: GHL devuelve el id bajo "event"/"appointment"/raíz.
+            event_id = ((data.get("event") or data.get("appointment") or data) or {}).get("id")
+            if not event_id:
+                raise ValueError(f"appointment sin id en respuesta: {str(data)[:200]}")
+            await add_contact_note(contact_id, _visita_nota(visita_id, campos))  # solo al crear
+    except Exception as e:
+        logger.warning("push_visita_to_ghl(%s) appointment falló: %s", visita_id, e)
+        if existing:
+            await _record_sync_result("visita", visita_id, existing["ghl_object_id"], "failed", str(e))
+        else:
+            await _record_push_failure("visita", visita_id, str(e))
+        return None
+
+    await upsert_opportunity(contact_id, "visitas", f"Visit: {campos.get('listing_url') or visita_id}")
+    await _record_sync_result("visita", visita_id, event_id, "synced", None)
+    return event_id
+
 
 _VISITA_SELECT = """
-    SELECT listing_url, nombre, telefono, fecha_visita, mensaje, agent_id
-    FROM public.visita_solicitud WHERE id = $1
+    SELECT v.listing_url, v.nombre, v.telefono, COALESCE(v.email, u.email) AS email,
+           v.fecha_visita, v.mensaje, v.agent_id, v.estado, v.intencion, v.presupuesto
+    FROM public.visita_solicitud v
+    LEFT JOIN public.usuarios u ON u.id = v.usuario_id
+    WHERE v.id = $1
 """
 
 
 async def sync_visita(visita_id: str) -> Optional[str]:
-    """Lee public.visita_solicitud y la empuja a GHL. Mismo patrón que
-    sync_agent/sync_referidor."""
+    """Lee public.visita_solicitud (+ email del usuario) y la empuja a GHL. Mismo
+    patrón que sync_agent/sync_referidor."""
     if not is_configured():
         return None
     pool = get_pool()

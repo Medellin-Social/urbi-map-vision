@@ -57,6 +57,15 @@ function matchCase(matched: string, es: string, en: string): string {
 // while "BUENOS AIRES" still never becomes "GOODS AIRES"). Matching is
 // case-insensitive, except all-caps label keys (BAJA, ALTA, BAJO...) which only
 // match exactly: lowercase "bajo" is the preposition "under", not the label.
+// Keys whose Spanish form IS an English word too ("Local" = commercial unit vs
+// the English adjective) must match ONLY as a whole text node, never a substring —
+// otherwise the property-type label "Local"→"Retail space" re-corrupts "local"
+// inside already-translated copy ("a local agent" → "a retail space agent",
+// "Local stories" → "Retail space stories"). The chip renders a node that is
+// exactly "Local"; English "local" always lives inside a longer string.
+// "Hola" also joins this set: the greeting rule "Hola"→"Hi" otherwise corrupts the
+// support email "hola@medellin.social" (→ "hi@medellin.social") anywhere it renders.
+const WHOLE_NODE_ONLY = new Set(["Local", "Hola"]);
 let PHRASE_REGEXES: Array<{ re: RegExp; es: string; en: string }> = [];
 let dictReady = false;
 let dictPromise: Promise<void> | null = null;
@@ -72,7 +81,9 @@ export function loadDictionary(): Promise<void> {
         .sort((a, b) => b[0].length - a[0].length)
         .filter(([es]) => !PROTECT.has(es))
         .map(([es, en]) => ({
-          re: new RegExp(`(?<!\\p{L})${escapeRegExp(es)}(?!\\p{L})`, isAllUpper(es) ? "gu" : "giu"),
+          re: WHOLE_NODE_ONLY.has(es)
+            ? new RegExp(`^\\s*${escapeRegExp(es)}\\s*$`, "iu")
+            : new RegExp(`(?<!\\p{L})${escapeRegExp(es)}(?!\\p{L})`, isAllUpper(es) ? "gu" : "giu"),
           es,
           en,
         }));

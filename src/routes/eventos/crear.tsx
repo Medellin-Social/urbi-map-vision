@@ -6,6 +6,7 @@ import { apiFetch } from '@/lib/apiClient'
 import { getToken } from '@/lib/apiClient'
 import { BARRIOS } from '@/components/comunidad/BarrioContext'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
+import { ReferralCodeField } from '@/components/ReferralCodeField'
 import { CATEGORIAS_EVENTOS } from '@/lib/categorias_comunidad'
 import { K as TOKENS } from '@/design/tokens'
 
@@ -239,6 +240,10 @@ function CrearEventoPage() {
                     <label style={labelStyle}>Foto (pega la URL de una imagen)</label>
                     <input value={fotoUrl} onChange={e => setFotoUrl(e.target.value)} placeholder="https://…/foto.jpg" style={inputStyle} />
                     {fotoUrl && <img src={fotoUrl} alt="" style={{ marginTop: 10, maxHeight: 160, borderRadius: 10, border: `1px solid ${K.line}` }} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
+                  </div>
+
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <ReferralCodeField />
                   </div>
 
                   <div style={{ gridColumn: '1 / -1', textAlign: 'center', marginTop: 8 }}>

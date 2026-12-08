@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, GraduationCap } from "@/lib/icons";
+import { X } from "@/lib/icons";
 import { useLang } from "@/lib/i18n";
+import { useTourTooltipStyle } from "@/lib/tourTooltipPosition";
 
 const LS_KEY = "home_tour_seen";
 const PAD = 8; // spotlight ring padding around target rect
@@ -43,14 +44,6 @@ const ALL_STEPS: TourStep[] = [
     },
     selector: '[data-tour="nav-hamburger"]',
     mobileOnly: true,
-  },
-  {
-    title: { es: "Elige tu barrio", en: "Choose your barrio" },
-    body: {
-      es: "Elige un barrio y vas directo a su página.",
-      en: "Pick a barrio and go straight to its page.",
-    },
-    selector: '[data-tour="barrio-select"]',
   },
   {
     title: { es: "Explora tu barrio", en: "Explore your barrio" },
@@ -154,27 +147,17 @@ export function HomeTourModal({ isMobile }: { isMobile: boolean }) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const replay = () => {
-    setStep(0);
-    setRect(null);
-    setShow(true);
-  };
+  // El botón de replay ahora vive en el navbar — escucha su evento.
+  useEffect(() => {
+    const h = () => { setStep(0); setRect(null); setShow(true); };
+    window.addEventListener("replay-tour", h);
+    return () => window.removeEventListener("replay-tour", h);
+  }, []);
 
   const s = STEPS[step];
   const isLast = step === STEPS.length - 1;
 
-  const wrapperStyle: React.CSSProperties = rect
-    ? {
-        position: "fixed",
-        left: Math.min(Math.max(rect.left, 16), window.innerWidth - 336),
-        top: rect.bottom + PAD * 2 + 12 < window.innerHeight - 160
-          ? rect.bottom + PAD * 2 + 12
-          : Math.max(rect.top - 12 - 220, 16),
-      }
-    : {
-        position: "fixed", inset: 0,
-        display: "flex", alignItems: "center", justifyContent: "center",
-      };
+  const wrapperStyle = useTourTooltipStyle(rect, tooltipRef, step);
 
   const card = (
     <motion.div
@@ -234,17 +217,6 @@ export function HomeTourModal({ isMobile }: { isMobile: boolean }) {
 
   return (
     <>
-      <button
-        onClick={replay}
-        aria-label={tt("Tutorial del sitio", "Site tutorial")}
-        data-tour="tour-replay-home"
-        className="fixed z-[45] flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold shadow-md transition hover:opacity-90"
-        style={{ bottom: 20, right: 20, background: "#FAF8F3", border: "1px solid #E5E0D5", color: "#0F8A4F" }}
-      >
-        <GraduationCap size={14} />
-        {tt("Tutorial del sitio", "Site tutorial")}
-      </button>
-
       <AnimatePresence>
         {show && (
           <>

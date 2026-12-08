@@ -12,6 +12,8 @@ import type { ApiListing, ApiListingDetail } from "@/lib/adapters";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useFavoritosListings, favKey } from "@/hooks/useFavoritosListings";
 import { PopupGallery } from "./PopupGallery";
+import { FloorplanSvg, FLOORPLAN_ESTIMATE_NOTE } from "@/components/FloorplanSvg";
+import { readFloorPlan } from "@/lib/floorplan";
 
 const POPUP_WIDTH = 300;
 
@@ -143,6 +145,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
   const municipio = d?.municipio_display ?? titleCase(listing.municipio);
   const ubicacion = [barrio, municipio].filter(Boolean).join(", ");
   const tipoInmueble = titleCase(d?.tipo_inmueble ?? listing.tipo_inmueble);
+  const plano = readFloorPlan(d?.caracteristicas);
 
   // Proyecto con precio variable → "Desde $X" (rango de cluster)
   const desdePrecio =
@@ -160,7 +163,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
         className={`fixed z-40 ${isMobile ? "bg-black/30" : ""}`}
         onClick={onClose}
         style={splitLayout && !isMobile
-          ? { left: "45%", right: 0, top: "calc(var(--map-header-h, 53px) + 48px)", bottom: 0 }
+          ? { left: "45%", right: 0, top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", bottom: 0 }
           : { inset: 0 }}
       />
 
@@ -303,6 +306,35 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
               </div>
             )}
           </div>
+
+          {/* 5. Plano — primer piso en miniatura (el detalle trae todos los pisos y "Ampliar").
+              Si es estimado (auto) lo decimos claro: no es el plano real ni está comprobado. */}
+          {plano && (
+            <div className="rounded-xl border bg-white p-2" style={{ borderColor: "#E6E6E6" }}>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold" style={{ color: "#1F1F1F" }}>
+                  {lang === "en" ? "Floor plan" : "Plano"}
+                  {plano.levels.length > 1 && (
+                    <span className="font-normal" style={{ color: "#8A8A8A" }}>
+                      {" · "}{plano.levels[0].n}{lang === "en" ? ` (+${plano.levels.length - 1} more)` : ` (+${plano.levels.length - 1} más)`}
+                    </span>
+                  )}
+                </span>
+                {plano.auto && (
+                  <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: "#FFF3D6", color: "#7A5A00" }}>
+                    {lang === "en" ? "Estimate" : "Estimado"}
+                  </span>
+                )}
+              </div>
+              {/* El aviso va ANTES del dibujo: en móvil el plano empuja lo de abajo fuera de vista. */}
+              {plano.auto && (
+                <p className="mb-1.5 rounded-md px-2 py-1.5 text-[10.5px] leading-snug" style={{ background: "#FFF8E6", color: "#7A5A00" }}>
+                  {FLOORPLAN_ESTIMATE_NOTE[lang === "en" ? "en" : "es"]}
+                </p>
+              )}
+              <FloorplanSvg plan={{ ...plano, levels: [plano.levels[0]] }} />
+            </div>
+          )}
 
           {/* Características, engagement, amenidades, descripción y atribución viven
               en Popup2 (drawer). Popup1 = resumen mínimo: precio + specs + ubicación.

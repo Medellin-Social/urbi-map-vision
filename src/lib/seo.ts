@@ -2,7 +2,11 @@
 // Twitter tags. The root route only sets site-wide defaults; every public page
 // passes its own text here so shared links do not all show the home page card.
 export const SITE_URL = ((import.meta.env.VITE_SITE_URL as string | undefined) || "https://medellinsocial.com").replace(/\/+$/, "");
-export const OG_IMAGE = `${SITE_URL}/og-image.png`;
+// ?v bustea el cache de OG de las plataformas (WhatsApp/FB cachean por URL) al
+// cambiar la imagen. Subir el número cuando se reemplace la imagen.
+// v3: card premium = mapa oscuro de Medellín con pins de inmuebles (og-image.jpg,
+// JPEG ~260KB vs el banner plano de texto anterior).
+export const OG_IMAGE = `${SITE_URL}/og-image.jpg?v=3`;
 
 interface SeoInput {
   title: string;

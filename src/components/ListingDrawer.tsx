@@ -8,7 +8,7 @@ import {
 import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import {
-  X, Heart, Phone, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
+  X, Heart, Phone, MessageCircle, ChevronDown, ChevronUp, ChevronLeft, ChevronRight,
   MapPin, Clock, Building2, Bed, Bath, Maximize2, Share2,
   Shield, Bell, BellRing, User, BarChart2, Plus, Check, Calendar,
   Home, Car, Layers, Map,
@@ -29,10 +29,16 @@ import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
 import { track } from "@/lib/tracking";
 import { auth } from "@/lib/auth";
 import { HabeasCheckbox } from "@/components/ConsentFields";
+import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
+import { FloorplanViewer } from "@/components/FloorplanSvg";
+import { readFloorPlan } from "@/lib/floorplan";
+import { formatNumber } from "@/lib/format";
+import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
+import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
 import { toast } from "sonner";
 import { copyText } from "@/lib/clipboard";
-import type { ApiListingDetail, ApiListingAgente, ApiListingAgentes, SimilarListing, ListingCaracteristicas } from "@/lib/adapters";
+import type { ApiListingDetail, ApiListingAgente, ApiListingAgentes, ApiListingDirecto, ApiListingRepresentante, SimilarListing, ListingCaracteristicas } from "@/lib/adapters";
 import { toEmbedSrc } from "@/lib/embed";
 import { PhotoGallery } from "@/components/PhotoGallery";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
@@ -235,6 +241,7 @@ function FichaCaracteristicas({ c }: { c?: ListingCaracteristicas | null }) {
   if (c.acepta_permuta) flags.push("Acepta permuta");
   if (c.acepta_credito) flags.push("Apto para crédito");
   if (c.comision_incluida) flags.push("Comisión incluida");
+  if (typeof c.comision_pct === "number" && c.comision_pct > 0) flags.push(`Comisión a agentes ${c.comision_pct}%`);
 
   const servicios = Array.isArray(c.servicios_incluidos) ? c.servicios_incluidos.filter(Boolean) : [];
   const requisitos = Array.isArray(c.requisitos) ? c.requisitos.filter(Boolean) : [];
@@ -842,7 +849,8 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
   const dParque = c?.dist_parque_km;
   if (dParque != null) facts.push({ icon: "🏞️", label: fl("Parque"), ...km(dParque), ratio: scaleRatio(dParque, "parque"), cat: "lugares" });
   const dMall = c?.dist_mall_km;
-  if (dMall != null) facts.push({ icon: "🛍️", label: fl("Centro comercial"), ...km(dMall), ratio: scaleRatio(dMall, "mall"), cat: "lugares" });
+  // Solo residencial: para un local un mall cerca es COMPETENCIA, no amenidad → se oculta en comercial.
+  if (!esComercial && dMall != null) facts.push({ icon: "🛍️", label: fl("Centro comercial"), ...km(dMall), ratio: scaleRatio(dMall, "mall"), cat: "lugares" });
   // Zonas verdes: % de cobertura (indice_verde_pct). Mediana Medellín = 2.4%, p90 = 11.7%
   // → un 3% está sobre la mitad de los barrios (ámbar), NO rojo. Antes un tope de 35%
   // pintaba de rojo barrios realmente verdes.
@@ -949,17 +957,17 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
 }
 
 
-// ─── Temperatura del mercado (#15) — en el drawer, nivel REGISTRADO (inversionista) ──
+// ─── Temperatura del mercado (#15) — en el drawer, SOLO REALTOR (el backend la nullea al resto) ──
 function TemperaturaMercado({ barrioId }: { barrioId: number }) {
-  const isRegistered = useIsRegistered();
+  const isAgente = useIsAgente();
   const { data } = useQuery<BarrioFetch>({
     queryKey: ["barrio-full", barrioId],
     queryFn: () => apiFetch<BarrioFetch>(API_ENDPOINTS.barrio(barrioId)),
     staleTime: 300_000,
-    enabled: isRegistered,  // solo registrado trae mercado_real del backend
+    enabled: isAgente,  // solo el realtor recibe mercado_real del backend
   });
   const mr = data?.mercado_real;
-  if (!isRegistered || !mr?.clasificacion_mercado) return null;
+  if (!isAgente || !mr?.clasificacion_mercado) return null;
   const label = mr.clasificacion_mercado === "vendedor" ? "Mercado de vendedor"
     : mr.clasificacion_mercado === "comprador" ? "Mercado de comprador"
     : "Mercado balanceado";
@@ -1047,7 +1055,7 @@ function CampoSelect({
   );
 }
 
-function ScheduleVisitModal({
+export function ScheduleVisitModal({
   agente, listingId, listingUrl, barrioId, onClose,
 }: { agente?: ApiListingAgente | null; listingId?: number | null; listingUrl?: string | null; barrioId?: number | string | null; onClose: () => void }) {
   const { lang } = useLang();
@@ -1074,8 +1082,10 @@ function ScheduleVisitModal({
   const [page, setPage] = useState(0);
   const [diaIdx, setDiaIdx] = useState(0);
   const [hora, setHora] = useState("");
-  const [nombre, setNombre] = useState(() => auth.get()?.name ?? "");
-  const [telefono, setTelefono] = useState("");
+  // Autofill por cuenta: nombre del usuario logueado; teléfono = el último que usó
+  // esta cuenta al agendar (no viene en el perfil). Aislado por email (lastContact).
+  const [nombre, setNombre] = useState(() => auth.get()?.name ?? getLastContact().nombre ?? "");
+  const [telefono, setTelefono] = useState(() => getLastContact().telefono ?? "");
   const [habeas, setHabeas] = useState(false);
   // Calificación del lead (Zillow paso 2) — opcional, colapsada: no frena el envío.
   const [mostrarMas, setMostrarMas] = useState(false);
@@ -1113,35 +1123,32 @@ function ScheduleVisitModal({
     // Persistir la solicitud para la agenda del realtor.
     setEnviando(true);
     try {
-      if (!listingUrl) {
-        // Sin identificador del inmueble no hay nada que enviar: no confirmar en falso.
-        toast.error("No pudimos registrar la visita. Intenta de nuevo.");
-        return;
-      }
-      {
-        await apiFetch(API_ENDPOINTS.visitas, {
-          method: "POST",
-          body: JSON.stringify({
-            listing_url: listingUrl,
-            nombre: nombre.trim(),
-            telefono: telefono.trim(),
-            habeas_data: habeas || !!auth.get(),
-            fecha_visita: fechaIso,
-            mensaje: cuando,
-            // Calificación del lead — solo se mandan los que el usuario llenó.
-            intencion: intencion || undefined,
-            presupuesto: presupuesto || undefined,
-            plazo: plazo || undefined,
-            credito: credito || undefined,
-            // Sin agente de zona → el backend enruta al buzón interno por email.
-            sin_agente: !agente && !(preferido && quierePreferido),
-            agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
-          }),
-        });
-      }
-      // Solo se guarda la solicitud (nombre, contacto, listing, fecha). El agente
-      // la ve en su agenda y contacta al interesado. Sin WhatsApp automático.
-      // Pantalla de confirmación con recap → el usuario cierra con "Listo".
+      // Sin id routeable NO se puede registrar → error (antes se mostraba
+      // "¡Visita solicitada!" sin enviar nada y el lead se perdía en silencio).
+      if (!listingUrl) throw new Error("Este inmueble no tiene identificador para agendar.");
+      await apiFetch(API_ENDPOINTS.visitas, {
+        method: "POST",
+        body: JSON.stringify({
+          listing_url: listingUrl,
+          nombre: nombre.trim(),
+          telefono: telefono.trim(),
+          habeas_data: habeas || !!auth.get(),
+          fecha_visita: fechaIso,
+          mensaje: cuando,
+          // Calificación del lead — solo se mandan los que el usuario llenó.
+          intencion: intencion || undefined,
+          presupuesto: presupuesto || undefined,
+          plazo: plazo || undefined,
+          credito: credito || undefined,
+          // Sin agente de zona → el backend enruta al buzón interno por email.
+          sin_agente: !agente && !(preferido && quierePreferido),
+          agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
+        }),
+      });
+      // Recuerda el contacto para la próxima vez (por cuenta) → autofill del teléfono.
+      saveLastContact({ nombre: nombre.trim(), telefono: telefono.trim() });
+      // Confirmación SOLO tras POST exitoso. El agente la ve en su agenda y
+      // contacta al interesado. El usuario cierra con "Listo".
       setEnviado(cuando);
     } catch {
       toast.error("No pudimos registrar la visita. Intenta de nuevo.");
@@ -1352,25 +1359,86 @@ function waLink(agente: ApiListingAgente, listingId: number): string {
   return `https://wa.me/+${num}?text=${text}`;
 }
 
+function licLabel(l: string | { entidad?: string | null; numero?: string | null }): string {
+  if (typeof l === "string") return l;
+  return [l.entidad, l.numero].filter(Boolean).join(" · ");
+}
+
+/** Sellos del agente en los bloques de zona: "Verificado" (si lo es) + los
+ *  CERTIFICADOS que tiene (licencias, uno por chip). NO un badge genérico
+ *  "Certificado". Se muestra en AMBOS bloques (comuna y barrio). */
+/** Badge "Verificado" compacto para ponerlo AL LADO DEL NOMBRE del agente. */
+function VerificadoBadge({ compact }: { compact?: boolean }) {
+  const sz = compact ? "px-1.5 py-0.5 text-[9.5px]" : "px-2 py-0.5 text-[10px]";
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full font-bold ${sz}`} style={{ background: "#E7F4EC", color: "#0A5C36" }}>
+      <Shield className="h-2.5 w-2.5" /> Verificado
+    </span>
+  );
+}
+
+// Certificados del agente (licencias, uno por chip). "Verificado" ya va al lado del
+// nombre (VerificadoBadge), así que acá solo los certificados. Se muestra en ambos bloques.
+function AgenteSellos({ licencias, compact }: { licencias?: ApiListingAgente["licencias"]; compact?: boolean }) {
+  const lics = (licencias ?? []).map(licLabel).filter(Boolean);
+  if (lics.length === 0) return null;
+  const sz = compact ? "px-1.5 py-0.5 text-[9.5px]" : "px-2 py-0.5 text-[10px]";
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {lics.map((l) => (
+        <span key={l} className={`inline-flex items-center gap-1 rounded-full font-semibold ${sz}`} style={{ background: "#F3F0E8", color: "#5B5F5C" }}>
+          <GraduationCap className="h-2.5 w-2.5" /> {l}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Href al perfil del agente con el inmueble en contexto (pre-llena el form + link al
+ *  inmueble en el mensaje). null si el agente no tiene perfil (fuentes sin registrar).
+ *  El perfil resuelve por slug o id. */
+function agentePerfilHref(a: { slug?: string | null; id?: string | null }, listingId: number): string | null {
+  const key = a.slug || a.id;
+  return key ? `/agentes/${key}?listing=${listingId}` : null;
+}
+
+/** Envuelve el avatar en un enlace al perfil si lo hay; si no, un div (mismo look). */
+function PerfilLinkWrap({ href, nombre, className, style, children }: {
+  href: string | null; nombre: string; className: string; style: React.CSSProperties; children: React.ReactNode;
+}) {
+  return href
+    ? <a href={href} aria-label={`Ver perfil de ${nombre}`} className={`${className} transition hover:opacity-90`} style={style}>{children}</a>
+    : <div className={className} style={style}>{children}</div>;
+}
+
 /** Realtor de comuna — patrocinio principal ($1k), tarjeta prominente. El de
  *  barrio (secundario) aparece discreto como un botón al lado, estilo agendar. */
 function RealtorPrimaryCard({
-  listingId, agente, secondary, onSchedule, onContactWa,
-}: { listingId: number; agente: ApiListingAgente; secondary?: ApiListingAgente | null; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
+  listingId, agente, onSchedule, onContactWa,
+}: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   const esComuna = agente.zona_nivel === "comuna";
+  // Agente de zona patrocinada con perfil → foto y nombre llevan a /agentes/<id> con
+  // el inmueble en contexto (pre-llena el form + link al inmueble en el mensaje).
+  const perfilHref = agentePerfilHref(agente, listingId);
   return (
     <div className="overflow-hidden rounded-2xl" style={{ border: "1px solid #0F8A4F", background: "#FFFFFF", boxShadow: "0 4px 16px rgba(29,158,117,0.12)" }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
-        <div className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#E7F4EC", border: "2px solid #0F8A4F" }}>
+        <PerfilLinkWrap href={perfilHref} nombre={agente.nombre} className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#E7F4EC", border: "2px solid #0F8A4F" }}>
           {agente.foto_url
             ? <img src={agente.foto_url} alt={agente.nombre} className="h-full w-full object-cover" />
             : <User className="h-7 w-7" style={{ color: "#0F8A4F" }} />}
-        </div>
+        </PerfilLinkWrap>
         <div className="min-w-0">
-          <div className="truncate text-base font-bold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>
+          <div className="flex items-center gap-1.5">
+            {perfilHref
+              ? <a href={perfilHref} className="min-w-0 truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
+              : <div className="min-w-0 truncate text-base font-bold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
+            {agente.verificado && <VerificadoBadge />}
+          </div>
           <div className="flex items-center gap-1 text-[11px] font-semibold" style={{ color: "#0A5C36" }}>
             <Shield className="h-3 w-3" /> Agente de la {esComuna ? "comuna" : "zona"}
           </div>
+          <AgenteSellos licencias={agente.licencias} />
         </div>
       </div>
       <div className="space-y-2 px-4 pb-4">
@@ -1378,40 +1446,26 @@ function RealtorPrimaryCard({
           href={waLink(agente, listingId)}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={() => onContactWa(agente.zona_nivel as "barrio" | "comuna", agente.agent_id)}
+          onClick={() => onContactWa(agente.zona_nivel as "barrio" | "comuna", agente.id)}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90"
           style={{ background: "#0F8A4F" }}
         >
           <Phone className="h-4 w-4" /> Contactar
         </a>
         <button
-          onClick={onSchedule}
+          onClick={() => onSchedule()}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
           style={{ border: "1px solid #0F8A4F", color: "#0A5C36", background: "#E7F4EC" }}
         >
           <Calendar className="h-4 w-4" /> Agendar visita
         </button>
-        {/* Realtor 2 (barrio) — discreto, un botón al lado como los de arriba */}
-        {secondary && (
-          <a
-            href={waLink(secondary, listingId)}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => onContactWa(secondary.zona_nivel as "barrio" | "comuna", secondary.agent_id)}
-            className="flex w-full items-center justify-center gap-1.5 pt-1 text-[11px] transition hover:opacity-70"
-            style={{ color: "#6E726E" }}
-          >
-            <User className="h-3 w-3" />
-            <span className="truncate">También: <Name>{secondary.nombre}</Name>, agente del barrio</span>
-          </a>
-        )}
       </div>
     </div>
   );
 }
 
 /** Fallback sin patrocinio: contacto genérico del equipo. */
-function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
+function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
   return (
     <div className="overflow-hidden rounded-2xl" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
       <div className="flex items-center gap-3 px-4 pt-4 pb-3">
@@ -1435,7 +1489,7 @@ function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string
           <Phone className="h-4 w-4" /> Contactar
         </a>
         <button
-          onClick={onSchedule}
+          onClick={() => onSchedule()}
           className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
           style={{ border: "1px solid #0F8A4F", color: "#0A5C36", background: "#E7F4EC" }}
         >
@@ -1446,19 +1500,153 @@ function RealtorFallbackCard({ waUrl, onSchedule, onContactWa }: { waUrl: string
   );
 }
 
-/** Columna 2 completa: comuna (principal) + barrio (secundario), o fallback. */
+/** Agente registrado que representa el anuncio (Programa de agentes): perfil, etiquetas
+ *  de estado (enlazadas a la guía) y contacto. Reemplaza a los realtors de zona. */
+function RepresentanteCard({ listingId, rep, onSchedule, onContactWa }: {
+  listingId: number; rep: ApiListingRepresentante; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void;
+}) {
+  const { lang } = useLang();
+  const en = lang === "en";
+  const certificado = rep.tipos.includes("certified");
+  // Perfil del agente con el inmueble en contexto → el form de contacto se pre-llena
+  // y el mensaje trae el link directo a ESTE inmueble. Foto y nombre llevan al perfil.
+  const perfilHref = `/agentes/${rep.slug || rep.id}?listing=${listingId}`;
+  return (
+    <div className="overflow-hidden rounded-2xl" data-testid="agente-representante" style={{ border: "1px solid #0F8A4F", background: "#FFFFFF", boxShadow: "0 4px 16px rgba(29,158,117,0.12)" }}>
+      <div className="flex items-center gap-3 px-4 pt-4 pb-3">
+        <a href={perfilHref} aria-label={`Ver perfil de ${rep.nombre}`} className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full transition hover:opacity-90" style={{ background: "#E7F4EC", border: "2px solid #0F8A4F" }}>
+          {rep.foto_url ? <img src={rep.foto_url} alt={rep.nombre} className="h-full w-full object-cover" /> : <User className="h-7 w-7" style={{ color: "#0F8A4F" }} />}
+        </a>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <a href={perfilHref} className="min-w-0 truncate text-base font-bold hover:underline" style={{ color: "#111418" }}><Name>{rep.nombre}</Name></a>
+            {(rep.verificado || certificado) && <VerificadoBadge />}
+          </div>
+          {rep.agencia_nombre && <div className="truncate text-[11px]" style={{ color: "#5B5F5C" }}><Name>{rep.agencia_nombre}</Name></div>}
+          <div className="text-[11px] font-semibold" style={{ color: "#0A5C36" }}>
+            {certificado ? (en ? "Listed by a certified agent" : "Publicado por un agente certificado") : (en ? "Representing agent" : "Agente representante")}
+          </div>
+          <AgenteSellos licencias={rep.licencias} />
+        </div>
+      </div>
+      <div className="px-4 pb-2"><AgenteTipoBadges tipos={rep.tipos} preferente={rep.preferente} size="xs" linked /></div>
+      <div className="space-y-2 px-4 pb-4 pt-1">
+        <a href={waLink({ nombre: rep.nombre, telefono: rep.telefono, zona_nivel: "barrio" }, listingId)} target="_blank" rel="noopener noreferrer" onClick={() => onContactWa()}
+          className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: "#0F8A4F" }}>
+          <Phone className="h-4 w-4" /> {en ? "Contact" : "Contactar"}
+        </a>
+        <button onClick={() => onSchedule()} className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
+          style={{ border: "1px solid #0F8A4F", color: "#0A5C36", background: "#E7F4EC" }}>
+          <Calendar className="h-4 w-4" /> {en ? "Schedule a visit" : "Agendar visita"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Dueño directo (sin realtor): mensaje fijo (SIN X de cerrar) + contacto del dueño
+ *  que capturamos al subir el listing. No participa ningún agente. */
+function DirectoDuenoCard({ directo, listingId }: { directo: ApiListingDirecto; listingId: number }) {
+  const tel = (directo.telefono ?? "").replace(/\D/g, "");
+  const waNum = tel ? (tel.startsWith("57") ? tel : `57${tel}`) : null;
+  const waText = encodeURIComponent(`Hola, me interesa este inmueble (ID: ${listingId}).`);
+  return (
+    <div className="overflow-hidden rounded-2xl" style={{ border: "1px solid #E5E0D5", background: "#FFFFFF" }}>
+      <div className="px-4 pt-4 pb-3">
+        <div className="flex items-center gap-2 text-sm font-bold" style={{ color: "#111418" }}>
+          <Home className="h-4 w-4" style={{ color: "#5B5F5C" }} /> Directo con el dueño
+        </div>
+        <p className="mt-1 text-[12.5px] leading-snug" style={{ color: "#5B5F5C" }}>
+          Este inmueble lo vende directamente su propietario, sin agente inmobiliario. Escríbele:
+        </p>
+      </div>
+      <div className="space-y-2 px-4 pb-4">
+        {waNum && (
+          <a href={`https://wa.me/+${waNum}?text=${waText}`} target="_blank" rel="noopener noreferrer"
+            className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: "#25D366" }}>
+            <Phone className="h-4 w-4" /> WhatsApp{directo.nombre ? <> · <Name>{directo.nombre}</Name></> : ""}
+          </a>
+        )}
+        {directo.telefono && (
+          <a href={`tel:${directo.telefono}`} className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition hover:opacity-90"
+            style={{ border: "1px solid #E5E0D5", color: "#111418" }}>
+            <Phone className="h-4 w-4" style={{ color: "#5B5F5C" }} /> {directo.telefono}
+          </a>
+        )}
+        {directo.email && (
+          <a href={`mailto:${directo.email}`} className="block w-full truncate text-center text-[13px] font-medium transition hover:opacity-80" style={{ color: "#5B5F5C" }}>
+            {directo.email}
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Bloque 2 (barrio): tarjeta más pequeña, debajo de la de comuna. Contactar +
+ *  Agendar (botón chico y discreto — secundario frente al de comuna). */
+function RealtorSecondaryCard({ listingId, agente, onSchedule, onContactWa }: { listingId: number; agente: ApiListingAgente; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
+  const perfilHref = agentePerfilHref(agente, listingId);
+  return (
+    <div className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
+      <PerfilLinkWrap href={perfilHref} nombre={agente.nombre} className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full" style={{ background: "#F3F0E8" }}>
+        {agente.foto_url ? <img src={agente.foto_url} alt={agente.nombre} className="h-full w-full object-cover" /> : <User className="h-4 w-4" style={{ color: "#5B5F5C" }} />}
+      </PerfilLinkWrap>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          {perfilHref
+            ? <a href={perfilHref} className="min-w-0 truncate text-[13px] font-semibold hover:underline" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></a>
+            : <div className="min-w-0 truncate text-[13px] font-semibold" style={{ color: "#111418" }}><Name>{agente.nombre}</Name></div>}
+          {agente.verificado && <VerificadoBadge compact />}
+        </div>
+        <div className="text-[11px]" style={{ color: "#6E726E" }}>Agente del barrio</div>
+        <AgenteSellos licencias={agente.licencias} compact />
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <button type="button" onClick={() => onSchedule(agente)} aria-label={`Agendar visita con ${agente.nombre}`}
+          className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition hover:bg-black/[0.04]" style={{ border: "0.5px solid #E5E0D5", color: "#5B5F5C" }}>
+          <Calendar className="h-3.5 w-3.5" /> Agendar
+        </button>
+        <a href={waLink(agente, listingId)} target="_blank" rel="noopener noreferrer" onClick={() => onContactWa(agente.zona_nivel as "barrio" | "comuna", agente.id)}
+          className="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition hover:opacity-85" style={{ border: "1px solid #0F8A4F", color: "#0A5C36" }}>
+          Contactar
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/** Columna 2 completa. Prioridad: dueño directo → agente representante → 2 bloques de
+ *  zona (comuna arriba + barrio abajo más chico) → fallback. Más el aviso "agente no
+ *  registrado" en anuncios importados. */
 function RealtorColumn({
-  listingId, agentes, waUrl, onSchedule, onContactWa,
-}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: () => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void }) {
+  listingId, agentes, waUrl, onSchedule, onContactWa, importado = false, onAgenteInfo,
+}: { listingId: number; agentes?: ApiListingAgentes | null; waUrl: string; onSchedule: (a?: ApiListingAgente) => void; onContactWa: (zona?: "barrio" | "comuna", agentId?: string | null) => void;
+     importado?: boolean; onAgenteInfo?: () => void }) {
+  // 1) Dueño directo (sin realtor) — gana sobre todo, sin X.
+  if (agentes?.directo) return <DirectoDuenoCard directo={agentes.directo} listingId={listingId} />;
+  // 2) Agente representante del anuncio.
+  const rep = agentes?.representante ?? null;
+  if (rep) return <RepresentanteCard listingId={listingId} rep={rep} onSchedule={onSchedule} onContactWa={onContactWa} />;
+  // 3) Dos bloques: comuna (arriba, principal) + barrio (abajo, más chico).
   const comuna = agentes?.comuna ?? null;
   const barrio = agentes?.barrio ?? null;
-  if (!comuna && !barrio) return <RealtorFallbackCard waUrl={waUrl} onSchedule={onSchedule} onContactWa={onContactWa} />;
-  // Comuna = principal; barrio = botón discreto al lado. Sin comuna, barrio sube a principal.
-  const principal = comuna ?? barrio!;
-  const secundario = comuna ? barrio : null;
-  return (
-    <RealtorPrimaryCard listingId={listingId} agente={principal} secondary={secundario} onSchedule={onSchedule} onContactWa={onContactWa} />
-  );
+  let card: React.ReactNode;
+  if (!comuna && !barrio) {
+    card = <RealtorFallbackCard waUrl={waUrl} onSchedule={onSchedule} onContactWa={onContactWa} />;
+  } else if (comuna) {
+    card = (
+      <div className="space-y-2">
+        <RealtorPrimaryCard listingId={listingId} agente={comuna} onSchedule={onSchedule} onContactWa={onContactWa} />
+        {barrio && <RealtorSecondaryCard listingId={listingId} agente={barrio} onSchedule={onSchedule} onContactWa={onContactWa} />}
+      </div>
+    );
+  } else {
+    // Solo barrio → sube a principal.
+    card = <RealtorPrimaryCard listingId={listingId} agente={barrio!} onSchedule={onSchedule} onContactWa={onContactWa} />;
+  }
+  // Botón "Información del agente" eliminado por pedido: el card de realtor basta.
+  return card;
 }
 
 // ─── main component ────────────────────────────────────────────────────────────
@@ -1487,7 +1675,12 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   const closedRef = useRef(false);
   const [showAlertModal, setShowAlertModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  // Agente elegido al abrir la agenda: null = usa agenteContacto (comuna/rep). El
+  // bloque de barrio lo setea para mostrar "Con <agente de barrio>". El ruteo del
+  // lead lo decide el servidor por zona (comuna tiene prioridad), igual que siempre.
+  const [scheduleAgente, setScheduleAgente] = useState<ApiListingAgente | null>(null);
   const [showReclamar, setShowReclamar] = useState(false);
+  const [showAgenteInfo, setShowAgenteInfo] = useState(false);
 
   const { data: agentes } = useQuery<ApiListingAgentes>({
     queryKey: ["listing-agente", listingId],
@@ -1496,7 +1689,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     staleTime: 300_000,
   });
   // Realtor para el modal de agenda: comuna (principal) o barrio si no hay comuna.
-  const agenteContacto = agentes?.comuna ?? agentes?.barrio ?? null;
+  // El agente representante del anuncio (Programa de agentes) tiene prioridad.
+  const rep = agentes?.representante ?? null;
+  const agenteContacto: ApiListingAgente | null = rep
+    ? { nombre: rep.nombre, telefono: rep.telefono, foto_url: rep.foto_url ?? null, zona_nivel: "barrio" }
+    : agentes?.comuna ?? agentes?.barrio ?? null;
 
   const { data: listing, isLoading } = useQuery<ApiListingDetail>({
     queryKey: ["listing-drawer", listingId],
@@ -1614,6 +1811,72 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     void copyText(url).then((ok) => (ok ? toast.success("Link copiado ✅") : toast.error("No se pudo copiar el link")));
   }
 
+  // Barra de contacto FIJA inferior en móvil (siempre visible, sin scroll): Llamar +
+  // Mensaje. Mismo destino y atribución que la tarjeta del cuerpo (RealtorColumn):
+  // dueño directo → representante → agente de zona (comuna→barrio) → línea central.
+  const telNorm = (t?: string | null) => {
+    const d = (t ?? "").replace(/\D/g, "");
+    return d.startsWith("57") ? d : `57${d}`;
+  };
+  const onContactCall = () => track("listing_contact_call", {
+    entity_type: "listing", entity_id: listing?.url ?? undefined,
+    barrio_id: listing?.barrio_id ?? undefined,
+    metadata: { tipo_inmueble: listing?.tipo_inmueble ?? null, operacion: listing?.tipo_operacion ?? null },
+  });
+  const contacto = (() => {
+    const directo = agentes?.directo ?? null;
+    const zona = agentes?.comuna ?? agentes?.barrio ?? null;  // comuna tiene prioridad
+    const msg = (ID: number | null | undefined) => `Hola, me interesa este inmueble (ID: ${ID}).`;
+    if (directo) {
+      const num = telNorm(directo.telefono);
+      return {
+        call: directo.telefono ? `tel:${directo.telefono}` : "tel:+573122502394",
+        wa: directo.telefono ? `https://wa.me/+${num}?text=${encodeURIComponent(msg(listingId))}` : waUrl,
+        onWa: () => onContactWa(),  // dueño: no es agente de zona, sin atribución
+      };
+    }
+    if (rep) {
+      return {
+        call: `tel:+${telNorm(rep.telefono)}`,
+        wa: listingId != null ? waLink({ nombre: rep.nombre, telefono: rep.telefono, zona_nivel: "barrio" }, listingId) : waUrl,
+        onWa: () => onContactWa(),  // representante del anuncio: sin atribución de zona
+      };
+    }
+    if (zona) {
+      return {
+        call: `tel:+${telNorm(zona.telefono)}`,
+        wa: listingId != null ? waLink(zona, listingId) : waUrl,
+        onWa: () => onContactWa(zona.zona_nivel as "barrio" | "comuna", zona.id),  // atribución al agente de zona (reporte mensual)
+      };
+    }
+    return { call: "tel:+573122502394", wa: waUrl, onWa: () => onContactWa() };
+  })();
+  const mobileContactBar = listing ? (
+    <div
+      className="flex shrink-0 items-stretch gap-2.5 border-t px-4 pt-3"
+      style={{ borderColor: "#E5E0D5", background: "#FFFFFF", paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}
+    >
+      <a
+        href={contacto.call}
+        onClick={onContactCall}
+        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-bold transition active:scale-[0.98]"
+        style={{ border: "1.5px solid #0F8A4F", color: "#0A5C36", background: "#FFFFFF" }}
+      >
+        <Phone className="h-[18px] w-[18px]" /> {lang === "en" ? "Call agent" : "Llamar agente"}
+      </a>
+      <a
+        href={contacto.wa}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={contacto.onWa}
+        className="flex flex-1 items-center justify-center gap-2 rounded-xl py-3 text-[15px] font-bold text-white transition active:scale-[0.98]"
+        style={{ background: "#0F8A4F" }}
+      >
+        <MessageCircle className="h-[18px] w-[18px]" /> {lang === "en" ? "Message" : "Mensaje"}
+      </a>
+    </div>
+  ) : null;
+
   // ─── Reusable fragments ────────────────────────────────────────────────────
 
   const tourSrc = toEmbedSrc(listing?.tour_url) ?? toEmbedSrc(listing?.video_url);
@@ -1716,12 +1979,19 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     </div>
   ) : null;
 
-  // Línea de actividad estilo Zillow: días · vistas · guardados · (velocidad venta = realtor).
-  const activityParts: string[] = [];
+  // Franja de actividad estilo Zillow ("X days on Zillow | Y views | Z saves"): números
+  // grandes, arriba, bajo la dirección. Lo secundario (portales, liquidez) va en texto chico.
+  const stats: { n: string; label: string }[] = [];
   if (listing?.dias_en_mercado != null && listing.dias_en_mercado >= 0)
-    activityParts.push(listing.dias_en_mercado === 0 ? "Publicado hoy" : `${listing.dias_en_mercado} días en el mercado`);
-  if (listing?.vistas) activityParts.push(`${listing.vistas} vistas`);
-  if (listing?.favoritos_count) activityParts.push(`${listing.favoritos_count} guardados`);
+    stats.push(listing.dias_en_mercado === 0
+      ? { n: "Hoy", label: "publicado" }
+      : { n: formatNumber(listing.dias_en_mercado, lang), label: listing.dias_en_mercado === 1 ? "día publicado" : "días publicado" });
+  if (listing) {
+    const v = listing.vistas ?? 0, g = listing.favoritos_count ?? 0;
+    stats.push({ n: formatNumber(v, lang), label: v === 1 ? "vista" : "vistas" });
+    stats.push({ n: formatNumber(g, lang), label: g === 1 ? "guardado" : "guardados" });
+  }
+  const activityParts: string[] = [];
   // #9: agrupamos duplicados cross-portal (cache.py geo+características) → n_duplicados.
   // Dato ya calculado y expuesto, antes sin pintar. Hash perceptual de fotos = diferido.
   if (listing?.n_duplicados != null && listing.n_duplicados > 1)
@@ -1730,8 +2000,44 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   // (score ≥ 65, por encima del promedio); si no, no hacemos la afirmación.
   if (isRealtor && listing?.liquidez_score != null && listing.liquidez_score >= 65)
     activityParts.push(`se vende más rápido que ${Math.round(listing.liquidez_score)}% de la zona`);
-  const activityLine = activityParts.length > 0 ? (
-    <div className="text-xs" style={{ color: "#5B5F5C" }}>{activityParts.join("  ·  ")}</div>
+  const activityLine = stats.length > 0 || activityParts.length > 0 ? (
+    <div className="space-y-1.5" data-testid="listing-activity">
+      {stats.length > 0 && (
+        <div className="flex items-stretch rounded-xl border bg-white" style={{ borderColor: "#E5E0D5" }}>
+          {stats.map((s, i) => (
+            <div key={s.label} className="flex flex-1 flex-col items-center justify-center px-2 py-2.5 text-center"
+                 style={i > 0 ? { borderLeft: "0.5px solid #E5E0D5" } : undefined}>
+              <span className="text-lg font-bold leading-none tabular-nums" style={{ color: "#111418" }}>{s.n}</span>
+              <span className="mt-1 text-[11px] leading-none" style={{ color: "#5B5F5C" }}>{s.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {activityParts.length > 0 && (
+        <div className="text-xs" style={{ color: "#5B5F5C" }}>{activityParts.join("  ·  ")}</div>
+      )}
+    </div>
+  ) : null;
+
+  // Plano arriba (estilo Zillow: el plano es parte de lo primero que se ve) + ancla para
+  // el botón "Plano" de la galería.
+  const tienePlano = !!readFloorPlan(listing?.caracteristicas);
+  const planoSection = listing && tienePlano ? (
+    <div id="listing-plano" style={{ scrollMarginTop: 12 }}>
+      <FloorplanViewer c={listing.caracteristicas} />
+    </div>
+  ) : null;
+  const verPlanoButton = tienePlano ? (
+    <button
+      type="button"
+      onClick={() => document.getElementById("listing-plano")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+      className="absolute bottom-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-[#111418] shadow-md transition hover:bg-white"
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+        <rect x="1.5" y="1.5" width="13" height="13" rx="1" /><path d="M1.5 8h6M7.5 8v6.5M7.5 4.5V8M11 8h3.5" />
+      </svg>
+      {lang === "en" ? "Floor plan" : "Plano"}
+    </button>
   ) : null;
 
   // Favorito arriba, junto al precio — grande y visible sin scroll (antes vivía
@@ -1775,59 +2081,63 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     </button>
   ) : null;
 
+  // Comparar + Simular (solo realtors) — arriba, junto al corazón/compartir (igual
+  // que la tarjeta del listado). Antes vivían enterrados abajo en ctaButtons.
+  const realtorTopActions = listing && isRealtor ? (
+    <>
+      <button
+        onClick={() => {
+          const inComp = isInComparador(listing.id);
+          if (inComp) { removeListing(listing.id); toast.success("Quitado del comparador"); }
+          else if (canAddToComparador) { addListing(listing as any); toast.success("Agregado al comparador"); }
+          else { toast.info("Máximo 5 inmuebles en el comparador"); }
+        }}
+        title={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}
+        aria-label={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-105"
+        style={isInComparador(listing.id)
+          ? { background: "#E7F4EC", color: "#0A5C36", border: "1px solid #0F8A4F" }
+          : { border: "0.5px solid #0F8A4F", color: "#0F8A4F", background: "#FFFFFF" }}
+      >
+        {isInComparador(listing.id) ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+      </button>
+      {listing.tipo_operacion === "venta" && (
+        <button
+          onClick={() => { onClose(); navigate({ to: "/simulador", search: { listing_id: listing.id } }); }}
+          title="Simular esta propiedad"
+          aria-label="Simular esta propiedad"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full transition hover:scale-105"
+          style={{ border: "0.5px solid #0F8A4F", color: "#0A5C36", background: "#FFFFFF" }}
+        >
+          <BarChart2 className="h-5 w-5" />
+        </button>
+      )}
+    </>
+  ) : null;
+
+  // Descripción — subida bajo la ubicación (antes enterrada en analysisContent).
+  const descriptionBlock = listing?.descripcion ? (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold text-[#111418]">Descripción</h3>
+      <CollapsibleDescription
+        text={listing.descripcion_src_lang && listing.descripcion_src_lang !== lang && listing.descripcion_trad
+          ? listing.descripcion_trad
+          : cleanDescripcion(listing.descripcion)}
+        fuenteUrl={listing.fuente !== "propio" ? listing.url : null}
+        fuenteNombre={listing.fuente_display}
+        en={lang === "en"}
+      />
+    </div>
+  ) : null;
+
   // Contactar/agendar viven en la columna de realtores. ctaButtons = acciones secundarias.
   const ctaButtons = listing ? (
     <div className="space-y-2.5">
-      <div className="flex gap-2">
-        {isRealtor && (
-          <button
-            onClick={() => {
-              const inComp = isInComparador(listing.id);
-              if (inComp) {
-                removeListing(listing.id);
-                toast.success("Quitado del comparador");
-              } else if (canAddToComparador) {
-                addListing(listing as any);
-                toast.success("Agregado al comparador");
-              } else {
-                toast.info("Máximo 5 inmuebles en el comparador");
-              }
-            }}
-            title={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}
-            className="flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-3 text-xs font-semibold transition"
-            style={isInComparador(listing.id)
-              ? { background: "#E7F4EC", color: "#0A5C36", border: "1px solid #0F8A4F" }
-              : { border: "0.5px solid #0F8A4F", color: "#0F8A4F", background: "#FFFFFF" }
-            }
-          >
-            {isInComparador(listing.id)
-              ? <><Check className="h-3.5 w-3.5" /></>
-              : <><Plus className="h-3.5 w-3.5" /> Comparar</>
-            }
-          </button>
-        )}
-      </div>
       <p className="text-[10px] leading-relaxed" style={{ color: "#9A8B76" }}>
         Información publicada por fuentes externas y propietarios. Medellín Social no
         garantiza la exactitud de precios, disponibilidad ni detalles — verifica con el
         agente antes de decidir.
       </p>
-      {!esPropio && (
-        <button
-          onClick={() => {
-            if (!auth.get()) {
-              localStorage.setItem("registro_origen", "reclamo");
-              window.location.href = "/register";
-              return;
-            }
-            setShowReclamar(true);
-          }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition hover:opacity-90"
-          style={{ border: "0.5px solid #0F8A4F", background: "#E7F4EC", color: "#0A5C36" }}
-        >
-          ¿Este inmueble es tuyo? Reclámalo
-        </button>
-      )}
       {/* ponytail: notificador de alertas no existe (ningún cron lee alertas_precio);
           botón escondido para no prometer avisos que nunca llegan. Flip a true cuando
           salga el cron de match + canal de envío (email/GHL). */}
@@ -1841,19 +2151,6 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           Alertarme cuando baje de precio
         </button>
       )}
-      {isRealtor && listing.tipo_operacion === "venta" && (
-        <button
-          onClick={() => {
-            onClose();
-            navigate({ to: "/simulador", search: { listing_id: listing.id } });
-          }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition hover:opacity-90"
-          style={{ border: "0.5px solid #0F8A4F", background: "transparent", color: "#0A5C36" }}
-        >
-          <BarChart2 className="h-3.5 w-3.5" />
-          Simular esta propiedad
-        </button>
-      )}
     </div>
   ) : null;
 
@@ -1863,27 +2160,14 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       {/* Ficha del inmueble — caracteristicas ricas (solo listings propios) */}
       <FichaCaracteristicas c={listing.caracteristicas} />
 
+      {/* El plano ya no va aquí: subió a planoSection (bajo la descripción). */}
+
       {/* Qué tiene — amenidades */}
       {listing.amenidades && listing.amenidades.length > 0 && (
         <Amenidades items={listing.amenidades} />
       )}
 
-      {/* Description — solo si existe */}
-      {listing.descripcion && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-[#111418]">Descripción</h3>
-          {/* Traducción offline bidireccional: si el idioma del source != idioma
-              elegido y hay traducción, muéstrala; si no, el source (limpio). */}
-          <CollapsibleDescription
-            text={listing.descripcion_src_lang && listing.descripcion_src_lang !== lang && listing.descripcion_trad
-              ? listing.descripcion_trad
-              : cleanDescripcion(listing.descripcion)}
-            fuenteUrl={listing.fuente !== "propio" ? listing.url : null}
-            fuenteNombre={listing.fuente_display}
-            en={lang === "en"}
-          />
-        </div>
-      )}
+      {/* Descripción: ahora se pinta arriba (descriptionBlock), bajo la ubicación. */}
 
       {/* Historial de precio — todos los targets */}
       {(() => {
@@ -1892,10 +2176,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         const estrato = listing.estrato_real ?? null;
         const precioActual = listing.precio_cop ?? 0;
 
-        // Sin historial propio (≈97% de los inmuebles): precio actual + fecha, y una
-        // gráfica de la TENDENCIA DE LA ZONA (DANE, modelo) — no ventas de este
-        // inmueble, va etiquetada. Da al usuario la curva de precio en el tiempo.
-        if (historia.length === 0) {
+        // Umbral: solo con >3 cambios de precio propios la gráfica del inmueble tiene
+        // suficientes puntos para ser útil; con ≤3 se usa la TENDENCIA DE LA ZONA (DANE,
+        // modelo por estrato) — no son ventas de este inmueble, va etiquetada.
+        if (historia.length <= 3) {
           const fechaListado =
             listing.dias_en_mercado != null && listing.dias_en_mercado >= 0
               ? new Date(Date.now() - listing.dias_en_mercado * 86400000)
@@ -1922,7 +2206,9 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                 </div>
               </div>
               <p className="text-[11px] leading-relaxed" style={{ color: "#6E726E" }}>
-                Aún no hay cambios de precio registrados para este inmueble.
+                {historia.length === 0
+                  ? "Aún no hay cambios de precio registrados para este inmueble."
+                  : "Pocos cambios registrados aún — mostramos la tendencia de la zona."}
               </p>
               {zona && (
                 <div className="space-y-1.5 pt-0.5">
@@ -2000,7 +2286,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         </a>
       )}
 
-      {/* Temperatura del mercado (#15) — registrado; se auto-oculta para anónimo/sin barrio */}
+      {/* Temperatura del mercado (#15) — solo realtor; se auto-oculta para el resto/sin barrio */}
       {listing.barrio_id && <TemperaturaMercado barrioId={listing.barrio_id} />}
 
       {/* ── INVESTOR: rentabilidad (yields → registrado; score desglosado → realtor) ── */}
@@ -2155,7 +2441,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                   </button>
                 </div>
                 <div className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain" }}>
-                  <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} />
+                  <div className="relative">
+                    <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} />
+                    {verPlanoButton}
+                  </div>
                   <div className="space-y-5 px-5 py-5">
                     {isLoading && loadingSpinner}
                     {listing && (
@@ -2173,10 +2462,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                                 </div>
                               )}
                             </div>
-                            <div className="flex items-start gap-2">
+                            <div className="flex flex-wrap items-start justify-end gap-2">
                               {badgesRow}
                               {shareButton}
                               {favButton}
+                              {realtorTopActions}
                             </div>
                           </div>
                           <OriginalListingLink listing={listing} className="w-full" />
@@ -2191,15 +2481,19 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                             </div>
                           )}
                         </div>
-                        {specsInline}
-                        {factsTable}
                         {activityLine}
+                        {descriptionBlock}
+                        {specsInline}
+                        {planoSection}
+                        {factsTable}
                         <RealtorColumn
                           listingId={listing.id}
                           agentes={agentes}
                           waUrl={waUrl}
-                          onSchedule={() => setShowScheduleModal(true)}
+                          onSchedule={(a) => { setScheduleAgente(a ?? null); setShowScheduleModal(true); }}
                           onContactWa={onContactWa}
+                          importado={!esPropio}
+                          onAgenteInfo={() => setShowAgenteInfo(true)}
                         />
                         {analysisContent}
                         {similaresSection}
@@ -2208,13 +2502,18 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                     )}
                   </div>
                 </div>
+                {mobileContactBar}
               </motion.div>
             </>
           )}
         </AnimatePresence>
         {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-        {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? listing?.fav_key ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
+        {showScheduleModal && <ScheduleVisitModal agente={scheduleAgente ?? agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null) ?? listing?.fav_key ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => { setShowScheduleModal(false); setScheduleAgente(null); }} />}
         {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
+        {showAgenteInfo && listing && (
+          <AgenteNoRegistradoModal listing={listing} barrio={listing.barrio_display ?? listing.barrio_nombre}
+            comuna={listing.comuna_nombre} onClose={() => setShowAgenteInfo(false)} />
+        )}
       </>
     );
   }
@@ -2228,8 +2527,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         listingId={listing.id}
         agentes={agentes}
         waUrl={waUrl}
-        onSchedule={() => setShowScheduleModal(true)}
+        onSchedule={(a) => { setScheduleAgente(a ?? null); setShowScheduleModal(true); }}
         onContactWa={onContactWa}
+        importado={!esPropio}
+        onAgenteInfo={() => setShowAgenteInfo(true)}
       />
     </div>
   ) : null;
@@ -2253,10 +2554,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                   </div>
                 )}
               </div>
-              <div className="flex shrink-0 items-start gap-2 pt-1.5">
+              <div className="flex shrink-0 flex-wrap items-start justify-end gap-2 pt-1.5">
                 {specsInline}
                 {shareButton}
                 {favButton}
+                {realtorTopActions}
               </div>
             </div>
             <OriginalListingLink listing={listing} className="mt-3 w-full" />
@@ -2276,9 +2578,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
               )}
             </div>
           </div>
+          {activityLine}
+          {descriptionBlock}
+          {planoSection}
           {factsTable}
           {tourSection}
-          {activityLine}
           {analysisContent}
           {similaresSection}
           {ctaButtons}
@@ -2339,7 +2643,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
               {/* Body: galería full-width arriba, luego 2 columnas (Zillow) */}
               <div className="flex-1 overflow-y-auto" style={{ overscrollBehavior: "contain" }}>
-                <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} height={420} />
+                <div className="relative">
+                  <PhotoGallery fotos={listing?.fotos} titulo={listing?.tipo_inmueble ?? undefined} height={420} />
+                  {verPlanoButton}
+                </div>
                 <div className="flex items-start">
                   {/* Columna 1 — información */}
                   <div className="flex-1" style={{ borderRight: "0.5px solid #E5E0D5" }}>
@@ -2356,8 +2663,12 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         )}
       </AnimatePresence>
       {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-      {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? listing?.fav_key ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
+      {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null) ?? listing?.fav_key ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
       {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
+        {showAgenteInfo && listing && (
+          <AgenteNoRegistradoModal listing={listing} barrio={listing.barrio_display ?? listing.barrio_nombre}
+            comuna={listing.comuna_nombre} onClose={() => setShowAgenteInfo(false)} />
+        )}
     </>
   );
 }
