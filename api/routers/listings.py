@@ -6,7 +6,6 @@ import os
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
@@ -15,8 +14,6 @@ from pydantic import BaseModel, Field
 from api.db import get_pool
 from api.dependencies import get_current_user, get_optional_user, is_agente
 from api.limiter import _client_ip, limiter, view_throttle
-from api.services.asignador_service import asignar_intake
-from api.services.intake_service import get_or_create_owner
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
@@ -1030,9 +1027,9 @@ SELECT
     lm.raw_data->>'tiempoConstruido'   AS antiguedad,
     l.amenidades                       AS amenidades,
     lm.raw_data->>'mestadoinmueble'    AS estado_inmueble,
-    CASE WHEN lm.raw_data->>'nroGarajes' ~ '^\d+$'
+    CASE WHEN lm.raw_data->>'nroGarajes' ~ '^\\d+$'
          THEN (lm.raw_data->>'nroGarajes')::int END AS parqueaderos,
-    CASE WHEN lm.raw_data->>'nroPiso' ~ '^\d+$'
+    CASE WHEN lm.raw_data->>'nroPiso' ~ '^\\d+$'
          THEN (lm.raw_data->>'nroPiso')::int END    AS piso,
     -- ponytail: backfill R2 en STUB → fotos_r2 = URLs rotas; servir galería original.
     COALESCE(l.fotos, lp.fotos) AS fotos,
@@ -1243,7 +1240,7 @@ _VIEWPORT_EXTRA_WHERE = """\
         WHERE _ei.url = l.url AND _ei.raw_data->>'mestadoinmueble' = $21))
   AND ($22::int    IS NULL OR EXISTS (
         SELECT 1 FROM raw.listings_metrocuadrado _pi
-        WHERE _pi.url = l.url AND _pi.raw_data->>'nroPiso' ~ '^\d+$'
+        WHERE _pi.url = l.url AND _pi.raw_data->>'nroPiso' ~ '^\\d+$'
           AND (_pi.raw_data->>'nroPiso')::int >= $22))
   AND ($23::text   IS NULL OR ($23 = 'comercial') = (lower(coalesce(l.tipo_inmueble, '')) ~ '__COMERCIAL_RE__'))
   AND ($24::boolean IS NOT TRUE OR NOT COALESCE((__FEATURED__), FALSE))
@@ -1578,41 +1575,6 @@ async def get_listings_viewport(
     # Send the already-serialized body directly — no json.loads + JSONResponse
     # re-serialize (that triple-work dominated latency on big point responses).
     return Response(content=body, media_type="application/json", headers=headers)
-
-
-class SocioListing(BaseModel):
-    id: int
-    url: str
-    tipo_operacion: Optional[str] = None
-    tipo_inmueble: Optional[str] = None
-    precio_cop: Optional[int] = None
-    area_m2: Optional[float] = None
-    habitaciones: Optional[int] = None
-    banos: Optional[int] = None
-    barrio: Optional[str] = None
-    foto_principal: Optional[str] = None
-
-
-_SOCIO_CASADOLCECASA_SQL = """
-SELECT id, url, tipo_operacion, tipo_inmueble,
-       precio::bigint AS precio_cop, area_m2::float8,
-       habitaciones, banos,
-       COALESCE(barrio_raw, municipio_raw) AS barrio,
-       fotos[1] AS foto_principal
-FROM raw.listings_casadolcecasa
-WHERE activo AND precio > 0 AND area_m2 > 0
-ORDER BY fecha_scraping DESC
-LIMIT $1
-"""
-
-
-@router.get("/socio-casadolcecasa", response_model=list[SocioListing])
-@limiter.limit("60/minute")
-async def get_socio_casadolcecasa(request: Request, limit: int = Query(default=6, ge=1, le=12)):
-    """Listings del socio patrocinado Casa Dolce Casa, para el home."""
-    pool = get_pool()
-    rows = await pool.fetch(_SOCIO_CASADOLCECASA_SQL, limit)
-    return [SocioListing(**dict(r)) for r in rows]
 
 
 class AgenteDirectorio(BaseModel):

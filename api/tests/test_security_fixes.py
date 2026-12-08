@@ -233,7 +233,7 @@ def test_mi_negocio_model_rejects_markup_and_bad_urls():
                          ("website", "javascript:alert(1)"), ("foto_url", "data:image/svg+xml,<svg onload=1>"),
                          ("categoria", "x" * 500)):
         with pytest.raises(ValidationError):
-            MiNegocioIn(**{"nombre": "n", "categoria": "c", field: value})
+            MiNegocioIn(**{"nombre": "n", "categoria": "cafes", field: value})
 
 
 def test_require_plain_text():
