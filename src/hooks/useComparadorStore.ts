@@ -4,10 +4,41 @@ import type { ApiListing } from "@/lib/adapters";
 const LS_KEY = "comparador_listings";
 export const MAX_COMPARADOR = 10;
 
+/** Forma ÚNICA de un ítem del comparador, venga de donde venga (tarjeta de la lista,
+ *  mini-popup o drawer con el detalle completo). El drawer pasaba su ApiListingDetail:
+ *  sin `foto_principal` (trae `fotos[]`) → la miniatura salía 🏠 — y cargaba
+ *  descripción/historial/fotos a localStorage. La tabla igual re-pide por id al backend;
+ *  esto solo alimenta miniaturas/etiquetas → mismos campos para todos. */
+function toCompItem(l: ApiListing & { fotos?: string[] | null }): ApiListing {
+  return {
+    id: l.id,
+    url: l.url ?? null,
+    fav_key: l.fav_key ?? null,
+    fuente: l.fuente ?? null,
+    fuente_display: l.fuente_display ?? null,
+    tipo_operacion: l.tipo_operacion ?? null,
+    tipo_inmueble: l.tipo_inmueble ?? null,
+    precio_cop: l.precio_cop ?? null,
+    precio_usd: l.precio_usd ?? null,
+    area_m2: l.area_m2 ?? null,
+    precio_m2: l.precio_m2 ?? null,
+    habitaciones: l.habitaciones ?? null,
+    banos: l.banos ?? null,
+    barrio_id: l.barrio_id ?? null,
+    barrio_nombre: l.barrio_nombre ?? null,
+    barrio_display: l.barrio_display ?? null,
+    municipio: l.municipio ?? null,
+    lat: l.lat ?? null,
+    lon: l.lon ?? null,
+    foto_principal: l.foto_principal ?? l.fotos?.[0] ?? null,
+  };
+}
+
 function loadFromStorage(): ApiListing[] {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    return raw ? (JSON.parse(raw) as ApiListing[]) : [];
+    // Normaliza también lo guardado antes de este cambio (ítems del drawer sin foto).
+    return raw ? (JSON.parse(raw) as ApiListing[]).map(toCompItem) : [];
   } catch {
     return [];
   }
@@ -33,7 +64,7 @@ export function useComparadorStore() {
   const addListing = useCallback((listing: ApiListing) => {
     if (_listings.length >= MAX_COMPARADOR) return;
     if (_listings.some((l) => l.id === listing.id)) return;
-    _listings = [..._listings, listing];
+    _listings = [..._listings, toCompItem(listing)];
     try { localStorage.setItem(LS_KEY, JSON.stringify(_listings)); } catch {}
     notifyAll();
   }, []);

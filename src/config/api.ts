@@ -53,8 +53,8 @@ export const API_ENDPOINTS = {
   listingAgenteClick: (id: number) => `${API_BASE_URL}/listings/${id}/agente/click`,
   listingSlots: (id: number) => `${API_BASE_URL}/listings/${id}/slots`,
   visitas: `${API_BASE_URL}/visitas`,
-  realtorPreferidoSiguiente: (zonaNivel: string, zonaCodigo: string | number) =>
-    `${API_BASE_URL}/realtor-preferido/siguiente?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}`,
+  realtorPreferidoSiguiente: (zonaNivel: string, zonaCodigo: string | number, fallback = true) =>
+    `${API_BASE_URL}/realtor-preferido/siguiente?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}${fallback ? "" : "&fallback=false"}`,
   realtorsZona: (zonaNivel: string, zonaCodigo: string | number) =>
     `${API_BASE_URL}/realtor-preferido/zona-realtors?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}`,
   track: `${API_BASE_URL}/track`,

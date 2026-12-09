@@ -10,6 +10,8 @@ import {
 } from "@/lib/icons";
 import { RealtorTourModal } from "@/components/RealtorTourModal";
 import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
+import { RealtorBandejaTourModal } from "@/components/RealtorBandejaTourModal";
+import { RealtorListingsTourModal } from "@/components/RealtorListingsTourModal";
 import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
 import { FloorplanSvg } from "@/components/FloorplanSvg";
@@ -22,6 +24,8 @@ import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS, API_BASE_URL } from "@/config/api";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { motion } from "framer-motion";
 import { ResumenTab } from "./ResumenTab";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
@@ -117,6 +121,24 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "cuenta",       label: "Cuenta" },
 ];
 
+// Barra inferior del celular: ícono + nombre corto (cabe en 1/5 de 390px).
+const SECTION_ICON: Record<Section, typeof Inbox> = {
+  bandeja: Inbox, listings: Home, herramientas: Briefcase, inicio: BarChart2, cuenta: User, mercado: TrendingUp,
+};
+const SECTION_SHORT: Record<Section, string> = {
+  bandeja: "Bandeja", listings: "Listings", herramientas: "Herramientas", inicio: "Resultados", cuenta: "Cuenta", mercado: "Mercado",
+};
+// Paleta de la barra inferior: neutros fríos + un solo acento verde (marca). Todos
+// los textos pasan AA sobre blanco (idle #5F6661 = 5.9:1; activo #0B5132 = 9.6:1).
+const MNAV = {
+  hairline: "rgba(17,20,24,0.08)",
+  pill: "#E3F1E8",
+  active: "#0B6B3D",
+  activeText: "#0B5132",
+  idle: "#5F6661",
+  badge: "#E5484D",
+} as const;
+
 // Deep-link: ids viejos de ?tab= → sección nueva (no romper enlaces del navbar/listing).
 const TAB_TO_SECTION: Record<string, Section> = {
   resumen: "inicio", desempeno: "inicio",
@@ -146,6 +168,7 @@ function RealtorDashboardPage() {
     else if (TAB_TO_SECTION[raw]) setSection(TAB_TO_SECTION[raw]);
   }, []);
   const { isError, error, isLoading } = useRealtorPerfil();
+  const isMobile = useIsMobile();
 
   // La cuenta logueada existe pero no tiene fila `agent` (backend responde 403
   // en /realtor/me y por extensión en todos los demás endpoints). Sin este
@@ -186,15 +209,17 @@ function RealtorDashboardPage() {
       {/* Navbar del home (masthead + barra teal sticky top:0 h52), sin la barra de
           noticias (ticker). RealtorNav (tabs) se stickea debajo a top-[55px]; el
           masthead es estático → scrollea fuera y solo queda la barra teal. */}
-      <ComunidadNavbar hideTicker />
-      <RealtorNav section={section} onSection={setSection} />
-      {/* scroll-mt-28: el foco no queda tapado por el header sticky (WCAG 2.2 SC 2.4.11). */}
+      {/* Celular: navbar compacto (sin masthead gigante) — la pantalla es para trabajar. */}
+      <ComunidadNavbar hideTicker compact={isMobile} />
+      <RealtorNav section={section} onSection={goTo} />
+      {/* scroll-mt-28: el foco no queda tapado por el header sticky (WCAG 2.2 SC 2.4.11).
+          Celular: pb extra para la barra de secciones fija abajo (+ safe area). */}
       <main
         id={`panel-${section}`}
         role="tabpanel"
         aria-labelledby={`tab-${section}`}
         tabIndex={-1}
-        className="mx-auto max-w-6xl scroll-mt-28 px-4 pb-20 pt-8 outline-none sm:px-6"
+        className="mx-auto max-w-6xl scroll-mt-28 px-4 pb-[calc(88px+env(safe-area-inset-bottom))] pt-4 outline-none sm:px-6 sm:pb-20 sm:pt-8"
       >
         {section === "inicio"       && <InicioSection />}
         {section === "listings"     && <ListingsTab />}
@@ -215,6 +240,7 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
   const { data: asignados } = useRealtorAsignados();
   const { data: agenda } = useAgenda();
 
+  const isMobile = useIsMobile();
   const nuevos = asignados?.filter((a) => a.estado === "asignado").length ?? 0;
   const visitasPendientes = agenda?.visitas.filter((v) => v.estado === "pendiente").length ?? 0;
   const bandejaBadge = nuevos + visitasPendientes;
@@ -233,7 +259,78 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
   };
 
   return (
-    <header className="sticky top-[55px] z-30 border-b border-border bg-background/95 backdrop-blur">
+    <>
+    {/* Celular: secciones abajo, al alcance del pulgar (las barras de arriba se
+        comían media pantalla y cortaban "Resultados"/"Cuenta" fuera de vista). */}
+    {isMobile && (
+      <nav
+        aria-label="Secciones del dashboard"
+        data-tour="realtor-sections"
+        className="fixed inset-x-0 bottom-0 z-40"
+        style={{
+          background: "#FFFFFF",
+          borderTop: `1px solid ${MNAV.hairline}`,
+          paddingBottom: "env(safe-area-inset-bottom)",
+          boxShadow: "0 -1px 12px rgba(17,20,24,.04)",
+        }}
+      >
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-5 px-1">
+          {SECTIONS.map(({ id }) => {
+            const active = section === id;
+            const Icon = SECTION_ICON[id];
+            const badge = id === "bandeja" ? bandejaBadge : 0;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSection(id)}
+                aria-current={active ? "page" : undefined}
+                aria-label={badge > 0 ? `${SECTION_SHORT[id]}, ${badge} pendientes` : SECTION_SHORT[id]}
+                data-testid={`mnav-${id}`}
+                data-nav={id}
+                className="group relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl outline-none transition-transform duration-150 active:scale-[0.94] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0B6B3D]/40"
+                style={{ WebkitTapHighlightColor: "transparent" }}
+              >
+                {/* Píldora del activo (Material 3): se desliza entre secciones. */}
+                <span className="relative grid h-8 w-14 place-items-center">
+                  {active && (
+                    <motion.span
+                      layoutId="mnav-pill"
+                      className="absolute inset-0 rounded-full"
+                      style={{ background: MNAV.pill }}
+                      transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                      aria-hidden
+                    />
+                  )}
+                  <Icon
+                    className="relative h-[21px] w-[21px] transition-colors"
+                    strokeWidth={active ? 2.3 : 1.9}
+                    style={{ color: active ? MNAV.active : MNAV.idle }}
+                    aria-hidden
+                  />
+                  {badge > 0 && (
+                    <span
+                      className="absolute right-1.5 top-0 min-w-[17px] -translate-y-1/4 translate-x-1/2 rounded-full px-[5px] text-center text-[10px] font-bold tabular-nums leading-[17px] text-white"
+                      style={{ background: MNAV.badge, boxShadow: "0 0 0 2px #FFFFFF" }}
+                      aria-hidden
+                    >
+                      {badge > 99 ? "99+" : badge}
+                    </span>
+                  )}
+                </span>
+                <span
+                  className="max-w-full truncate text-[11px] leading-none tracking-[-0.01em] transition-colors"
+                  style={{ color: active ? MNAV.activeText : MNAV.idle, fontWeight: active ? 650 : 500 }}
+                >
+                  {SECTION_SHORT[id]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    )}
+    <header className={`sticky top-[55px] z-30 border-b border-border bg-background/95 backdrop-blur ${isMobile ? "hidden" : ""}`}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-4">
           <Link
@@ -254,7 +351,7 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
       </div>
 
       <nav className="mx-auto max-w-6xl overflow-x-auto px-4 sm:px-6">
-        <div data-tour="realtor-sections" role="tablist" aria-label="Secciones del dashboard" className="flex gap-6">
+        <div data-tour={isMobile ? undefined : "realtor-sections"} role="tablist" aria-label="Secciones del dashboard" className="flex gap-6">
           {SECTIONS.map(({ id, label }, idx) => {
             const active = section === id;
             const badge = id === "bandeja" ? bandejaBadge : 0;
@@ -262,6 +359,7 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
               <button
                 key={id}
                 id={`tab-${id}`}
+                data-nav={id}
                 role="tab"
                 aria-selected={active}
                 aria-controls={`panel-${id}`}
@@ -289,6 +387,26 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
         </div>
       </nav>
     </header>
+    </>
+  );
+}
+
+// ── «Cómo funciona»: abre el tutorial propio de una sección ────────────────────
+// Mismo botón en Bandeja, Mis listings y Herramientas. Celular: solo el ícono
+// (44px, no empuja el layout); escritorio: ícono + texto.
+function TourReplayButton({ event, tourId }: { event: string; tourId: string }) {
+  return (
+    <button
+      type="button"
+      data-tour={tourId}
+      onClick={() => window.dispatchEvent(new CustomEvent(event))}
+      aria-label="Cómo funciona"
+      title="Cómo funciona"
+      className="flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold transition hover:bg-[#F3F0E8] sm:h-auto sm:min-h-[36px] sm:w-auto sm:px-3"
+      style={{ background: C.card, color: C.brand, border: `1px solid ${C.line}` }}
+    >
+      <Info size={16} /> <span className="hidden sm:inline">Cómo funciona</span>
+    </button>
   );
 }
 
@@ -309,6 +427,42 @@ function SubNav<T extends string>({ value, onChange, items, label }: {
     onChange(items[next].id);
     document.getElementById(`subtab-${items[next].id}`)?.focus();
   };
+  const isMobile = useIsMobile();
+  // Celular: control segmentado (fondo gris, activo blanco elevado) — más limpio que
+  // 3 botones verdes sólidos compitiendo con la barra inferior. Escritorio: igual que antes.
+  if (isMobile) {
+    return (
+      <div role="tablist" aria-label={label} className="mb-4 flex rounded-[14px] p-1" style={{ background: "#EEF0EE" }}>
+        {items.map(({ id, label: lbl, badge }, idx) => {
+          const active = value === id;
+          return (
+            <button
+              key={id}
+              id={`subtab-${id}`}
+              role="tab"
+              aria-selected={active}
+              aria-controls={`subpanel-${id}`}
+              tabIndex={active ? 0 : -1}
+              onClick={() => onChange(id)}
+              onKeyDown={(e) => onKeyNav(e, idx)}
+              className="inline-flex min-h-[40px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2 text-[13.5px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B3D]/40"
+              style={active
+                ? { background: "#FFFFFF", color: "#111418", fontWeight: 650, boxShadow: "0 1px 2px rgba(17,20,24,.08), 0 2px 8px rgba(17,20,24,.06)" }
+                : { color: "#5F6661", fontWeight: 550 }}
+            >
+              <span className="truncate">{lbl}</span>
+              {badge != null && badge > 0 && (
+                <span className="min-w-[18px] rounded-full px-1.5 text-center text-[10.5px] font-bold tabular-nums leading-[18px] text-white"
+                  style={{ background: MNAV.badge }} aria-label={`${badge} pendientes`}>
+                  {badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
   return (
     <div role="tablist" aria-label={label} className="mb-6 flex flex-wrap gap-2">
       {items.map(({ id, label: lbl, badge }, idx) => {
@@ -431,10 +585,20 @@ function BandejaSection() {
     .sort((a, b) => horaVisita(a) - horaVisita(b));
   const interesados = agenda?.interesados.length ?? 0;
 
-  const [sub, setSub] = useState<BandejaSub>(() => {
+  // Default fijo (SSR = cliente → sin hydration mismatch); ?tab= se aplica al montar.
+  const [sub, setSub] = useState<BandejaSub>("propietarios");
+  useEffect(() => {
     const t = tabParam();
-    return t === "agenda" ? "visitas" : t === "interesados" ? "interesados" : "propietarios";
-  });
+    if (t === "agenda") setSub("visitas");
+    else if (t === "interesados") setSub("interesados");
+  }, []);
+  // Celular: lo urgente en UNA línea accionable (en vez de 4 tarjetas que repiten
+  // los contadores de las pestañas). Lo más grave primero.
+  const urgente: { txt: string; to: BandejaSub; tone: "bad" | "brand" } | null =
+    vencidas > 0 ? { txt: `${vencidas} ${vencidas === 1 ? "visita lleva" : "visitas llevan"} mucho sin respuesta`, to: "visitas", tone: "bad" }
+    : nuevos > 0 ? { txt: `${nuevos} ${nuevos === 1 ? "propietario nuevo espera" : "propietarios nuevos esperan"} tu respuesta`, to: "propietarios", tone: "brand" }
+    : pendientes.length > 0 ? { txt: `${pendientes.length} ${pendientes.length === 1 ? "visita por confirmar" : "visitas por confirmar"}`, to: "visitas", tone: "brand" }
+    : null;
 
   const siguiente = proximas[0]?.fecha_visita
     ? new Date(proximas[0].fecha_visita).toLocaleString("es-CO", { weekday: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
@@ -442,11 +606,33 @@ function BandejaSection() {
 
   return (
     <div>
+      <RealtorBandejaTourModal />
       <PageHeader
         title="Bandeja y agenda"
         subtitle="Todo lo que espera tu respuesta: propietarios que quieren publicar contigo y compradores que quieren conocer tus inmuebles."
+        actions={<TourReplayButton event="replay-bandeja" tourId="bandeja-tour-replay" />}
       />
 
+      {urgente && (
+        <button
+          type="button"
+          onClick={() => setSub(urgente.to)}
+          data-testid="bandeja-urgente"
+          data-tour="bandeja-resumen"
+          className="mb-4 flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left sm:hidden"
+          style={{ background: TONE[urgente.tone].bg, border: `1px solid ${TONE[urgente.tone].line}`, color: TONE[urgente.tone].fg }}
+        >
+          <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: TONE[urgente.tone].solid }} />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full" style={{ background: TONE[urgente.tone].solid }} />
+          </span>
+          <span className="flex-1 text-[14px] font-semibold leading-snug">{urgente.txt}</span>
+          <span className="shrink-0 text-[13px] font-bold">Responder <ArrowRight className="inline h-4 w-4" /></span>
+        </button>
+      )}
+
+      {/* Escritorio: KPIs-filtro. Celular: los contadores ya viven en las pestañas. */}
+      <div className="hidden sm:block" data-tour="bandeja-resumen">
       <KpiGrid>
         <KpiCard icon={UserPlus} tone="brand" label="Propietarios nuevos" value={nuevos}
           hint={nuevos > 0 ? "esperan que los aceptes" : `${enProceso} en proceso`}
@@ -461,6 +647,7 @@ function BandejaSection() {
           hint="guardaron tus listings"
           active={sub === "interesados"} onClick={() => setSub("interesados")} />
       </KpiGrid>
+      </div>
 
       <SubNav
         label="Bandeja y agenda"
@@ -506,32 +693,27 @@ function MercadoSection() {
 // ── Sección: Herramientas (Simulador + Servicios) ─────────────────────────────
 
 function HerramientasSection() {
-  const [sub, setSub] = useState<"simulador" | "comparador">(() =>
-    tabParam() === "simulador" ? "simulador" : "comparador");
+  // Default fijo (SSR = cliente); ?tab=simulador se aplica al montar.
+  const [sub, setSub] = useState<"simulador" | "comparador">("comparador");
+  useEffect(() => { if (tabParam() === "simulador") setSub("simulador"); }, []);
   return (
     <div>
       <RealtorToolsTourModal />
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <SubNav
-          label="Herramientas"
-          value={sub}
-          onChange={setSub}
-          items={[
-            { id: "comparador", label: "Comparador" },
-            { id: "simulador", label: "Simulador" },
-          ]}
-        />
-        <button
-          type="button"
-          data-tour="tools-tour-replay"
-          onClick={() => window.dispatchEvent(new CustomEvent("replay-tools"))}
-          className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-semibold"
-          style={{ background: C.card, color: C.brand, border: `1px solid ${C.line}` }}
-        >
-          <Info size={14} /> Cómo funcionan
-        </button>
+      <div className="mb-3 flex items-start gap-2 sm:items-center sm:justify-between sm:gap-3">
+        <div className="min-w-0 flex-1 sm:flex-none">
+          <SubNav
+            label="Herramientas"
+            value={sub}
+            onChange={setSub}
+            items={[
+              { id: "comparador", label: "Comparador" },
+              { id: "simulador", label: "Simulador" },
+            ]}
+          />
+        </div>
+        <TourReplayButton event="replay-tools" tourId="tools-tour-replay" />
       </div>
-      <p className="mb-5 text-[13px]" style={{ color: C.sub }}>
+      <p className="mb-4 hidden text-[13px] sm:mb-5 sm:block" style={{ color: C.sub }}>
         {sub === "simulador" && "Proyecta la rentabilidad de una inversión en cualquier barrio para mostrársela a tu cliente."}
         {sub === "comparador" && "Pon hasta 4 barrios o listings lado a lado para comparar."}
       </p>
@@ -624,12 +806,14 @@ function InboxTab() {
 
   return (
     <div>
-      <p className="mb-4 text-[13px]" style={{ color: C.sub }}>
+      <p className="mb-4 hidden text-[13px] sm:block" style={{ color: C.sub }}>
         Propietarios de tu zona que quieren publicar su inmueble contigo. Acéptalos, verifica documentos, completa la ficha y publica.
       </p>
-      <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
+      {/* grid-cols-1 + min-w-0: sin esto la columna única crecía al ancho de su
+          contenido (filtros/filas sin salto) y la lista se salía de la pantalla. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[360px_1fr]">
         {/* Lista */}
-        <div className={`${selected ? "hidden lg:block" : ""}`}>
+        <div className={`min-w-0 ${selected ? "hidden lg:block" : ""}`}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2" style={{ color: C.muted }} />
             <input
@@ -641,7 +825,7 @@ function InboxTab() {
               aria-label="Buscar leads"
             />
           </div>
-          <div className="mt-3">
+          <div className="mt-3" data-tour="bandeja-filtros">
             <FilterTabs
               label="Filtrar propietarios"
               value={filtro}
@@ -679,7 +863,7 @@ function InboxTab() {
         </div>
 
         {/* Detalle */}
-        <div className={`${selected ? "" : "hidden lg:block"}`}>
+        <div className={`min-w-0 ${selected ? "" : "hidden lg:block"}`}>
           {selected ? (
             <LeadDetail lead={selected} onBack={() => setSelectedId(null)} />
           ) : (
@@ -776,7 +960,9 @@ function LeadDetail({ lead, onBack }: { lead: LeadItem; onBack: () => void }) {
   if (lead.kind === "pool") {
     nextStep = {
       titulo: "Tómalo antes que otro agente",
-      texto: "Inmueble en pool abierto: el primer agente que lo tome se lo queda.",
+      // Alineado con asignador_service: llega al Pool porque el asignado no aceptó en
+      // 24 h (o no había a quién asignarlo); lo ven solo patrocinadores de la zona.
+      texto: "Quedó libre porque el agente asignado no lo aceptó en 24 horas (o no había a quién asignárselo). Lo ven solo los agentes de esta zona y el primero que lo tome se lo queda. Al tomarlo tienes 24 horas para aceptarlo; si no, vuelve al Pool.",
       accion: { label: tomar.isPending ? "Tomando…" : "Tomar inmueble", run: () => tomar.mutate(d.id), pending: tomar.isPending },
     };
   } else if (esNuevo) {
@@ -842,7 +1028,7 @@ function LeadDetail({ lead, onBack }: { lead: LeadItem; onBack: () => void }) {
               {asignado ? asignado.owner_nombre : "Inmueble del pool"}
             </h2>
             <p className="text-[12px]" style={{ color: C.muted }}>
-              {lead.kind === "pool" ? "Zona sin patrocinador" : "Asignado por tu zona"} · recibido {relativeTime(d.created_at)}
+              {lead.kind === "pool" ? "Libre en el Pool de tu zona" : "Asignado por tu zona"} · recibido {relativeTime(d.created_at)}
             </p>
           </div>
         </div>
@@ -2436,17 +2622,22 @@ function ListingsTab() {
 
   return (
     <section>
+      <RealtorListingsTourModal />
       <PageHeader
         title="Mis listings"
         subtitle="Tu portafolio de inmuebles: lo que está en el mapa, lo que estás preparando y lo que ya cerraste."
         actions={
-          <Link
-            to="/publicar"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
-            style={{ background: C.brand }}
-          >
-            <Plus className="h-4 w-4" /> Crear listing
-          </Link>
+          <>
+            <TourReplayButton event="replay-listings" tourId="listings-tour-replay" />
+            <Link
+              to="/publicar"
+              data-tour="listings-crear"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+              style={{ background: C.brand }}
+            >
+              <Plus className="h-4 w-4" /> Crear listing
+            </Link>
+          </>
         }
       />
 
@@ -2478,6 +2669,7 @@ function ListingsTab() {
 
       {!isLoading && !isError && all.length > 0 && (
         <>
+          <div data-tour="listings-kpis">
           <KpiGrid>
             <KpiCard icon={Globe2} tone="brand" label="Publicados" value={publicados}
               hint={`${n("activos") - publicados} pausados`}
@@ -2490,9 +2682,10 @@ function ListingsTab() {
             <KpiCard icon={Heart} tone="violet" label="Favoritos" value={favs.toLocaleString("es-CO")}
               hint="veces que guardaron tus inmuebles" />
           </KpiGrid>
+          </div>
 
           {/* Barra de herramientas */}
-          <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between" data-tour="listings-filtros">
             <FilterTabs
               label="Filtrar por etapa"
               value={grupo}
@@ -2541,7 +2734,7 @@ function ListingsTab() {
                 const m = GRUPO_META[g];
                 return (
                   <div key={g}>
-                    <div className="mb-3 flex items-center gap-2.5">
+                    <div className="mb-3 flex items-center gap-2.5" data-tour="listings-grupo-titulo">
                       <IconChip icon={grupoIcon(g)} tone={m.tone} size={28} />
                       <h2 className="text-[15px] font-semibold" style={{ color: C.ink }}>{m.titulo}</h2>
                       <span className="text-[12px] tabular-nums" style={{ color: C.muted }}>{total}</span>

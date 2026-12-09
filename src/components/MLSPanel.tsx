@@ -15,7 +15,7 @@ import { getToken } from "@/lib/apiClient";
 import { useTarget, targetTipoOperacion } from "@/contexts/TargetContext";
 import { type SharedFilters, type SortKey, EMPTY_SHARED_FILTERS, SORT_OPTIONS } from "@/components/MapFilterBar";
 import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
-import { useComparadorStore } from "@/hooks/useComparadorStore";
+import { useComparadorStore, MAX_COMPARADOR } from "@/hooks/useComparadorStore";
 import { usePriceFormat } from "@/hooks/usePriceFormat";
 import { useIsAgente } from "@/components/LockedField";
 import { useLang } from "@/lib/i18n";
@@ -61,6 +61,8 @@ type Props = {
   /** Split-view (Zillow/Airbnb): render in-flow como columna izquierda, cards en grid 2-col
    *  (sin overlay flotante ni animación). Lo usa la ruta /map con SPLIT_LAYOUT. */
   embedded?: boolean;
+  /** Modo comparar (llegó desde el comparador del dashboard): "+ Comparar" principal. */
+  modoComparar?: boolean;
 };
 
 // Internal-only filters — common filters (precio, hab, tipo, area, banos, antiguedad, tipoOp)
@@ -146,6 +148,7 @@ function ListingCard({
   onVerDisponibilidad,
   onHover,
   index = 0,
+  modoComparar = false,
 }: {
   onHover?: (hovering: boolean) => void;
   listing: ApiListing;
@@ -157,6 +160,8 @@ function ListingCard({
   onSimular: () => void;
   onVerDisponibilidad?: () => void;
   index?: number;
+  /** Llegó desde el comparador: "+ Comparar" pasa a ser el botón principal. */
+  modoComparar?: boolean;
 }) {
   // Entrada escalonada: cascada continua en ciclos de 8 (acotado, sin delays que
   // crezcan sin fin en el infinite scroll). Reduced-motion lo anula vía la clase.
@@ -172,6 +177,12 @@ function ListingCard({
   );
   const { addListing, removeListing, isSelected, canAdd } = useComparadorStore();
   const selected = isSelected(listing.id);
+  const toggleComparar = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (selected) removeListing(listing.id);
+    else if (canAdd) addListing(listing);
+    else toast.info(`Máximo ${MAX_COMPARADOR} inmuebles en el comparador`);
+  };
   const { formatPrice, formatSecondary, formatPricePerArea } = usePriceFormat();
   const { unit } = useUnit();
   const { lang } = useLang();
@@ -237,6 +248,19 @@ function ListingCard({
             {zona && <div className="mt-1 truncate text-[13px] font-semibold text-[#111418]">{zona}</div>}
             {specs && <div className="mt-0.5 truncate text-[12px] text-[#5B5F5C]">{specs}</div>}
           </div>
+          {/* Realtor en modo comparar: "+ Comparar" es LA acción (ancho completo). */}
+          {isRealtor && modoComparar ? (
+            <button
+              onClick={toggleComparar}
+              data-testid="card-comparar"
+              className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg text-sm font-bold transition active:scale-[0.99]"
+              style={selected
+                ? { background: "#E7F4EC", color: "#0A5C36", border: "1px solid #0F8A4F" }
+                : { background: "#0F8A4F", color: "#fff" }}
+            >
+              {selected ? <><Check className="h-4 w-4" /> Agregado a la comparación</> : <><Plus className="h-4 w-4" /> Comparar</>}
+            </button>
+          ) : (
           <div className="mt-3 flex items-stretch gap-2">
             <a
               href={`tel:${MS_TEL}`}
@@ -254,7 +278,22 @@ function ListingCard({
             >
               {lang === "en" ? "Check availability" : "Ver disponibilidad"}
             </button>
+            {/* Realtor: comparar siempre a un toque desde la lista (antes solo en escritorio). */}
+            {isRealtor && (
+              <button
+                onClick={toggleComparar}
+                data-testid="card-comparar"
+                aria-label={selected ? "Quitar de la comparación" : "Agregar a la comparación"}
+                className="grid w-12 shrink-0 place-items-center rounded-lg border transition active:scale-95"
+                style={selected
+                  ? { background: "#0F8A4F", borderColor: "#0F8A4F", color: "#fff" }
+                  : { borderColor: "#0F8A4F", color: "#0F8A4F" }}
+              >
+                {selected ? <Check className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+              </button>
+            )}
           </div>
+          )}
         </div>
       </div>
     );
@@ -317,13 +356,8 @@ function ListingCard({
           </button>
           {isRealtor && (
             <button
-              onClick={(e) => {
-                e.stopPropagation();
-                if (selected) removeListing(listing.id);
-                else if (canAdd) addListing(listing);
-                else toast.info("Máximo 5 inmuebles en el comparador");
-              }}
-              title={selected ? "Quitar de comparación" : canAdd ? "Agregar a comparación" : "Máximo 5 inmuebles"}
+              onClick={toggleComparar}
+              title={selected ? "Quitar de comparación" : canAdd ? "Agregar a comparación" : `Máximo ${MAX_COMPARADOR} inmuebles`}
               className="grid h-8 w-8 place-items-center rounded-full shadow-md transition hover:scale-110"
               style={{ background: selected ? "#0F8A4F" : "rgba(255,255,255,0.92)", border: selected ? "none" : "0.5px solid #E5E0D5" }}
             >
@@ -415,6 +449,7 @@ export function MLSPanel({
   activeMunicipio,
   onBackToComuna,
   embedded = false,
+  modoComparar = false,
 }: Props) {
   const isMobile = useIsMobile();
   // En split, las celdas que NO son cards (loading/vacío/encabezados/sentinel/disclaimer)
@@ -608,6 +643,7 @@ export function MLSPanel({
         navigate({ to: "/simulador", search: { barrio: l.barrio_id ?? undefined, precio: l.precio_cop ?? undefined } });
       }}
       onVerDisponibilidad={() => setVisitListing(l)}
+      modoComparar={modoComparar}
     />
   );
 

@@ -38,6 +38,7 @@ const ORO_RING = "#E6CD93";
 const ORO_CHIP = "#FBF3DD";
 const ORO_BORDE = "#ECDCB4";
 const WA_VERDE = "#25D366"; // verde solo para WhatsApp (feedback agentes)
+const SOMBRA = "0 10px 28px rgba(20,32,29,0.16)";
 
 /** wa.me del realtor mostrado. CO: antepone 57 si vienen 10 dígitos. Null sin teléfono. */
 function waHref(tel: string | null | undefined, nombre: string, zona: string | null | undefined, lang: string): string | null {
@@ -58,74 +59,80 @@ function WhatsAppIcon() {
   );
 }
 
-/** UN realtor preferido de la zona por CARGA (regla barrio→comuna en el server).
- *  `/siguiente` avanza el cursor compartido (realtor_preferido_rotacion) y devuelve
- *  el que toca → estático en esta vista, el siguiente al recargar. Reparte parejo
- *  entre los que pagaron. Devuelve el realtor, el nivel resuelto y loading. */
-function useRealtorZonaSiguiente(barrioId?: number | null, cdComuna?: number | null): { realtor: RealtorZona | null; nivel: Nivel | null; loading: boolean } {
-  const barrioKey = barrioId != null && barrioId > 0 ? String(barrioId) : null;
-  const comunaKey = cdComuna != null && cdComuna > 0 ? String(cdComuna) : null;
-  const [state, setState] = useState<{ realtor: RealtorZona | null; nivel: Nivel | null; loading: boolean }>({ realtor: null, nivel: null, loading: false });
+/** UN realtor preferido de UN nivel por CARGA. `/siguiente` avanza el cursor
+ *  compartido (realtor_preferido_rotacion) y devuelve el que toca → estático en
+ *  esta vista, el siguiente al recargar. Reparte parejo entre los que pagaron.
+ *  `fallback=false` en barrio: la comuna se pide aparte (stack comuna + barrio). */
+function useRealtorNivel(nivel: Nivel, codigo: number | null | undefined, fallback = true): { realtor: RealtorZona | null; loading: boolean } {
+  const key = codigo != null && codigo > 0 ? String(codigo) : null;
+  const [state, setState] = useState<{ realtor: RealtorZona | null; loading: boolean }>({ realtor: null, loading: false });
 
   useEffect(() => {
     let cancel = false;
-    if (!barrioKey && !comunaKey) { setState({ realtor: null, nivel: null, loading: false }); return; }
-    setState({ realtor: null, nivel: null, loading: true });
-
+    if (!key) { setState({ realtor: null, loading: false }); return; }
+    setState({ realtor: null, loading: true });
     (async () => {
-      // El más específico; el server cae a comuna si el barrio no tiene preferidos.
-      const nivel: Nivel = barrioKey ? "barrio" : "comuna";
-      const codigo = barrioKey ?? comunaKey!;
       try {
         const r = await apiFetch<{ realtor: RealtorZona | null; nivel: Nivel | null }>(
-          API_ENDPOINTS.realtorPreferidoSiguiente(nivel, codigo),
+          API_ENDPOINTS.realtorPreferidoSiguiente(nivel, key, fallback),
         );
-        if (!cancel) setState({ realtor: r.realtor, nivel: r.nivel, loading: false });
+        // Server viejo (ignora fallback) puede responder la comuna → no duplicar.
+        const ok = r.realtor && (r.nivel ?? nivel) === nivel;
+        if (!cancel) setState({ realtor: ok ? r.realtor : null, loading: false });
       } catch {
-        if (!cancel) setState({ realtor: null, nivel: null, loading: false });
+        if (!cancel) setState({ realtor: null, loading: false });
       }
     })();
-
     return () => { cancel = true; };
-  }, [barrioKey, comunaKey]);
+  }, [nivel, key, fallback]);
 
   return state;
 }
 
-/** Rectángulo (esquina sup-derecha del mapa) con los realtors de la zona clickeada,
- *  deslizando uno distinto cada ~6s (pausa al hover/foco; respeta reduced-motion).
- *  Comuna (paga más) = acentos oro + pulso; barrio neutro. CTA WhatsApp directo al
- *  realtor mostrado. Certificado → sello. Zona sin preferidos → gancho de captación. */
+/** `secundaria`: barrio debajo de la comuna → más chica y discreta (la comuna paga más). */
+type Fila = { nivel: Nivel; realtor: RealtorZona; zonaNombre: string | null; secundaria?: boolean };
+
+/** Realtors preferidos de la zona (esquina sup-derecha del mapa).
+ *  Comuna seleccionada → su preferido. Barrio seleccionado → el de la COMUNA arriba
+ *  (paga más, oro) y el del BARRIO abajo. Cada fila lleva su etiqueta de nivel
+ *  siempre visible. Móvil: una sola tarjeta compacta con filas colapsadas (~52px
+ *  c/u); tocar una la expande y cierra la otra (acordeón). Escritorio: completas.
+ *  Ningún nivel con preferidos → gancho de captación. */
 export function RealtorsZonaCarousel({
   barrioId,
   cdComuna,
   zonaNombre,
+  comunaNombre,
   isMobile = false,
 }: {
   barrioId?: number | null;
   cdComuna?: number | null;
+  /** Nombre del nivel más específico seleccionado (barrio, o comuna si no hay barrio). */
   zonaNombre?: string | null;
+  /** Nombre de la comuna cuando hay barrio seleccionado. */
+  comunaNombre?: string | null;
   isMobile?: boolean;
 }) {
   const { lang } = useLang();
   const reduce = useReducedMotion();
-  // Móvil: colapsada por default (barra ~60px); se expande al tocar. Escritorio: completa.
-  const [open, setOpen] = useState(false);
-  const { realtor: cur, nivel, loading } = useRealtorZonaSiguiente(barrioId, cdComuna);
-  // Tamaños FIJOS por plataforma (no compartidos): escritorio = original, móvil = más compacto.
-  const cardW = isMobile ? 250 : 278;
+  const hayBarrio = barrioId != null && barrioId > 0;
+  const comunaQ = useRealtorNivel("comuna", cdComuna);
+  const barrioQ = useRealtorNivel("barrio", hayBarrio ? barrioId : null, false);
+  // Móvil: qué fila está expandida (acordeón). null = todas colapsadas.
+  const [abierta, setAbierta] = useState<Nivel | null>(null);
+  useEffect(() => { setAbierta(null); }, [barrioId, cdComuna]);
 
-  const zonaSel = (barrioId != null && barrioId > 0) || (cdComuna != null && cdComuna > 0);
+  const cardW = isMobile ? 260 : 278;
+  const loading = comunaQ.loading || barrioQ.loading;
+  const zonaSel = hayBarrio || (cdComuna != null && cdComuna > 0);
 
-  // Impresión: registra el realtor que se muestra (exposición = valor del cupo pago).
-  useEffect(() => {
-    if (!cur) return;
-    track("realtor_zona_impresion", { entity_type: "agent", entity_id: cur.id, metadata: { zona_nivel: nivel, zona: zonaNombre } });
-  }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filas: Fila[] = [];
+  if (comunaQ.realtor) filas.push({ nivel: "comuna", realtor: comunaQ.realtor, zonaNombre: hayBarrio ? (comunaNombre ?? null) : (zonaNombre ?? null) });
+  if (barrioQ.realtor) filas.push({ nivel: "barrio", realtor: barrioQ.realtor, zonaNombre: zonaNombre ?? null, secundaria: !!comunaQ.realtor });
 
-  // Zona seleccionada pero sin preferidos (y ya cargó) → gancho de captación.
-  if (!loading && !cur && zonaSel) {
-    const nivelVacio = barrioId != null && barrioId > 0 ? "barrio" : "comuna";
+  // Ningún nivel con preferidos (y ya cargó) → gancho de captación.
+  if (!loading && filas.length === 0 && zonaSel) {
+    const nivelVacio = hayBarrio ? "barrio" : "comuna";
     const codigoVacio = nivelVacio === "barrio" ? barrioId : cdComuna;
     return (
       <a
@@ -135,7 +142,7 @@ export function RealtorsZonaCarousel({
         style={{
           display: "block", width: cardW, maxWidth: "calc(100vw - 24px)", borderRadius: isMobile ? 14 : 16, padding: isMobile ? "11px 13px" : "14px 15px", textDecoration: "none",
           background: "rgba(255,255,255,0.97)", border: `1px dashed ${ORO_BORDE}`,
-          boxShadow: isMobile ? "0 8px 22px rgba(20,32,29,0.14)" : "0 10px 28px rgba(20,32,29,0.16)", backdropFilter: "blur(6px)",
+          boxShadow: isMobile ? "0 8px 22px rgba(20,32,29,0.14)" : SOMBRA, backdropFilter: "blur(6px)",
         }}
       >
         <span style={{ fontFamily: K.manrope, fontSize: isMobile ? 9 : 9.5, fontWeight: 800, letterSpacing: isMobile ? ".07em" : ".08em", textTransform: "uppercase", color: ORO }}>
@@ -151,13 +158,10 @@ export function RealtorsZonaCarousel({
     );
   }
 
-  if (!cur) return null; // cargando o sin zona → nada
-  const premium = nivel === "comuna";
-  const wa = waHref(cur.telefono, cur.nombre, zonaNombre, lang);
-  const meta = [cur.agencia_nombre, cur.anios_experiencia ? `${cur.anios_experiencia} ${lang === "en" ? "yrs" : "años"}` : null].filter(Boolean).join(" · ");
-  const lics = parseLics(cur.licencias);
+  if (filas.length === 0) return null; // cargando o sin zona → nada
 
-  const pulso = premium && !reduce
+  const hayComuna = filas.some((f) => f.nivel === "comuna");
+  const pulso = hayComuna && !reduce
     ? {
         animate: {
           boxShadow: [
@@ -169,7 +173,90 @@ export function RealtorsZonaCarousel({
       }
     : {};
 
-  const expanded = !isMobile || open;
+  // ─── Móvil: UNA tarjeta, filas apiladas (comuna arriba, barrio abajo) ───
+  if (isMobile) {
+    return (
+      <motion.div
+        data-testid="realtors-zona-carousel"
+        data-niveles={filas.map((f) => f.nivel).join(",")}
+        {...pulso}
+        style={{
+          width: cardW, maxWidth: "calc(100vw - 24px)", borderRadius: 14, overflow: "hidden",
+          backdropFilter: "blur(6px)", background: "rgba(255,255,255,0.97)",
+          border: `1px solid ${hayComuna ? ORO_BORDE : K.line}`,
+          ...(pulso.animate ? {} : { boxShadow: SOMBRA }),
+        }}
+      >
+        {filas.map((f, i) => (
+          <div key={f.nivel} style={{ borderTop: i > 0 ? `1px solid ${K.line}` : "none", background: f.secundaria ? K.surface : "transparent" }}>
+            <RealtorFila
+              fila={f}
+              isMobile
+              expanded={abierta === f.nivel}
+              onToggle={() => setAbierta((a) => (a === f.nivel ? null : f.nivel))}
+            />
+          </div>
+        ))}
+      </motion.div>
+    );
+  }
+
+  // ─── Escritorio: comuna completa; barrio secundario = fila compacta expandible ───
+  return (
+    <div data-testid="realtors-zona-carousel" data-niveles={filas.map((f) => f.nivel).join(",")} style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
+      {filas.map((f) => (
+        <motion.div
+          key={f.nivel}
+          {...(f.nivel === "comuna" ? pulso : {})}
+          style={{
+            width: f.secundaria ? cardW - 18 : cardW, maxWidth: "calc(100vw - 24px)", borderRadius: f.secundaria ? 12 : 16,
+            backdropFilter: "blur(6px)", background: f.secundaria ? "rgba(250,248,243,0.96)" : "rgba(255,255,255,0.97)",
+            border: `1px solid ${f.nivel === "comuna" ? ORO_BORDE : K.line}`,
+            ...(f.nivel === "comuna" && pulso.animate ? {} : { boxShadow: f.secundaria ? "0 4px 12px rgba(20,32,29,0.10)" : SOMBRA }),
+          }}
+        >
+          <RealtorFila
+            fila={f}
+            isMobile={false}
+            expanded={!f.secundaria || abierta === f.nivel}
+            onToggle={() => setAbierta((a) => (a === f.nivel ? null : f.nivel))}
+          />
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+/** Etiqueta de nivel: siempre visible (colapsada o no) para no perder el contexto. */
+function NivelChip({ nivel, lang, compact }: { nivel: Nivel; lang: string; compact?: boolean }) {
+  const comuna = nivel === "comuna";
+  return (
+    <span style={{
+      flexShrink: 0, fontFamily: K.manrope, fontSize: compact ? 8.5 : 9.5, fontWeight: 800, letterSpacing: ".07em", textTransform: "uppercase",
+      color: comuna ? ORO : K.tealDeep, background: comuna ? ORO_CHIP : K.tealLight,
+      border: `1px solid ${comuna ? ORO_BORDE : "transparent"}`, borderRadius: 999, padding: compact ? "1px 6px" : "3px 8px", lineHeight: 1.4,
+    }}>
+      {comuna ? "★ " : ""}{comuna ? (lang === "en" ? "District" : "Comuna") : (lang === "en" ? "Neighborhood" : "Barrio")}
+    </span>
+  );
+}
+
+/** Un realtor de un nivel. Colapsada (móvil): foto + nombre + chip de nivel·zona +
+ *  WhatsApp + ⌄. Expandida: detalle con sellos y 2 CTAs. */
+function RealtorFila({ fila, isMobile, expanded, onToggle }: { fila: Fila; isMobile: boolean; expanded: boolean; onToggle: () => void }) {
+  const { lang } = useLang();
+  const { realtor: cur, nivel, zonaNombre } = fila;
+  const premium = nivel === "comuna";
+  const wa = waHref(cur.telefono, cur.nombre, zonaNombre, lang);
+  const meta = [cur.agencia_nombre, cur.anios_experiencia ? `${cur.anios_experiencia} ${lang === "en" ? "yrs" : "años"}` : null].filter(Boolean).join(" · ");
+  const lics = parseLics(cur.licencias);
+
+  // Impresión: registra el realtor que se muestra (exposición = valor del cupo pago).
+  useEffect(() => {
+    track("realtor_zona_impresion", { entity_type: "agent", entity_id: cur.id, metadata: { zona_nivel: nivel, zona: zonaNombre } });
+  }, [cur.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const clickTrack = (accion: string) => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion, zona_nivel: nivel } });
 
   const avatar = (size: number) => (
     <span style={{ position: "relative", flexShrink: 0, width: size, height: size }}>
@@ -183,87 +270,59 @@ export function RealtorsZonaCarousel({
     </span>
   );
 
-  const waBtn = wa ? (
-    <a
-      href={wa} target="_blank" rel="noopener noreferrer" data-testid="realtor-contactar"
-      onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "whatsapp", zona_nivel: nivel } })}
-      aria-label="WhatsApp"
-      style={{ flexShrink: 0, display: "grid", placeItems: "center", width: 38, height: 38, borderRadius: 10, background: WA_VERDE, color: "#fff", textDecoration: "none" }}
-    >
-      <WhatsAppIcon />
-    </a>
-  ) : null;
-
-  // ─── Móvil colapsada: una fila (foto + nombre + ★Preferente·zona + WhatsApp + ⌄) ───
+  // ─── Colapsada: una fila de ~52px (secundaria: ~42px, más apagada) ───
   if (!expanded) {
+    const sec = !!fila.secundaria;
     return (
-      <motion.div
-        data-testid="realtors-zona-carousel"
-        data-nivel={nivel ?? ""}
-        {...pulso}
-        style={{
-          width: cardW, maxWidth: "calc(100vw - 24px)", borderRadius: 14, padding: 9,
-          backdropFilter: "blur(6px)", background: "rgba(255,255,255,0.97)",
-          border: `1px solid ${premium ? ORO_BORDE : K.line}`,
-          ...(pulso.animate ? {} : { boxShadow: "0 10px 28px rgba(20,32,29,0.16)" }),
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-          <button
-            onClick={() => setOpen(true)}
-            aria-label={lang === "en" ? "Show agent details" : "Ver detalles del agente"}
-            style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 9, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}
-          >
-            {avatar(40)}
-            <span style={{ minWidth: 0, flex: 1 }}>
-              <span style={{ display: "block", fontFamily: K.serif, fontWeight: 800, fontSize: 14, color: K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {cur.nombre}
-              </span>
-              <span style={{ display: "block", fontFamily: K.manrope, fontSize: 10.5, fontWeight: 700, color: premium ? ORO : K.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {premium ? "★ " : ""}{premium ? (lang === "en" ? "Preferred" : "Preferente") : (lang === "en" ? "Agent" : "Agente")}{zonaNombre ? " · " + zonaNombre : ""}
+      <div data-nivel={nivel} style={{ display: "flex", alignItems: "center", gap: sec ? 7 : 8, padding: sec ? "5px 8px 5px 10px" : "7px 8px 7px 9px" }}>
+        <button
+          onClick={onToggle}
+          aria-expanded={false}
+          aria-label={lang === "en" ? "Show agent details" : "Ver detalles del agente"}
+          style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: sec ? 7 : 8, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}
+        >
+          {avatar(sec ? 26 : 34)}
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: "block", fontFamily: sec ? K.manrope : K.serif, fontWeight: sec ? 700 : 800, fontSize: sec ? 12 : 13.5, color: sec ? K.muted : K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {cur.nombre}
+            </span>
+            <span style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0, marginTop: 1 }}>
+              <NivelChip nivel={nivel} lang={lang} compact />
+              <span style={{ fontFamily: K.manrope, fontSize: sec ? 10 : 10.5, fontWeight: 700, color: K.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {zonaNombre ?? ""}
               </span>
             </span>
-            <ChevronDown size={16} style={{ flexShrink: 0, color: K.muted }} />
-          </button>
-          {waBtn}
-        </div>
-      </motion.div>
+          </span>
+          <ChevronDown size={sec ? 13 : 15} style={{ flexShrink: 0, color: K.muted }} />
+        </button>
+        {wa && (
+          <a
+            href={wa} target="_blank" rel="noopener noreferrer" data-testid="realtor-contactar"
+            onClick={() => clickTrack("whatsapp")}
+            aria-label="WhatsApp"
+            // Secundaria: contorno en vez de verde sólido → no compite con la comuna.
+            style={sec
+              ? { flexShrink: 0, display: "grid", placeItems: "center", width: 30, height: 30, borderRadius: 9, background: "#fff", color: WA_VERDE, border: `1px solid ${K.line}`, textDecoration: "none" }
+              : { flexShrink: 0, display: "grid", placeItems: "center", width: 36, height: 36, borderRadius: 10, background: WA_VERDE, color: "#fff", textDecoration: "none" }}
+          >
+            <WhatsAppIcon />
+          </a>
+        )}
+      </div>
     );
   }
 
   return (
-    <motion.div
-      data-testid="realtors-zona-carousel"
-      data-nivel={nivel ?? ""}
-      {...pulso}
-      style={{
-        width: cardW,
-        maxWidth: "calc(100vw - 24px)",
-        borderRadius: 16,
-        padding: isMobile ? 12 : 13,
-        backdropFilter: "blur(6px)",
-        background: "rgba(255,255,255,0.97)",
-        border: `1px solid ${premium ? ORO_BORDE : K.line}`,
-        ...(pulso.animate ? {} : { boxShadow: "0 10px 28px rgba(20,32,29,0.16)" }),
-      }}
-    >
+    <div data-nivel={nivel} style={{ padding: isMobile ? 12 : 13 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 9, minWidth: 0 }}>
-        {premium ? (
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, minWidth: 0, flex: 1 }}>
-            <span style={{ flexShrink: 0, fontFamily: K.manrope, fontSize: 9.5, fontWeight: 800, letterSpacing: ".08em", textTransform: "uppercase", color: ORO, background: ORO_CHIP, border: `1px solid ${ORO_BORDE}`, borderRadius: 999, padding: "3px 8px" }}>
-              ★ {lang === "en" ? "Preferred" : "Preferente"}
-            </span>
-            <span style={{ fontFamily: K.manrope, fontSize: 11, fontWeight: 700, color: K.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {zonaNombre ?? ""}
-            </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0, flex: 1 }}>
+          <NivelChip nivel={nivel} lang={lang} />
+          <span style={{ fontFamily: K.manrope, fontSize: 11, fontWeight: 700, color: K.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {(premium ? (lang === "en" ? "Preferred · " : "Preferente · ") : "") + (zonaNombre ?? "")}
           </span>
-        ) : (
-          <span style={{ flex: 1, display: "block", fontFamily: K.manrope, fontSize: 10, fontWeight: 800, letterSpacing: ".06em", textTransform: "uppercase", color: K.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {(lang === "en" ? "Agent in " : "Agente en ") + (zonaNombre ?? "")}
-          </span>
-        )}
-        {isMobile && (
-          <button onClick={() => setOpen(false)} aria-label={lang === "en" ? "Collapse" : "Colapsar"}
+        </span>
+        {(isMobile || fila.secundaria) && (
+          <button onClick={onToggle} aria-expanded aria-label={lang === "en" ? "Collapse" : "Colapsar"}
             style={{ flexShrink: 0, display: "grid", placeItems: "center", width: 26, height: 26, borderRadius: 8, border: "none", background: "transparent", color: K.muted, cursor: "pointer" }}>
             <ChevronUp size={16} />
           </button>
@@ -272,18 +331,10 @@ export function RealtorsZonaCarousel({
 
       <a
         href={`/agentes/${cur.id}`}
-        onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "perfil", zona_nivel: nivel } })}
+        onClick={() => clickTrack("perfil")}
         style={{ display: "flex", alignItems: "center", gap: 11, textDecoration: "none" }}
       >
-        <span style={{ position: "relative", flexShrink: 0, width: 48, height: 48 }}>
-          {cur.foto_url ? (
-            <img src={cur.foto_url} alt={cur.nombre} style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }} />
-          ) : (
-            <span style={{ width: 48, height: 48, borderRadius: "50%", background: premium ? ORO_CHIP : K.tealLight, color: premium ? ORO : K.tealDeep, display: "grid", placeItems: "center", fontFamily: K.manrope, fontWeight: 800, fontSize: 16, boxShadow: premium ? `0 0 0 2px ${ORO_RING}` : "none" }}>
-              {iniciales(cur.nombre)}
-            </span>
-          )}
-        </span>
+        {avatar(48)}
         <div style={{ minWidth: 0, flex: 1 }}>
           <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 15.5, color: K.ink, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {cur.nombre}
@@ -321,7 +372,7 @@ export function RealtorsZonaCarousel({
           <a
             href={wa} target="_blank" rel="noopener noreferrer"
             data-testid="realtor-contactar"
-            onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "whatsapp", zona_nivel: nivel } })}
+            onClick={() => clickTrack("whatsapp")}
             style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "9px 10px", borderRadius: 10, textDecoration: "none", fontFamily: K.manrope, fontWeight: 800, fontSize: 12.5, background: WA_VERDE, color: "#fff" }}
           >
             <WhatsAppIcon /> WhatsApp
@@ -330,12 +381,12 @@ export function RealtorsZonaCarousel({
         <a
           href={`/agentes/${cur.id}`}
           data-testid="realtor-perfil"
-          onClick={() => track("realtor_zona_click", { entity_type: "agent", entity_id: cur.id, metadata: { accion: "perfil", zona_nivel: nivel } })}
+          onClick={() => clickTrack("perfil")}
           style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "9px 10px", borderRadius: 10, textDecoration: "none", fontFamily: K.manrope, fontWeight: 800, fontSize: 12.5, background: K.ink, color: "#fff" }}
         >
           {lang === "en" ? "View profile" : "Ver perfil"}
         </a>
       </div>
-    </motion.div>
+    </div>
   );
 }

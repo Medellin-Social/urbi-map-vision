@@ -40,7 +40,7 @@ import { copyText } from "@/lib/clipboard";
 import type { ApiListingDetail, ApiListingAgente, ApiListingAgentes, ApiListingDirecto, ApiListingRepresentante, SimilarListing, ListingCaracteristicas } from "@/lib/adapters";
 import { toEmbedSrc } from "@/lib/embed";
 import { PhotoGallery } from "@/components/PhotoGallery";
-import { useComparadorStore } from "@/hooks/useComparadorStore";
+import { useComparadorStore, MAX_COMPARADOR } from "@/hooks/useComparadorStore";
 import { usePriceFormat } from "@/hooks/usePriceFormat";
 import { OriginalListingLink } from "@/components/OriginalListingLink";
 import { formatDate } from "@/lib/format";
@@ -2067,8 +2067,8 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         onClick={() => {
           const inComp = isInComparador(listing.id);
           if (inComp) { removeListing(listing.id); toast.success("Quitado del comparador"); }
-          else if (canAddToComparador) { addListing(listing as any); toast.success("Agregado al comparador"); }
-          else { toast.info("Máximo 5 inmuebles en el comparador"); }
+          else if (canAddToComparador) { addListing(listing); toast.success("Agregado al comparador"); }
+          else { toast.info(`Máximo ${MAX_COMPARADOR} inmuebles en el comparador`); }
         }}
         title={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}
         aria-label={isInComparador(listing.id) ? "Quitar del comparador" : "Agregar a comparación"}

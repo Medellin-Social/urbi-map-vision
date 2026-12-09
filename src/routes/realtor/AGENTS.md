@@ -99,5 +99,26 @@ Notas de implementación:
   dejarlo como recap. Los gauges aún son el grueso de Resultados — ok para una
   vista periódica.
 
+### Móvil (dic 2026)
+
+- **Secciones en barra inferior fija** (ícono + nombre corto + contador de Bandeja),
+  no arriba: las 2 barras superiores se comían media pantalla y dejaban
+  "Resultados"/"Cuenta" fuera de vista. Navbar global en modo `compact` (sin masthead).
+- **Bandeja en celular:** sin las 4 tarjetas KPI (repetían los contadores de las
+  pestañas). En su lugar UNA línea urgente accionable ("3 visitas llevan mucho sin
+  respuesta → Responder"), lo más grave primero. Escritorio conserva los KPIs.
+- Encabezados sin bajada en celular; pestañas internas a ancho completo (≥44px).
+- **Comparador en celular = la MISMA tabla de escritorio**, compactada con clases
+  `sm:` (columna de nombres fija más angosta, columnas/fotos más chicas). Se probó
+  una vista de "tarjetas por dato" y se descartó: el usuario prefiere la tabla.
+- **"Cualquier listing" = el MAPA es el camino principal** (decidido): "Elegir en
+  el mapa" → `/map?comparar=1` → paso guiado (venta/arriendo + barrio,
+  `CompararSetup`) → lista con "+ Comparar" principal en cada tarjeta → bandeja
+  "Modo comparar" → "Comparar (n)" vuelve al dashboard con la comparación.
+  Alternativa secundaria: "O buscar en una lista aquí" (mismo flujo sin salir).
+  Todo usa el mismo store global (mapa, drawer, lista).
+- Barra inferior: blanca, píldora verde suave en el activo (`MNAV` en dashboard.tsx),
+  pestañas internas como control segmentado en celular.
+
 > Cuando cambie el orden o la info de valor, actualizar este bloque — es el
 > estado de la discusión, no sólo principios abstractos.

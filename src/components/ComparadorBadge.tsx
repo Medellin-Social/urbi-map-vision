@@ -137,7 +137,10 @@ function Thumb({ listing }: { listing: ApiListing }) {
 
 // ─── Badge flotante principal ─────────────────────────────────────────────────
 
-export function ComparadorBadge() {
+/** `guided`: modo comparar (llegó al mapa desde el comparador del dashboard). Se ve
+ *  aunque esté vacía (con la instrucción), sin modales de onboarding, y «Comparar»
+ *  regresa al comparador del dashboard en vez de la página /comparador. */
+export function ComparadorBadge({ guided = false, onSalir }: { guided?: boolean; onSalir?: () => void } = {}) {
   const isAgente = useIsAgente();
   const navigate = useNavigate();
   const { listings, clearAll } = useComparadorStore();
@@ -148,6 +151,7 @@ export function ComparadorBadge() {
 
   // Show first-time onboarding when user first adds a listing
   useEffect(() => {
+    if (guided) { setPrevCount(listings.length); return; } // el paso guiado ya explicó
     if (listings.length === 1 && prevCount === 0) {
       const explained = localStorage.getItem(LS_EXPLAINED);
       if (!explained) setShowOnboarding(true);
@@ -160,11 +164,65 @@ export function ComparadorBadge() {
     setPrevCount(listings.length);
   }, [listings.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!isAgente || listings.length === 0) return null;
+  if (!isAgente || (listings.length === 0 && !guided)) return null;
 
   function goToComparador() {
+    if (guided) {
+      // De vuelta al comparador del dashboard: abre en "Por listing › Cualquier listing"
+      // con la comparación lista (lee el mismo store).
+      navigate({ to: "/realtor/dashboard", search: { section: "herramientas", tab: "comparador" } as any });
+      return;
+    }
     const ids = listings.map((l) => l.id).join(",");
     navigate({ to: "/comparador", search: { listings: ids } as any });
+  }
+
+  if (guided) {
+    const n = listings.length;
+    return (
+      <div
+        data-testid="comparar-bandeja-mapa"
+        className="fixed left-1/2 z-30 w-[calc(100vw-24px)] max-w-md -translate-x-1/2 rounded-2xl p-3 shadow-2xl"
+        style={{ bottom: "calc(16px + env(safe-area-inset-bottom))", background: "#111418", border: "0.5px solid rgba(255,255,255,0.12)" }}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em]" style={{ color: "#6FD39C" }}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: "#6FD39C" }} /> Modo comparar
+          </span>
+          {onSalir && (
+            <button onClick={onSalir} className="min-h-[32px] rounded-lg px-2 text-[12px] font-medium text-white/60 hover:text-white/90">
+              Salir
+            </button>
+          )}
+        </div>
+        {n === 0 ? (
+          <p className="mt-1.5 text-[13.5px] leading-snug text-white/85">
+            Toca <strong className="text-white">+</strong> en los inmuebles de la lista o del mapa para agregarlos.
+          </p>
+        ) : (
+          <div className="mt-2 flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+              {listings.map((l) => <Thumb key={l.id} listing={l} />)}
+            </div>
+            <button
+              onClick={goToComparador}
+              disabled={n < 2}
+              data-testid="comparar-bandeja-ir"
+              className="min-h-[44px] shrink-0 rounded-xl px-4 text-[14px] font-bold text-white transition disabled:opacity-60"
+              style={{ background: "#0F8A4F" }}
+            >
+              {n < 2 ? `Agrega ${2 - n} más` : `Comparar (${n}) →`}
+            </button>
+          </div>
+        )}
+        {n > 0 && (
+          <div className="mt-1.5 flex items-center justify-between text-[10.5px] text-white/55">
+            <span>{n}/{MAX_COMPARADOR} seleccionados</span>
+            <button onClick={clearAll} className="min-h-[28px] px-1 hover:text-white/85">Vaciar</button>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
