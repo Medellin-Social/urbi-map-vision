@@ -1,6 +1,10 @@
-import { useState, useEffect, useRef, Fragment } from "react";
+import { useState, useEffect, useRef, useMemo, Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useBarriosComunas, useBarriosPorComuna, useComparar } from "@/hooks/useBarrios";
+import { useBarriosComunas, useBarriosPorComuna, useComparar, useBarriosRaw, useListings } from "@/hooks/useBarrios";
+import { barrioToOption, type ApiListing, type BarrioOption } from "@/lib/adapters";
+import { localMatches } from "@/lib/barrioSearch";
+import { Link } from "@tanstack/react-router";
+import { track } from "@/lib/tracking";
 import { useMisListings, useCrearVista } from "@/hooks/useRealtorDashboard";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
 import { apiFetch } from "@/lib/apiClient";
@@ -39,19 +43,22 @@ const GRUPOS: { id: "negocio" | "zona"; label: string }[] = [
 // Comparación por barrio en la MISMA tabla que "Por listing" (reusa TableRow /
 // SectionHeader de comparador.tsx): columna de métrica fija a la izquierda, una
 // columna por barrio, resaltado de "mejor valor". Filas = métricas de barrio.
+// Misma tabla en celular y escritorio (decisión: se ve mejor que tarjetas por dato);
+// en celular se compacta con clases sm: igual que ComparisonTable.
 function BarrioComparisonTable({ sel, comp }: {
   sel: { id: number; nombre: string }[];
   comp: Neighborhood[];
 }) {
   const n = sel.length;
   const nFor = (id: number) => comp.find((x) => x.id === id) ?? null;
+
   return (
     <div className="rounded-2xl" style={{ border: "1px solid #E7E2D6", background: "#FFFFFF", boxShadow: "0 18px 40px -16px rgba(17,20,24,.28), 0 3px 10px rgba(17,20,24,.06)" }}>
       <div className="overflow-x-auto rounded-2xl">
-        <table className="w-full min-w-[520px] text-sm" style={{ background: "#FFFFFF" }}>
+        <table className="w-full text-sm sm:min-w-[520px]" style={{ background: "#FFFFFF" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid #EFEADF" }}>
-              <th className="sticky left-0 z-[2] py-3 pl-4 pr-4 text-left align-middle" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF", minWidth: 150 }}>
+              <th className="sticky left-0 z-[2] min-w-[104px] py-3 pl-3 pr-2 text-left align-middle sm:min-w-[150px] sm:pl-4 sm:pr-4" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}>
                 <div className="text-[13px] font-bold" style={{ color: "#111418" }}>Comparativa</div>
                 <div className="mt-0.5 text-[11px]" style={{ color: "#6E726E" }}>{n} barrio{n !== 1 ? "s" : ""}</div>
                 <div className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: "#0A5C36" }}>
@@ -59,7 +66,7 @@ function BarrioComparisonTable({ sel, comp }: {
                 </div>
               </th>
               {sel.map((s, i) => (
-                <th key={s.id} className="px-3 pb-3 pt-3 text-left align-top font-normal" style={{ width: 160 }}>
+                <th key={s.id} className="w-[120px] px-2 pb-3 pt-3 text-left align-top font-normal sm:w-[160px] sm:px-3">
                   <div className="flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: C.cat[i % C.cat.length] }} />
                     <span className="truncate text-[12.5px] font-bold" style={{ color: "#111418" }} title={s.nombre}>{s.nombre}</span>
@@ -89,10 +96,10 @@ function Pills<T extends string>({ value, onChange, items }: {
   value: T; onChange: (v: T) => void; items: readonly (readonly [T, string])[];
 }) {
   return (
-    <div className="inline-flex gap-1 rounded-xl p-1 self-start" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
+    <div className="flex w-full gap-1 rounded-xl p-1 sm:inline-flex sm:w-auto sm:self-start" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
       {items.map(([id, label]) => (
         <button key={id} onClick={() => onChange(id)}
-          className="rounded-lg px-6 py-2 text-[13px] font-semibold transition"
+          className="min-h-[40px] flex-1 rounded-lg px-3 py-2 text-[13px] font-semibold transition sm:flex-none sm:px-6"
           style={value === id ? { background: C.brand, color: "#fff", boxShadow: "0 3px 10px -2px rgba(15,138,79,.35)" } : { color: C.sub }}>
           {label}
         </button>
@@ -288,7 +295,203 @@ function ListingCompare() {
         <Pills value={fuente} onChange={setFuente}
           items={[["mios", "Mis listings"], ["cualquiera", "Cualquier listing"]] as const} />
       </div>
-      {fuente === "mios" ? <MisListingsCompare /> : <TabInmuebles />}
+      {fuente === "mios" ? <MisListingsCompare /> : <CualquierListingCompare />}
+    </div>
+  );
+}
+
+// ── "Cualquier listing": elegir AQUÍ (sin mandar al mapa) ──────────────────────
+// Antes el vacío decía "Ir al mapa →" y el realtor perdía el hilo. Ahora: busca un
+// barrio → tarjetas con "+ Comparar" → se acumulan en una bandeja fija abajo →
+// "Comparar (n)". Usa el MISMO store global que el mapa/drawer (lo agregado allá
+// aparece acá y viceversa). La tabla (TabInmuebles) re-pide los datos por id.
+
+function CualquierListingCompare() {
+  const { listings: sel, addListing, removeListing, isSelected, canAdd, max } = useComparadorStore();
+  const [vista, setVista] = useState<"elegir" | "comparar">(() => (sel.length >= 2 ? "comparar" : "elegir"));
+  const [barrio, setBarrio] = useState<BarrioOption | null>(null);
+  const [op, setOp] = useState<"venta" | "arriendo">("venta");
+  const [q, setQ] = useState("");
+  const [verLista, setVerLista] = useState(false);
+  const { data: barriosRaw } = useBarriosRaw();
+  const opciones = useMemo(() => (barriosRaw ?? []).map(barrioToOption), [barriosRaw]);
+  const sugerencias = q.trim().length >= 2 ? localMatches(opciones, q, 6) : [];
+  const { data: resp, isFetching } = useListings(barrio?.id ?? null, 30, 0, op);
+  const resultados = resp?.listings ?? [];
+
+  // Con <2 no hay qué comparar → de vuelta a elegir (p.ej. tras quitar uno).
+  useEffect(() => { if (sel.length < 2 && vista === "comparar") setVista("elegir"); }, [sel.length, vista]);
+
+  const toggle = (l: ApiListing) => {
+    if (isSelected(l.id)) removeListing(l.id);
+    else if (canAdd) addListing(l);
+  };
+
+  if (vista === "comparar") {
+    return (
+      <div className="flex flex-col gap-3">
+        <button type="button" onClick={() => setVista("elegir")}
+          className="inline-flex min-h-[44px] items-center justify-center gap-1.5 self-start rounded-xl px-4 text-[13px] font-semibold"
+          style={{ background: C.card, color: C.brand, border: `1px solid ${C.line}` }}>
+          + Agregar más inmuebles
+        </button>
+        <TabInmuebles />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4 pb-24 sm:pb-0">
+      {/* Camino principal: el MAPA, con paso guiado al llegar (?comparar=1). */}
+      <Link
+        to="/map"
+        search={{ comparar: 1 } as never}
+        data-testid="comp-ir-mapa"
+        onClick={() => track("comparar_ir_mapa", { metadata: { seleccionados: sel.length } })}
+        className="flex items-center gap-3 rounded-2xl p-4 text-left transition active:scale-[0.99]"
+        style={{ background: C.brand, color: "#fff", boxShadow: "0 10px 24px -12px rgba(15,138,79,.7)" }}
+      >
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[20px]" style={{ background: "rgba(255,255,255,.18)" }} aria-hidden>🗺️</span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-bold">Elegir en el mapa</span>
+          <span className="block text-[12.5px] leading-snug text-white/85">Te preguntamos venta o arriendo y el barrio, y te dejamos ahí con «+ Comparar» en cada inmueble.</span>
+        </span>
+        <span className="shrink-0 text-[18px]" aria-hidden>→</span>
+      </Link>
+
+      {/* Alternativa: buscar en una lista aquí mismo. */}
+      {!verLista && !barrio ? (
+        <button type="button" onClick={() => setVerLista(true)} data-testid="comp-ver-lista"
+          className="flex min-h-[52px] items-center justify-between rounded-2xl px-4 text-left"
+          style={{ background: C.card, border: `1px solid ${C.line}`, color: C.ink }}>
+          <span>
+            <span className="block text-[14px] font-semibold">O buscar en una lista aquí</span>
+            <span className="block text-[12px]" style={{ color: C.muted }}>Sin salir del dashboard</span>
+          </span>
+          <span className="text-[16px]" style={{ color: C.muted }} aria-hidden>⌄</span>
+        </button>
+      ) : (
+      <Card title="1. ¿En qué barrio buscas?">
+        <div className="flex flex-col gap-3">
+          {barrio ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
+              <div className="min-w-0">
+                <div className="truncate text-[14px] font-bold" style={{ color: C.ink }}>{barrio.nombre}</div>
+                <div className="truncate text-[11.5px]" style={{ color: C.muted }}>{[barrio.comuna, barrio.municipio].filter(Boolean).join(" · ")}</div>
+              </div>
+              <button type="button" onClick={() => { setBarrio(null); setQ(""); }}
+                className="min-h-[40px] shrink-0 rounded-lg px-3 text-[12.5px] font-semibold" style={{ color: C.brand }}>
+                Cambiar
+              </button>
+            </div>
+          ) : (
+            <div className="relative">
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Escribe un barrio (ej. Laureles)" autoComplete="off"
+                className="w-full rounded-xl border bg-white px-3 py-3 text-[15px] sm:text-[13px]" style={{ borderColor: C.line, color: C.ink }}
+                aria-label="Buscar barrio" data-testid="comp-buscar-barrio" />
+              {sugerencias.length > 0 && (
+                <ul className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl bg-white shadow-lg" style={{ border: `1px solid ${C.line}` }}>
+                  {sugerencias.map((s) => (
+                    <li key={s.id}>
+                      <button type="button" onClick={() => { setBarrio(s); setQ(""); }}
+                        className="flex min-h-[48px] w-full flex-col justify-center px-3 py-2 text-left hover:bg-[#F3F0E8]">
+                        <span className="text-[14px] font-semibold" style={{ color: C.ink }}>{s.label}</span>
+                        <span className="text-[11.5px]" style={{ color: C.muted }}>{[s.comuna, s.municipio].filter(Boolean).join(" · ")}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          <Pills value={op} onChange={setOp} items={[["venta", "Venta"], ["arriendo", "Arriendo"]] as const} />
+        </div>
+      </Card>
+      )}
+
+      {barrio && (
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-baseline justify-between px-1">
+            <span className="text-[13px] font-semibold" style={{ color: C.ink }}>2. Toca «+ Comparar» en los que quieras</span>
+            {!isFetching && <span className="text-[11.5px]" style={{ color: C.muted }}>{resultados.length} inmuebles</span>}
+          </div>
+          {isFetching && resultados.length === 0 && (
+            <div className="py-8 text-center text-[13px]" style={{ color: C.muted }}>Buscando inmuebles…</div>
+          )}
+          {!isFetching && resultados.length === 0 && (
+            <div className="rounded-2xl px-5 py-8 text-center text-[13px]" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.muted }}>
+              No hay inmuebles en {op} en {barrio.nombre}. Prueba {op === "venta" ? "Arriendo" : "Venta"} u otro barrio.
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {resultados.map((l) => (
+              <PickCard key={l.id} l={l} on={isSelected(l.id)} lleno={!canAdd} onToggle={() => toggle(l)} />
+            ))}
+          </div>
+        </div>
+      )}
+
+
+      {/* Bandeja de selección: fija abajo en celular (sobre la barra de secciones). */}
+      {sel.length > 0 && (
+        <div
+          data-testid="comp-bandeja"
+          className="fixed inset-x-3 z-30 rounded-2xl p-2.5 shadow-2xl sm:sticky sm:inset-x-auto sm:bottom-4"
+          style={{ bottom: "calc(74px + env(safe-area-inset-bottom))", background: "#111418" }}
+        >
+          <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+              {sel.map((l) => (
+                <button key={l.id} type="button" onClick={() => removeListing(l.id)} aria-label="Quitar de la comparación"
+                  className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg" style={{ border: "1.5px solid rgba(255,255,255,.3)" }}>
+                  {l.foto_principal
+                    ? <img src={l.foto_principal} alt="" className="h-full w-full object-cover" />
+                    : <span className="grid h-full w-full place-items-center text-[12px]" style={{ background: C.brand }}>🏠</span>}
+                  <span className="absolute right-0 top-0 grid h-4 w-4 place-items-center rounded-bl-md text-[10px] font-bold text-white" style={{ background: "rgba(0,0,0,.55)" }}>×</span>
+                </button>
+              ))}
+            </div>
+            <button type="button" disabled={sel.length < 2} onClick={() => setVista("comparar")} data-testid="comp-comparar"
+              className="min-h-[44px] shrink-0 rounded-xl px-4 text-[14px] font-bold text-white transition disabled:opacity-60"
+              style={{ background: C.brand }}>
+              {sel.length < 2 ? `Agrega ${2 - sel.length} más` : `Comparar (${sel.length})`}
+            </button>
+          </div>
+          <div className="mt-1 px-0.5 text-[10.5px]" style={{ color: "rgba(255,255,255,.6)" }}>
+            {sel.length}/{max} · toca una foto para quitarla
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PickCard({ l, on, lleno, onToggle }: { l: ApiListing; on: boolean; lleno: boolean; onToggle: () => void }) {
+  const datos = [
+    l.habitaciones ? `${l.habitaciones} hab` : null,
+    l.banos ? `${l.banos} baños` : null,
+    l.area_m2 ? `${Math.round(l.area_m2)} m²` : null,
+  ].filter(Boolean).join(" · ");
+  return (
+    <div className="flex gap-3 rounded-2xl p-2.5" data-testid="comp-pick-card"
+      style={{ background: C.card, border: `1.5px solid ${on ? C.brand : C.line}`, boxShadow: on ? "0 6px 16px -8px rgba(15,138,79,.45)" : "none" }}>
+      <div className="h-[84px] w-[96px] shrink-0 overflow-hidden rounded-xl" style={{ background: C.soft }}>
+        {l.foto_principal
+          ? <img src={l.foto_principal} alt="" loading="lazy" className="h-full w-full object-cover" />
+          : <div className="grid h-full w-full place-items-center text-xl">🏠</div>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="truncate text-[15px] font-bold tabular-nums" style={{ color: C.ink }}>
+          {l.precio_cop ? fmtCOP(l.precio_cop) : "Precio a consultar"}{l.tipo_operacion === "arriendo" ? "/mes" : ""}
+        </div>
+        <div className="truncate text-[12px] capitalize" style={{ color: C.sub }}>{l.tipo_inmueble ?? "Inmueble"}{datos ? ` · ${datos}` : ""}</div>
+        <div className="truncate text-[11.5px]" style={{ color: C.muted }}>{l.barrio_display ?? l.barrio_nombre ?? ""}</div>
+        <button type="button" onClick={onToggle} disabled={!on && lleno}
+          className="mt-auto min-h-[40px] rounded-xl px-3 text-[13px] font-bold transition disabled:opacity-50"
+          style={on ? { background: "#E7F4EC", color: "#0A5C36", border: `1px solid ${C.brand}` } : { background: C.brand, color: "#fff" }}>
+          {on ? "✓ Agregado" : lleno ? "Máximo alcanzado" : "+ Comparar"}
+        </button>
+      </div>
     </div>
   );
 }

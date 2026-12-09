@@ -27,6 +27,8 @@ import { ListingMiniPopup } from "@/components/ListingMiniPopup";
 import { ListingPopup } from "@/components/listing-popup/ListingPopup";
 import { ComparadorBadge } from "@/components/ComparadorBadge";
 import { RealtorsZonaCarousel } from "@/components/RealtorsZonaCarousel";
+import { CompararSetup } from "@/components/comparador/CompararSetup";
+import { useComparadorStore } from "@/hooks/useComparadorStore";
 import { MapTourModal } from "@/components/MapTourModal";
 import { useIsMobile, useIsTablet } from "@/hooks/use-mobile";
 import { List, Map as MapIcon, ArrowUpDown } from "@/lib/icons";
@@ -184,8 +186,19 @@ function MapPageInner() {
   const [isDeepLink] = useState(() => {
     if (typeof window === "undefined") return false;
     const p = new URLSearchParams(window.location.search);
-    return !!(p.get("cd_comuna") || p.get("municipio"));
+    return !!(p.get("cd_comuna") || p.get("municipio") || p.get("comparar"));
   });
+  // Modo comparar: el realtor llega desde Herramientas › Comparador › "Elegir en el
+  // mapa" (?comparar=1). "setup" = paso guiado (venta/arriendo + barrio); "activo" =
+  // bandeja guiada abajo + "+ Comparar" principal en las tarjetas. Se lee post-mount
+  // (SSR = cliente → sin hydration mismatch).
+  const [compararMode, setCompararMode] = useState<"off" | "setup" | "activo">("off");
+  useEffect(() => {
+    // TanStack serializa search como JSON (?comparar=1 o ?comparar="1") → aceptar ambos.
+    const v = (new URLSearchParams(window.location.search).get("comparar") ?? "").replace(/"/g, "");
+    if (v === "1" || v === "true") setCompararMode("setup");
+  }, []);
+  const { listings: compListings } = useComparadorStore();
   // Link compartido ?listing=: lo abre un visitante sin segmento guardado → el gate
   // queda "open" (y oculto tras el drawer) → mapa paused → nunca carga los pins.
   // Despausar solo para este caso; NO toca el gate ni los filtros (siguen su default).
@@ -657,6 +670,23 @@ function MapPageInner() {
     flyToListingRef.current?.(opt.lat, opt.lng);
   }
 
+  // Paso guiado del modo comparar → aplica operación + barrio y abre la lista (móvil),
+  // donde cada tarjeta trae "+ Comparar" como botón principal.
+  function handleCompararConfirm(op: "venta" | "arriendo", barrio: BarrioOption) {
+    handleTabChange(op === "venta" ? "buy" : "rent");
+    setSegmentoGate("done");
+    handleBarrioNavigate(barrio);
+    if (isMobile) setMobileView("list");
+    setCompararMode("activo");
+    track("comparar_setup", { barrio_id: barrio.id, metadata: { op, origen: "dashboard" } });
+  }
+  function handleCompararExplorar(op: "venta" | "arriendo") {
+    handleTabChange(op === "venta" ? "buy" : "rent");
+    setSegmentoGate("done");
+    setCompararMode("activo");
+    track("comparar_setup", { metadata: { op, origen: "dashboard", sin_barrio: true } });
+  }
+
   // Called from MLSPanel "← Volver" and Navbar breadcrumb
   function handleBackToZonas() {
     setMapView("zonas");
@@ -891,6 +921,7 @@ function MapPageInner() {
             barrioId={mlsBarrio?.id ?? null}
             cdComuna={mlsBarrio?.cd_comuna ?? zonaComunaCd ?? null}
             zonaNombre={mlsBarrio?.nombre ?? activeComuna ?? activeMunicipio ?? null}
+            comunaNombre={mlsBarrio?.comuna || activeComuna || null}
             isMobile={isMobile}
           />
         </div>
@@ -938,7 +969,15 @@ function MapPageInner() {
       {/* El gate de segmento filtra el MAPA; no debe taparse sobre un inmueble
           abierto (popup/drawer). Si hay uno abierto (p.ej. deep-link /map?listing=),
           su z-120 bloqueaba clics del drawer — el corazón "no se podía activar". */}
-      {segmentoGate === "open" && !listingDetailId && miniPopupData == null && <SegmentGate onChoose={handleChooseSegmento} />}
+      {segmentoGate === "open" && !listingDetailId && miniPopupData == null && compararMode === "off" && <SegmentGate onChoose={handleChooseSegmento} />}
+      {compararMode === "setup" && (
+        <CompararSetup
+          allBarrios={allBarrioOptions}
+          onConfirm={handleCompararConfirm}
+          onExplorar={handleCompararExplorar}
+          onCerrar={() => setCompararMode("activo")}
+        />
+      )}
 
       {/* Ver última búsqueda — al reabrir el mapa en limpio (sin filtros activos),
           ofrece retomar la búsqueda anterior sin auto-aplicarla. */}
@@ -1025,6 +1064,7 @@ function MapPageInner() {
           comunaBarrios={comunaBarriosList}
           onBackToComuna={handleBackToCommune}
           onSelectBarrioInComune={handleSelectBarrioInComune}
+          modoComparar={compararMode === "activo"}
         />
         </Suspense>
         )}
@@ -1033,7 +1073,8 @@ function MapPageInner() {
       {/* Toggle mapa ⟷ lista (solo móvil, en modo listings) — estilo Zillow. En la
           sección de lista, el botón Ordenar va a la DERECHA del botón Mapa. */}
       {isMobile && mapView === "listings" && panelBarrio && (
-        <div className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2" style={{ bottom: 24 }}>
+        // Con la bandeja del comparador visible abajo, el toggle sube para no taparse.
+        <div className="fixed left-1/2 z-30 flex -translate-x-1/2 items-center gap-2" style={{ bottom: !isAgente ? 24 : compararMode === "activo" ? (compListings.length > 0 ? 184 : 132) : compListings.length > 0 ? 128 : 24 }}>
           <button
             onClick={() => setMobileView((v) => { const to = v === "map" ? "list" : "map"; track('mobile_toggle_map_list', { metadata: { to } }); return to; })}
             data-tour="mobile-toggle-view"
@@ -1101,8 +1142,8 @@ function MapPageInner() {
         </Suspense>
       )}
 
-      {/* Comparador floating badge */}
-      <ComparadorBadge />
+      {/* Comparador floating badge (modo comparar: bandeja guiada → vuelve al dashboard) */}
+      <ComparadorBadge guided={compararMode === "activo"} onSalir={() => setCompararMode("off")} />
 
       <MapTourModal
         isMobile={isMobile}

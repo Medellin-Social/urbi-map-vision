@@ -52,10 +52,11 @@ export function Pill({ tone = "neutral", dot, children, title, testId }: {
 // Encabezado de sección: título grande + bajada + acciones a la derecha.
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
       <div className="min-w-0">
-        <h1 className="text-[22px] font-bold tracking-tight" style={{ color: C.ink }}>{title}</h1>
-        {subtitle && <p className="mt-1 max-w-2xl text-[13.5px] leading-relaxed" style={{ color: C.sub }}>{subtitle}</p>}
+        <h1 className="text-[20px] font-bold tracking-tight sm:text-[22px]" style={{ color: C.ink }}>{title}</h1>
+        {/* Celular: sin bajada — el realtor no lee párrafos parado en la calle. */}
+        {subtitle && <p className="mt-1 hidden max-w-2xl text-[13.5px] leading-relaxed sm:block" style={{ color: C.sub }}>{subtitle}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -71,10 +72,10 @@ export function KpiCard({ icon, label, value, hint, tone = "neutral", active, on
     <>
       <div className="flex items-start justify-between gap-2">
         <span className="text-[12px] font-semibold leading-tight" style={{ color: C.sub }}>{label}</span>
-        <IconChip icon={icon} tone={tone} size={32} />
+        <span className="hidden sm:block"><IconChip icon={icon} tone={tone} size={32} /></span>
       </div>
-      <div className="mt-1 text-[28px] font-bold leading-none tabular-nums tracking-tight" style={{ color: C.ink }}>{value}</div>
-      {hint && <div className="mt-1.5 text-[11.5px] leading-snug" style={{ color: C.muted }}>{hint}</div>}
+      <div className="mt-1 text-[22px] font-bold leading-none tabular-nums tracking-tight sm:text-[28px]" style={{ color: C.ink }}>{value}</div>
+      {hint && <div className="mt-1 text-[11px] leading-snug sm:mt-1.5 sm:text-[11.5px]" style={{ color: C.muted }}>{hint}</div>}
     </>
   );
   const style = {
@@ -82,7 +83,7 @@ export function KpiCard({ icon, label, value, hint, tone = "neutral", active, on
     border: `1px solid ${active ? t.solid : C.line}`,
     boxShadow: active ? `0 0 0 3px ${t.bg}` : "0 1px 2px rgba(17,20,24,0.04)",
   };
-  const cls = "relative flex flex-col overflow-hidden rounded-2xl p-4 text-left transition";
+  const cls = "relative flex flex-col overflow-hidden rounded-2xl p-3 text-left transition sm:p-4";
   return onClick ? (
     <button
       type="button"
@@ -100,7 +101,7 @@ export function KpiCard({ icon, label, value, hint, tone = "neutral", active, on
 
 export function KpiGrid({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 | 5 }) {
   const lg = cols === 5 ? "lg:grid-cols-5" : cols === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4";
-  return <div className={`mb-6 grid grid-cols-2 gap-3 ${lg}`}>{children}</div>;
+  return <div className={`mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-3 ${lg}`}>{children}</div>;
 }
 
 // Panel: tarjeta con encabezado (ícono + título + conteo + acción) y cuerpo.

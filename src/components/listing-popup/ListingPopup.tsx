@@ -2,7 +2,10 @@ import { tipoInmuebleLabel } from "@/lib/tipoInmueble";
 import { Name } from "@/lib/i18n";
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Bath, Bed, Building2, Heart, MapPin, Maximize2, Share2 } from "@/lib/icons";
+import { Bath, Bed, Building2, Calculator, Check, Heart, MapPin, Maximize2, Plus, Share2 } from "@/lib/icons";
+import { useNavigate } from "@tanstack/react-router";
+import { useIsAgente } from "@/components/LockedField";
+import { useComparadorStore, MAX_COMPARADOR } from "@/hooks/useComparadorStore";
 import { toast } from "sonner";
 import { apiFetch, getToken } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
@@ -44,6 +47,10 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
   const { formatPrice, formatSecondary, formatPricePerArea, unit, lang } = usePriceFormat();
   const { isFav, toggle } = useFavoritosListings();
   const favK = favKey(listing);
+  const isRealtor = useIsAgente();
+  const navigate = useNavigate();
+  const { addListing, removeListing, isSelected, canAdd } = useComparadorStore();
+  const enComparador = isSelected(listing.id);
 
   const handleShare = async () => {
     const shareUrl = `${window.location.origin}/map?listing=${listing.id}`;
@@ -340,6 +347,43 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
               en Popup2 (drawer). Popup1 = resumen mínimo: precio + specs + ubicación.
               El CTA se eliminó: un click en todo el popup abre el detalle (drawer). */}
         </div>
+
+        {/* Realtor: Comparar + Simular desde el PRIMER popup (antes había que abrir la
+            ficha completa). Pie fijo → siempre visible aunque el cuerpo scrollee. Los
+            botones no abren el detalle (stopPropagation). */}
+        {isRealtor && (
+          <div className="flex shrink-0 gap-2 border-t p-2.5" style={{ borderColor: "#E5E0D5", background: "#FFFFFF", paddingBottom: isMobile ? "calc(10px + env(safe-area-inset-bottom))" : undefined }}
+            onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              data-testid="popup-comparar"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (enComparador) { removeListing(listing.id); toast.success(lang === "en" ? "Removed from comparison" : "Quitado del comparador"); }
+                else if (canAdd) { addListing(listing); toast.success(lang === "en" ? "Added to comparison" : "Agregado al comparador"); }
+                else toast.info(`Máximo ${MAX_COMPARADOR} inmuebles en el comparador`);
+              }}
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl text-[13.5px] font-bold transition active:scale-[0.98]"
+              style={enComparador
+                ? { background: "#E7F4EC", color: "#0A5C36", border: "1px solid #0F8A4F" }
+                : { background: "#0F8A4F", color: "#FFFFFF" }}
+            >
+              {enComparador ? <><Check className="h-4 w-4" /> En comparación</> : <><Plus className="h-4 w-4" /> Comparar</>}
+            </button>
+            <button
+              type="button"
+              data-testid="popup-simular"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate({ to: "/simulador", search: { barrio: listing.barrio_id ?? undefined, precio: precioCop ?? undefined } as never });
+              }}
+              className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl text-[13.5px] font-bold transition active:scale-[0.98]"
+              style={{ background: "#FFFFFF", color: "#0A5C36", border: "1px solid #0F8A4F" }}
+            >
+              <Calculator className="h-4 w-4" /> Simular
+            </button>
+          </div>
+        )}
       </div>
     </>
   );

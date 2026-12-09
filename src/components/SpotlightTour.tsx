@@ -10,6 +10,19 @@ import { useTourTooltipStyle } from "@/lib/tourTooltipPosition";
 const PAD = 8; // padding del anillo del spotlight alrededor del rect objetivo
 const FIND_TIMEOUT_MS = 2500;
 
+/** Primer elemento VISIBLE que coincide. Un selector puede existir dos veces (p.ej.
+ *  la sección en la barra superior de escritorio y en la barra inferior del celular,
+ *  una de las dos oculta): querySelector devolvía el oculto (rect 0×0) y el spotlight
+ *  quedaba en la esquina. */
+function findVisible(sel: string): HTMLElement | null {
+  const all = document.querySelectorAll<HTMLElement>(sel);
+  for (const el of all) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return el;
+  }
+  return null;
+}
+
 export type LocStr = { es: string; en: string };
 // selector      = elemento que ilumina el spotlight.
 // clickSelector = elemento que el tour clickea al entrar (p.ej. una sub-pestaña,
@@ -78,13 +91,13 @@ export function SpotlightTour({
       if (cancelled) return;
       // 1) Clic (una vez) para cambiar el contenido debajo.
       if (!clicked) {
-        const c = document.querySelector(clickSel!);
-        if (c) { (c as HTMLElement).click(); clicked = true; }
+        const c = findVisible(clickSel!);
+        if (c) { c.click(); clicked = true; }
       }
       // 2) Ilumina el objetivo, ya con el contenido correcto montado.
       if (clicked) {
         if (!spotSel) { setRect(null); return; }
-        const el = document.querySelector(spotSel);
+        const el = findVisible(spotSel);
         if (el) {
           if (!scrolled) { el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }); scrolled = true; }
           setRect(el.getBoundingClientRect());

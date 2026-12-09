@@ -1279,6 +1279,7 @@ export const PHRASES: Array<[string, string]> = [
   ["Agregado al comparador", "Added to comparator"],
   ["Quitar del comparador", "Remove from comparator"],
   ["Agregar a comparación", "Add to comparison"],
+  ["Agregado a la comparación", "Added to comparison"],
   ["Simular esta propiedad →", "Simulate this property →"],
   ["Alerta de precio", "Price alert"],
   ["Crear alerta →", "Create alert →"],

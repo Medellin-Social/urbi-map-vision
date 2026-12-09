@@ -4,6 +4,7 @@ Fuente única de verdad delegada:
 - zona:      zona_service.resolver_zona()          (ST_Contains raw.barrios)
 - vigencia:  sponsorship_service.patrocinadores_vigentes()  (activa + fechas,
              ORDER BY fecha_inicio ASC → [0] es el más antiguo)
+- reparto:   reparto_zona — comuna vs barrio por turnos 2:1 (comuna primero)
 - filtro agente: agent_service.ESTADOS_ASIGNABLES  ('activo')
 
 NO reimplementar filtros de fecha ni ST_Contains aquí. Todo cambio de estado del
@@ -16,6 +17,9 @@ import os
 from typing import Any, Dict, Optional
 
 from api.services.agent_service import ESTADOS_ASIGNABLES
+from api.services.reparto_zona import (
+    CLAVE_PATROCINIO, avanzar_turno, comuna_de_barrio, nivel_del_turno, siguiente_preferido,
+)
 from api.services.sponsorship_service import patrocinadores_vigentes, zona_cubierta
 from api.services.zona_service import resolver_zona
 from api.utils.pii import mask_email
@@ -25,6 +29,11 @@ logger = logging.getLogger(__name__)
 
 class AsignadorError(ValueError):
     """Error de dominio en la asignación."""
+
+
+class _ClaimPerdido(Exception):
+    """Otro proceso movió el intake mientras asignábamos: revierte la transacción
+    (y con ella el avance de turnos) en vez de commitear un turno quemado."""
 
 
 # Horas que un intake puede quedarse en 'asignado' sin que el realtor lo acepte
@@ -158,49 +167,71 @@ async def asignar_intake(intake: Any, pool: Any) -> Dict[str, Any]:
         zona = await resolver_zona(intake.geom, pool)
         barrio_id = zona["barrio_id"]
 
-    # 1b. Realtor Preferido (slot activo en la zona): rotación round-robin.
+    # Reparto comuna/barrio: regla única de reparto_zona (2:1 a favor de la comuna,
+    # la comuna toma el primer turno). Antes solo se miraba el BARRIO y la comuna
+    # nunca recibía leads de propietario.
+
+    # 1b. Realtor Preferido (slots activos de la comuna y del barrio).
     try:
-        from api.services.realtor_preferido_service import siguiente_realtor
         async with pool.acquire() as conn:
-            # Transacción: si el intake ya no está 'nuevo' el UPDATE no escribe y el
-            # avance del puntero de rotación se revierte (no se quema el turno).
+            # Transacción REAL: si el intake ya no está 'nuevo', se lanza
+            # _ClaimPerdido → rollback del avance de turnos (no se quema el turno).
             async with conn.transaction():
-                elegido = await siguiente_realtor(conn, "barrio", str(barrio_id))
-                if elegido and not await _reclamar(conn, intake.id, elegido["id"]):
-                    return await _ya_procesado(intake, pool)
-        if elegido:
+                res = await siguiente_preferido(conn, barrio_id)
+                if res and not await _reclamar(conn, intake.id, res[0]["id"]):
+                    raise _ClaimPerdido()
+        if res:
+            elegido, nivel = res
             intake.agent_id = elegido["id"]
             intake.estado = "asignado"
             await _notificar_lead_asignado(elegido["id"], intake.id, pool)
             return {"resultado": "asignado", "estado": "asignado",
-                    "agent_id": elegido["id"], "via": "realtor_preferido"}
+                    "agent_id": elegido["id"], "via": "realtor_preferido", "nivel": nivel}
+    except _ClaimPerdido:
+        return await _ya_procesado(intake, pool)
     except Exception:
         logger.exception("Ruteo por slot falló; sigue a patrocinadores/pool")
 
-    # 2. Patrocinadores vigentes (ordenados por antigüedad; [0] = más antiguo).
-    agencies = await patrocinadores_vigentes("barrio", barrio_id, pool)
-    reparto = len(agencies) > 1  # informativo; TODO reparto: round-robin/tier/carga
+    # 2. Patrocinadores vigentes de la COMUNA y del BARRIO (cada lista ordenada por
+    #    antigüedad). Solo cuentan agencies con owner activo (ESTADOS_ASIGNABLES).
+    async with pool.acquire() as conn:
+        cd_comuna = await comuna_de_barrio(conn, barrio_id)
+    candidatos: dict[str, list[tuple[str, str]]] = {"comuna": [], "barrio": []}
+    for nivel, codigo in (("comuna", cd_comuna), ("barrio", barrio_id)):
+        if codigo is None:
+            continue
+        for agency_id in await patrocinadores_vigentes(nivel, codigo, pool):
+            owner_agent = await _owner_activo_de_agency(agency_id, pool)
+            if owner_agent:
+                candidatos[nivel].append((agency_id, owner_agent))
+            else:
+                # Agency paga por la zona pero su owner no es asignable → cuesta plata.
+                # NO silencioso: dejar rastro para operaciones.
+                logger.warning(
+                    "Sponsorship saltado: agency %s patrocina %s %s pero no tiene "
+                    "owner activo (ESTADOS_ASIGNABLES=%s). Lead pasa a siguiente/pool.",
+                    agency_id, nivel, codigo, sorted(ESTADOS_ASIGNABLES),
+                )
 
-    # 3. Primera agency (por antigüedad) con owner activo gana. ESTADOS_ASIGNABLES
-    #    filtra también la asignación directa, no solo el pool.
-    for agency_id in agencies:
-        owner_agent = await _owner_activo_de_agency(agency_id, pool)
-        if owner_agent:
+    # 3. Turno comuna/barrio (2:1) → dentro del nivel, el más antiguo con owner activo.
+    hay_c, hay_b = bool(candidatos["comuna"]), bool(candidatos["barrio"])
+    if hay_c or hay_b:
+        try:
             async with pool.acquire() as conn:
-                if not await _reclamar(conn, intake.id, owner_agent):
-                    return await _ya_procesado(intake, pool)
-            intake.agent_id = owner_agent
-            intake.estado = "asignado"
-            await _notificar_lead_asignado(owner_agent, intake.id, pool)
-            return {"resultado": "asignado", "estado": "asignado",
-                    "agent_id": owner_agent, "agency_id": agency_id, "reparto": reparto}
-        # Agency paga por la zona pero su owner no es asignable → cuesta plata.
-        # NO silencioso: dejar rastro para operaciones.
-        logger.warning(
-            "Sponsorship saltado: agency %s patrocina barrio %s pero no tiene "
-            "owner activo (ESTADOS_ASIGNABLES=%s). Lead pasa a siguiente/pool.",
-            agency_id, barrio_id, sorted(ESTADOS_ASIGNABLES),
-        )
+                async with conn.transaction():  # turno + claim juntos (sin turnos quemados)
+                    turno = await avanzar_turno(conn, CLAVE_PATROCINIO, barrio_id) if (hay_c and hay_b) else 0
+                    nivel = nivel_del_turno(turno, hay_c, hay_b)
+                    agency_id, owner_agent = candidatos[nivel][0]
+                    if not await _reclamar(conn, intake.id, owner_agent):
+                        raise _ClaimPerdido()
+        except _ClaimPerdido:
+            return await _ya_procesado(intake, pool)
+        intake.agent_id = owner_agent
+        intake.estado = "asignado"
+        await _notificar_lead_asignado(owner_agent, intake.id, pool)
+        return {"resultado": "asignado", "estado": "asignado", "agent_id": owner_agent,
+                "agency_id": agency_id, "nivel": nivel,
+                "reparto": len(candidatos["comuna"]) + len(candidatos["barrio"]) > 1}
 
     # 0 patrocinadores, o ninguno con owner activo → pool.
     async with pool.acquire() as conn:

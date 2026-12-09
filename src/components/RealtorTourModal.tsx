@@ -22,13 +22,15 @@ const STEPS: TourStep[] = [
       en: "Your day starts here. Organized by who's looking for you, in three tabs: Owners, Visits and Interested. The red number in the menu is what's awaiting your reply.",
     },
     section: "bandeja",
-    selector: "#tab-bandeja",
+    selector: '[data-nav="bandeja"]',
   },
   {
     title: { es: "Propietarios", en: "Owners" },
     body: {
-      es: "Dueños de tu zona que quieren publicar contigo. Ábrelos y sigue 3 pasos: Aceptar → completar la Ficha → Publicar. Si tu zona todavía no tiene agente, aparecen en el «Pool»: el primero que lo tome se lo queda. Verificar los documentos le da al aviso el sello «Verificada».",
-      en: "Owners in your zone who want to list with you. Open one and follow 3 steps: Accept → fill the Listing → Publish. If your zone has no agent yet, they appear in the «Pool»: first agent to grab it keeps it. Verifying the documents earns the «Verified» badge.",
+      // Alineado con api/services/asignador_service.py (antes decía, mal, que el Pool
+      // es para zonas sin agente y que lo toma cualquiera).
+      es: "Dueños de tu zona que quieren publicar contigo. Cada uno se asigna a UN agente por turnos, primero la comuna (de cada 3 propietarios de un barrio, 2 van al de comuna y 1 al de barrio), y ese agente tiene 24 horas para aceptarlo; luego: Aceptar → completar la Ficha → Publicar. Si el asignado no acepta a tiempo, pasa al «Pool»: solo lo ven los agentes que patrocinan ese barrio o su comuna, y el primero que toca «Tomar» se lo queda. Verificar los documentos le da al aviso el sello «Verificada».",
+      en: "Owners in your zone who want to list with you. Each one is assigned to ONE agent taking turns, comuna first (out of every 3 owners in a neighborhood, 2 go to the comuna agent and 1 to the neighborhood agent), and that agent has 24 hours to accept it; then: Accept → fill the Listing → Publish. If the assigned agent doesn't accept in time, it goes to the «Pool»: only agents sponsoring that neighborhood or its comuna see it, and the first to tap «Take» keeps it. Verifying the documents earns the «Verified» badge.",
     },
     section: "bandeja",
     clickSelector: "#subtab-propietarios",
@@ -63,7 +65,7 @@ const STEPS: TourStep[] = [
       en: "Your property portfolio. Up top, four numbers that are also filters: tap them to see only Published, In preparation, Views or Favorites. Below, search by title/neighborhood and sort (recent, most viewed, price).",
     },
     section: "listings",
-    selector: "#tab-listings",
+    selector: '[data-nav="listings"]',
   },
   {
     title: { es: "Se agrupan por etapa", en: "Grouped by stage" },
@@ -92,7 +94,7 @@ const STEPS: TourStep[] = [
       en: "Two aids to advise your client: Comparator and Simulator. Let me show you inside each.",
     },
     section: "herramientas",
-    selector: "#tab-herramientas",
+    selector: '[data-nav="herramientas"]',
   },
   {
     title: { es: "Comparador", en: "Comparator" },
@@ -123,7 +125,7 @@ const STEPS: TourStep[] = [
       en: "To review weekly. Your score (0–100) and what moves it: closings, how fast you respond and how many leads you accept. Below, whether your paid zone is paying off. Note: a buyer no-show does NOT lower your score.",
     },
     section: "inicio",
-    selector: "#tab-inicio",
+    selector: '[data-nav="inicio"]',
   },
   {
     title: { es: "¿Repasar después?", en: "Review later?" },

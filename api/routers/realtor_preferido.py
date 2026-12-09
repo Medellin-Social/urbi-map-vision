@@ -67,14 +67,17 @@ async def zona(request: Request, zona_nivel: Nivel, zona_codigo: str = Query(max
 
 @router.get("/siguiente")
 @limiter.limit("120/minute")
-async def siguiente(request: Request, zona_nivel: Nivel, zona_codigo: str = Query(max_length=40), pool=Depends(get_pool)):
+async def siguiente(request: Request, zona_nivel: Nivel, zona_codigo: str = Query(max_length=40),
+                    fallback: bool = True, pool=Depends(get_pool)):
     """Realtor que toca ahora en la rotación de la zona (avanza el puntero).
-    Regla barrio→comuna (Ken): si el barrio no tiene preferidos, cae a su comuna."""
+    Regla barrio→comuna (Ken): si el barrio no tiene preferidos, cae a su comuna.
+    `fallback=false`: el mapa ya pide la comuna aparte (stack comuna+barrio) → sin
+    caída, para no avanzar dos veces la rotación de la comuna ni duplicarla."""
     nivel_out = zona_nivel
     async with pool.acquire() as conn:
         async with conn.transaction():
             r = await svc.siguiente_realtor(conn, zona_nivel, zona_codigo)
-            if r is None and zona_nivel == "barrio" and zona_codigo.isdigit():
+            if r is None and fallback and zona_nivel == "barrio" and zona_codigo.isdigit():
                 cd = await conn.fetchval(
                     "SELECT cd_comuna FROM analytics.barrios_cd WHERE barrio_id = $1", int(zona_codigo)
                 )

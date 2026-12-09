@@ -66,16 +66,36 @@ def _intake(estado="nuevo", zona_codigo="42"):
 
 @pytest.fixture
 def patch_deps(monkeypatch):
-    """Helper: mockea patrocinadores_vigentes y owner activo con valores dados."""
-    def _apply(agencies, owner_map):
+    """Helper: mockea patrocinadores y owner activo.
+
+    `agencies` = patrocinadores del BARRIO; `comuna_agencies` (opcional) = los de la
+    COMUNA. Sin comuna_agencies el barrio "no tiene comuna" (como fuera de Medellín)
+    → solo compite el nivel barrio. Preferentes: ninguno (siguiente_preferido → None).
+    """
+    def _apply(agencies, owner_map, comuna_agencies=None, turno=0):
         async def fake_patrocinadores(nivel, codigo, pool, hoy=None):
-            return list(agencies)
+            return list(comuna_agencies or []) if nivel == "comuna" else list(agencies)
 
         async def fake_owner(agency_id, pool):
             return owner_map.get(agency_id)
 
+        async def fake_comuna(conn, barrio_id):
+            return "11" if comuna_agencies is not None else None
+
+        async def fake_turno(conn, clave, barrio_id):
+            fake_turno.llamadas.append(clave)
+            return turno
+        fake_turno.llamadas = []
+
+        async def fake_preferido(conn, barrio_id):
+            return None
+
         monkeypatch.setattr(asig, "patrocinadores_vigentes", fake_patrocinadores)
         monkeypatch.setattr(asig, "_owner_activo_de_agency", fake_owner)
+        monkeypatch.setattr(asig, "comuna_de_barrio", fake_comuna)
+        monkeypatch.setattr(asig, "avanzar_turno", fake_turno)
+        monkeypatch.setattr(asig, "siguiente_preferido", fake_preferido)
+        return fake_turno
     return _apply
 
 
@@ -185,26 +205,111 @@ async def test_tomar_agente_no_activo_rechazado():
 
 
 @pytest.mark.asyncio
-async def test_carrera_no_reporta_asignado_ni_notifica(monkeypatch):
+async def test_carrera_no_reporta_asignado_ni_notifica(monkeypatch, patch_deps):
     """El UPDATE no escribió (otro lo movió antes): no se dice 'asignado' ni se notifica."""
     from api.services import asignador_service as svc
     avisos = []
 
     async def _notif(*a, **k):
         avisos.append(a)
-
-    async def _pat(*a, **k):
-        return ["ag-1"]
-
-    async def _owner(*a, **k):
-        return "owner-1"
+    patch_deps(["ag-1"], {"ag-1": "owner-1"})
     monkeypatch.setattr(svc, "_notificar_lead_asignado", _notif)
-    monkeypatch.setattr(svc, "patrocinadores_vigentes", _pat)
-    monkeypatch.setattr(svc, "_owner_activo_de_agency", _owner)
     conn = FakeConn(fetchrow_result=None)  # el claim siempre pierde
     r = await svc.asignar_intake(_intake(), FakePool(conn))
     assert r["resultado"] == "idempotente"
     assert avisos == []
+
+
+# ── Reparto comuna/barrio (regla 2:1, comuna primero) ─────────────────────────
+
+from api.services.reparto_zona import nivel_del_turno  # noqa: E402
+
+
+def test_regla_2_a_1_comuna_primero():
+    """Con ambos niveles: de cada 3 turnos, 2 comuna (los primeros) y 1 barrio."""
+    seq = [nivel_del_turno(t, True, True) for t in range(6)]
+    assert seq == ["comuna", "comuna", "barrio", "comuna", "comuna", "barrio"]
+
+
+def test_regla_un_solo_nivel_recibe_todo():
+    assert {nivel_del_turno(t, True, False) for t in range(5)} == {"comuna"}
+    assert {nivel_del_turno(t, False, True) for t in range(5)} == {"barrio"}
+    assert nivel_del_turno(0, False, False) is None
+
+
+@pytest.mark.asyncio
+async def test_patrocinio_turno_de_comuna(patch_deps):
+    """Comuna y barrio patrocinados; turno 0 → la COMUNA gana (antes ni se miraba)."""
+    turno = patch_deps(["ag-barrio"], {"ag-barrio": "owner-b", "ag-comuna": "owner-c"},
+                       comuna_agencies=["ag-comuna"], turno=0)
+    res = await asignar_intake(_intake(), FakePool(FakeConn()))
+    assert res["agent_id"] == "owner-c"
+    assert res["nivel"] == "comuna"
+    assert turno.llamadas == ["mix_patrocinio"]
+
+
+@pytest.mark.asyncio
+async def test_patrocinio_turno_de_barrio(patch_deps):
+    """Tercer turno (2) → le toca al BARRIO."""
+    patch_deps(["ag-barrio"], {"ag-barrio": "owner-b", "ag-comuna": "owner-c"},
+               comuna_agencies=["ag-comuna"], turno=2)
+    res = await asignar_intake(_intake(), FakePool(FakeConn()))
+    assert res["agent_id"] == "owner-b"
+    assert res["nivel"] == "barrio"
+
+
+@pytest.mark.asyncio
+async def test_solo_barrio_no_avanza_turno(patch_deps):
+    """La comuna existe pero nadie la patrocina → barrio recibe todo, sin gastar turno."""
+    turno = patch_deps(["ag-barrio"], {"ag-barrio": "owner-b"}, comuna_agencies=[], turno=0)
+    res = await asignar_intake(_intake(), FakePool(FakeConn()))
+    assert res["agent_id"] == "owner-b"
+    assert turno.llamadas == []
+
+
+@pytest.mark.asyncio
+async def test_comuna_sin_owner_activo_cae_a_barrio(patch_deps):
+    """Agency de comuna sin owner asignable no cuenta → el barrio recibe."""
+    patch_deps(["ag-barrio"], {"ag-barrio": "owner-b", "ag-comuna": None},
+               comuna_agencies=["ag-comuna"], turno=0)
+    res = await asignar_intake(_intake(), FakePool(FakeConn()))
+    assert res["agent_id"] == "owner-b"
+    assert res["nivel"] == "barrio"
+
+
+@pytest.mark.asyncio
+async def test_preferido_gana_antes_que_patrocinio(patch_deps, monkeypatch):
+    """Hay preferente (aquí de comuna) → se asigna a él, sin llegar a patrocinios."""
+    patch_deps(["ag-barrio"], {"ag-barrio": "owner-b"})
+
+    async def pref(conn, barrio_id):
+        return ({"id": "realtor-c"}, "comuna")
+    monkeypatch.setattr(asig, "siguiente_preferido", pref)
+    res = await asignar_intake(_intake(), FakePool(FakeConn()))
+    assert res["via"] == "realtor_preferido"
+    assert res["agent_id"] == "realtor-c"
+    assert res["nivel"] == "comuna"
+
+
+@pytest.mark.asyncio
+async def test_preferido_claim_perdido_es_idempotente(patch_deps, monkeypatch):
+    """Si otro tomó el intake mientras rotábamos: idempotente, sin notificar."""
+    patch_deps([], {})
+    avisos = []
+
+    async def pref(conn, barrio_id):
+        return ({"id": "realtor-c"}, "comuna")
+
+    async def _notif(*a, **k):
+        avisos.append(a)
+    monkeypatch.setattr(asig, "siguiente_preferido", pref)
+    monkeypatch.setattr(asig, "_notificar_lead_asignado", _notif)
+    res = await asignar_intake(_intake(), FakePool(FakeConn(fetchrow_result=None)))
+    assert res["resultado"] == "idempotente"
+    assert avisos == []
+
+
+@pytest.mark.asyncio
 async def test_tomar_fuera_de_zona_rechazado(monkeypatch):
     """Zona-lock: un realtor activo NO toma un intake fuera de su zona."""
     async def _no_cubierta(pool, barrio_id, agent_id=None):

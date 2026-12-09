@@ -513,7 +513,7 @@ export function TableRow({
   return (
     <tr style={{ borderBottom: "1px solid #EFEADF" }}>
       <td
-        className="sticky left-0 z-[1] py-2.5 pl-4 pr-4 text-[11.5px] font-medium whitespace-nowrap"
+        className="sticky left-0 z-[1] max-w-[104px] py-2.5 pl-3 pr-2 text-[11.5px] font-medium leading-tight sm:max-w-none sm:whitespace-nowrap sm:pl-4 sm:pr-4"
         style={{ color: "#5B5F5C", background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}
       >
         {label}
@@ -522,7 +522,7 @@ export function TableRow({
         const isBest = hasWinner && v != null && v === bestVal;
         const content = render ? render(v, i) : (v != null && fmt ? fmt(v) : "—");
         return (
-          <td key={i} className="px-3 py-2.5 text-[12.5px] tabular-nums" style={{ color: isBest ? "#0A5C36" : "#111418" }}>
+          <td key={i} className="px-2 py-2.5 text-[12px] tabular-nums sm:px-3 sm:text-[12.5px]" style={{ color: isBest ? "#0A5C36" : "#111418" }}>
             <span
               className="inline-flex items-center gap-1"
               style={isBest
@@ -670,20 +670,21 @@ export function TabInmuebles({
         <p className="text-sm font-semibold text-[#111418]">
           Comparando {n} inmueble{n !== 1 ? "s" : ""}
         </p>
-        <div className="flex gap-2">
+        {/* flex-wrap: en celular input + 2 botones no caben en una fila (se salían). */}
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {listings.length >= 2 && (
             <>
               <input
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Nombre (opcional)"
-                className="rounded-xl px-3 py-1.5 text-xs outline-none"
-                style={{ border: "0.5px solid #E5E0D5", color: "#111418", background: "#FFFFFF", width: 140 }}
+                className="w-full basis-full rounded-xl px-3 py-2.5 text-sm outline-none sm:w-[140px] sm:basis-auto sm:py-1.5 sm:text-xs"
+                style={{ border: "0.5px solid #E5E0D5", color: "#111418", background: "#FFFFFF" }}
               />
               <button
                 onClick={() => saveMut.mutate()}
                 disabled={saveMut.isPending}
-                className="rounded-xl px-4 py-1.5 text-xs font-semibold text-[#0A5C36] transition hover:bg-[#E7F4EC]"
+                className="min-h-[44px] flex-1 rounded-xl px-4 py-1.5 text-xs font-semibold text-[#0A5C36] transition hover:bg-[#E7F4EC] sm:min-h-0 sm:flex-none"
                 style={{ border: "0.5px solid #0F8A4F" }}
               >
                 Guardar comparación
@@ -692,7 +693,7 @@ export function TabInmuebles({
           )}
           <button
             onClick={() => { clearAll(); setIds([]); }}
-            className="rounded-xl px-4 py-1.5 text-xs font-medium text-[#5B5F5C] transition hover:bg-[#F3F0E8]"
+            className="min-h-[44px] flex-1 rounded-xl px-4 py-1.5 text-xs font-medium text-[#5B5F5C] transition hover:bg-[#F3F0E8] sm:min-h-0 sm:flex-none"
             style={{ border: "0.5px solid #E5E0D5" }}
           >
             Nueva comparación
@@ -714,13 +715,17 @@ export function ComparisonTable({ listings, onRemove }: {
   onRemove?: (id: number) => void;
 }) {
   const n = listings.length;
+
   return (
-    <div className="mt-6 rounded-2xl" style={{ border: "1px solid #E7E2D6", background: "#FFFFFF", boxShadow: "0 18px 40px -16px rgba(17,20,24,.28), 0 3px 10px rgba(17,20,24,.06)" }}>
+    // Misma tabla en celular y escritorio; en celular (<sm) se compacta: columna fija
+    // de nombres más angosta (sigue pegada a la izquierda al deslizar), columnas y fotos
+    // más chicas → caben ~2 inmuebles a la vista en 390px.
+    <div className="mt-4 rounded-2xl sm:mt-6" style={{ border: "1px solid #E7E2D6", background: "#FFFFFF", boxShadow: "0 18px 40px -16px rgba(17,20,24,.28), 0 3px 10px rgba(17,20,24,.06)" }}>
       <div className="overflow-x-auto rounded-2xl">
-        <table className="w-full min-w-[520px] text-sm" style={{ background: "#FFFFFF" }}>
+        <table className="w-full text-sm sm:min-w-[520px]" style={{ background: "#FFFFFF" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid #EFEADF" }}>
-              <th className="sticky left-0 z-[2] py-3 pl-4 pr-4 text-left align-middle" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF", minWidth: 150 }}>
+              <th className="sticky left-0 z-[2] min-w-[104px] py-3 pl-3 pr-2 text-left align-middle sm:min-w-[150px] sm:pl-4 sm:pr-4" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}>
                 <div className="text-[13px] font-bold" style={{ color: "#111418" }}>Comparativa</div>
                 <div className="mt-0.5 text-[11px]" style={{ color: "#6E726E" }}>{n} inmueble{n !== 1 ? "s" : ""}</div>
                 <div className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: "#0A5C36" }}>
@@ -728,9 +733,9 @@ export function ComparisonTable({ listings, onRemove }: {
                 </div>
               </th>
               {listings.map((l) => (
-                <th key={l.id} className="px-1.5 pb-3 pt-3 text-left align-top font-normal" style={{ width: 176 }}>
-                  <div className="w-40 rounded-xl p-2" style={{ background: "#FBFAF6", border: "1px solid #EFEADF", boxShadow: "0 1px 2px rgba(17,20,24,.04)" }}>
-                    <div className="h-28 w-full overflow-hidden rounded-lg" style={{ border: "1px solid #E7E2D6" }}>
+                <th key={l.id} className="w-[136px] px-1 pb-3 pt-3 text-left align-top font-normal sm:w-[176px] sm:px-1.5">
+                  <div className="w-32 rounded-xl p-1.5 sm:w-40 sm:p-2" style={{ background: "#FBFAF6", border: "1px solid #EFEADF", boxShadow: "0 1px 2px rgba(17,20,24,.04)" }}>
+                    <div className="h-20 w-full overflow-hidden rounded-lg sm:h-28" style={{ border: "1px solid #E7E2D6" }}>
                       {l.foto_principal
                         ? <img src={l.foto_principal} alt="" className="h-full w-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                         : <div className="flex h-full w-full items-center justify-center text-2xl text-white" style={{ background: "linear-gradient(135deg,#0F8A4F,#0A5C36)" }}>🏠</div>

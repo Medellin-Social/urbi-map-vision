@@ -14,7 +14,7 @@ const STEPS: TourStep[] = [
       es: "Dos ayudas para asesorar a tu cliente: Comparador y Simulador. Te muestro cada una por dentro.",
       en: "Two aids to advise your client: Comparator and Simulator. Let me show you inside each.",
     },
-    selector: "#tab-herramientas",
+    selector: '[data-nav="herramientas"]',
   },
   {
     title: { es: "Comparador", en: "Comparator" },
@@ -37,8 +37,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "¿Repasar después?", en: "Review later?" },
     body: {
-      es: "Con este botón «Cómo funcionan» vuelves a ver esta guía de herramientas cuando quieras.",
-      en: "This «How they work» button replays this tools guide whenever you want.",
+      es: "Con este botón «Cómo funciona» vuelves a ver esta guía de herramientas cuando quieras.",
+      en: "This «How it works» button replays this tools guide whenever you want.",
     },
     selector: '[data-tour="tools-tour-replay"]',
   },

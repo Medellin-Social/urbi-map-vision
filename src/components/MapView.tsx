@@ -1506,6 +1506,10 @@ export function MapView({
       map.setPaintProperty("comunas-line", "line-opacity", ["interpolate", ["linear"], ["zoom"], 11, 0.6, 14, 0.35]);
     }
     return () => {
+      // Al desmontar, la limpieza del init ya hizo map.remove() (y apagó mapLoadedRef):
+      // tocar capas de un mapa destruido tira "reading 'getOwnLayer'" y tumbaba la
+      // siguiente ruta (p.ej. volver al dashboard desde el modo comparar).
+      if (!mapLoadedRef.current) return;
       if (map.getLayer("comunas-fill")) map.setLayerZoomRange("comunas-fill", 0, 24);
       if (map.getLayer("comunas-label")) map.setLayerZoomRange("comunas-label", 0, 24);
     };
