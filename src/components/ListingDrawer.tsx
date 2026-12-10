@@ -2238,10 +2238,6 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         const subeNet = (netPct ?? 0) >= 0;
 
         return (
-      {/* Plano — debajo del entorno (movilidad/servicios/seguridad), sobre "Valor estimado".
-          Conserva el ancla #listing-plano del botón "Plano" de la galería. */}
-      {planoSection}
-
           <div className="space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: "#111418" }}>Historial de precio</h3>
@@ -2258,6 +2254,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
       {/* Entorno — Walk/Transit score + colegios cercanos (público) */}
       {listingId != null && <GettingAround listingId={listingId} barrioId={listing.barrio_id} parqueaderos={listing.parqueaderos} tipoInmueble={listing.tipo_inmueble} />}
+
+      {/* Plano — debajo del entorno (movilidad/servicios/seguridad), sobre "Valor estimado".
+          Conserva el ancla #listing-plano del botón "Plano" de la galería. */}
+      {planoSection}
 
       {/* Valor estimado de mercado (Zestimate) — nivel REGISTRADO (suscrito=registro) */}
       {isSuscriptor && <ValorEstimado listing={listing} />}

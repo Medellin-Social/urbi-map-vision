@@ -2981,6 +2981,10 @@ function RowAction({ onClick, disabled, variant = "ghost", title, children }: {
 }) {
   const style =
     variant === "primary" ? { background: C.brand, color: "#fff", border: `1px solid ${C.brand}` }
+    // Destacar = dorado (mismo dorado del pin destacado en el mapa).
+    : variant === "gold" ? { background: "#FCD116", color: "#111418", border: "1px solid #E0B800" }
+    // Marcar vendido = azul "cierre", distinto del verde de Editar y del dorado de Destacar.
+    : variant === "sold" ? { background: "#E8F0FE", color: "#1A4FA0", border: "1px solid #9DBBEB" }
     : variant === "danger" ? { background: "transparent", color: TONE.bad.fg, border: `1px solid ${TONE.bad.line}` }
     : { background: C.card, color: C.ink, border: `1px solid ${C.line}` };
   return (
@@ -3080,10 +3084,6 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {spec(l.area_m2, " m²", Maximize2)}
-    // Destacar = dorado (mismo dorado del pin destacado en el mapa).
-    : variant === "gold" ? { background: "#FCD116", color: "#111418", border: "1px solid #E0B800" }
-    // Marcar vendido = azul "cierre", distinto del verde de Editar y del dorado de Destacar.
-    : variant === "sold" ? { background: "#E8F0FE", color: "#1A4FA0", border: "1px solid #9DBBEB" }
           {spec(l.habitaciones, " hab", Bed)}
           {spec(l.banos, " baños", Bath)}
           {spec(l.parqueaderos, " parq", Car)}
