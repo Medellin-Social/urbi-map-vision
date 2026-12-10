@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { realtorApi, type ItemPool, type ZonaNivel, type VistaGuardadaInput, type VistaGuardadaPatch } from "@/lib/realtorApi";
+import { realtorApi, type ItemPool, type PermisoAbierto, type ZonaNivel, type VistaGuardadaInput, type VistaGuardadaPatch } from "@/lib/realtorApi";
 import { apiFetch } from "@/lib/apiClient";
 import { API_BASE_URL } from "@/config/api";
 
@@ -46,6 +46,45 @@ export function useRealtorPool() {
     staleTime: 30 * 1000,
   });
 }
+
+/** Propietarios de mi zona que buscan realtor (y los que ya son míos por esta vía). */
+export function useAbiertos() {
+  return useQuery({
+    queryKey: ["realtor", "abiertos"],
+    queryFn: () => realtorApi.getAbiertos(),
+    staleTime: 30 * 1000,
+  });
+}
+
+/** Propietarios que esperan mi decisión: asignados nuevos + pool abierto sin responder. */
+export function usePropietariosPorDecidir(): number {
+  const { data: asignados } = useRealtorAsignados();
+  const { data: abiertos } = useAbiertos();
+  return (asignados?.filter((a) => a.estado === "asignado").length ?? 0)
+    + (abiertos?.filter((a) => a.mi_estado === null).length ?? 0);
+}
+
+function useAccionAbierto<V, R>(mutationFn: (v: V) => Promise<R>, aviso: (r: R, v: V) => string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: (r, v) => { toast.success(aviso(r, v)); },
+    onError: (e: unknown) => { toast.error(e instanceof Error ? e.message : "No se pudo guardar. Intenta de nuevo."); },
+    // También si falla: lo más común es que otro realtor se lo acabe de quedar.
+    onSettled: () => Promise.all(["abiertos", "asignados", "listings"].map((k) => qc.invalidateQueries({ queryKey: ["realtor", k] }))),
+  });
+}
+
+export const useResponderAbierto = () => useAccionAbierto(
+  ({ id, interesa }: { id: string; interesa: boolean }) => realtorApi.responderAbierto(id, interesa),
+  (_, { interesa }) => (interesa ? "Ya ves el teléfono del propietario." : "Listo, quedó en Descartados por si cambias de opinión."));
+
+export const useQuedarmeAbierto = () => useAccionAbierto(
+  ({ id, puntos }: { id: string; puntos: PermisoAbierto }) => realtorApi.quedarmeAbierto(id, puntos),
+  (r) => (r.estado === "borrador" ? "Es tuyo. Completa la ficha para publicarlo." : "Es tuyo. También lo ves en Mis listings."));
+
+export const useSoltarAbierto = () => useAccionAbierto(
+  (id: string) => realtorApi.soltarAbierto(id), () => "Listo, ya no está a tu nombre.");
 
 export function useTomarDelPool() {
   const qc = useQueryClient();
@@ -172,6 +211,7 @@ export function useVerificarDDItem(intakeId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["realtor", "dd", intakeId] });
       qc.invalidateQueries({ queryKey: ["realtor", "asignados"] });
+      qc.invalidateQueries({ queryKey: ["realtor", "abiertos"] });
     },
     onError: () => toast.error("No se pudo guardar la verificación"),
   });
@@ -207,6 +247,7 @@ export function useEditarListing() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["realtor", "asignados"] });
+      qc.invalidateQueries({ queryKey: ["realtor", "abiertos"] });
       qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
       qc.invalidateQueries({ queryKey: ["listing-drawer"] }); // pop-up y detalle del mapa
     },
@@ -233,6 +274,7 @@ export function useCerrarListing() {
     mutationFn: ({ listingId, input }: { listingId: string; input: import("@/lib/realtorApi").CerrarListingInput }) =>
       realtorApi.cerrarListing(listingId, input),
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["realtor", "abiertos"] });
       // Reportar el cierre: cambia listings, sube standing y DESBLOQUEA comparables.
       qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
       qc.invalidateQueries({ queryKey: ["realtor", "desempeno"] });

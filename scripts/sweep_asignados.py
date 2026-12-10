@@ -21,11 +21,14 @@ load_dotenv()
 async def main() -> None:
     import asyncpg
     from api.services.asignador_service import sweep_asignados_vencidos
+    from api.services.pool_abierto import escalar_sin_realtor
 
     pool = await asyncpg.create_pool(os.environ["DATABASE_URL"], min_size=1, max_size=2)
     try:
         n = await sweep_asignados_vencidos(pool)
         print(f"sweep_asignados: {n} intake(s) devuelto(s) al pool")
+        n = await escalar_sin_realtor(pool)
+        print(f"sweep_asignados: {n} inmueble(s) sin realtor pasan al equipo")
     finally:
         await pool.close()
 

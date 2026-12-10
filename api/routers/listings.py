@@ -19,6 +19,7 @@ from api.services.asignador_service import asignar_intake
 from api.services.intake_service import get_or_create_owner
 from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
+from api.utils.like_escape import escape_like
 from api.utils.plano import sin_plano_oculto
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
@@ -833,7 +834,7 @@ async def get_all_listings(
     banos: Optional[float] = Query(default=None),
     cd_comuna: Optional[int] = Query(default=None),
     estrato_real: Optional[int] = Query(default=None),
-    antiguedad: Optional[str] = Query(default=None),
+    antiguedad: Optional[str] = Query(default=None, max_length=40),
     amoblado: Optional[bool] = Query(default=None),
     amenidades: Optional[list[str]] = Query(default=None),
     segmento: Optional[str] = Query(default=None, pattern="^(residencial|comercial|todos)$"),
@@ -886,6 +887,7 @@ async def get_all_listings(
     _eff_count_sql    = _lk(_COUNT_SQL_TMPL.format(amenidades_filter=am_clauses), _inc)
     _eff_listings_sql = _lk(_LISTINGS_SQL_TMPL.format(amenidades_filter=am_clauses), _inc)
     tipo_inmueble_arg = _norm_tipos(tipo_inmueble)
+    antiguedad = escape_like(antiguedad) if antiguedad else antiguedad
 
     def _args(tipo_op: Optional[str]) -> tuple:
         seg = _effective_segmento(segmento, tipo_op or tipo_operacion, tipo_inmueble_arg)
@@ -1247,10 +1249,10 @@ class ViewportListing(BaseModel):
     fuente: Optional[str] = None
     fuente_display: Optional[str] = None
     tier: Optional[str] = None
+    verificado: bool = False  # due diligence completo; el popup del mapa lo muestra igual que el drawer
     agente_tipos: Optional[list[str]] = None  # tipos vigentes del agente (null = sin agente)
     estrato_real: Optional[int] = None
     barrio_id: Optional[int] = None
-    verificado: bool = False  # due diligence completo; el popup del mapa lo muestra igual que el drawer
     barrio_nombre: Optional[str] = None
     municipio: Optional[str] = None
     url: Optional[str] = None
@@ -1577,7 +1579,7 @@ async def get_listings_viewport(
     estrato: Optional[list[int]] = Query(default=None),
     tipo_inmueble: Optional[list[str]] = Query(default=None),
     dias_mercado: Optional[str] = Query(default=None),
-    busqueda: Optional[str] = Query(default=None),
+    busqueda: Optional[str] = Query(default=None, max_length=120),
     amenidades: Optional[list[str]] = Query(default=None),
     estado_inmueble: Optional[str] = Query(default=None),
     piso_min: Optional[int] = Query(default=None),
@@ -1618,7 +1620,7 @@ async def get_listings_viewport(
     args = (
         *bbox, tipo_operacion, precio_min, precio_max, barrio_ids, cd_comuna, municipio, amoblado,
         habitaciones, banos, area_min, area_max, estrato_arg, tipo_inmueble_arg,
-        (dias_mercado or None), (busqueda.strip() if busqueda and busqueda.strip() else None),
+        (dias_mercado or None), (escape_like(busqueda.strip()) if busqueda and busqueda.strip() else None),
         _amenidad_like_patterns(amenidades),
         estado_inmueble, piso_min, seg, ocultar_destacados,
         _norm_agente_tipos(tipo_agente),
@@ -1721,7 +1723,6 @@ class AgenteDirectorio(BaseModel):
     nombre: str
     foto_url: Optional[str] = None
     telefono: str
-    email: str
     zonas: list[str] = []
     agencia_nombre: Optional[str] = None
     agencia_verificada: bool = False
@@ -1779,7 +1780,7 @@ rev AS (
     FROM agent_review
     GROUP BY agent_id
 )
-SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
+SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono,
        COALESCE(array_agg(DISTINCT sp.zona_nombre) FILTER (WHERE sp.zona_nombre IS NOT NULL), '{}') AS zonas,
        agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada,
        rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas,
@@ -1795,7 +1796,7 @@ LEFT JOIN LATERAL (
 -- Programa de agentes: el directorio lista a todo agente con cuenta activa
 -- (el registro es gratis; basta verificar el correo para quedar activo).
 WHERE a.estado = 'activo'
-GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
+GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono,
          agcy.agencia_nombre, agcy.agencia_verificada, rev.rating_promedio, rev.n_resenas
 ORDER BY a.nombre
 """.replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__ZONAS_AGENTE_CTE__", _ZONAS_AGENTE_CTE) \
@@ -1918,9 +1919,9 @@ _AGENTE_CARD_BASE = """
 async def buscar_agentes(
     request: Request,
     ciudad: Optional[str] = Query(default=None),       # slug de ciudades
-    zona: Optional[str] = Query(default=None),         # nombre/slug de barrio o comuna
-    comuna: Optional[str] = Query(default=None),       # comuna (deep-link del aviso "agente no registrado")
-    nombre: Optional[str] = Query(default=None),       # nombre agente o agencia
+    zona: Optional[str] = Query(default=None, max_length=80),    # nombre/slug de barrio o comuna
+    comuna: Optional[str] = Query(default=None, max_length=80),  # comuna (deep-link del aviso "agente no registrado")
+    nombre: Optional[str] = Query(default=None, max_length=80),  # nombre agente o agencia
     intencion: Optional[str] = Query(default=None),    # comprar|vender|arrendar
     tipo: Optional[str] = Query(default=None),         # todos|compra-venta|arrendamiento|inversion
     tipo_agente: Optional[str] = Query(default=None),  # member|certified|preferred|casa (CSV, OR) — estado del agente
@@ -1930,7 +1931,7 @@ async def buscar_agentes(
     precio_max: Optional[float] = Query(default=None),
     rating_min: Optional[float] = Query(default=None),
     orden: str = Query(default="relevantes"),
-    pg: int = Query(default=1, ge=1),
+    pg: int = Query(default=1, ge=1, le=1000),
     page_size: int = Query(default=20, ge=1, le=50),
 ):
     """Búsqueda paginada de agentes con filtros + orden. 1 query (CTE + window count)."""
@@ -1945,11 +1946,11 @@ async def buscar_agentes(
         if cid is not None:
             add("c.ciudad_id = $$", cid)
     if nombre:
-        add("(c.nombre ILIKE '%'||$$||'%' OR c.agencia_nombre ILIKE '%'||$$||'%')", nombre)
+        add("(c.nombre ILIKE '%'||$$||'%' OR c.agencia_nombre ILIKE '%'||$$||'%')", escape_like(nombre))
     if zona:
-        add("EXISTS (SELECT 1 FROM unnest(c.zonas) z WHERE z ILIKE '%'||$$||'%')", zona.replace("-", " "))
+        add("EXISTS (SELECT 1 FROM unnest(c.zonas) z WHERE z ILIKE '%'||$$||'%')", escape_like(zona.replace("-", " ")))
     if comuna:
-        add("EXISTS (SELECT 1 FROM unnest(c.zonas) z WHERE z ILIKE '%'||$$||'%')", comuna.replace("-", " "))
+        add("EXISTS (SELECT 1 FROM unnest(c.zonas) z WHERE z ILIKE '%'||$$||'%')", escape_like(comuna.replace("-", " ")))
     # intención + tipo → especialidades (overlap)
     esp_overlap = list(_INTENCION_ESP.get(intencion or "", [])) + list(_TIPO_ESP.get(tipo or "", []))
     if especialidad:
@@ -2349,7 +2350,7 @@ rev AS (
            COUNT(*)::int AS n_resenas
     FROM agent_review GROUP BY agent_id
 )
-SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
+SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono,
        COALESCE(array_agg(DISTINCT sp.zona_nombre) FILTER (WHERE sp.zona_nombre IS NOT NULL), '{}') AS zonas,
        agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada,
        rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas,
@@ -2363,7 +2364,7 @@ LEFT JOIN LATERAL (
     FROM agency_member am2 JOIN agency ag ON ag.id = am2.agency_id
     WHERE am2.agent_id = a.id LIMIT 1
 ) agcy ON true
-GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
+GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono,
          agcy.agencia_nombre, agcy.agencia_verificada, rev.rating_promedio, rev.n_resenas
 ORDER BY rev.rating_promedio DESC NULLS LAST, a.nombre
 LIMIT 6
@@ -2839,37 +2840,23 @@ async def get_listing_entorno(
 
 
 # ── Slots de visita disponibles (horario del agente de zona, sin Google) ──────
-_LISTING_AGENT_ID_SQL = """
-WITH lz AS (
-    SELECT l.barrio_id, bc.cd_comuna
-    FROM staging.stg_listings_unificado l
-    LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
-    WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1 LIMIT 1
-)
-SELECT a.id AS agent_id
-FROM sponsorship s
-JOIN agency_member am ON am.agency_id = s.agency_id
-JOIN agent a ON a.id = am.agent_id AND a.estado = 'activo'
-JOIN lz ON ((s.zona_nivel = 'barrio' AND s.zona_codigo = lz.barrio_id::text)
-         OR (s.zona_nivel = 'comuna' AND s.zona_codigo = lz.cd_comuna::text))
-WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-ORDER BY CASE WHEN s.zona_nivel = 'comuna' THEN 0 ELSE 1 END,
-         CASE WHEN am.rol::text = 'owner' THEN 0 ELSE 1 END, s.fecha_inicio
-LIMIT 1
-"""
+# El agente sale de api.services.agente_visita (fuente única con el ruteo de POST
+# /visitas → agenda de A ⇒ visita para A; regla de reparto 2:1 comuna/barrio).
 
+# Reservas del agente: las visitas YA asignadas a él (agent_id) y, por compatibilidad
+# con visitas viejas sin agent_id, las de zonas que patrocina.
 _AGENT_BOOKED_SQL = """
 SELECT v.fecha_visita
 FROM visita_solicitud v
 LEFT JOIN staging.stg_listings_unificado s ON s.url = v.listing_url
 LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = s.barrio_id
 WHERE v.fecha_visita IS NOT NULL AND v.estado IN ('pendiente', 'confirmada')
-  AND EXISTS (
+  AND (v.agent_id = $1 OR (v.agent_id IS NULL AND EXISTS (
     SELECT 1 FROM sponsorship sp
     JOIN agency_member am ON am.agency_id = sp.agency_id AND am.agent_id = $1
     WHERE sp.estado = 'activa' AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
       AND ((sp.zona_nivel = 'barrio' AND sp.zona_codigo = s.barrio_id::text)
-        OR (sp.zona_nivel = 'comuna' AND sp.zona_codigo = bc.cd_comuna::text)))
+        OR (sp.zona_nivel = 'comuna' AND sp.zona_codigo = bc.cd_comuna::text)))))
 """
 
 _BOGOTA = timezone(timedelta(hours=-5))  # Colombia, sin DST
@@ -2883,22 +2870,42 @@ def _fmt_hora(h: int, m: int) -> str:
 
 @router.get("/{listing_id}/slots")
 @limiter.limit("60/minute")
-async def get_slots(request: Request, listing_id: int):
-    """Slots de visita para el agente de zona del listing: su horario semanal menos
-    los ya reservados. Sin agente/sin horario → slots vacío (el front usa fallback)."""
+async def get_slots(request: Request, listing_id: int, agent_id: Optional[uuid.UUID] = None):
+    """Slots de visita del agente que ATENDERÁ la visita: su horario semanal menos lo
+    ya reservado, más quién es (`agent`) para que el modal lo muestre y lo mande en
+    POST /visitas. `agent_id` = agente que el comprador eligió a mano en la ficha
+    (bloque de barrio/comuna); se respeta si atiende la zona. Si no, el que toca por
+    la regla de reparto (sin avanzar el turno: solo se mira).
+    Sin agente/sin horario → slots vacío (el front usa el horario genérico)."""
+    from api.services import agente_visita as av
+
     pool = get_pool()
-    agent_id = await pool.fetchval(_LISTING_AGENT_ID_SQL, listing_id)
-    if not agent_id:
-        return {"has_agent": False, "configured": False, "slots": {}}
+    async with pool.acquire() as conn:
+        elegido = None
+        if agent_id is not None and await av.elegible(conn, listing_id, str(agent_id)):
+            elegido = {"agent_id": str(agent_id), "origen": "elegido", "nivel": None}
+        res = elegido or await av.resolver(conn, listing_id, avanzar=False)
+        agente = None
+        if res:
+            agente = await conn.fetchrow(
+                "SELECT a.id::text AS id, a.nombre, a.foto_url, "
+                "(SELECT ag.nombre FROM agency_member am JOIN agency ag ON ag.id = am.agency_id "
+                " WHERE am.agent_id = a.id LIMIT 1) AS agencia_nombre "
+                "FROM agent a WHERE a.id = $1::uuid", res["agent_id"],
+            )
+    if not agente:
+        return {"has_agent": False, "configured": False, "slots": {}, "agent": None}
+    agent_out = {**dict(agente), "nivel": res["nivel"], "origen": res["origen"]}
     franjas = await pool.fetch(
-        "SELECT dia_semana, hora_inicio, hora_fin FROM agent_disponibilidad WHERE agent_id = $1",
-        agent_id,
+        "SELECT dia_semana, hora_inicio, hora_fin FROM agent_disponibilidad WHERE agent_id = $1::uuid",
+        agent_out["id"],
     )
     if not franjas:
-        return {"has_agent": True, "configured": False, "slots": {}}
+        return {"has_agent": True, "configured": False, "slots": {}, "agent": agent_out}
+    agent_id = agent_out["id"]
 
     booked = set()
-    for r in await pool.fetch(_AGENT_BOOKED_SQL, agent_id):
+    for r in await pool.fetch(_AGENT_BOOKED_SQL, uuid.UUID(agent_id)):
         b = r["fecha_visita"].astimezone(_BOGOTA)
         booked.add((b.date(), b.hour, b.minute))
 
@@ -2922,7 +2929,7 @@ async def get_slots(request: Request, listing_id: int):
                     m, h = 0, h + 1
             if horas:
                 slots.setdefault(d.isoformat(), []).extend(horas)
-    return {"has_agent": True, "configured": True, "slots": slots}
+    return {"has_agent": True, "configured": True, "slots": slots, "agent": agent_out}
 
 
 class VistaPayload(BaseModel):
@@ -2988,6 +2995,29 @@ async def registrar_vista(
         listing_url,
     )
     return {"ok": True, "vistas": vistas or 0}
+
+
+@router.get("/{listing_id}/actividad")
+@limiter.limit("120/minute")
+async def get_actividad(listing_id: int, request: Request):
+    """Vistas + guardados de un listing (mini-popup del mapa). Misma fuente y misma
+    clave (url staging) que el detalle: user_events.listing_view y favoritos_listings."""
+    pool = get_pool()
+    row = await pool.fetchrow(
+        """
+        SELECT s.url,
+               (SELECT COUNT(*)::int FROM public.user_events e
+                 WHERE e.event_type = 'listing_view' AND e.entity_type = 'listing'
+                   AND e.entity_id = s.url) AS vistas,
+               (SELECT COUNT(*)::int FROM raw.favoritos_listings f WHERE f.url = s.url) AS guardados
+        FROM (SELECT url FROM staging.stg_listings_unificado
+              WHERE ('x'||substr(md5(url),1,8))::bit(32)::int = $1 LIMIT 1) s
+        """,
+        listing_id,
+    )
+    if not row:
+        return {"vistas": 0, "guardados": 0}
+    return {"vistas": row["vistas"] or 0, "guardados": row["guardados"] or 0}
 
 
 # ── Report a broken original link ────────────────────────────────────────────

@@ -16,7 +16,6 @@ import {
   Users, Wind, Utensils, Lock, Baby, GraduationCap, ShoppingBag,
   Binoculars, Flame, Package, BookOpen, Drop, Road, Sun, Star,
 } from "@/lib/icons";
-import { useTarget } from "@/contexts/TargetContext";
 import { useIsPro, useIsAgente, useIsRegistered, useIsSuscriptor } from "@/components/LockedField";
 import { apiFetch, getToken } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
@@ -440,59 +439,6 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-function YieldMultiModal({ listing }: { listing: ApiListingDetail }) {
-  const precio = listing.precio_cop;
-  const arrLargo = listing.arriendo_p50_barrio;
-  const yieldAirbnbPct = listing.yield_bruto_pct;
-  const nomada = listing.indice_nomada ?? 0;
-  if (!precio) return null;
-  const arrNomadaMensual = arrLargo ? arrLargo * 1.35 : null;
-  const rows = [
-    { label: "Airbnb (corto)",  ingreso: yieldAirbnbPct ? precio * yieldAirbnbPct / 100 / 12 : null, yield: yieldAirbnbPct ?? null },
-    { label: "Nómadas (medio)", ingreso: arrNomadaMensual, yield: arrNomadaMensual ? (arrNomadaMensual * 12) / precio * 100 : null },
-    { label: "Renta larga",     ingreso: arrLargo ?? null, yield: arrLargo ? (arrLargo * 12) / precio * 100 : null },
-  ];
-  if (rows.every((r) => r.ingreso == null)) return null;
-  const mejorOpcion = nomada > 6 ? "Airbnb — zona turística activa" : nomada > 3 ? "Nómadas — demanda internacional" : "Renta larga — zona residencial estable";
-
-  let razon: string;
-  if (nomada > 6 && (listing.score_corto ?? 0) > 60) {
-    razon = `Alta demanda turística en la zona (${nomada.toFixed(1)}/10) con buen potencial de ocupación para renta corta.`;
-  } else if (nomada >= 3) {
-    razon = "Zona mixta con demanda de profesionales y nómadas digitales. Balance entre ocupación y estabilidad.";
-  } else {
-    razon = `Zona principalmente residencial (índice nómada ${nomada.toFixed(1)}/10). Mayor estabilidad de ocupación a largo plazo.`;
-  }
-  const segScore = listing.seguridad_score ?? null;
-  if (segScore != null && segScore < 40) {
-    razon += " — considera el índice de seguridad antes de decidir.";
-  }
-
-  return (
-    <div className="space-y-2">
-      <h3 className="text-sm font-semibold text-[#111418]">Si arriendas esta propiedad</h3>
-      <div className="overflow-hidden rounded-xl" style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF" }}>
-        {rows.map(({ label, ingreso, yield: yPct }) => (
-          <div key={label} className="flex items-center justify-between px-4 py-2.5 text-sm" style={{ borderBottom: "0.5px solid #F3F0E8" }}>
-            <span className="text-[#5B5F5C]">{label}</span>
-            <div className="flex items-center gap-2 text-right">
-              {ingreso != null && <span className="text-xs text-[#5B5F5C]">{formatCOP(ingreso)}/mes</span>}
-              {yPct != null && <span className="font-semibold text-[#0F8A4F]">{yPct.toFixed(1)}%</span>}
-            </div>
-          </div>
-        ))}
-        <div className="px-4 py-2.5 space-y-1" style={{ background: "#F3F0E8" }}>
-          <div>
-            <span className="text-xs text-[#5B5F5C]">Mejor opción para {listing.barrio_nombre ?? "la zona"}: </span>
-            <span className="text-xs font-semibold text-[#111418]">{mejorOpcion}</span>
-          </div>
-          <p className="text-[12px] italic leading-snug text-[#5B5F5C]">{razon}</p>
-        </div>
-      </div>
     </div>
   );
 }
@@ -1050,28 +996,37 @@ function CampoSelect({
 }
 
 export function ScheduleVisitModal({
-  agente, listingId, listingUrl, barrioId, onClose,
-}: { agente?: ApiListingAgente | null; listingId?: number | null; listingUrl?: string | null; barrioId?: number | string | null; onClose: () => void }) {
+  agente, agenteElegidoId, listingId, listingUrl, onClose,
+}: {
+  agente?: ApiListingAgente | null;
+  /** Agente que el comprador eligió a mano en la ficha (bloque de comuna/barrio). */
+  agenteElegidoId?: string | null;
+  listingId?: number | null; listingUrl?: string | null;
+  /** (sin uso: el servidor resuelve la zona del inmueble) */
+  barrioId?: number | string | null;
+  onClose: () => void;
+}) {
   const { lang } = useLang();
-  // Realtor Preferido (rotación): sin agente de zona, se le ofrece al comprador que
-  // el realtor que toca en la rotación lo contacte. Si acepta, el lead va a él.
-  const [preferido, setPreferido] = useState<{ id: string; nombre: string; foto_url?: string | null; agencia_nombre?: string | null } | null>(null);
-  const [quierePreferido, setQuierePreferido] = useState(false);
-  useEffect(() => {
-    if (agente || barrioId == null) return;
-    apiFetch<{ realtor: { id: string; nombre: string; foto_url?: string | null; agencia_nombre?: string | null } | null }>(
-      API_ENDPOINTS.realtorPreferidoSiguiente("barrio", barrioId),
-    ).then((r) => setPreferido(r.realtor ?? null)).catch(() => {});
-  }, [agente, barrioId]);
-  // Slots reales del agente de zona (horario propio menos reservados). Si no hay
-  // agente/horario configurado, cae al horario genérico (fallback).
+  // El SERVIDOR decide quién atiende la visita (agente fijo del inmueble o la zona
+  // con la regla 2:1 comuna/barrio) y devuelve su calendario junto con quién es.
+  // Ese mismo agente se manda al crear la visita → agenda de A ⇒ visita para A.
+  // (Antes: calendario del patrocinador de comuna, visita a otro, y /siguiente
+  // avanzaba la rotación con solo abrir este modal.)
+  const [agenteVisita, setAgenteVisita] = useState<{ id: string; nombre: string; foto_url?: string | null; agencia_nombre?: string | null } | null>(null);
   const [slotMap, setSlotMap] = useState<Record<string, string[]> | null>(null);
   useEffect(() => {
     if (listingId == null) return;
-    apiFetch<{ configured: boolean; slots: Record<string, string[]> }>(API_ENDPOINTS.listingSlots(listingId))
-      .then((r) => { if (r.configured && Object.keys(r.slots).length) setSlotMap(r.slots); })
+    apiFetch<{ configured: boolean; slots: Record<string, string[]>; agent?: { id: string; nombre: string; foto_url?: string | null; agencia_nombre?: string | null } | null }>(
+      API_ENDPOINTS.listingSlots(listingId, agenteElegidoId),
+    )
+      .then((r) => {
+        setAgenteVisita(r.agent ?? null);
+        if (r.configured && Object.keys(r.slots).length) setSlotMap(r.slots);
+      })
       .catch(() => {});
-  }, [listingId]);
+  }, [listingId, agenteElegidoId]);
+  // Nombre a mostrar: el que resolvió el servidor; mientras carga, el de la ficha.
+  const nombreAgente = agenteVisita?.nombre ?? agente?.nombre ?? null;
 
   const [page, setPage] = useState(0);
   const [diaIdx, setDiaIdx] = useState(0);
@@ -1130,9 +1085,10 @@ export function ScheduleVisitModal({
           presupuesto: presupuesto || undefined,
           plazo: plazo || undefined,
           credito: credito || undefined,
-          // Sin agente de zona → el backend enruta al buzón interno por email.
-          sin_agente: !agente && !(preferido && quierePreferido),
-          agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
+          // El agente cuyo calendario vio el comprador (el servidor valida que atienda
+          // la zona). Sin agente → el backend enruta al buzón interno por email.
+          agent_id: agenteVisita?.id ?? undefined,
+          sin_agente: !agenteVisita && !agente,
         }),
       });
       setVisitaId(creada?.id ?? null);
@@ -1169,7 +1125,7 @@ export function ScheduleVisitModal({
               ¡Visita solicitada!
             </h3>
             <p className="text-sm font-medium capitalize" style={{ color: "#111418" }}>{enviado}</p>
-            {agente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>Con <Name>{agente.nombre}</Name></p>}
+            {nombreAgente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>Con <Name>{nombreAgente}</Name></p>}
             <p className="mt-1 text-[13px]" style={{ color: "#5B5F5C" }}>Te contactaremos pronto para confirmar.</p>
             <a
               href={bookingHref(agente?.booking_url, visitaId)}
@@ -1202,8 +1158,10 @@ export function ScheduleVisitModal({
               <X className="h-4 w-4" />
             </button>
           </div>
-          {agente && (
-            <p className="mt-1.5 text-[13px] text-white/85">Con <Name>{agente.nombre}</Name></p>
+          {nombreAgente && (
+            <p className="mt-1.5 text-[13px] text-white/85">
+              Con <Name>{nombreAgente}</Name>{agenteVisita?.agencia_nombre ? ` · ${agenteVisita.agencia_nombre}` : ""}
+            </p>
           )}
         </div>
 
@@ -1271,15 +1229,6 @@ export function ScheduleVisitModal({
               <Clock className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E726E]" />
             </div>
           </div>
-
-          {preferido && (
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl p-3" style={{ border: "1px solid #0F8A4F", background: "#E7F4EC" }}>
-              <input type="checkbox" checked={quierePreferido} onChange={(e) => setQuierePreferido(e.target.checked)} className="mt-1 h-4 w-4" />
-              <span className="text-[13px]" style={{ color: "#0A5C36" }}>
-                ¿Quieres que nuestro realtor preferido <strong>{preferido.nombre}</strong>{preferido.agencia_nombre ? ` (${preferido.agencia_nombre})` : ""} te contacte y te ayude a encontrar tu hogar?
-              </span>
-            </label>
-          )}
 
           {/* Contacto del solicitante — para que el agente devuelva la llamada */}
           <div className="grid grid-cols-2 gap-2">
@@ -1665,9 +1614,6 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   const dragControls = useDragControls();
   const navigate = useNavigate();
   const { isFav, toggle: toggleFav } = useFavoritosListings();
-  const { target } = useTarget();
-  const isInvestor = target === "investor";
-  const isLandlord = target === "landlord";
   const isPro = useIsPro();
   const { addListing, removeListing, isSelected: isInComparador, canAdd: canAddToComparador } = useComparadorStore();
   const closedRef = useRef(false);
@@ -2051,7 +1997,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         // Intención (capa 3): guardar = señal fuerte. Solo al marcar (no al quitar).
         if (!isFav(favKey(listing))) {
           track("listing_save", {
-            entity_type: "listing", entity_id: listing.url ?? undefined,
+            entity_type: "listing", entity_id: favKey(listing) ?? undefined,
             barrio_id: listing.barrio_id ?? undefined,
             metadata: { tipo_inmueble: listing.tipo_inmueble ?? null, operacion: listing.tipo_operacion ?? null },
           });
@@ -2288,22 +2234,9 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       {/* Temperatura del mercado (#15) — solo realtor; se auto-oculta para el resto/sin barrio */}
       {listing.barrio_id && <TemperaturaMercado barrioId={listing.barrio_id} />}
 
-      {/* ── INVESTOR: rentabilidad (yields → registrado; score desglosado → realtor) ── */}
-      {isRegistered && isInvestor && (
-        <>
-          <YieldMultiModal listing={listing} />
-          {isRealtor && listing.score_corto != null && (
-            <div className="flex items-center justify-between border-b py-3 text-[13px]" style={{ borderColor: "#E5E0D5" }}>
-              <span style={{ color: "#5B5F5C" }}>Score de inversión</span>
-              <span className="font-semibold tabular-nums" style={{ color: "#111418" }}>{Math.round(listing.score_corto / 10)}/10</span>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* ── LANDLORD: yield (rentabilidad → registrado) ────────── */}
-      {isRegistered && isLandlord && <YieldMultiModal listing={listing} />}
-
+      {/* Sin bloques por modo (inversionista/arrendador): hoy esos modos no existen,
+          todos ven la misma ficha. El cuadro "Si arriendas esta propiedad" se quitó
+          porque sus cifras no eran reales (renta del barrio sin tamaño, ×1.35 inventado). */}
 
       {/* CTA único para usuarios free */}
       {!isPro && (
@@ -2411,7 +2344,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                 key="drawer-backdrop-mobile"
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                className="fixed inset-0 z-40 bg-black/50"
+                className="fixed inset-0 z-40 bg-black/40 backdrop-blur-md"
                 onClick={onClose}
               />
               <motion.div
@@ -2506,7 +2439,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           )}
         </AnimatePresence>
         {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-        {showScheduleModal && <ScheduleVisitModal agente={scheduleAgente ?? agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null)} barrioId={listing?.barrio_id ?? null} onClose={() => { setShowScheduleModal(false); setScheduleAgente(null); }} />}
+        {showScheduleModal && <ScheduleVisitModal agente={scheduleAgente ?? agenteContacto} agenteElegidoId={scheduleAgente?.id ?? null} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null)} barrioId={listing?.barrio_id ?? null} onClose={() => { setShowScheduleModal(false); setScheduleAgente(null); }} />}
         {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
         {showAgenteInfo && listing && (
           <AgenteNoRegistradoModal listing={listing} barrio={listing.barrio_display ?? listing.barrio_nombre}
@@ -2597,7 +2530,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
               key="drawer-backdrop"
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               transition={{ duration: 0.15 }}
-              className="fixed inset-0 z-40 bg-black/50"
+              className="fixed inset-0 z-40 bg-black/40 backdrop-blur-md"
               onClick={onClose}
             />
             <motion.div

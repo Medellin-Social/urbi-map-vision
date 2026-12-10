@@ -28,9 +28,10 @@ from pydantic import BaseModel
 
 from api.db import get_pool
 from api.limiter import client_ip, limiter
-# Ruteo por listing_url (listing propio → sponsor de zona). Reusado para el
-# lead-in de GHL que SÍ trae un inmueble concreto.
-from api.routers.visitas import _VISITA_ZONA_AGENT_SQL, notificar_visita_al_realtor
+# Ruteo por listing_url: el MISMO que una visita de la web (agente fijo del inmueble
+# o zona con la regla 2:1 comuna/barrio — api/services/agente_visita).
+from api.routers.visitas import notificar_visita_al_realtor
+from api.services import agente_visita
 
 router = APIRouter()
 
@@ -58,8 +59,8 @@ _LEAD_SELECT = """
 
 # Resuelve el realtor patrocinador por zona EXPLÍCITA — para leads de GHL que
 # traen solo contacto + zona de interés (ad/form), sin un listing_url concreto.
-# Misma prioridad que _VISITA_ZONA_AGENT_SQL (owner de la agencia primero,
-# patrocinio más antiguo de desempate) pero keyando por (nivel, codigo) directo.
+# El nivel lo trae GHL (zona explícita) → no aplica el turno comuna/barrio. Owner de
+# la agencia primero, patrocinio más antiguo de desempate, keyando por (nivel, codigo).
 _SPONSOR_BY_ZONA_SQL = """
 SELECT a.id
 FROM sponsorship s
@@ -227,7 +228,10 @@ async def crear_lead(request: Request, body: GhlLeadNuevo = Body(...), pool=Depe
             listing_url = body.listing_url
             agent_id = await conn.fetchval("SELECT agent_id FROM listing WHERE id::text = $1", body.listing_url)
             if agent_id is None:
-                agent_id = await conn.fetchval(_VISITA_ZONA_AGENT_SQL, body.listing_url)
+                lid = await agente_visita.listing_id_de_url(conn, body.listing_url)
+                async with conn.transaction():
+                    asignado = await agente_visita.asignar(conn, lid, None)
+                agent_id = uuid.UUID(asignado) if asignado else None
         else:
             listing_url = f"zona:{body.zona_nivel}:{body.zona_codigo}"
             agent_id = await conn.fetchval(_SPONSOR_BY_ZONA_SQL, body.zona_nivel, body.zona_codigo)

@@ -68,7 +68,7 @@ async def patrocinadores_vigentes(
 async def zona_cubierta(
     pool: Any, barrio_id: Any, agent_id: Any | None = None, solo_asignable: bool = False
 ) -> bool:
-    """¿Algún patrocinio vigente cubre este barrio? Cubre tanto patrocinio
+    """¿Algún realtor PREFERENTE o patrocinio vigente cubre este barrio? Cubre tanto
     barrio-directo (zona_codigo = barrio_id) como comuna (zona_codigo = la comuna
     del barrio, vía analytics.barrios_cd — mismo join key que _ZONAS_SQL).
 
@@ -91,8 +91,19 @@ async def zona_cubierta(
                 "JOIN agent a ON a.id = am.agent_id AND a.estado = 'activo'")
     else:
         join = ""
+    # Los preferentes (cupos) siempre son de un agente concreto: exige que esté activo.
+    slot_agent = "AND ps.agent_id = $2" if agent_id is not None else ""
     sql = f"""
         SELECT EXISTS (
+          SELECT 1 FROM realtor_preferido_slot ps
+          JOIN agent pa ON pa.id = ps.agent_id AND pa.estado::text = 'activo'
+          WHERE ps.estado = 'activo' AND (ps.fecha_fin IS NULL OR ps.fecha_fin >= CURRENT_DATE)
+            {slot_agent}
+            AND ( (ps.zona_nivel = 'barrio' AND ps.zona_codigo = $1)
+               OR (ps.zona_nivel = 'comuna' AND ps.zona_codigo IN (
+                     SELECT bc.cd_comuna::text FROM analytics.barrios_cd bc
+                     WHERE bc.barrio_id::text = $1)) )
+        ) OR EXISTS (
           SELECT 1 FROM sponsorship s
           {join}
           WHERE s.estado = 'activa'
