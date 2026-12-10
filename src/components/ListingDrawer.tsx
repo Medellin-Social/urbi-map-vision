@@ -1,5 +1,5 @@
 import { formatAntiguedad } from "@/lib/antiguedad";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip as RechartsTooltip,
@@ -1058,12 +1058,15 @@ export function ScheduleVisitModal({
   // Slots reales del agente de zona (horario propio menos reservados). Si no hay
   // agente/horario configurado, cae al horario genérico (fallback).
   const [slotMap, setSlotMap] = useState<Record<string, string[]> | null>(null);
-  useEffect(() => {
-    if (listingId == null) return;
-    apiFetch<{ configured: boolean; slots: Record<string, string[]> }>(API_ENDPOINTS.listingSlots(listingId, agente?.id))
-      .then((r) => { if (r.configured && Object.keys(r.slots).length) setSlotMap(r.slots); })
+  // `refresco` = tras un 409: se aceptan también slots vacíos (todo ocupado) en vez de
+  // caer al horario genérico, que ofrecería horas que el servidor va a rechazar.
+  const cargarSlots = useCallback((refresco = false) => {
+    if (listingId == null) return Promise.resolve();
+    return apiFetch<{ configured: boolean; slots: Record<string, string[]> }>(API_ENDPOINTS.listingSlots(listingId, agente?.id ?? (quierePreferido ? preferido?.id : undefined)))
+      .then((r) => { if (r.configured && (refresco || Object.keys(r.slots).length)) setSlotMap(r.slots); })
       .catch(() => {});
-  }, [listingId, agente?.id]);
+  }, [listingId, agente?.id, quierePreferido, preferido?.id]);
+  useEffect(() => { void cargarSlots(); }, [cargarSlots]);
 
   const [page, setPage] = useState(0);
   const [diaIdx, setDiaIdx] = useState(0);
@@ -1080,6 +1083,12 @@ export function ScheduleVisitModal({
   const [credito, setCredito] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState<string | null>(null);  // recap "cuando" tras confirmar
+  const enviandoRef = useRef(false);  // guard síncrono: dos clics antes del re-render no duplican el POST
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const realMode = !!slotMap;
   const dias = useMemo<DiaInfo[]>(
@@ -1094,15 +1103,18 @@ export function ScheduleVisitModal({
   const puedeEnviar = !!hora && nombre.trim().length > 1 && telefono.replace(/\D/g, "").length >= 7;
 
   async function confirmar() {
-    if (!puedeEnviar || enviando || !diaSel) return;
+    if (!puedeEnviar || enviando || enviandoRef.current || !diaSel) return;
     const dia = diaSel;
     const cuando = `${dia.largo} ${dia.sub} ${lang === "en" ? "at" : "a las"} ${hora}`;
     const [hm, ampm] = hora.split(" ");
     const [hh, mm] = hm.split(":").map(Number);
-    const fecha = new Date(dia.date);
-    fecha.setHours(ampm === "PM" && hh !== 12 ? hh + 12 : hh, mm, 0, 0);
+    // Los slots son hora de Bogotá (UTC-5, sin DST; así los valida el servidor). Se envía con
+    // offset explícito: usar la zona del navegador corría la hora a compradores fuera de Colombia.
+    const h24 = ampm === "PM" ? (hh === 12 ? 12 : hh + 12) : (hh === 12 ? 0 : hh);
+    const fechaIso = `${dateKey(dia.date)}T${String(h24).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00-05:00`;
 
     // Persistir la solicitud para la agenda del realtor.
+    enviandoRef.current = true;
     setEnviando(true);
     try {
       // Sin id routeable NO se puede registrar → error (antes se mostraba
@@ -1114,7 +1126,7 @@ export function ScheduleVisitModal({
           listing_url: listingUrl,
           nombre: nombre.trim(),
           telefono: telefono.trim(),
-          fecha_visita: fecha.toISOString(),
+          fecha_visita: fechaIso,
           mensaje: cuando,
           // Calificación del lead — solo se mandan los que el usuario llenó.
           intencion: intencion || undefined,
@@ -1133,9 +1145,11 @@ export function ScheduleVisitModal({
       setEnviado(cuando);
     } catch (e) {
       // 409 del servidor: el horario se ocupó mientras el comprador decidía → que elija otro.
-      const msg = e instanceof Error && e.message.startsWith("Ese horario") ? e.message : "No pudimos registrar la visita. Intenta de nuevo.";
-      toast.error(msg);
+      const choque = e instanceof Error && e.message.startsWith("Ese horario");
+      if (choque) { setHora(""); void cargarSlots(true); }  // refresca slots: el ocupado ya no aparece
+      toast.error(choque ? (e as Error).message : "No pudimos registrar la visita. Intenta de nuevo.");
     } finally {
+      enviandoRef.current = false;
       setEnviando(false);
     }
   }
@@ -1181,7 +1195,7 @@ export function ScheduleVisitModal({
                 Agendar una visita
               </h3>
             </div>
-            <button onClick={onClose} aria-label="Cerrar" className="grid h-7 w-7 place-items-center rounded-lg text-white/80 transition hover:bg-white/15 hover:text-white">
+            <button onClick={onClose} aria-label="Cerrar" type="button" className="grid h-7 w-7 place-items-center rounded-lg text-white/80 transition hover:bg-white/15 hover:text-white">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -1212,7 +1226,9 @@ export function ScheduleVisitModal({
                     <button
                       key={abs}
                       onClick={() => { setDiaIdx(abs); setHora(""); }}
-                      className="flex flex-col items-center rounded-xl py-2 text-center transition"
+                      aria-pressed={sel}
+                      aria-label={`${d.largo} ${d.sub}`}
+                      className="flex min-w-0 flex-col items-center rounded-xl py-2 text-center transition"
                       style={sel
                         ? { background: "#0F8A4F", color: "#FFFFFF", boxShadow: "0 2px 8px rgba(29,158,117,0.3)" }
                         : { background: "#F3F0E8", color: "#5B5F5C" }}
@@ -1242,6 +1258,7 @@ export function ScheduleVisitModal({
             <div className="relative">
               <select
                 value={hora}
+                aria-label="Hora de la visita"
                 onChange={(e) => setHora(e.target.value)}
                 className="w-full appearance-none rounded-xl px-4 py-3 pr-10 text-sm font-medium transition focus:outline-none"
                 style={{ border: "0.5px solid #E5E0D5", background: "#FFFFFF", color: hora ? "#111418" : "#6E726E" }}
@@ -1270,6 +1287,8 @@ export function ScheduleVisitModal({
               <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#5B5F5C]">Tu nombre</div>
               <input
                 value={nombre}
+                aria-label="Tu nombre"
+                autoComplete="name"
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Nombre"
                 className="w-full rounded-xl px-3 py-2.5 text-sm focus:outline-none"
@@ -1280,6 +1299,8 @@ export function ScheduleVisitModal({
               <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[#5B5F5C]">Tu teléfono</div>
               <input
                 value={telefono}
+                aria-label="Tu teléfono"
+                autoComplete="tel"
                 onChange={(e) => setTelefono(e.target.value)}
                 inputMode="tel"
                 placeholder="300 000 0000"

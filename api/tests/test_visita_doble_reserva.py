@@ -71,3 +71,24 @@ async def test_fuera_de_franja_es_409_sin_consultar_choque():
 async def test_horario_libre_pasa_y_sin_franjas_configuradas_no_restringe():
     await v._validar_horario_agente(Conn([franja(4, (9, 0), (12, 0))], choque=False), "ag-1", VIE_10)
     await v._validar_horario_agente(Conn([], choque=False), "ag-1", VIE_10)
+
+
+def test_parse_fecha_naive_se_interpreta_como_bogota_y_trunca_segundos():
+    d = v._parse_fecha("2026-12-11T10:00:45.123")
+    assert d.utcoffset() == dt.timedelta(hours=-5) and (d.hour, d.second, d.microsecond) == (10, 0, 0)
+    assert v._parse_fecha("2026-12-11T15:00:00Z").astimezone(BOG).hour == 10
+    with pytest.raises(ValueError):
+        v._parse_fecha("no-es-fecha")
+
+
+def test_fmt_bogota_convierte_desde_utc():
+    assert v._fmt_bogota(dt.datetime(2026, 12, 11, 15, 0, tzinfo=dt.timezone.utc)) == "2026-12-11 10:00"
+
+
+def test_telefono_validacion():
+    ok = v.VisitaRequest(listing_url="x", telefono=" +57 (300) 123-4567 ")
+    assert ok.telefono == "+57 (300) 123-4567"
+    assert v.VisitaRequest(listing_url="x", telefono="  ").telefono is None
+    for malo in ("abc1234567", "123", "1" * 16, "300<script>1234567"):
+        with pytest.raises(Exception):
+            v.VisitaRequest(listing_url="x", telefono=malo)

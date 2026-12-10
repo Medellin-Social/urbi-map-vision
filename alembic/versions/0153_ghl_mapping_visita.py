@@ -19,7 +19,7 @@ _NEW = "('listing', 'tienda', 'evento', 'deal', 'agent', 'owner', 'agency', 'vis
 
 
 def upgrade() -> None:
-    op.execute("ALTER TABLE public.ghl_object_mapping DROP CONSTRAINT ghl_object_mapping_object_type_check")
+    op.execute("ALTER TABLE public.ghl_object_mapping DROP CONSTRAINT IF EXISTS ghl_object_mapping_object_type_check")
     op.execute(
         "ALTER TABLE public.ghl_object_mapping ADD CONSTRAINT ghl_object_mapping_object_type_check "
         f"CHECK (object_type IN {_NEW})"
@@ -28,7 +28,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DELETE FROM public.ghl_object_mapping WHERE object_type = 'visita'")
-    op.execute("ALTER TABLE public.ghl_object_mapping DROP CONSTRAINT ghl_object_mapping_object_type_check")
+    op.execute("ALTER TABLE public.ghl_object_mapping DROP CONSTRAINT IF EXISTS ghl_object_mapping_object_type_check")
     op.execute(
         "ALTER TABLE public.ghl_object_mapping ADD CONSTRAINT ghl_object_mapping_object_type_check "
         f"CHECK (object_type IN {_OLD})"

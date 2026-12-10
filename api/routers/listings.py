@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, Field
 
 from api.db import get_pool
@@ -2904,7 +2904,7 @@ def _fmt_hora(h: int, m: int) -> str:
 
 @router.get("/{listing_id}/slots")
 @limiter.limit("60/minute")
-async def get_slots(request: Request, listing_id: int, agent_id: Optional[uuid.UUID] = None):
+async def get_slots(request: Request, listing_id: int = Path(ge=-2**31, le=2**31 - 1), agent_id: Optional[uuid.UUID] = None):
     """Slots de visita para el agente de zona del listing: su horario semanal menos
     los ya reservados. Sin agente/sin horario → slots vacío (el front usa fallback)."""
     pool = get_pool()
