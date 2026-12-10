@@ -2977,7 +2977,7 @@ function CerrarVendidoModal({ listing, onClose, onDone }: { listing: MiListing; 
 
 // Botón de acción de fila: target ≥24px (WCAG 2.2 SC 2.5.8), min-h-[34px] real.
 function RowAction({ onClick, disabled, variant = "ghost", title, children }: {
-  onClick: () => void; disabled?: boolean; variant?: "ghost" | "primary" | "danger"; title?: string; children: React.ReactNode;
+  onClick: () => void; disabled?: boolean; variant?: "ghost" | "primary" | "danger" | "gold" | "sold"; title?: string; children: React.ReactNode;
 }) {
   const style =
     variant === "primary" ? { background: C.brand, color: "#fff", border: `1px solid ${C.brand}` }
@@ -3080,6 +3080,10 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {spec(l.area_m2, " m²", Maximize2)}
+    // Destacar = dorado (mismo dorado del pin destacado en el mapa).
+    : variant === "gold" ? { background: "#FCD116", color: "#111418", border: "1px solid #E0B800" }
+    // Marcar vendido = azul "cierre", distinto del verde de Editar y del dorado de Destacar.
+    : variant === "sold" ? { background: "#E8F0FE", color: "#1A4FA0", border: "1px solid #9DBBEB" }
           {spec(l.habitaciones, " hab", Bed)}
           {spec(l.banos, " baños", Bath)}
           {spec(l.parqueaderos, " parq", Car)}
@@ -3128,7 +3132,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             </a>
           )}
           {l.estado === "publicado" && (
-            <RowAction onClick={onDestacar} disabled={busy} title="Destacar en el mapa: dorado y primero en tu zona">Destacar</RowAction>
+            <RowAction onClick={onDestacar} disabled={busy} variant="gold" title="Destacar en el mapa: dorado y primero en tu zona">Destacar</RowAction>
           )}
           {l.estado === "publicado" && (
             <RowAction onClick={onPausar} disabled={busy} title="Ocultar temporalmente este listing">Pausar</RowAction>
@@ -3137,7 +3141,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             <RowAction onClick={onReactivar} disabled={busy} title="Volver a publicar">Reactivar</RowAction>
           )}
           {puedeCerrar && (
-            <RowAction onClick={onMarcarVendido} disabled={busy}
+            <RowAction onClick={onMarcarVendido} disabled={busy} variant="sold"
               title="Reportar la venta: desbloquea comparables de cierre y sube tu puntaje">
               Marcar vendido
             </RowAction>

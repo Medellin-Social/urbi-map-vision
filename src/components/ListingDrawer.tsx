@@ -2017,7 +2017,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     </div>
   ) : null;
 
-  // Plano arriba (estilo Zillow: el plano es parte de lo primero que se ve) + ancla para
+  // Plano: se pinta en analysisContent (entre entorno y valor estimado) + ancla para
   // el botón "Plano" de la galería.
   const tienePlano = !!readFloorPlan(listing?.caracteristicas);
   const planoSection = listing && tienePlano ? (
@@ -2155,7 +2155,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       {/* Ficha del inmueble — caracteristicas ricas (solo listings propios) */}
       <FichaCaracteristicas c={listing.caracteristicas} />
 
-      {/* El plano ya no va aquí: subió a planoSection (bajo la descripción). */}
+      {/* El plano va más abajo: entre el entorno y "Valor estimado" (ver planoSection). */}
 
       {/* Qué tiene — amenidades */}
       {listing.amenidades && listing.amenidades.length > 0 && (
@@ -2238,6 +2238,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         const subeNet = (netPct ?? 0) >= 0;
 
         return (
+      {/* Plano — debajo del entorno (movilidad/servicios/seguridad), sobre "Valor estimado".
+          Conserva el ancla #listing-plano del botón "Plano" de la galería. */}
+      {planoSection}
+
           <div className="space-y-2">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: "#111418" }}>Historial de precio</h3>
@@ -2479,7 +2483,6 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                         {activityLine}
                         {descriptionBlock}
                         {specsInline}
-                        {planoSection}
                         {factsTable}
                         <RealtorColumn
                           listingId={listing.id}
@@ -2575,7 +2578,6 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           </div>
           {activityLine}
           {descriptionBlock}
-          {planoSection}
           {factsTable}
           {tourSection}
           {analysisContent}
