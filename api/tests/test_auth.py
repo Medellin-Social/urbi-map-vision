@@ -37,7 +37,7 @@ def test_make_token_has_exp():
 @pytest.mark.asyncio
 async def test_register_then_login(client):
     email = "pytest_user@example.com"
-    payload = {"email": email, "password": "Test1234!", "nombre": "Pytest", "apellido": "User"}
+    payload = {"email": email, "password": "Test1234!", "nombre": "Pytest", "apellido": "User", "habeas_data": True}
 
     from api.db import get_pool
     await get_pool().execute("DELETE FROM usuarios WHERE email = $1", email)  # idempotent re-runs

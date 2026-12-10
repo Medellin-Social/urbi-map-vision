@@ -55,8 +55,10 @@ import { Route as EmbajadorPanelRouteImport } from './routes/embajador.panel'
 import { Route as EventosBarrio_slugRouteImport } from './routes/eventos/$barrio_slug'
 import { Route as EventosCrearRouteImport } from './routes/eventos/crear'
 import { Route as ListingIdRouteImport } from './routes/listing.$id'
+import { Route as LocalBusinessIndexRouteImport } from './routes/local-business/index'
 import { Route as LocalBusinessBarrio_slugRouteImport } from './routes/local-business/$barrio_slug'
 import { Route as LoginVerificarRouteImport } from './routes/login_.verificar'
+import { Route as NegociosIndexRouteImport } from './routes/negocios/index'
 import { Route as NegociosCrearRouteImport } from './routes/negocios/crear'
 import { Route as NegociosUnirseRouteImport } from './routes/negocios/unirse'
 import { Route as PanelX9k2IndexRouteImport } from './routes/panel-x9k2/index'
@@ -300,6 +302,11 @@ const ListingIdRoute = ListingIdRouteImport.update({
   path: '/listing/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LocalBusinessIndexRoute = LocalBusinessIndexRouteImport.update({
+  id: '/local-business/',
+  path: '/local-business/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LocalBusinessBarrio_slugRoute =
   LocalBusinessBarrio_slugRouteImport.update({
     id: '/local-business/$barrio_slug',
@@ -309,6 +316,11 @@ const LocalBusinessBarrio_slugRoute =
 const LoginVerificarRoute = LoginVerificarRouteImport.update({
   id: '/login_/verificar',
   path: '/login/verificar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NegociosIndexRoute = NegociosIndexRouteImport.update({
+  id: '/negocios/',
+  path: '/negocios/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NegociosCrearRoute = NegociosCrearRouteImport.update({
@@ -432,6 +444,8 @@ export interface FileRoutesByFullPath {
   '/suscripcion/cancelada': typeof SuscripcionCanceladaRoute
   '/suscripcion/exito': typeof SuscripcionExitoRoute
   '/consola/': typeof ConsolaIndexRoute
+  '/local-business/': typeof LocalBusinessIndexRoute
+  '/negocios/': typeof NegociosIndexRoute
   '/panel-x9k2/': typeof PanelX9k2IndexRoute
 }
 export interface FileRoutesByTo {
@@ -494,6 +508,8 @@ export interface FileRoutesByTo {
   '/suscripcion/cancelada': typeof SuscripcionCanceladaRoute
   '/suscripcion/exito': typeof SuscripcionExitoRoute
   '/consola': typeof ConsolaIndexRoute
+  '/local-business': typeof LocalBusinessIndexRoute
+  '/negocios': typeof NegociosIndexRoute
   '/panel-x9k2': typeof PanelX9k2IndexRoute
 }
 export interface FileRoutesById {
@@ -557,6 +573,8 @@ export interface FileRoutesById {
   '/suscripcion/cancelada': typeof SuscripcionCanceladaRoute
   '/suscripcion/exito': typeof SuscripcionExitoRoute
   '/consola/': typeof ConsolaIndexRoute
+  '/local-business/': typeof LocalBusinessIndexRoute
+  '/negocios/': typeof NegociosIndexRoute
   '/panel-x9k2/': typeof PanelX9k2IndexRoute
 }
 export interface FileRouteTypes {
@@ -621,6 +639,8 @@ export interface FileRouteTypes {
     | '/suscripcion/cancelada'
     | '/suscripcion/exito'
     | '/consola/'
+    | '/local-business/'
+    | '/negocios/'
     | '/panel-x9k2/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -683,6 +703,8 @@ export interface FileRouteTypes {
     | '/suscripcion/cancelada'
     | '/suscripcion/exito'
     | '/consola'
+    | '/local-business'
+    | '/negocios'
     | '/panel-x9k2'
   id:
     | '__root__'
@@ -745,6 +767,8 @@ export interface FileRouteTypes {
     | '/suscripcion/cancelada'
     | '/suscripcion/exito'
     | '/consola/'
+    | '/local-business/'
+    | '/negocios/'
     | '/panel-x9k2/'
   fileRoutesById: FileRoutesById
 }
@@ -806,6 +830,8 @@ export interface RootRouteChildren {
   SuscripcionCanceladaRoute: typeof SuscripcionCanceladaRoute
   SuscripcionExitoRoute: typeof SuscripcionExitoRoute
   ConsolaIndexRoute: typeof ConsolaIndexRoute
+  LocalBusinessIndexRoute: typeof LocalBusinessIndexRoute
+  NegociosIndexRoute: typeof NegociosIndexRoute
   PanelX9k2IndexRoute: typeof PanelX9k2IndexRoute
 }
 
@@ -1133,6 +1159,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ListingIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/local-business/': {
+      id: '/local-business/'
+      path: '/local-business'
+      fullPath: '/local-business/'
+      preLoaderRoute: typeof LocalBusinessIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/local-business/$barrio_slug': {
       id: '/local-business/$barrio_slug'
       path: '/local-business/$barrio_slug'
@@ -1145,6 +1178,13 @@ declare module '@tanstack/react-router' {
       path: '/login/verificar'
       fullPath: '/login/verificar'
       preLoaderRoute: typeof LoginVerificarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/negocios/': {
+      id: '/negocios/'
+      path: '/negocios'
+      fullPath: '/negocios/'
+      preLoaderRoute: typeof NegociosIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/negocios/crear': {
@@ -1316,6 +1356,8 @@ const rootRouteChildren: RootRouteChildren = {
   SuscripcionCanceladaRoute: SuscripcionCanceladaRoute,
   SuscripcionExitoRoute: SuscripcionExitoRoute,
   ConsolaIndexRoute: ConsolaIndexRoute,
+  LocalBusinessIndexRoute: LocalBusinessIndexRoute,
+  NegociosIndexRoute: NegociosIndexRoute,
   PanelX9k2IndexRoute: PanelX9k2IndexRoute,
 }
 export const routeTree = rootRouteImport

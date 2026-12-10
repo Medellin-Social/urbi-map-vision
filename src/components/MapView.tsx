@@ -86,7 +86,12 @@ type Props = {
   onListingDoubleClickFromMap?: (id: number) => void;
   activeBarrioName?: string | null;
   activeTab?: MapTab;
+  // Click en un barrio de OTRA comuna/municipio que la zona activa → se sube a nivel
+  // comuna (no se selecciona el barrio). Solo dentro de la misma zona se cambia de barrio.
+  onZoneSwitch?: (cd: number | null, nombre: string, municipio: string | null) => void;
   onBarrioClick?: (id: number, nombre: string, lat: number, lng: number, cdComuna: number | null, municipio: string | null) => void;
+  // "Volver a la comuna" desde un barrio: re-encuadra la zona activa (la cámara quedaba en el barrio).
+  fitZoneRef?: React.MutableRefObject<(() => void) | null>;
   flyToBarriosRef?: React.MutableRefObject<(() => void) | null>;
   cooperativeGestures?: boolean;
   // Pixels of UI (overlay bar/card) covering the bottom of the map container.
@@ -234,7 +239,9 @@ export function MapView({
   onListingDoubleClickFromMap,
   activeBarrioName,
   onBarrioClick,
+  onZoneSwitch,
   flyToBarriosRef,
+  fitZoneRef,
   cooperativeGestures = false,
   bottomInset = 0,
   pitch,
@@ -301,6 +308,10 @@ export function MapView({
   useEffect(() => { onViewportLoadingChangeRef.current = onViewportLoadingChange; }, [onViewportLoadingChange]);
   const onBarrioClickRef = useRef(onBarrioClick);
   useEffect(() => { onBarrioClickRef.current = onBarrioClick; }, [onBarrioClick]);
+  const onZoneSwitchRef = useRef(onZoneSwitch);
+  useEffect(() => { onZoneSwitchRef.current = onZoneSwitch; }, [onZoneSwitch]);
+  const zoneRef = useRef<{ cd: number | null; municipio: string | null }>({ cd: null, municipio: null });
+  zoneRef.current = { cd: mlsCdComuna ?? null, municipio: mlsMunicipio ?? null };
   const bottomInsetRef = useRef(bottomInset);
   useEffect(() => { bottomInsetRef.current = bottomInset; }, [bottomInset]);
   const pitchRef = useRef(pitch);
@@ -454,6 +465,26 @@ export function MapView({
     returnToComunasRef.current = (speed) => {
       const map = mapRef.current;
       if (map && mapLoadedRef.current) switchToComunas(map, speed);
+    };
+  });
+
+  useEffect(() => {
+    if (!fitZoneRef) return;
+    fitZoneRef.current = () => {
+      const map = mapRef.current;
+      if (!map || !mapLoadedRef.current) return;
+      const { cd, municipio } = zoneRef.current;
+      const zf = (staticFeaturesRef.current ?? []).find((sf) =>
+        cd != null ? sf.properties?.cd_comuna === cd
+          : !!municipio && (sf.properties?.nombre ?? "").toString().toUpperCase() === municipio.toUpperCase());
+      if (!zf) return;
+      const zb = featureBounds(zf as mapboxgl.MapboxGeoJSONFeature);
+      lastComunaBoundsRef.current = zb;
+      flattenSkipRef.current = true;
+      map.fitBounds(zb, {
+        padding: { top: 40, bottom: 40 + bottomInsetRef.current, left: 40, right: 40 },
+        maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450,
+      });
     };
   });
 
@@ -962,6 +993,39 @@ export function MapView({
         // Un punto de listing encima gana sobre el polígono.
         if (map.queryRenderedFeatures(e.point, { layers: ["listings-mls-unclustered", "listings-mls-clusters"] }).length) return;
         const feat = e.features[0];
+        // Zona del barrio clickeado vs zona activa: si difiere → nivel comuna/municipio.
+        const cdRaw = feat.properties?.cd_comuna;
+        const clickedCd = cdRaw != null && cdRaw !== "null" ? Number(cdRaw) : null;
+        const bid = typeof feat.id === "number" ? feat.id : Number(feat.id);
+        const clickedMuni = clickedCd == null
+          ? (barriosRef.current.find((b) => b.barrio_id === bid)?.municipio ?? null)
+          : null;
+        const act = zoneRef.current;
+        const hasActive = act.cd != null || !!act.municipio;
+        const sameZone = clickedCd != null
+          ? act.cd === clickedCd
+          : !!clickedMuni && (act.municipio ?? "").toUpperCase() === clickedMuni.toUpperCase();
+        if (hasActive && !sameZone && onZoneSwitchRef.current && (clickedCd != null || clickedMuni)) {
+          const zf = (staticFeaturesRef.current ?? []).find((sf) =>
+            clickedCd != null
+              ? sf.properties?.cd_comuna === clickedCd
+              : (sf.properties?.nombre ?? "").toString().toUpperCase() === clickedMuni!.toUpperCase());
+          if (zf) {
+            const zNombre = (zf.properties?.nombre ?? "").toString();
+            markSelectedComuna(map, comunaFeatureId(zf));
+            const zb = featureBounds(zf as mapboxgl.MapboxGeoJSONFeature);
+            lastComunaBoundsRef.current = zb;
+            flattenSkipRef.current = true;
+            enteringBarriosRef.current = true;
+            setTimeout(() => { enteringBarriosRef.current = false; }, 600);
+            map.fitBounds(zb, {
+              padding: { top: 40, bottom: 40 + bottomInsetRef.current, left: 40, right: 40 },
+              maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450,
+            });
+            onZoneSwitchRef.current(clickedCd, zNombre, clickedCd == null ? clickedMuni : null);
+            return;
+          }
+        }
         map.fitBounds(featureBounds(feat), {
           padding: { top: 60, bottom: 60 + bottomInsetRef.current, left: 60, right: 60 },
           maxZoom: 15, duration: 400,
@@ -1410,6 +1474,7 @@ export function MapView({
                 tipo_inmueble: l.tipo_inmueble ?? "",
                 fuente_display: l.fuente_display ?? l.fuente ?? "",
                 tier: l.tier ?? "",
+                barrio_nombre: l.barrio_nombre ?? "",  // el filtro por chip de barrio atenúa los demás pins con esto
               },
             })),
           } as unknown as GeoJSON.FeatureCollection);

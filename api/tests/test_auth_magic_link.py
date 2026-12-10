@@ -21,7 +21,7 @@ async def _get_token_for_email(email: str) -> str:
 @pytest.mark.require_db
 @pytest.mark.asyncio
 async def test_request_magic_link_returns_generic_message(client):
-    r = await client.post("/api/v1/auth/magic-link", json={"email": "pytest_magic_any@example.com"})
+    r = await client.post("/api/v1/auth/magic-link", json={"email": "pytest_magic_any@example.com", "habeas_data": True})
     assert r.status_code == 200
     assert "message" in r.json()
 
@@ -30,7 +30,7 @@ async def test_request_magic_link_returns_generic_message(client):
 @pytest.mark.asyncio
 async def test_request_magic_link_creates_token_row(client):
     email = "pytest_magic_tokenrow@example.com"
-    r = await client.post("/api/v1/auth/magic-link", json={"email": email})
+    r = await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     assert r.status_code == 200
 
     token = await _get_token_for_email(email)
@@ -41,7 +41,7 @@ async def test_request_magic_link_creates_token_row(client):
 @pytest.mark.asyncio
 async def test_verify_magic_link_creates_new_user(client):
     email = "pytest_magic_newuser@example.com"
-    await client.post("/api/v1/auth/magic-link", json={"email": email})
+    await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     token = await _get_token_for_email(email)
 
     r = await client.post("/api/v1/auth/magic-link/verificar", json={"token": token})
@@ -58,13 +58,13 @@ async def test_verify_magic_link_creates_new_user(client):
 async def test_verify_magic_link_existing_user_logs_in_same_account(client):
     email = "pytest_magic_existing@example.com"
 
-    await client.post("/api/v1/auth/magic-link", json={"email": email})
+    await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     token1 = await _get_token_for_email(email)
     r1 = await client.post("/api/v1/auth/magic-link/verificar", json={"token": token1})
     assert r1.status_code == 200
     user_id_1 = r1.json()["user"]["id"]
 
-    await client.post("/api/v1/auth/magic-link", json={"email": email})
+    await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     token2 = await _get_token_for_email(email)
     r2 = await client.post("/api/v1/auth/magic-link/verificar", json={"token": token2})
     assert r2.status_code == 200
@@ -84,7 +84,7 @@ async def test_verify_magic_link_rejects_unknown_token(client):
 @pytest.mark.asyncio
 async def test_verify_magic_link_rejects_reused_token(client):
     email = "pytest_magic_reuse@example.com"
-    await client.post("/api/v1/auth/magic-link", json={"email": email})
+    await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     token = await _get_token_for_email(email)
 
     r1 = await client.post("/api/v1/auth/magic-link/verificar", json={"token": token})

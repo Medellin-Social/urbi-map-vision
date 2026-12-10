@@ -28,6 +28,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
 import { track } from "@/lib/tracking";
 import { auth } from "@/lib/auth";
+import { HabeasCheckbox } from "@/components/ConsentFields";
 import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { FloorplanViewer } from "@/components/FloorplanSvg";
@@ -125,9 +126,23 @@ function cleanDescripcion(text: string): string {
 
 // ─── sub-components ────────────────────────────────────────────────────────────
 
-function CollapsibleDescription({ text }: { text: string }) {
+function CollapsibleDescription({ text, fuenteUrl, fuenteNombre, en }: { text: string; fuenteUrl?: string | null; fuenteNombre?: string | null; en?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const LIMIT = 280;
+  // Política de contenido de terceros (G4): de un aviso scrapeado mostramos SOLO un resumen
+  // y el enlace a la fuente; el texto completo no se reproduce. Los listings propios sí.
+  if (fuenteUrl && /^https?:\/\//i.test(fuenteUrl)) {
+    const corto = text.length > LIMIT ? text.slice(0, LIMIT).replace(/\s+\S*$/, "") + "…" : text;
+    return (
+      <div className="space-y-1.5">
+        <p data-i18n-skip className="whitespace-pre-line text-sm leading-relaxed text-[#111418]">{corto}</p>
+        <a href={fuenteUrl} target="_blank" rel="noopener noreferrer nofollow"
+           className="inline-flex items-center gap-1 text-xs font-medium text-[#0F8A4F] hover:text-[#0A5C36]">
+          {en ? "View full listing at " : "Ver aviso completo en "}{fuenteNombre || new URL(fuenteUrl).hostname.replace(/^www\./, "")} ↗
+        </a>
+      </div>
+    );
+  }
   const needsTruncate = text.length > LIMIT;
   return (
     <div className="space-y-1.5">
@@ -1080,6 +1095,7 @@ export function ScheduleVisitModal({
   // esta cuenta al agendar (no viene en el perfil). Aislado por email (lastContact).
   const [nombre, setNombre] = useState(() => auth.get()?.name ?? getLastContact().nombre ?? "");
   const [telefono, setTelefono] = useState(() => getLastContact().telefono ?? "");
+  const [habeas, setHabeas] = useState(false);
   // Calificación del lead (Zillow paso 2) — opcional, colapsada: no frena el envío.
   const [mostrarMas, setMostrarMas] = useState(false);
   const [intencion, setIntencion] = useState("");
@@ -1100,7 +1116,7 @@ export function ScheduleVisitModal({
 
   const maxPage = Math.max(0, Math.ceil(dias.length / DIAS_VENTANA) - 1);
   const visibles = dias.slice(page * DIAS_VENTANA, page * DIAS_VENTANA + DIAS_VENTANA);
-  const puedeEnviar = !!hora && nombre.trim().length > 1 && telefono.replace(/\D/g, "").length >= 7;
+  const puedeEnviar = !!hora && nombre.trim().length > 1 && telefono.replace(/\D/g, "").length >= 7 && (!!auth.get() || habeas);
 
   async function confirmar() {
     if (!puedeEnviar || enviando || !diaSel) return;
@@ -1108,8 +1124,11 @@ export function ScheduleVisitModal({
     const cuando = `${dia.largo} ${dia.sub} ${lang === "en" ? "at" : "a las"} ${hora}`;
     const [hm, ampm] = hora.split(" ");
     const [hh, mm] = hm.split(":").map(Number);
-    const fecha = new Date(dia.date);
-    fecha.setHours(ampm === "PM" && hh !== 12 ? hh + 12 : hh, mm, 0, 0);
+    // Hora de la visita = hora de Medellín (UTC-5, sin DST), no la zona del navegador:
+    // un comprador en el extranjero agendaba a la hora equivocada.
+    const h24 = ampm === "PM" && hh !== 12 ? hh + 12 : ampm === "AM" && hh === 12 ? 0 : hh;
+    const p2 = (n: number) => String(n).padStart(2, "0");
+    const fechaIso = `${dia.date.getFullYear()}-${p2(dia.date.getMonth() + 1)}-${p2(dia.date.getDate())}T${p2(h24)}:${p2(mm)}:00-05:00`;
 
     // Persistir la solicitud para la agenda del realtor.
     setEnviando(true);
@@ -1123,7 +1142,8 @@ export function ScheduleVisitModal({
           listing_url: listingUrl,
           nombre: nombre.trim(),
           telefono: telefono.trim(),
-          fecha_visita: fecha.toISOString(),
+          habeas_data: habeas || !!auth.get(),
+          fecha_visita: fechaIso,
           mensaje: cuando,
           // Calificación del lead — solo se mandan los que el usuario llenó.
           intencion: intencion || undefined,
@@ -1169,7 +1189,7 @@ export function ScheduleVisitModal({
               ¡Visita solicitada!
             </h3>
             <p className="text-sm font-medium capitalize" style={{ color: "#111418" }}>{enviado}</p>
-            {agente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>Con <Name>{agente.nombre}</Name></p>}
+            {agente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>{lang === "en" ? "With" : "Con"} <Name>{agente.nombre}</Name></p>}
             <p className="mt-1 text-[13px]" style={{ color: "#5B5F5C" }}>Te contactaremos pronto para confirmar.</p>
             <a
               href={bookingHref(agente?.booking_url, visitaId)}
@@ -1203,7 +1223,7 @@ export function ScheduleVisitModal({
             </button>
           </div>
           {agente && (
-            <p className="mt-1.5 text-[13px] text-white/85">Con <Name>{agente.nombre}</Name></p>
+            <p className="mt-1.5 text-[13px] text-white/85">{lang === "en" ? "With" : "Con"} <Name>{agente.nombre}</Name></p>
           )}
         </div>
 
@@ -1305,6 +1325,8 @@ export function ScheduleVisitModal({
               />
             </div>
           </div>
+
+          {!auth.get() && <HabeasCheckbox checked={habeas} onChange={setHabeas} />}
 
           {/* Calificación del lead — opcional, colapsada. Al agente le llega "con
               quién habla" (presupuesto/plazo/crédito); no obliga para no frenar. */}
@@ -1993,7 +2015,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
   // #9: agrupamos duplicados cross-portal (cache.py geo+características) → n_duplicados.
   // Dato ya calculado y expuesto, antes sin pintar. Hash perceptual de fotos = diferido.
   if (listing?.n_duplicados != null && listing.n_duplicados > 1)
-    activityParts.push(`visto en ${listing.n_duplicados} portales`);
+    activityParts.push(lang === "en" ? `seen on ${listing.n_duplicados} portals` : `visto en ${listing.n_duplicados} portales`);
   // Solo afirmamos "se vende más rápido" cuando el barrio es realmente líquido
   // (score ≥ 65, por encima del promedio); si no, no hacemos la afirmación.
   if (isRealtor && listing?.liquidez_score != null && listing.liquidez_score >= 65)
@@ -2121,6 +2143,9 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         text={listing.descripcion_src_lang && listing.descripcion_src_lang !== lang && listing.descripcion_trad
           ? listing.descripcion_trad
           : cleanDescripcion(listing.descripcion)}
+        fuenteUrl={listing.fuente !== "propio" ? listing.url : null}
+        fuenteNombre={listing.fuente_display}
+        en={lang === "en"}
       />
     </div>
   ) : null;
@@ -2506,7 +2531,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           )}
         </AnimatePresence>
         {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-        {showScheduleModal && <ScheduleVisitModal agente={scheduleAgente ?? agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null)} barrioId={listing?.barrio_id ?? null} onClose={() => { setShowScheduleModal(false); setScheduleAgente(null); }} />}
+        {showScheduleModal && <ScheduleVisitModal agente={scheduleAgente ?? agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null) ?? listing?.fav_key ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => { setShowScheduleModal(false); setScheduleAgente(null); }} />}
         {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
         {showAgenteInfo && listing && (
           <AgenteNoRegistradoModal listing={listing} barrio={listing.barrio_display ?? listing.barrio_nombre}
@@ -2660,7 +2685,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
         )}
       </AnimatePresence>
       {showAlertModal && listing && <AlertModal listing={listing} onClose={() => setShowAlertModal(false)} />}
-      {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null)} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
+      {showScheduleModal && <ScheduleVisitModal agente={agenteContacto} listingId={listing?.id ?? null} listingUrl={listing?.url ?? (listing?.listing_uid ? listing.listing_uid.replace(/_ls$/, "") : null) ?? listing?.fav_key ?? null} barrioId={listing?.barrio_id ?? null} onClose={() => setShowScheduleModal(false)} />}
       {showReclamar && listingId && <ReclamarListingModal listingId={listingId} onClose={() => setShowReclamar(false)} />}
         {showAgenteInfo && listing && (
           <AgenteNoRegistradoModal listing={listing} barrio={listing.barrio_display ?? listing.barrio_nombre}

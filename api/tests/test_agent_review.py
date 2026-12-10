@@ -15,7 +15,7 @@ PASSWORD = "Test1234!"
 
 async def _register_and_login(client, email: str) -> dict:
     await client.post("/api/v1/auth/register", json={
-        "email": email, "password": PASSWORD, "nombre": "Pytest", "apellido": "Review",
+        "email": email, "password": PASSWORD, "nombre": "Pytest", "apellido": "Review", "habeas_data": True,
     })  # 201, o 409 si quedó de una corrida anterior
     # Registration no longer yields a usable account: simulate the emailed-link click.
     from api.db import get_pool

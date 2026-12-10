@@ -2,8 +2,11 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from api.utils.urls import require_plain_text
+
+from api.consent import exigir_habeas, registrar_consentimiento
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
@@ -23,6 +26,10 @@ class AplicarEmbajadorIn(BaseModel):
                         pattern=r"^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$")
     experiencia: Optional[str] = Field(None, max_length=1000)
     motivacion: Optional[str] = Field(None, max_length=1000)
+    _v_nombre = field_validator("nombre")(require_plain_text(120, required=True))
+    _v_exp = field_validator("experiencia")(require_plain_text(1000))
+    _v_mot = field_validator("motivacion")(require_plain_text(1000))
+    habeas_data: bool = False  # autorización de tratamiento de datos (obligatoria, Ley 1581)
 
 
 class AplicarOut(BaseModel):
@@ -35,6 +42,10 @@ class AplicarOut(BaseModel):
 @router.post("/aplicar", response_model=AplicarOut)
 @limiter.limit("5/minute")
 async def aplicar_embajador(request: Request, body: AplicarEmbajadorIn = Body(...), pool=Depends(get_pool)):
+    exigir_habeas(body.habeas_data)
+    if body.barrio_id is not None and not await pool.fetchval("SELECT 1 FROM raw.barrios WHERE id = $1", body.barrio_id):
+        raise HTTPException(status_code=422, detail="barrio_id no existe")
+    await registrar_consentimiento(pool, body.email, 'embajador')
     # First-come: si el barrio está libre, se activa al instante con su código.
     try:
         async with pool.acquire() as conn:
@@ -61,6 +72,9 @@ async def aplicar_embajador(request: Request, body: AplicarEmbajadorIn = Body(..
         raise HTTPException(status_code=500, detail="Error interno del servidor")
 
     ghl_client.spawn(ghl_client.sync_referidor(aplicacion_id))  # background, best-effort
+    from api.services.aplicaciones_service import _APP_URL
+    from api.utils.email import notify_referidor_aprobado
+    ghl_client.spawn(notify_referidor_aprobado(body.email, body.nombre, "embajador", res["codigo"], _APP_URL()))
 
     # Assurance (best-effort, POST-commit): representa el modelo del doc (assessment,
     # requisitos, clearance). Si falla NO rompe el alta — el embajador ya quedó activo.
