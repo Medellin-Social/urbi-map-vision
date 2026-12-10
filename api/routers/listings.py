@@ -1721,7 +1721,6 @@ class AgenteDirectorio(BaseModel):
     nombre: str
     foto_url: Optional[str] = None
     telefono: str
-    email: str
     zonas: list[str] = []
     agencia_nombre: Optional[str] = None
     agencia_verificada: bool = False
@@ -1733,6 +1732,7 @@ class AgenteDirectorio(BaseModel):
 
 def _agente_directorio(r) -> "AgenteDirectorio":
     d = dict(r)
+    d.pop("email", None)  # directorio público: el email NO se expone (el teléfono sí: es el canal de contacto)
     d["preferente"] = _parse_preferente(d.pop("preferente_json", None))
     return AgenteDirectorio(**d)
 
@@ -1798,6 +1798,7 @@ WHERE a.estado = 'activo'
 GROUP BY a.id, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
          agcy.agencia_nombre, agcy.agencia_verificada, rev.rating_promedio, rev.n_resenas
 ORDER BY a.nombre
+LIMIT 500
 """.replace("__AGENTE_TIPOS__", _agente_tipos_sql("a")).replace("__ZONAS_AGENTE_CTE__", _ZONAS_AGENTE_CTE) \
    .replace("__PREFERENTE__", _preferente_zonas_sql("a"))
 
