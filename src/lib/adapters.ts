@@ -248,6 +248,7 @@ export type ApiListingAgente = {
   foto_url?: string | null;
   email?: string | null;
   zona_nivel: string; // 'barrio' | 'comuna'
+  booking_url?: string | null; // calendario GHL propio del realtor
   verificado?: boolean | null;  // identidad verificada → label "Verificado"
   certificado?: boolean | null; // agente certificado (examen EASE + revisión)
   licencias?: (string | { entidad?: string | null; numero?: string | null })[] | null; // certificados/licencias

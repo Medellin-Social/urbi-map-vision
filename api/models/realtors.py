@@ -70,6 +70,8 @@ class Agent(Base):
     telefono = Column(Text, nullable=False)
     foto_url = Column(Text)
     motivo_estado = Column(Text)  # motivo de rechazo/suspensión (0050)
+    ghl_calendar_id = Column(Text)  # calendario GHL propio (0152)
+    booking_url = Column(Text)      # enlace público de reserva (0152)
     estado = Column(
         Enum(EstadoAgent, name="agent_estado", create_type=False),
         nullable=False,

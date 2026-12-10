@@ -1177,7 +1177,7 @@ _APPT_DURACION_MIN = 60   # la solicitud no trae hora_fin → bloque de 1h
 def _visita_nota(visita_id, campos: dict) -> str:
     return (f"Solicitud de visita #{visita_id}\nListing: {campos.get('listing_url')}\n"
             f"Fecha pedida: {campos.get('fecha_visita')}\nMensaje: {campos.get('mensaje')}\n"
-            f"Agente: {campos.get('agent_id')}\n"
+            f"Agente: {campos.get('agente_nombre') or ''} ({campos.get('agent_id')})\n"
             f"Intención: {campos.get('intencion')} · Presupuesto: {campos.get('presupuesto')}")
 
 async def push_lead_servicio_to_ghl(lead_id, campos: dict, label: str) -> Optional[str]:
@@ -1282,7 +1282,8 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
     try:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
-            phone=campos.get("telefono"), tags=["visita-solicitada"],
+            phone=campos.get("telefono"),
+            tags=["visita-solicitada"] + ([f"agent-{campos['agent_id']}"] if campos.get("agent_id") else []),
         )
     except Exception as e:
         logger.error("push_visita_to_ghl(%s) contacto falló: %s", visita_id, e)
@@ -1290,8 +1291,10 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
         return None
 
     fecha = campos.get("fecha_visita")
-    # Sin calendario de cuenta o sin fecha propuesta → lead básico (como antes).
-    if not _VISITAS_CALENDAR_ID or fecha is None:
+    # Calendario propio del realtor (si pagó) o el general de cuenta.
+    calendar_id = campos.get("ghl_calendar_id") or _VISITAS_CALENDAR_ID
+    # Sin calendario o sin fecha propuesta → lead básico (como antes).
+    if not calendar_id or fecha is None:
         try:
             await add_contact_note(contact_id, _visita_nota(visita_id, campos))
             await upsert_opportunity(contact_id, "visitas", f"Visita: {campos.get('listing_url') or visita_id}")
@@ -1309,7 +1312,7 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
     )
     start = fecha.isoformat() if hasattr(fecha, "isoformat") else str(fecha)  # timestamptz → ISO con offset
     body = {
-        "calendarId": _VISITAS_CALENDAR_ID,
+        "calendarId": calendar_id,
         "locationId": _GHL_LOCATION_ID,
         "contactId": contact_id,
         "startTime": start,
@@ -1317,6 +1320,11 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
         "appointmentStatus": _ESTADO_TO_APPT.get(campos.get("estado") or "pendiente", "new"),
         "toNotify": _APPOINTMENT_NOTIFY,
     }
+    # GHL exige un usuario del equipo asignado a la cita (422 sin assignedUserId).
+    if os.getenv("GHL_CALENDAR_USER_ID"):
+        body["assignedUserId"] = os.getenv("GHL_CALENDAR_USER_ID")
+        # El horario ya se validó contra la disponibilidad del realtor en nuestra base.
+        body["ignoreFreeSlotValidation"] = True
     if hasattr(fecha, "isoformat"):
         body["endTime"] = (fecha + timedelta(minutes=_APPT_DURACION_MIN)).isoformat()
 
@@ -1347,9 +1355,11 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
 
 _VISITA_SELECT = """
     SELECT v.listing_url, v.nombre, v.telefono, COALESCE(v.email, u.email) AS email,
-           v.fecha_visita, v.mensaje, v.agent_id, v.estado, v.intencion, v.presupuesto
+           v.fecha_visita, v.mensaje, v.agent_id, v.estado, v.intencion, v.presupuesto,
+           ag.nombre AS agente_nombre, ag.ghl_calendar_id
     FROM public.visita_solicitud v
     LEFT JOIN public.usuarios u ON u.id = v.usuario_id
+    LEFT JOIN public.agent ag ON ag.id = v.agent_id
     WHERE v.id = $1
 """
 
@@ -1364,3 +1374,62 @@ async def sync_visita(visita_id: str) -> Optional[str]:
     if row is None:
         return None
     return await push_visita_to_ghl(visita_id, dict(row))
+
+
+# ── Calendar por realtor (un calendario GHL por agente que paga) ─────────────
+_BOOKING_BASE = os.getenv("GHL_BOOKING_BASE", "https://api.leadconnectorhq.com/widget/booking")
+CALENDARIO_GENERAL_ID = "gGwukKQn6IbcQGzMrxhZ"   # "Medellín Social Visits" (fallback)
+
+
+def booking_url_for(calendar_id: str) -> str:
+    return f"{_BOOKING_BASE}/{calendar_id}"
+
+
+async def _crear_calendario_ghl(nombre: str) -> str:
+    """POST /calendars/ (round-robin de 1, 30 min, buffer 15). Devuelve el id.
+    Si GHL_CALENDAR_USER_ID está definido, ese usuario GHL va como team member."""
+    body = {
+        "locationId": _GHL_LOCATION_ID,
+        "name": f"Visitas - {nombre}"[:100],
+        "calendarType": "round_robin",
+        "slotDuration": 30, "slotDurationUnit": "mins",
+        "slotInterval": 30, "slotIntervalUnit": "mins",
+        "slotBuffer": 15, "slotBufferUnit": "mins",
+        "isActive": True,
+    }
+    user_id = os.getenv("GHL_CALENDAR_USER_ID")
+    if user_id:
+        body["teamMembers"] = [{"userId": user_id, "priority": 0.5, "meetingLocationType": "custom"}]
+    resp = await _request("POST", "/calendars/", json=body)
+    data = resp.json() or {}
+    cal_id = (data.get("calendar") or data).get("id")
+    if not cal_id:
+        raise ValueError("GHL no devolvió id de calendario")
+    return str(cal_id)
+
+
+async def ensure_agent_calendar(agent_id: str) -> Optional[str]:
+    """Crea (una sola vez) el calendario GHL del realtor y guarda ghl_calendar_id +
+    booking_url en agent. Idempotente: si ya tiene, devuelve el existente sin llamar a GHL.
+    Best-effort: nunca levanta (el pago ya se procesó); si falla, el botón usa el general."""
+    if not is_configured():
+        return None
+    try:
+        async with _push_lock("agent_calendar", agent_id):
+            pool = get_pool()
+            row = await pool.fetchrow(
+                "SELECT nombre, ghl_calendar_id FROM public.agent WHERE id = $1::uuid", str(agent_id))
+            if row is None:
+                return None
+            if row["ghl_calendar_id"]:
+                return row["ghl_calendar_id"]
+            cal_id = await _crear_calendario_ghl(row["nombre"])
+            await pool.execute(
+                "UPDATE public.agent SET ghl_calendar_id = $2, booking_url = $3, updated_at = NOW() "
+                "WHERE id = $1::uuid AND ghl_calendar_id IS NULL",
+                str(agent_id), cal_id, booking_url_for(cal_id))
+            logger.info("calendario GHL creado para agent=%s", agent_id)
+            return cal_id
+    except Exception as e:  # noqa: BLE001
+        logger.error("ensure_agent_calendar(%s) falló: %s", agent_id, e)
+        return None

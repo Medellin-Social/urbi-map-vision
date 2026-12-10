@@ -598,6 +598,8 @@ async def _activar_slot_realtor_preferido(payload: dict) -> None:
         raise HTTPException(status_code=409, detail=str(e))
     from api.utils import ghl_client
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
+    # Calendario propio del realtor (idempotente; best-effort, no frena el pago).
+    ghl_client.spawn(ghl_client.ensure_agent_calendar(str(agent_id)))
 
 
 async def _pago_agent_program(payload: dict) -> None:

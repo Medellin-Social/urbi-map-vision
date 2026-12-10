@@ -972,6 +972,15 @@ function TemperaturaMercado({ barrioId }: { barrioId: number }) {
   );
 }
 
+// Calendario general "Medellín Social Visits": fallback si el realtor no tiene calendario propio.
+const CALENDARIO_GENERAL_BOOKING = "https://api.leadconnectorhq.com/widget/booking/gGwukKQn6IbcQGzMrxhZ";
+
+/** Enlace de reserva: calendario propio del realtor o el general, con visita_id para casar la cita. */
+export function bookingHref(bookingUrl?: string | null, visitaId?: string | null): string {
+  const base = bookingUrl || CALENDARIO_GENERAL_BOOKING;
+  return visitaId ? `${base}${base.includes("?") ? "&" : "?"}visita_id=${encodeURIComponent(visitaId)}` : base;
+}
+
 // ─── Agendar visita — popup estilo Zillow (día con flechas + hora desplegable) ──
 
 const DIAS_VENTANA = 5; // días visibles por página
@@ -1079,6 +1088,7 @@ export function ScheduleVisitModal({
   const [credito, setCredito] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState<string | null>(null);  // recap "cuando" tras confirmar
+  const [visitaId, setVisitaId] = useState<string | null>(null);  // id de la solicitud, viaja al calendario GHL
 
   const realMode = !!slotMap;
   const dias = useMemo<DiaInfo[]>(
@@ -1107,7 +1117,7 @@ export function ScheduleVisitModal({
       // Sin id routeable NO se puede registrar → error (antes se mostraba
       // "¡Visita solicitada!" sin enviar nada y el lead se perdía en silencio).
       if (!listingUrl) throw new Error("Este inmueble no tiene identificador para agendar.");
-      await apiFetch(API_ENDPOINTS.visitas, {
+      const creada = await apiFetch<{ id?: string }>(API_ENDPOINTS.visitas, {
         method: "POST",
         body: JSON.stringify({
           listing_url: listingUrl,
@@ -1125,6 +1135,7 @@ export function ScheduleVisitModal({
           agent_id: !agente && preferido && quierePreferido ? preferido.id : undefined,
         }),
       });
+      setVisitaId(creada?.id ?? null);
       // Recuerda el contacto para la próxima vez (por cuenta) → autofill del teléfono.
       saveLastContact({ nombre: nombre.trim(), telefono: telefono.trim() });
       // Confirmación SOLO tras POST exitoso. El agente la ve en su agenda y
@@ -1160,6 +1171,15 @@ export function ScheduleVisitModal({
             <p className="text-sm font-medium capitalize" style={{ color: "#111418" }}>{enviado}</p>
             {agente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>Con <Name>{agente.nombre}</Name></p>}
             <p className="mt-1 text-[13px]" style={{ color: "#5B5F5C" }}>Te contactaremos pronto para confirmar.</p>
+            <a
+              href={bookingHref(agente?.booking_url, visitaId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 text-[13px] font-semibold underline"
+              style={{ color: "#0A5C36" }}
+            >
+              Reservar horario en el calendario
+            </a>
             <button
               onClick={onClose}
               className="mt-4 rounded-xl px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
