@@ -74,6 +74,7 @@ export const PHRASES: Array<[string, string]> = [
   ["Espacio público (parque, plaza)", "Public space (park, plaza)"],
   ["Te contactaremos pronto para confirmar.", "We'll contact you soon to confirm."],
   ["Tu teléfono", "Your phone"],
+  ["Hora de la visita", "Visit time"],
   ["Sin especificar", "Unspecified"],
   ["Para vivir", "To live in"],
   ["Para invertir", "To invest"],

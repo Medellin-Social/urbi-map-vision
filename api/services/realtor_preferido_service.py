@@ -215,7 +215,7 @@ async def actual_realtor(conn, zona_nivel: str, zona_codigo: str):
     idx = (max(contador, 1) - 1) % len(activos)
     elegido = activos[idx]
     return await conn.fetchrow(
-        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, a.booking_url, "
+        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
         "       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias, a.anios_experiencia, "
         "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, $1::text AS tipo "
         "FROM agent a "

@@ -16,7 +16,7 @@ import hmac
 import json
 import logging
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 
@@ -1178,6 +1178,7 @@ _ESTADO_TO_APPT = {
     "pendiente": "new", "confirmada": "confirmed", "realizada": "showed",
     "no_asistio": "noshow", "cancelada": "cancelled",
 }
+_BOGOTA = timezone(timedelta(hours=-5))   # Colombia sin DST
 _APPT_DURACION_MIN = 60   # la solicitud no trae hora_fin → bloque de 1h
 
 
@@ -1317,6 +1318,8 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
         "SELECT ghl_object_id FROM public.ghl_object_mapping WHERE object_type = 'visita' AND internal_object_id = $1",
         str(visita_id),
     )
+    if isinstance(fecha, datetime) and fecha.tzinfo is None:
+        fecha = fecha.replace(tzinfo=_BOGOTA)  # naive = hora local de Bogotá (nunca dejar ISO sin offset)
     start = fecha.isoformat() if hasattr(fecha, "isoformat") else str(fecha)  # timestamptz → ISO con offset
     body = {
         "calendarId": calendar_id,
@@ -1330,8 +1333,8 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
     # GHL exige un usuario del equipo asignado a la cita (422 sin assignedUserId).
     if os.getenv("GHL_CALENDAR_USER_ID"):
         body["assignedUserId"] = os.getenv("GHL_CALENDAR_USER_ID")
-        # El horario ya se validó contra la disponibilidad del realtor en nuestra base.
-        body["ignoreFreeSlotValidation"] = True
+    # El horario ya se validó contra la disponibilidad del realtor en nuestra base.
+    body["ignoreFreeSlotValidation"] = True
     if hasattr(fecha, "isoformat"):
         body["endTime"] = (fecha + timedelta(minutes=_APPT_DURACION_MIN)).isoformat()
 
@@ -1346,7 +1349,6 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
             event_id = ((data.get("event") or data.get("appointment") or data) or {}).get("id")
             if not event_id:
                 raise ValueError(f"appointment sin id en respuesta: {str(data)[:200]}")
-            await add_contact_note(contact_id, _visita_nota(visita_id, campos))  # solo al crear
     except Exception as e:
         logger.warning("push_visita_to_ghl(%s) appointment falló: %s", visita_id, e)
         if existing:
@@ -1355,8 +1357,19 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
             await _record_push_failure("visita", visita_id, str(e))
         return None
 
+    # Mapping PRIMERO: la cita ya existe en GHL; si algo de lo siguiente falla, un
+    # reintento hace PUT en vez de POST (sin duplicar la cita).
+    try:
+        await _record_sync_result("visita", visita_id, event_id, "synced", None)
+    except Exception as e:
+        logger.error("push_visita_to_ghl(%s) mapping falló: %s", visita_id, e)
+        return event_id
+    if not existing:  # la nota solo al crear
+        try:
+            await add_contact_note(contact_id, _visita_nota(visita_id, campos))
+        except Exception as e:
+            logger.warning("push_visita_to_ghl(%s) nota falló: %s", visita_id, e)
     await upsert_opportunity(contact_id, "visitas", f"Visit: {campos.get('listing_url') or visita_id}")
-    await _record_sync_result("visita", visita_id, event_id, "synced", None)
     return event_id
 
 
@@ -1385,7 +1398,6 @@ async def sync_visita(visita_id: str) -> Optional[str]:
 
 # ── Calendar por realtor (un calendario GHL por agente que paga) ─────────────
 _BOOKING_BASE = os.getenv("GHL_BOOKING_BASE", "https://api.leadconnectorhq.com/widget/booking")
-CALENDARIO_GENERAL_ID = "gGwukKQn6IbcQGzMrxhZ"   # "Medellín Social Visits" (fallback)
 
 
 def booking_url_for(calendar_id: str) -> str:
@@ -1424,17 +1436,21 @@ async def ensure_agent_calendar(agent_id: str) -> Optional[str]:
     try:
         async with _push_lock("agent_calendar", agent_id):
             pool = get_pool()
-            row = await pool.fetchrow(
-                "SELECT nombre, ghl_calendar_id FROM public.agent WHERE id = $1::uuid", str(agent_id))
-            if row is None:
-                return None
-            if row["ghl_calendar_id"]:
-                return row["ghl_calendar_id"]
-            cal_id = await _crear_calendario_ghl(row["nombre"])
-            await pool.execute(
-                "UPDATE public.agent SET ghl_calendar_id = $2, booking_url = $3, updated_at = NOW() "
-                "WHERE id = $1::uuid AND ghl_calendar_id IS NULL",
-                str(agent_id), cal_id, booking_url_for(cal_id))
+            # Lock en la DB (cruza réplicas/workers; el asyncio.Lock solo cubre este proceso):
+            # dos webhooks simultáneos del mismo agente no crean 2 calendarios en GHL.
+            async with pool.acquire() as conn, conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"agent-calendar-{agent_id}")
+                row = await conn.fetchrow(
+                    "SELECT nombre, ghl_calendar_id FROM public.agent WHERE id = $1::uuid", str(agent_id))
+                if row is None:
+                    return None
+                if row["ghl_calendar_id"]:
+                    return row["ghl_calendar_id"]
+                cal_id = await _crear_calendario_ghl(row["nombre"])
+                await conn.execute(
+                    "UPDATE public.agent SET ghl_calendar_id = $2, booking_url = $3, updated_at = NOW() "
+                    "WHERE id = $1::uuid AND ghl_calendar_id IS NULL",
+                    str(agent_id), cal_id, booking_url_for(cal_id))
             logger.info("calendario GHL creado para agent=%s", agent_id)
             return cal_id
     except Exception as e:  # noqa: BLE001

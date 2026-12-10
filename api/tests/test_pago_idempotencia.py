@@ -84,7 +84,7 @@ async def test_pago_sin_slot_queda_en_cola_humana(monkeypatch):
     monkeypatch.setattr(g, "get_pool", lambda: pool)
     async def boom(*a, **k): raise svc.SlotError("La zona no tiene slots disponibles")
     monkeypatch.setattr(svc, "procesar_pago_slot", boom)
-    payload = {"agent_id": "agent-1", "zona_nivel": "barrio", "zona_codigo": "1", "pago_ref": "ord_1"}
+    payload = {"agent_id": "11111111-1111-1111-1111-111111111111", "zona_nivel": "barrio", "zona_codigo": "1", "pago_ref": "ord_1"}
     with pytest.raises(g.HTTPException) as ei:
         await g._activar_slot_realtor_preferido(payload)
     assert ei.value.status_code == 409

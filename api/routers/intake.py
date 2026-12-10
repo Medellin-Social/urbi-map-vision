@@ -397,6 +397,9 @@ async def _dd_item_de_agente(item_id: str, user: dict, pool) -> None:
         raise HTTPException(status_code=403, detail="Solo el realtor asignado puede adjuntar evidencia")
 
 
+_EVIDENCIA_MIMES = {"application/pdf", "image/jpeg", "image/png", "image/webp"}
+
+
 @router.post("/due-diligence/{item_id}/evidencia")
 async def subir_evidencia_dd(
     item_id: str,
@@ -406,12 +409,15 @@ async def subir_evidencia_dd(
 ):
     """Gap A: sube el archivo de evidencia (PDF/foto) y lo guarda EN la DB (bytea)."""
     await _dd_item_de_agente(item_id, user, pool)
+    mime = (archivo.content_type or "").lower()
+    if mime not in _EVIDENCIA_MIMES:   # evita XSS almacenado (text/html servido inline)
+        raise HTTPException(status_code=415, detail="Solo PDF, JPG, PNG o WebP")
     data = await read_upload_bounded(archivo)   # tope de tamaño (mismo helper que listings)
     async with pool.acquire() as conn:
         await conn.execute(
             "UPDATE due_diligence_item SET evidencia_bytes = $1, evidencia_nombre = $2, "
             "evidencia_mime = $3 WHERE id = $4",
-            data, archivo.filename or "evidencia", archivo.content_type or "application/octet-stream",
+            data, archivo.filename or "evidencia", mime,
             item_id,
         )
     return {"id": item_id, "nombre": archivo.filename, "bytes": len(data)}
@@ -432,10 +438,16 @@ async def descargar_evidencia_dd(
         )
     if not row or row["evidencia_bytes"] is None:
         raise HTTPException(status_code=404, detail="Sin archivo de evidencia")
+    mime = row["evidencia_mime"] if row["evidencia_mime"] in _EVIDENCIA_MIMES else "application/octet-stream"
+    nombre = "".join(c for c in (row["evidencia_nombre"] or "evidencia") if c.isalnum() or c in " ._-")[:80] or "evidencia"
     return Response(
         content=bytes(row["evidencia_bytes"]),
-        media_type=row["evidencia_mime"] or "application/octet-stream",
-        headers={"Content-Disposition": f'inline; filename="{row["evidencia_nombre"] or "evidencia"}"'},
+        media_type=mime,
+        headers={
+            # Solo tipos seguros se muestran inline; el resto (evidencia vieja) se descarga.
+            "Content-Disposition": f'{"inline" if mime != "application/octet-stream" else "attachment"}; filename="{nombre}"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
