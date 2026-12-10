@@ -265,7 +265,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
                   : { background: "rgba(0,0,0,0.55)", color: "#FFFFFF" }
               }
             >
-              {listing.verificado ? "✓ Verificado" : "Sin verificar"}
+              {listing.verificado ? "✓ Documentos verificados" : "Documentos sin verificar"}
             </span>
           )}
         </div>

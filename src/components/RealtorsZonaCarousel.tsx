@@ -355,7 +355,7 @@ function RealtorFila({ fila, isMobile, expanded, onToggle }: { fila: Fila; isMob
         <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 9 }}>
           {cur.verificado && (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: K.manrope, fontSize: 10, fontWeight: 800, color: K.tealDeep, background: K.tealLight, borderRadius: 999, padding: "3px 8px" }}>
-              ✓ {lang === "en" ? "Verified" : "Verificado"}
+              ✓ {lang === "en" ? "Certified agent" : "Agente certificado"}
             </span>
           )}
           {lics.map((l) => (

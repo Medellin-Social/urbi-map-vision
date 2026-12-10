@@ -105,7 +105,6 @@ function getTipoInmuebleBadgeStyle(tipo: string): React.CSSProperties {
 }
 
 // Listing con visibilidad pagada (owner Pro o agente verificado) → destacado.
-const DESTACADO_COLOR = "#FCD116";
 function esDestacado(l: ApiListing): boolean {
   return l.fuente_display === "propio_pro" || l.fuente_display === "agente_verificado";
 }
@@ -211,7 +210,7 @@ function ListingCard({
       <div
         ref={mergedRef}
         data-tour="listing-card"
-        className="mls-card-enter overflow-hidden rounded-xl border"
+        className={`mls-card-enter overflow-hidden rounded-xl border${esDestacado(listing) ? " mls-spons" : ""}`}
         style={{
           ...(highlighted
             ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 12px rgba(29,158,117,0.18)' }
@@ -228,7 +227,7 @@ function ListingCard({
             </div>
           )}
           {esDestacado(listing) && (
-            <span className="absolute bottom-2 left-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: DESTACADO_COLOR, color: "#111418" }}>★ Destacado</span>
+            <span className="mls-spons-chip absolute bottom-2 left-2"><span className="mls-spons-dot" />Destacado</span>
           )}
           <button
             onClick={(e) => { e.stopPropagation(); onToggleFav(); }}
@@ -306,7 +305,7 @@ function ListingCard({
       onMouseLeave={() => onHover?.(false)}
       onClick={(e) => onSelect(e)}
       data-tour="listing-card"
-      className="mls-card-enter cursor-pointer rounded-lg border overflow-hidden transition-all hover:bg-[#F3F0E8]"
+      className={`mls-card-enter cursor-pointer rounded-lg border overflow-hidden transition-all hover:bg-[#F3F0E8]${esDestacado(listing) ? " mls-spons" : ""}`}
       style={{
         ...(highlighted
           ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(29,158,117,0.15)' }
@@ -379,9 +378,7 @@ function ListingCard({
       <div className="p-3">
       <div className="mb-2 flex items-center gap-2 flex-wrap">
         {esDestacado(listing) && (
-          <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: DESTACADO_COLOR, color: '#111418' }}>
-            ★ Destacado
-          </span>
+          <span className="mls-spons-chip"><span className="mls-spons-dot" />Destacado</span>
         )}
         {/* Tipo(s) del agente que publica — en vivo, varios a la vez; nada en scrapeados */}
         <AgenteTipoBadges tipos={listing.agente_tipos} size="xs" />

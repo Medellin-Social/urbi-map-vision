@@ -1249,6 +1249,7 @@ class ViewportListing(BaseModel):
     agente_tipos: Optional[list[str]] = None  # tipos vigentes del agente (null = sin agente)
     estrato_real: Optional[int] = None
     barrio_id: Optional[int] = None
+    verificado: bool = False  # due diligence completo; el popup del mapa lo muestra igual que el drawer
     barrio_nombre: Optional[str] = None
     municipio: Optional[str] = None
     url: Optional[str] = None
@@ -1437,7 +1438,7 @@ WITH lraw AS (
            fuente, tier, tipo_operacion, tipo_inmueble,
            precio_cop AS precio, area_m2, precio_m2, NULLIF(habitaciones, -1) AS habitaciones,
            banos, direccion_raw, barrio_id, url, fecha_scraping, amoblado, amenidades, fotos[1] AS foto_principal,
-           lat, lon
+           lat, lon, COALESCE(verificado, FALSE) AS verificado
     FROM staging.stg_listings_unificado
     WHERE (precio_cop >= 500000 OR (tipo_operacion = 'arriendo' AND precio_cop >= 150000))
       AND lat IS NOT NULL AND lat != 0 AND lon IS NOT NULL AND lon != 0
@@ -1447,7 +1448,7 @@ WITH lraw AS (
       AND NOT (tipo_operacion = 'venta'    AND precio_cop > 50000000000)
 )
 SELECT
-    l.id, l.fuente,
+    l.id, l.fuente, l.verificado,
     CASE
         WHEN l.tier IN ('agente_premium', 'agencia_premium') THEN 'agente_verificado'
         WHEN l.fuente = 'propio' AND _lp.owner_plan IN ('pro','agente') THEN 'propio_pro'

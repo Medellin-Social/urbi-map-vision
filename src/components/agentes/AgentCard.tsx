@@ -63,7 +63,7 @@ export function AgentCard({ a }: { a: AgenteCardData }) {
             <Link to="/agentes/$id" params={{ id: perfilHref(a) }} className="text-xl font-bold leading-tight tracking-tight transition hover:opacity-70" style={{ color: K.ink, fontFamily: K.serif }}>
               <Name>{a.nombre}</Name>
             </Link>
-            {a.verificado && <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: K.tealLight, color: K.tealDeep }}><ShieldCheck className="h-3 w-3" /> Verificado</span>}
+            {a.verificado && <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: K.tealLight, color: K.tealDeep }}><ShieldCheck className="h-3 w-3" /> Agente certificado</span>}
             {a.destacado && <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: "#FBF3D9", color: K.amber }}><Star width={10} height={10} fill={K.amber} stroke={K.amber} /> Destacado</span>}
           </div>
 

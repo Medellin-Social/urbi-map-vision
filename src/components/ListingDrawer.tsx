@@ -1370,7 +1370,7 @@ function VerificadoBadge({ compact }: { compact?: boolean }) {
   const sz = compact ? "px-1.5 py-0.5 text-[9.5px]" : "px-2 py-0.5 text-[10px]";
   return (
     <span className={`inline-flex shrink-0 items-center gap-1 rounded-full font-bold ${sz}`} style={{ background: "#E7F4EC", color: "#0A5C36" }}>
-      <Shield className="h-2.5 w-2.5" /> Verificado
+      <Shield className="h-2.5 w-2.5" /> Agente certificado
     </span>
   );
 }
@@ -1906,11 +1906,11 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       {esPropio && (
         listing.verificado ? (
           <span className="rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider" style={{ background: "#0A5C36", color: "#FFFFFF" }}>
-            ✓ Verificado
+            ✓ Documentos verificados
           </span>
         ) : (
           <span className="rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider" style={{ background: "#F3F0E8", color: "#8A7A64", border: "1px solid #E5E0D5" }}>
-            Sin verificar
+            Documentos sin verificar
           </span>
         )
       )}

@@ -512,7 +512,7 @@ function InmueblesTab() {
                     </span>
                   )}
                   {l.verificado && (
-                    <span className="absolute right-2 top-2 rounded px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: "#0A5C36" }}>✓ Verificado</span>
+                    <span className="absolute right-2 top-2 rounded px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: "#0A5C36" }}>✓ Documentos verificados</span>
                   )}
                 </div>
                 <div className="p-3.5">

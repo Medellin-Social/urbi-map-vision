@@ -488,7 +488,7 @@ export function AgentCard({ a, compact }: { a: AgenteCard; compact?: boolean }) 
             {a.verificado && (
               <span data-tour="agente-verificado" className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
                 style={{ border: `1px solid ${K.line}`, color: K.ink }} title="Información del agente verificada">
-                <ShieldCheck className="h-3 w-3" style={{ color: K.muted }} /> Verificado
+                <ShieldCheck className="h-3 w-3" style={{ color: K.muted }} /> Agente certificado
               </span>
             )}
           </div>
