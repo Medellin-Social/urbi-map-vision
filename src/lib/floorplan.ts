@@ -378,3 +378,23 @@ export function readFloorPlan(c: unknown): FloorPlan | null {
   if (!levels.length) return null;
   return { v: 2, W: o.W, H: o.H, ext, levels, ...(o.auto === true ? { auto: true as const } : {}) };
 }
+
+/** Foto del plano que subió el realtor (caracteristicas.plano_url). */
+export function readPlanoFoto(c: unknown): string | null {
+  const u = c && typeof c === "object" ? (c as Record<string, unknown>).plano_url : null;
+  return typeof u === "string" && /^https?:\/\//.test(u) ? u : null;
+}
+
+/** Lo que ve el público: SOLO si el realtor marcó "Mostrar" (caracteristicas.mostrar_plano).
+ *  La foto subida manda sobre el dibujo. Sin la llave (avisos de antes de la casilla) se
+ *  respeta el dibujo que el realtor ya había confirmado; el estimado (auto) no se muestra.
+ *  Misma regla en el backend: api/utils/plano.py. */
+export function planoPublico(c: unknown): { foto: string; plan: null } | { foto: null; plan: FloorPlan } | null {
+  const foto = readPlanoFoto(c);
+  const plan = readFloorPlan(c);
+  const flag = c && typeof c === "object" ? (c as Record<string, unknown>).mostrar_plano : undefined;
+  const mostrar = typeof flag === "boolean" ? flag : !foto && !!plan && !plan.auto;
+  if (!mostrar) return null;
+  if (foto) return { foto, plan: null };
+  return plan ? { foto: null, plan } : null;
+}

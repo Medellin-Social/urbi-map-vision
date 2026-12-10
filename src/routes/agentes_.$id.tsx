@@ -237,7 +237,7 @@ function AgentePerfilPage() {
                       <AgenteTipoBadges tipos={p.tipos} preferente={p.preferente} linked />
                     ) : p.verificado && (
                       <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide" style={{ border: `1px solid ${K.line}`, color: K.ink }}>
-                        <ShieldCheck className="h-3.5 w-3.5" style={{ color: K.muted }} /> Verificado
+                        <ShieldCheck className="h-3.5 w-3.5" style={{ color: K.muted }} /> Agente certificado
                       </span>
                     )}
                   </div>

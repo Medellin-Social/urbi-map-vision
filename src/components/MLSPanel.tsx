@@ -105,7 +105,6 @@ function getTipoInmuebleBadgeStyle(tipo: string): React.CSSProperties {
 }
 
 // Listing con visibilidad pagada (owner Pro o agente verificado) → destacado.
-const DESTACADO_COLOR = "#FCD116";
 function esDestacado(l: ApiListing): boolean {
   return l.fuente_display === "propio_pro" || l.fuente_display === "agente_verificado";
 }
@@ -127,14 +126,18 @@ export function sortListings(list: ApiListing[], key: SortKey): ApiListing[] {
   }
 }
 
-function diasLabel(dias: number | null | undefined): string | null {
+export function diasLabel(dias: number | null | undefined, lang: "es" | "en" = "es"): string | null {
   if (dias == null || dias < 0) return null;
-  if (dias === 0) return "Publicado hoy";
-  if (dias === 1) return "Publicado ayer";
-  if (dias < 7)  return `${dias} días`;
-  if (dias < 30) return `${Math.floor(dias / 7)} semana${Math.floor(dias / 7) > 1 ? "s" : ""}`;
-  if (dias < 365) return `${Math.floor(dias / 30)} mes${Math.floor(dias / 30) > 1 ? "es" : ""}`;
-  return `+${Math.floor(dias / 365)} año${Math.floor(dias / 365) > 1 ? "s" : ""}`;
+  const en = lang === "en";
+  const pl = (n: number, es: [string, string], enw: [string, string]) =>
+    `${n} ${(en ? enw : es)[n > 1 ? 1 : 0]}`;
+  if (dias === 0) return en ? "Listed today" : "Publicado hoy";
+  if (dias === 1) return en ? "Listed yesterday" : "Publicado ayer";
+  if (dias < 7) return en ? `${dias} days` : `${dias} días`;
+  if (dias < 30) return pl(Math.floor(dias / 7), ["semana", "semanas"], ["week", "weeks"]);
+  if (dias < 365) return pl(Math.floor(dias / 30), ["mes", "meses"], ["month", "months"]);
+  const y = Math.floor(dias / 365);
+  return "+" + pl(y, ["año", "años"], ["year", "years"]);
 }
 
 function ListingCard({
@@ -211,7 +214,7 @@ function ListingCard({
       <div
         ref={mergedRef}
         data-tour="listing-card"
-        className="mls-card-enter overflow-hidden rounded-xl border"
+        className={`mls-card-enter overflow-hidden rounded-xl border${esDestacado(listing) ? " mls-spons" : ""}`}
         style={{
           ...(highlighted
             ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 12px rgba(29,158,117,0.18)' }
@@ -228,7 +231,7 @@ function ListingCard({
             </div>
           )}
           {esDestacado(listing) && (
-            <span className="absolute bottom-2 left-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: DESTACADO_COLOR, color: "#111418" }}>★ Destacado</span>
+            <span className="mls-spons-chip absolute bottom-2 left-2"><span className="mls-spons-dot" />Destacado</span>
           )}
           <button
             onClick={(e) => { e.stopPropagation(); onToggleFav(); }}
@@ -306,7 +309,7 @@ function ListingCard({
       onMouseLeave={() => onHover?.(false)}
       onClick={(e) => onSelect(e)}
       data-tour="listing-card"
-      className="mls-card-enter cursor-pointer rounded-lg border overflow-hidden transition-all hover:bg-[#F3F0E8]"
+      className={`mls-card-enter cursor-pointer rounded-lg border overflow-hidden transition-all hover:bg-[#F3F0E8]${esDestacado(listing) ? " mls-spons" : ""}`}
       style={{
         ...(highlighted
           ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(29,158,117,0.15)' }
@@ -379,9 +382,7 @@ function ListingCard({
       <div className="p-3">
       <div className="mb-2 flex items-center gap-2 flex-wrap">
         {esDestacado(listing) && (
-          <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: DESTACADO_COLOR, color: '#111418' }}>
-            ★ Destacado
-          </span>
+          <span className="mls-spons-chip"><span className="mls-spons-dot" />Destacado</span>
         )}
         {/* Tipo(s) del agente que publica — en vivo, varios a la vez; nada en scrapeados */}
         <AgenteTipoBadges tipos={listing.agente_tipos} size="xs" />

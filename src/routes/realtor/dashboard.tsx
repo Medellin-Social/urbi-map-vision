@@ -16,7 +16,7 @@ import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
 import { FloorplanSvg } from "@/components/FloorplanSvg";
 import { FloorplanEditorModal } from "@/components/FloorplanEditor";
-import { seedFromListing, readFloorPlan, confirmPlan, type FloorPlan } from "@/lib/floorplan";
+import { seedFromListing, readFloorPlan, readPlanoFoto, planoPublico, confirmPlan, type FloorPlan } from "@/lib/floorplan";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { PieChart, Pie, Cell } from "recharts";
@@ -29,6 +29,8 @@ import { motion } from "framer-motion";
 import { ResumenTab } from "./ResumenTab";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
+import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
+import { AccesoInfo } from "@/components/FichaInmueble";
 import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
 import { formatCOP } from "@/lib/format";
@@ -45,6 +47,7 @@ import {
   type Agenda,
   type EstadoListing,
   type Franja,
+  type ItemAbierto,
   type ItemAsignado,
   type ItemPool,
   type MiListing,
@@ -54,6 +57,8 @@ import {
 } from "@/lib/realtorApi";
 import { toast } from "sonner";
 import {
+  useAbiertos,
+  usePropietariosPorDecidir,
   useAceptarAsignado,
   useActualizarVisita,
   useCrearVisitaManual,
@@ -237,11 +242,10 @@ function RealtorDashboardPage() {
 
 function RealtorNav({ section, onSection }: { section: Section; onSection: (s: Section) => void }) {
   const { data: perfil } = useRealtorPerfil();
-  const { data: asignados } = useRealtorAsignados();
   const { data: agenda } = useAgenda();
 
   const isMobile = useIsMobile();
-  const nuevos = asignados?.filter((a) => a.estado === "asignado").length ?? 0;
+  const nuevos = usePropietariosPorDecidir();
   const visitasPendientes = agenda?.visitas.filter((v) => v.estado === "pendiente").length ?? 0;
   const bandejaBadge = nuevos + visitasPendientes;
 
@@ -445,14 +449,14 @@ function SubNav<T extends string>({ value, onChange, items, label }: {
               tabIndex={active ? 0 : -1}
               onClick={() => onChange(id)}
               onKeyDown={(e) => onKeyNav(e, idx)}
-              className="inline-flex min-h-[40px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2 text-[13.5px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B3D]/40"
+              className="inline-flex min-h-[44px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2 text-[13.5px] transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0B6B3D]/40"
               style={active
                 ? { background: "#FFFFFF", color: "#111418", fontWeight: 650, boxShadow: "0 1px 2px rgba(17,20,24,.08), 0 2px 8px rgba(17,20,24,.06)" }
                 : { color: "#5F6661", fontWeight: 550 }}
             >
-              <span className="truncate">{lbl}</span>
+              <span className="text-balance leading-tight">{lbl}</span>
               {badge != null && badge > 0 && (
-                <span className="min-w-[18px] rounded-full px-1.5 text-center text-[10.5px] font-bold tabular-nums leading-[18px] text-white"
+                <span className="min-w-[18px] shrink-0 rounded-full px-1.5 text-center text-[10.5px] font-bold tabular-nums leading-[18px] text-white"
                   style={{ background: MNAV.badge }} aria-label={`${badge} pendientes`}>
                   {badge}
                 </span>
@@ -513,11 +517,10 @@ function InicioSection() {
 // "Qué hacer hoy": alertas accionables derivadas de datos ya cargados (sin backend).
 // Cada alerta enlaza a la sección donde se resuelve.
 function AlertasHoy() {
-  const { data: asignados } = useRealtorAsignados();
+  const sinResponder = usePropietariosPorDecidir();
   const { data: agenda } = useAgenda();
   const { data: listings } = useMisListings();
 
-  const sinResponder = asignados?.filter((a) => a.estado === "asignado").length ?? 0;
   const hoy = new Date().toISOString().slice(0, 10);
   const visitasHoy = agenda?.visitas.filter(
     (v) => v.estado === "pendiente" || (v.fecha_visita?.slice(0, 10) === hoy),
@@ -526,7 +529,7 @@ function AlertasHoy() {
   const rechazados = listings?.filter((l) => l.estado === "rechazado").length ?? 0;
 
   const alertas: { icon: string; texto: string }[] = [];
-  if (sinResponder > 0) alertas.push({ icon: "📩", texto: `${sinResponder} ${sinResponder === 1 ? "cliente nuevo sin responder" : "clientes nuevos sin responder"} — acéptalos antes de que vuelvan al pool` });
+  if (sinResponder > 0) alertas.push({ icon: "📩", texto: `${sinResponder} ${sinResponder === 1 ? "propietario busca realtor" : "propietarios buscan realtor"} en tu zona. Mira si te interesa` });
   if (visitasHoy > 0) alertas.push({ icon: "📅", texto: `${visitasHoy} ${visitasHoy === 1 ? "visita por confirmar/atender" : "visitas por confirmar/atender"}` });
   if (borradores > 0) alertas.push({ icon: "✏️", texto: `${borradores} ${borradores === 1 ? "borrador sin publicar" : "borradores sin publicar"}` });
   if (rechazados > 0) alertas.push({ icon: "⚠️", texto: `${rechazados} ${rechazados === 1 ? "listing rechazado" : "listings rechazados"} — corrígelos y vuelve a publicar` });
@@ -572,9 +575,11 @@ function slaVencido(v: VisitaSolicitud): boolean {
 
 function BandejaSection() {
   const { data: asignados } = useRealtorAsignados();
+  const { data: abiertos } = useAbiertos();
   const { data: agenda } = useAgenda();
-  const nuevos = asignados?.filter((a) => a.estado === "asignado").length ?? 0;
-  const enProceso = asignados?.filter((a) => a.estado !== "asignado").length ?? 0;
+  const nuevos = usePropietariosPorDecidir();
+  const enProceso = (asignados?.filter((a) => a.estado !== "asignado").length ?? 0)
+    + (abiertos?.filter((a) => a.mi_estado === "contactando").length ?? 0);
   const visitas = agenda?.visitas ?? [];
   const pendientes = visitas.filter((v) => v.estado === "pendiente");
   const vencidas = pendientes.filter(slaVencido).length;
@@ -596,7 +601,7 @@ function BandejaSection() {
   // los contadores de las pestañas). Lo más grave primero.
   const urgente: { txt: string; to: BandejaSub; tone: "bad" | "brand" } | null =
     vencidas > 0 ? { txt: `${vencidas} ${vencidas === 1 ? "visita lleva" : "visitas llevan"} mucho sin respuesta`, to: "visitas", tone: "bad" }
-    : nuevos > 0 ? { txt: `${nuevos} ${nuevos === 1 ? "propietario nuevo espera" : "propietarios nuevos esperan"} tu respuesta`, to: "propietarios", tone: "brand" }
+    : nuevos > 0 ? { txt: `${nuevos} ${nuevos === 1 ? "propietario busca" : "propietarios buscan"} realtor en tu zona`, to: "propietarios", tone: "brand" }
     : pendientes.length > 0 ? { txt: `${pendientes.length} ${pendientes.length === 1 ? "visita por confirmar" : "visitas por confirmar"}`, to: "visitas", tone: "brand" }
     : null;
 
@@ -635,7 +640,7 @@ function BandejaSection() {
       <div className="hidden sm:block" data-tour="bandeja-resumen">
       <KpiGrid>
         <KpiCard icon={UserPlus} tone="brand" label="Propietarios nuevos" value={nuevos}
-          hint={nuevos > 0 ? "esperan que los aceptes" : `${enProceso} en proceso`}
+          hint={nuevos > 0 ? "mira si te interesan" : `${enProceso} en proceso`}
           active={sub === "propietarios"} onClick={() => setSub("propietarios")} />
         <KpiCard icon={CalendarClock} tone={vencidas > 0 ? "bad" : "warn"} label="Visitas por confirmar" value={pendientes.length}
           hint={vencidas > 0 ? `${vencidas} fuera de tiempo de respuesta` : "a tiempo"}
@@ -654,8 +659,8 @@ function BandejaSection() {
         value={sub}
         onChange={setSub}
         items={[
-          { id: "propietarios", label: "Propietarios", badge: nuevos },
-          { id: "visitas", label: "Visitas", badge: pendientes.length },
+          { id: "propietarios", label: "Leads por inmueble", badge: nuevos },
+          { id: "visitas", label: "Leads por visita", badge: pendientes.length },
           { id: "interesados", label: "Interesados" },
         ]}
       />
@@ -729,9 +734,28 @@ function HerramientasSection() {
 
 type LeadItem =
   | { kind: "asignado"; id: string; data: ItemAsignado }
-  | { kind: "pool"; id: string; data: ItemPool };
+  | { kind: "pool"; id: string; data: ItemPool }
+  | { kind: "abierto"; id: string; data: ItemAbierto };
 
-type LeadFilter = "todos" | "nuevos" | "proceso" | "pool";
+type LeadFilter = "pool" | "mios" | "descartados";
+
+// Aún sin realtor, lo esté contactando o no (pool) · ya es mío · dije que no o lo lleva otro.
+function leadGrupo(l: LeadItem): LeadFilter {
+  if (l.kind === "abierto") return l.data.mi_estado === "mio" ? "mios" : l.data.mi_estado === "descartado" || l.data.mi_estado === "tomado" ? "descartados" : "pool";
+  return l.kind === "pool" || l.data.estado === "asignado" ? "pool" : "mios";
+}
+const leadNuevo = (l: LeadItem) => (l.kind === "abierto" ? l.data.mi_estado === null : l.kind === "asignado" && l.data.estado === "asignado");
+const leadPrecio = (l: LeadItem) => (l.kind === "abierto" ? l.data.precio ?? 0 : l.data.precio_esperado);
+
+// El editor y el cierre trabajan con MiListing: la ficha del pool trae los mismos campos.
+function abiertoComoListing(d: ItemAbierto): MiListing {
+  return {
+    ...d, id: d.listing_id, titulo: d.titulo ?? "", precio: d.precio ?? 0, estado: d.listing_estado,
+    updated_at: d.created_at, vistas_total: 0, vistas_30d: 0, favoritos: 0, es_propio: false, intake_id: d.id,
+    cover_url: d.fotos?.[0] ?? null, direccion_aprox: d.direccion, amenidades: d.amenidades ?? [],
+    caracteristicas: d.caracteristicas ?? {},
+  };
+}
 
 // Etapas del flujo de captación — el stepper del detalle y la barrita de la lista.
 // "Documentos" (DD) NO es un paso bloqueante: es opcional (da el sello Verificada),
@@ -739,6 +763,7 @@ type LeadFilter = "todos" | "nuevos" | "proceso" | "pool";
 const LEAD_STEPS = ["Aceptar", "Ficha", "Publicar"];
 
 function leadEtapa(lead: LeadItem): { step: number; tone: Tone; txt: string } {
+  if (lead.kind === "abierto") return etapaAbierto(lead.data);
   if (lead.kind === "pool") return { step: 0, tone: "info", txt: "Disponible en pool" };
   const a = lead.data;
   if (a.estado === "asignado") return { step: 0, tone: "brand", txt: "Nuevo · requiere respuesta" };
@@ -752,46 +777,49 @@ function leadEtapa(lead: LeadItem): { step: number; tone: Tone; txt: string } {
 function InboxTab() {
   const { data: asignados, isLoading: loadA, isError: errA } = useRealtorAsignados();
   const { data: pool, isLoading: loadP } = useRealtorPool();
+  const { data: abiertos, isLoading: loadAb, isError: errAb } = useAbiertos();
 
-  const [filtro, setFiltro] = useState<LeadFilter>("todos");
+  const [elegido, setFiltro] = useState<LeadFilter | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const leads = useMemo<LeadItem[]>(() => {
     const a: LeadItem[] = (asignados ?? []).map((x) => ({ kind: "asignado", id: x.id, data: x }));
     const p: LeadItem[] = (pool ?? []).map((x) => ({ kind: "pool", id: x.id, data: x }));
+    const ab: LeadItem[] = (abiertos ?? []).map((x) => ({ kind: "abierto", id: x.id, data: x }));
+    // Primero los que ya estoy contactando (otro se los puede quedar), luego los nuevos;
+    // en los míos, lo que falta publicar antes que lo publicado.
     const rank = (l: LeadItem) =>
-      l.kind === "pool" ? 2 : l.data.estado === "asignado" ? 0 : 1;
-    return [...a, ...p].sort((x, y) =>
+      l.kind === "abierto" ? (l.data.mi_estado === "contactando" ? 0 : l.data.mi_estado === "mio" ? 2 : 1) : 1;
+    return [...a, ...p, ...ab].sort((x, y) =>
       rank(x) !== rank(y) ? rank(x) - rank(y) : y.data.created_at.localeCompare(x.data.created_at),
     );
-  }, [asignados, pool]);
+  }, [asignados, pool, abiertos]);
 
-  const cuenta = useMemo(() => ({
-    todos: leads.length,
-    nuevos: leads.filter((l) => l.kind === "asignado" && l.data.estado === "asignado").length,
-    proceso: leads.filter((l) => l.kind === "asignado" && l.data.estado !== "asignado").length,
-    pool: leads.filter((l) => l.kind === "pool").length,
-  }), [leads]);
+  const cuenta = useMemo(() => {
+    const n = (g: LeadFilter) => leads.filter((l) => leadGrupo(l) === g).length;
+    return { pool: n("pool"), mios: n("mios"), descartados: n("descartados") };
+  }, [leads]);
+  // Abre en los que buscan realtor; si no hay, en los míos.
+  const filtro: LeadFilter = elegido ?? (cuenta.pool === 0 && cuenta.mios > 0 ? "mios" : "pool");
 
   const visibles = useMemo(() => {
-    let out = leads;
-    if (filtro === "nuevos")  out = out.filter((l) => l.kind === "asignado" && l.data.estado === "asignado");
-    if (filtro === "proceso") out = out.filter((l) => l.kind === "asignado" && l.data.estado !== "asignado");
-    if (filtro === "pool")    out = out.filter((l) => l.kind === "pool");
+    let out = leads.filter((l) => leadGrupo(l) === filtro);
     const q = busqueda.trim().toLowerCase();
     if (q) {
       out = out.filter((l) => {
         const d = l.data;
-        const owner = l.kind === "asignado" ? l.data.owner_nombre : "";
+        const owner = l.kind === "asignado" ? l.data.owner_nombre : l.kind === "abierto" ? l.data.titulo ?? "" : "";
         return `${d.barrio} ${d.municipio} ${d.tipo_inmueble} ${owner}`.toLowerCase().includes(q);
       });
     }
     return out;
   }, [leads, filtro, busqueda]);
 
-  const selected = visibles.find((l) => l.id === selectedId) ?? null;
-  const loading = loadA || loadP;
+  // Sobre TODOS (no solo los visibles): al quedárselo, el inmueble cambia de filtro y
+  // el detalle debe seguir abierto.
+  const selected = leads.find((l) => l.id === selectedId) ?? null;
+  const loading = loadA || loadP || loadAb;
 
   if (loading) {
     return (
@@ -802,12 +830,12 @@ function InboxTab() {
     );
   }
 
-  if (errA) return <SectionError title="No pudimos cargar tus asignados" msg="Parece un corte momentáneo de conexión — tus propietarios y leads están a salvo. Vuelve a intentar en un segundo." onRetry={() => location.reload()} />;
+  if (errA || errAb) return <SectionError title="No pudimos cargar tus asignados" msg="Parece un corte momentáneo de conexión — tus propietarios y leads están a salvo. Vuelve a intentar en un segundo." onRetry={() => location.reload()} />;
 
   return (
     <div>
       <p className="mb-4 hidden text-[13px] sm:block" style={{ color: C.sub }}>
-        Propietarios de tu zona que quieren publicar su inmueble contigo. Acéptalos, verifica documentos, completa la ficha y publica.
+        Propietarios de tu zona que buscan realtor. Llama al que te interese: si te da permiso, el inmueble queda solo a tu nombre.
       </p>
       {/* grid-cols-1 + min-w-0: sin esto la columna única crecía al ancho de su
           contenido (filtros/filas sin salto) y la lista se salía de la pantalla. */}
@@ -820,7 +848,7 @@ function InboxTab() {
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por barrio u owner"
+              placeholder="Buscar por barrio o tipo"
               className={`${inputCls} rounded-xl pl-9`}
               aria-label="Buscar leads"
             />
@@ -831,10 +859,9 @@ function InboxTab() {
               value={filtro}
               onChange={setFiltro}
               options={[
-                { v: "todos", label: "Todos", n: cuenta.todos },
-                { v: "nuevos", label: "Nuevos", n: cuenta.nuevos },
-                { v: "proceso", label: "En proceso", n: cuenta.proceso },
                 { v: "pool", label: "Pool", n: cuenta.pool },
+                { v: "mios", label: "Míos", n: cuenta.mios },
+                { v: "descartados", label: "Descartados", n: cuenta.descartados },
               ]}
             />
           </div>
@@ -845,8 +872,9 @@ function InboxTab() {
                 <Inbox className="mx-auto h-5 w-5" style={{ color: C.muted, opacity: 0.5 }} />
                 <p className="mx-auto mt-2 max-w-[240px] text-sm" style={{ color: C.muted }}>
                   {filtro === "pool"
-                    ? "El pool está vacío por ahora."
-                    : "Sin propietarios en esta vista. Cuando alguien publique en tu zona, aparecerá aquí."}
+                    ? "Nadie busca realtor por ahora. Cuando alguien de tu zona pida realtor, aparecerá aquí."
+                    : filtro === "descartados" ? "Aquí quedan los que no te interesan y los que ya lleva otro realtor."
+                    : "Aún no tienes inmuebles de propietarios. Mira los del Pool."}
                 </p>
               </div>
             )}
@@ -864,7 +892,9 @@ function InboxTab() {
 
         {/* Detalle */}
         <div className={`min-w-0 ${selected ? "" : "hidden lg:block"}`}>
-          {selected ? (
+          {selected?.kind === "abierto" ? (
+            <AbiertoDetail key={selected.id} item={selected.data} onBack={() => setSelectedId(null)} />
+          ) : selected ? (
             <LeadDetail lead={selected} onBack={() => setSelectedId(null)} />
           ) : (
             <div className="grid h-full min-h-[360px] place-items-center rounded-2xl border border-dashed" style={{ borderColor: C.line, background: C.card }}>
@@ -873,13 +903,25 @@ function InboxTab() {
                   <Inbox className="h-5 w-5" />
                 </span>
                 <p className="mt-3 text-[14px] font-semibold" style={{ color: C.ink }}>Selecciona un propietario</p>
-                <p className="mt-1 text-[12.5px]" style={{ color: C.muted }}>Verás su inmueble, lo que declaró y el siguiente paso para publicarlo.</p>
+                <p className="mt-1 text-[12.5px]" style={{ color: C.muted }}>Verás toda la ficha de su inmueble para decidir si te interesa.</p>
               </div>
             </div>
           )}
         </div>
       </div>
     </div>
+  );
+}
+
+function AbiertoDetail({ item, onBack }: { item: ItemAbierto; onBack: () => void }) {
+  const [modal, setModal] = useState<"editar" | "vendido" | null>(null);
+  return (
+    <>
+      <PoolAbiertoDetail item={item} onBack={onBack} onEditar={() => setModal("editar")} onVendido={() => setModal("vendido")}
+        documentos={<DDChecklistSection intakeId={item.id} />} />
+      {modal === "editar" && <EditorFichaModal listing={abiertoComoListing(item)} onClose={() => setModal(null)} />}
+      {modal === "vendido" && <CerrarVendidoModal listing={abiertoComoListing(item)} onClose={() => setModal(null)} />}
+    </>
   );
 }
 
@@ -895,8 +937,10 @@ function LeadListRow({
   onClick: () => void;
 }) {
   const d = lead.data;
-  const esNuevo = lead.kind === "asignado" && lead.data.estado === "asignado";
-  const titulo = lead.kind === "asignado" ? lead.data.owner_nombre : "Pool abierto";
+  const esNuevo = leadNuevo(lead);
+  const titulo = lead.kind === "asignado" ? lead.data.owner_nombre
+    : lead.kind === "abierto" ? `${lead.data.tipo_inmueble} en ${lead.data.operacion}` : "Solicitud sin asignar";
+  const foto = lead.kind === "abierto" ? lead.data.fotos?.[0] : null;
   const et = leadEtapa(lead);
 
   return (
@@ -910,16 +954,16 @@ function LeadListRow({
         background: active ? TONE.brand.bg : esNuevo ? "#FBFDFB" : undefined,
       }}
     >
-      {lead.kind === "asignado"
-        ? <Avatar name={lead.data.owner_nombre} size={36} />
+      {foto ? <img src={foto} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+        : lead.kind === "asignado" ? <Avatar name={lead.data.owner_nombre} size={36} />
         : <IconChip icon={Users} tone="info" size={36} />}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className={`truncate text-[14px] ${esNuevo ? "font-bold" : "font-semibold"}`} style={{ color: C.ink }}>{titulo}</span>
+          <span className={`truncate text-[14px] first-letter:uppercase ${esNuevo ? "font-bold" : "font-semibold"}`} style={{ color: C.ink }}>{titulo}</span>
           <span className="shrink-0 text-[11px]" style={{ color: C.muted }}>{relativeTime(d.created_at)}</span>
         </span>
         <span className="mt-0.5 block truncate text-[12.5px]" style={{ color: C.sub }}>
-          <span className="capitalize">{d.tipo_inmueble}</span> en {d.barrio} · <span className="font-semibold tabular-nums" style={{ color: C.ink }}>{formatCOP(d.precio_esperado)}</span>
+          {lead.kind === "abierto" ? d.barrio : <><span className="capitalize">{d.tipo_inmueble}</span> en {d.barrio}</>} · <span className="font-semibold tabular-nums" style={{ color: C.ink }}>{formatCOP(leadPrecio(lead))}</span>
         </span>
         <span className="mt-2 flex items-center gap-2">
           <span className="flex flex-1 gap-1" aria-hidden>
@@ -943,7 +987,7 @@ function LeadStatus({ lead }: { lead: LeadItem }) {
 
 // ── Detalle del lead ───────────────────────────────────────────────────────────
 
-function LeadDetail({ lead, onBack }: { lead: LeadItem; onBack: () => void }) {
+function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto" }>; onBack: () => void }) {
   const publicar = usePublicarAsignado();
   const aceptar  = useAceptarAsignado();
   const tomar    = useTomarDelPool();
@@ -1252,6 +1296,33 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
   // Planta editable (caracteristicas.floorplan)
   const [plano, setPlano] = useState<FloorPlan | null>(() => readFloorPlan(listing.caracteristicas));
   const [editarPlano, setEditarPlano] = useState(false);
+  // Foto del plano (caracteristicas.plano_url): si existe, manda sobre el dibujo.
+  const [planoUrl, setPlanoUrl] = useState<string | null>(() => readPlanoFoto(listing.caracteristicas));
+  const [planoFile, setPlanoFile] = useState<File | null>(null);
+  const [planoPreview, setPlanoPreview] = useState<string | null>(null);
+  const planoInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!planoFile) { setPlanoPreview(null); return; }
+    const u = URL.createObjectURL(planoFile);
+    setPlanoPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [planoFile]);
+  const hayFotoPlano = !!(planoFile || planoUrl);
+  // Casilla "Mostrar": el público solo ve el plano si el realtor lo aprueba.
+  const [mostrarPlano, setMostrarPlano] = useState(() => planoPublico(listing.caracteristicas) != null);
+  const elegirFotoPlano = (f: File | undefined) => {
+    if (!f) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) { setErr("El plano debe ser una imagen JPG, PNG o WEBP."); return; }
+    if (f.size > 10 * 1024 * 1024) { setErr("La foto del plano pesa más de 10 MB."); return; }
+    setErr(null);
+    setPlanoFile(f);
+  };
+  const quitarFotoPlano = () => {
+    setPlanoFile(null);
+    setPlanoUrl(null);
+    // Vuelve a verse el dibujo: si no hay o es el estimado, el realtor aún no lo ha aprobado.
+    if (!plano || plano.auto) setMostrarPlano(false);
+  };
   const [err, setErr] = useState<string | null>(null);
   const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
 
@@ -1323,9 +1394,14 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     richStr(estado, "estado");
     richStr(orient, "orientacion");
     richStr(vista, "vista");
-    // Planta: guarda solo si cambió (o se removió) vs lo que ya tenía.
-    const origFp = (origC as { floorplan?: unknown }).floorplan ?? null;
-    if (JSON.stringify(plano) !== JSON.stringify(origFp)) caracs.floorplan = plano;
+    // Plano: guarda solo lo que cambió. Marcar "Mostrar" sobre el dibujo estimado = aprobarlo.
+    const planoFinal = plano && mostrarPlano && !hayFotoPlano ? confirmPlan(plano) : plano;
+    const cambioDibujo = JSON.stringify(planoFinal) !== JSON.stringify(readFloorPlan(origC));
+    const quitoFoto = !hayFotoPlano && readPlanoFoto(origC) != null;
+    if (cambioDibujo) caracs.floorplan = planoFinal;
+    if (quitoFoto) caracs.plano_url = null;
+    if (cambioDibujo || quitoFoto || planoFile || mostrarPlano !== (planoPublico(origC) != null))
+      caracs.mostrar_plano = mostrarPlano && (hayFotoPlano || !!plano);
     if (Object.keys(caracs).length) campos.caracteristicas = caracs;
 
     if (Object.keys(campos).length === 0 && fotos.length === 0) {
@@ -1343,7 +1419,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     setFieldErrs({});
     setErr(null);
     try {
-      await editar.mutateAsync({ listingId: listing.id, campos, fotos });
+      await editar.mutateAsync({ listingId: listing.id, campos, fotos, planoFoto: planoFile });
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo guardar");
@@ -1420,42 +1496,64 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
             <ChipField label="Vista" icon={Eye} value={vista} onChange={setVista} options={EDITOR_VISTA_OPTS} />
           </EdSection>
 
-          <EdSection icon={Maximize2} title="Planta" hint="Plano esquemático editable — se publica en el aviso" grid={false}>
-            {plano ? (
+          <EdSection icon={Maximize2} title="Plano" hint="Créalo aquí o sube una foto si ya lo tienes" grid={false}>
+            <input
+              ref={planoInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+              aria-label="Foto del plano" data-testid="plano-foto-input"
+              onChange={(e) => { elegirFotoPlano(e.target.files?.[0]); e.target.value = ""; }}
+            />
+            {hayFotoPlano || plano ? (
               <div className="space-y-3">
-                <div className={`mx-auto rounded-xl border p-2 ${plano.levels.length > 1 ? "max-w-2xl" : "max-w-md"}`} style={{ borderColor: C.line, background: "#FFFFFF" }}>
-                  <FloorplanSvg plan={plano} />
+                <div className={`mx-auto rounded-xl border p-2 ${!hayFotoPlano && plano && plano.levels.length > 1 ? "max-w-2xl" : "max-w-md"}`} style={{ borderColor: C.line, background: "#FFFFFF" }}>
+                  {hayFotoPlano
+                    ? <img src={planoPreview ?? planoUrl ?? undefined} alt="Plano de la propiedad" className="mx-auto block max-h-[420px] max-w-full object-contain" />
+                    : plano && <FloorplanSvg plan={plano} />}
                 </div>
-                {plano.auto && (
+                {!hayFotoPlano && plano?.auto && (
                   <p className="mx-auto max-w-md rounded-lg px-3 py-2 text-center text-xs" style={{ background: "#FFF6E0", color: "#7A5A00" }}>
-                    Lo armamos automáticamente con los datos del aviso y se ve como <b>"distribución estimada"</b>. Revísalo: si está bien, confírmalo; si no, ajústalo.
+                    Lo armamos automáticamente con los datos del aviso. Si te gusta, marca la casilla; si no, ajústalo o sube el tuyo.
                   </p>
                 )}
+                <label className="mx-auto flex min-h-[44px] max-w-md cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5" style={{ borderColor: mostrarPlano ? C.brand : C.line, background: C.card }}>
+                  <input type="checkbox" checked={mostrarPlano} onChange={(e) => setMostrarPlano(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0F8A4F]" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold" style={{ color: C.ink }}>Mostrar este plano</span>
+                    <span className="block text-xs" style={{ color: C.muted }}>{mostrarPlano ? "Se verá en el mapa y en el aviso." : "Ahora solo lo ves tú."}</span>
+                  </span>
+                </label>
                 <div className="flex flex-wrap justify-center gap-2">
-                  {plano.auto && (
-                    <button type="button" onClick={() => setPlano(confirmPlan(plano))} className="inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold text-white" style={{ background: C.brand }}>Está bien así</button>
+                  {hayFotoPlano ? (
+                    <>
+                      <button type="button" onClick={() => planoInputRef.current?.click()} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Cambiar foto</button>
+                      <button type="button" onClick={quitarFotoPlano} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-medium" style={{ borderColor: C.line, color: C.sub }}>Quitar foto</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => setEditarPlano(true)} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Editar plano</button>
+                      <button type="button" onClick={() => planoInputRef.current?.click()} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Subir foto del plano</button>
+                      <button type="button" onClick={() => { setPlano(null); setMostrarPlano(false); }} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-medium" style={{ borderColor: C.line, color: C.sub }}>Quitar</button>
+                    </>
                   )}
-                  <button type="button" onClick={() => setEditarPlano(true)}
-                          className={`inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold ${plano.auto ? "border" : "text-white"}`}
-                          style={plano.auto ? { borderColor: C.line, color: C.brand } : { background: C.brand }}>Editar planta</button>
-                  <button type="button" onClick={() => setPlano(null)} className="inline-flex min-h-[40px] items-center rounded-lg border px-4 text-sm font-medium" style={{ borderColor: C.line, color: C.sub }}>Quitar</button>
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-2 py-3 text-center">
-                <p className="text-xs" style={{ color: C.muted }}>Aún no tiene plano. Lo armamos con el área, alcobas, baños y niveles de la ficha; luego lo ajustas.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlano(seedFromListing(
-                      Number(area) || listing.area_m2, Number(hab) || listing.habitaciones, Number(banos) || listing.banos,
-                      { tipo: tipo || listing.tipo_inmueble, niveles: Number(niveles) || null },
-                    ));
-                    setEditarPlano(true);
-                  }}
-                  className="inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold text-white"
-                  style={{ background: C.brand }}
-                >Crear plano</button>
+              <div className="flex flex-col items-center gap-3 py-3 text-center">
+                <p className="text-xs" style={{ color: C.muted }}>Aún no tiene plano. Lo armamos con los datos de la ficha y lo ajustas, o subes una foto del tuyo.</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlano(seedFromListing(
+                        Number(area) || listing.area_m2, Number(hab) || listing.habitaciones, Number(banos) || listing.banos,
+                        { tipo: tipo || listing.tipo_inmueble, niveles: Number(niveles) || null },
+                      ));
+                      setEditarPlano(true);
+                    }}
+                    className="inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-semibold text-white"
+                    style={{ background: C.brand }}
+                  >Crear plano</button>
+                  <button type="button" onClick={() => planoInputRef.current?.click()} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Subir foto del plano</button>
+                </div>
               </div>
             )}
           </EdSection>
@@ -2384,6 +2482,9 @@ function VisitaCard({
               )}
             </div>
           )}
+          {v.acceso && (v.estado === "pendiente" || v.estado === "confirmada") && (
+            <div className="mt-2"><AccesoInfo acceso={v.acceso} compacto /></div>
+          )}
           {v.mensaje && (
             <p className="mt-2 rounded-lg px-3 py-2 text-[12.5px] italic leading-snug" style={{ background: C.soft, color: C.sub }}>
               “{v.mensaje}”
@@ -2977,10 +3078,14 @@ function CerrarVendidoModal({ listing, onClose, onDone }: { listing: MiListing; 
 
 // Botón de acción de fila: target ≥24px (WCAG 2.2 SC 2.5.8), min-h-[34px] real.
 function RowAction({ onClick, disabled, variant = "ghost", title, children }: {
-  onClick: () => void; disabled?: boolean; variant?: "ghost" | "primary" | "danger"; title?: string; children: React.ReactNode;
+  onClick: () => void; disabled?: boolean; variant?: "ghost" | "primary" | "danger" | "gold" | "sold"; title?: string; children: React.ReactNode;
 }) {
   const style =
     variant === "primary" ? { background: C.brand, color: "#fff", border: `1px solid ${C.brand}` }
+    // Destacar = dorado (mismo dorado del pin destacado en el mapa).
+    : variant === "gold" ? { background: "#FCD116", color: "#111418", border: "1px solid #E0B800" }
+    // Marcar vendido = azul "cierre", distinto del verde de Editar y del dorado de Destacar.
+    : variant === "sold" ? { background: "#E8F0FE", color: "#1A4FA0", border: "1px solid #9DBBEB" }
     : variant === "danger" ? { background: "transparent", color: TONE.bad.fg, border: `1px solid ${TONE.bad.line}` }
     : { background: C.card, color: C.ink, border: `1px solid ${C.line}` };
   return (
@@ -3128,7 +3233,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             </a>
           )}
           {l.estado === "publicado" && (
-            <RowAction onClick={onDestacar} disabled={busy} title="Destacar en el mapa: dorado y primero en tu zona">Destacar</RowAction>
+            <RowAction onClick={onDestacar} disabled={busy} variant="gold" title="Destacar en el mapa: dorado y primero en tu zona">Destacar</RowAction>
           )}
           {l.estado === "publicado" && (
             <RowAction onClick={onPausar} disabled={busy} title="Ocultar temporalmente este listing">Pausar</RowAction>
@@ -3137,7 +3242,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             <RowAction onClick={onReactivar} disabled={busy} title="Volver a publicar">Reactivar</RowAction>
           )}
           {puedeCerrar && (
-            <RowAction onClick={onMarcarVendido} disabled={busy}
+            <RowAction onClick={onMarcarVendido} disabled={busy} variant="sold"
               title="Reportar la venta: desbloquea comparables de cierre y sube tu puntaje">
               Marcar vendido
             </RowAction>
@@ -3267,7 +3372,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
                       <button onClick={() => redimir.mutate(nivel)} disabled={busy}
                         className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-[12.5px] font-semibold text-white disabled:opacity-50"
                         style={{ background: C.brand }}>
-                        <Sparkles className="h-3.5 w-3.5" /> Destacar gratis
+                        <Sparkles className="h-3.5 w-3.5" /> Destacar gratis · {listing.operacion === "arriendo" ? "arriendo" : "venta"}
                       </button>
                     )}
                     {info.cupo_pago_restante > 0 ? (
@@ -3291,6 +3396,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
           )}
 
           <p className="mt-1 text-[11px] leading-snug" style={{ color: C.muted }}>
+            Como agente preferente tienes 1 destacado gratis de venta y 1 de arriendo por zona.
             El destacado sale dorado en el mapa y primero en la lista de su zona —
             solo cuando el inmueble coincide con la búsqueda del comprador.
           </p>

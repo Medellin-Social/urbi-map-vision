@@ -99,6 +99,18 @@ Notas de implementación:
   dejarlo como recap. Los gauges aún son el grueso de Resultados — ok para una
   vista periódica.
 
+### Pool de propietarios (dic 2026) — DECIDIDO
+
+Regla completa en `api/services/pool_abierto.py`. Si el propietario pide realtor:
+- Les aparece a **todos** los realtors que pagan esa comuna o ese barrio.
+- El que quiera toca **Contactar al propietario** (ve nombre y teléfono) y le pide permiso.
+- Con el permiso lo marca como suyo: queda **un solo realtor**, no rota, y se publica.
+- La dirección exacta y cómo se entra los ve solo ese realtor.
+- No contactar o descartar **no toca el puntaje**.
+- La **rotación** comuna/barrio es para inmuebles de portales, no para estos.
+- Filtros: Pool (sin realtor aún) · Míos · Descartados. Sin "Todos": no cabía en celular.
+- Se probó "aceptan varios y rotan" y se descartó: el dueño quedaba con muchos realtors.
+
 ### Móvil (dic 2026)
 
 - **Secciones en barra inferior fija** (ícono + nombre corto + contador de Bandeja),

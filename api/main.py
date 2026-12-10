@@ -21,9 +21,10 @@ from api.cache import refresh_listings_cache, run_periodic_cache_refresh
 from api.limiter import limiter
 from api.utils.body_limit import BodySizeLimitMiddleware
 from api.utils.anti_scrape import AntiScrapeMiddleware
+from api.utils.global_limit import GlobalRateLimitMiddleware
 from api.utils.session_cookie import SessionCookieMiddleware
 from api.dependencies import auth_cookie_mode
-from api.routers import admin, admin_agentes, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, moderacion, oportunidades, pasantias, realtor, realtor_preferido, stats, suscripciones, tracking, trm, usuario, visitas, zonas
+from api.routers import admin, admin_agentes, admin_aplicaciones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, moderacion, oportunidades, pasantias, realtor, realtor_preferido, stats, suscripciones, tracking, trm, usuario, visitas, zonas
 import logging
 
 log = logging.getLogger(__name__)
@@ -178,7 +179,14 @@ async def health():
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     start = time.time()
-    response = await call_next(request)
+    try:
+        response = await call_next(request)
+    except Exception:  # noqa: BLE001
+        # Un 500 que escapa de aquí lo sirve ServerErrorMiddleware POR FUERA de CORS: sin
+        # Access-Control-Allow-Origin el navegador muestra "CORS" en vez del error real (B12).
+        # Aquí (dentro de CORS) devolvemos el 500 como JSON para que lleve las cabeceras.
+        logger.exception("unhandled_error", method=request.method, path=request.url.path)
+        response = JSONResponse(status_code=500, content={"detail": "Error interno del servidor"})
     logger.info(
         "request",
         method=request.method,
@@ -200,6 +208,8 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     response.headers.setdefault("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
+    # La API nunca debe aparecer en buscadores (la web sí; se sirve aparte).
+    response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
 
 app.add_middleware(SessionCookieMiddleware)
@@ -208,6 +218,7 @@ app.add_middleware(BodySizeLimitMiddleware)
 # Added before CORS so CORSMiddleware (added last = outermost) still wraps the
 # 403 → the browser can read a rejection on cross-origin calls.
 app.add_middleware(AntiScrapeMiddleware)
+app.add_middleware(GlobalRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_build_origins(),
@@ -248,6 +259,8 @@ app.include_router(comparador.router,       prefix="/api/v1/comparador",        
 app.include_router(intake.router,           prefix="/api/v1",                      tags=["realtor-intake"])
 app.include_router(moderacion.router,       prefix="/api/v1/admin",                tags=["realtor-moderacion"])
 app.include_router(admin_agentes.router,    prefix="/api/v1/admin",                tags=["realtor-admin-agentes"])
+app.include_router(admin_aplicaciones.router, prefix="/api/v1/admin",              tags=["admin-aplicaciones"])
+app.include_router(admin_operacion.router,    prefix="/api/v1/admin",                tags=["admin-operacion"])
 app.include_router(asignador.router,        prefix="/api/v1",                      tags=["realtor-asignador"])
 app.include_router(realtor.router,          prefix="/api/v1/realtor",              tags=["realtor-dashboard"])
 app.include_router(agency.router,           prefix="/api/v1/agency",               tags=["agency-dashboard"])

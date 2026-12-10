@@ -15,8 +15,6 @@ interface Agente {
   foto_perfil: string | null;
   whatsapp: string | null;
   zonas_opera: number[] | null;
-  email: string | null;
-  telefono: string | null;
 }
 
 export const Route = createFileRoute("/conectar-agente")({
@@ -44,7 +42,7 @@ function ConectarAgentePage() {
       navigate({ to: "/login" });
       return;
     }
-    fetch(API_ENDPOINTS.listingsPropiosAgentes)
+    fetch(API_ENDPOINTS.listingsPropiosAgentes, { headers: authHeaders(), credentials: authCredentials })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((data) => {
         if (Array.isArray(data)) setAgentes(data);

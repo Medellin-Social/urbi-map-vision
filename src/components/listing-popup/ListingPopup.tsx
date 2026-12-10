@@ -16,7 +16,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useFavoritosListings, favKey } from "@/hooks/useFavoritosListings";
 import { PopupGallery } from "./PopupGallery";
 import { FloorplanSvg, FLOORPLAN_ESTIMATE_NOTE } from "@/components/FloorplanSvg";
-import { readFloorPlan } from "@/lib/floorplan";
+import { planoPublico } from "@/lib/floorplan";
 
 const POPUP_WIDTH = 300;
 
@@ -152,7 +152,8 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
   const municipio = d?.municipio_display ?? titleCase(listing.municipio);
   const ubicacion = [barrio, municipio].filter(Boolean).join(", ");
   const tipoInmueble = titleCase(d?.tipo_inmueble ?? listing.tipo_inmueble);
-  const plano = readFloorPlan(d?.caracteristicas);
+  const planoPub = planoPublico(d?.caracteristicas); // solo si el realtor marcó "Mostrar"
+  const plano = planoPub?.plan;
 
   // Proyecto con precio variable → "Desde $X" (rango de cluster)
   const desdePrecio =
@@ -265,7 +266,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
                   : { background: "rgba(0,0,0,0.55)", color: "#FFFFFF" }
               }
             >
-              {listing.verificado ? "✓ Verificado" : "Sin verificar"}
+              {listing.verificado ? "✓ Documentos verificados" : "Documentos sin verificar"}
             </span>
           )}
         </div>
@@ -312,10 +313,36 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
                 <Building2 className="h-3 w-3 shrink-0" /><Name>{d.nombre_edificio}</Name>
               </div>
             )}
+
+            {/* Actividad: días publicado · vistas · guardados (mismos datos que el drawer).
+                Vistas/guardados llegan con el detalle; los días salen del pin mientras carga. */}
+            {(() => {
+              const dias = d?.dias_en_mercado ?? listing.dias_en_mercado;
+              const parts: string[] = [];
+              if (dias != null && dias >= 0)
+                parts.push(dias === 0 ? (lang === "en" ? "Listed today" : "Publicado hoy")
+                  : lang === "en" ? `${dias} ${dias === 1 ? "day" : "days"} listed` : `${dias} ${dias === 1 ? "día" : "días"} publicado`);
+              if (d) {
+                const v = d.vistas ?? 0, g = d.favoritos_count ?? 0;
+                parts.push(lang === "en" ? `${formatNumber(v, lang)} ${v === 1 ? "view" : "views"}` : `${formatNumber(v, lang)} ${v === 1 ? "vista" : "vistas"}`);
+                parts.push(lang === "en" ? `${formatNumber(g, lang)} ${g === 1 ? "save" : "saves"}` : `${formatNumber(g, lang)} ${g === 1 ? "guardado" : "guardados"}`);
+              }
+              return parts.length > 0 ? (
+                <div className="mt-1.5 text-[11px]" style={{ color: "#6E726E" }} data-testid="popup-actividad">
+                  {parts.join("  ·  ")}
+                </div>
+              ) : null;
+            })()}
           </div>
 
           {/* 5. Plano — primer piso en miniatura (el detalle trae todos los pisos y "Ampliar").
               Si es estimado (auto) lo decimos claro: no es el plano real ni está comprobado. */}
+          {planoPub?.foto && (
+            <div className="rounded-xl border bg-white p-2" style={{ borderColor: "#E6E6E6" }}>
+              <div className="mb-1 text-[11px] font-semibold" style={{ color: "#1F1F1F" }}>{lang === "en" ? "Floor plan" : "Plano"}</div>
+              <img src={planoPub.foto} alt={lang === "en" ? "Floor plan" : "Plano"} loading="lazy" className="mx-auto block max-h-64 max-w-full object-contain" />
+            </div>
+          )}
           {plano && (
             <div className="rounded-xl border bg-white p-2" style={{ borderColor: "#E6E6E6" }}>
               <div className="mb-1 flex items-center justify-between gap-2">

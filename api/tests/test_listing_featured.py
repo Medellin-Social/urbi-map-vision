@@ -100,8 +100,8 @@ class FakePool:
         return FakeAcquire(self.conn)
 
 
-def _listing(agent="a1", estado="publicado", destacado=False, tipo=None, nivel=None, zona=None, fin=None):
-    return {"id": "L1", "agent_id": agent, "estado": estado, "destacado": destacado,
+def _listing(agent="a1", estado="publicado", operacion="venta", destacado=False, tipo=None, nivel=None, zona=None, fin=None):
+    return {"id": "L1", "agent_id": agent, "estado": estado, "operacion": operacion, "destacado": destacado,
             "destacado_tipo": tipo, "destacado_nivel": nivel, "destacado_zona_codigo": zona,
             "destacado_fecha_fin": fin}
 
@@ -109,15 +109,16 @@ def _listing(agent="a1", estado="publicado", destacado=False, tipo=None, nivel=N
 # ── cupo_pago = cap_total − capacidad ─────────────────────────────────────────
 def test_cupo_pago_reserva_la_capacidad_para_el_gratis():
     assert CAPACIDAD == {"barrio": 4, "comuna": 8}
-    c = FakeConn(listing_row=_listing(), cap_total=8)
-    assert run(feat.cupo_pago(c, "barrio")) == 8 - 4   # barrio: 4 de pago
-    c2 = FakeConn(listing_row=_listing(), cap_total=16)
-    assert run(feat.cupo_pago(c2, "comuna")) == 16 - 8  # comuna: 8 de pago
+    # Gratis = 1 venta + 1 arriendo por agente → se reserva capacidad × 2.
+    c = FakeConn(listing_row=_listing(), cap_total=12)
+    assert run(feat.cupo_pago(c, "barrio")) == 12 - 4 * 2   # barrio: 4 de pago
+    c2 = FakeConn(listing_row=_listing(), cap_total=24)
+    assert run(feat.cupo_pago(c2, "comuna")) == 24 - 8 * 2  # comuna: 8 de pago
 
 
 def test_cupo_pago_fallback_sin_tabla():
     c = FakeConn(listing_row=_listing(), cap_total=None)  # tabla ausente en el env
-    assert run(feat.cupo_pago(c, "barrio")) == feat.CAP_DEFAULT["barrio"] - CAPACIDAD["barrio"]
+    assert run(feat.cupo_pago(c, "barrio")) == feat.CAP_DEFAULT["barrio"] - CAPACIDAD["barrio"] * 2
 
 
 def test_cupo_pago_nunca_negativo():
@@ -127,15 +128,15 @@ def test_cupo_pago_nunca_negativo():
 
 # ── PAGO: se capa en el cupo de pago ──────────────────────────────────────────
 def test_pago_rechaza_cuando_cupo_pago_lleno():
-    # barrio cap_total 8 → cupo_pago 4; ya hay 4 pagos → el 5º pago se rechaza.
-    conn = FakeConn(listing_row=_listing(), cap_total=8, paid_usados=4)
+    # barrio cap_total 12 → cupo_pago 4; ya hay 4 pagos → el 5º pago se rechaza.
+    conn = FakeConn(listing_row=_listing(), cap_total=12, paid_usados=4)
     with pytest.raises(feat.FeaturedError, match="cupos de pago"):
         run(feat.procesar_pago_featured(FakePool(conn), "a1", "L1", "barrio", 1, "ref-1"))
     assert conn.set_calls == []  # no destacó
 
 
 def test_pago_ok_con_cupo_disponible():
-    conn = FakeConn(listing_row=_listing(), cap_total=8, paid_usados=3)  # cupo 4, usados 3
+    conn = FakeConn(listing_row=_listing(), cap_total=12, paid_usados=3)  # cupo 4, usados 3
     r = run(feat.procesar_pago_featured(FakePool(conn), "a1", "L1", "barrio", 1, "ref-2"))
     assert r["accion"] == "destacado" and r["tipo"] == "pago"
     assert conn.set_calls == [("pago", "barrio", "270")]
@@ -144,10 +145,45 @@ def test_pago_ok_con_cupo_disponible():
 # ── GRATIS: siempre pasa, NO consulta el cupo de pago (escenario del advisor) ──
 def test_gratis_pasa_aunque_el_cupo_de_pago_este_lleno():
     # El 9º agente preferente canjea su gratis con el pool de PAGO lleno → debe pasar.
-    conn = FakeConn(listing_row=_listing(), cap_total=8, paid_usados=99, es_pref=True)
+    conn = FakeConn(listing_row=_listing(), cap_total=12, paid_usados=99, es_pref=True)
     r = run(feat.redimir_gratis(conn, "a1", "L1", "barrio"))
     assert r["accion"] == "destacado" and r["tipo"] == "gratis"
     assert conn.set_calls == [("gratis", "barrio", "270")]
+
+
+@pytest.mark.parametrize("operacion", ["venta", "arriendo"])
+def test_gratis_uno_por_operacion(operacion):
+    # Venta y arriendo tienen crédito propio: canjear uno NO baja el de la otra operación.
+    # El "mover" filtra por la operación del listing (param $5) → solo pisa su misma operación.
+    conn = FakeConn(listing_row=_listing(operacion=operacion), es_pref=True, gratis_previos=[{"id": "L0"}])
+    seen = []
+    orig = conn.fetch
+
+    async def spy(q, *a):
+        seen.append(a)
+        return await orig(q, *a)
+
+    conn.fetch = spy
+    run(feat.redimir_gratis(conn, "a1", "L1", "barrio"))
+    assert seen and seen[0][-1] == operacion  # el SELECT del "mover" va acotado a su operación
+
+
+def test_opciones_gratis_disponible_por_operacion():
+    # El gratis de VENTA está usado en otro listing; un listing de ARRIENDO sigue con gratis libre.
+    # (el SELECT de crédito usado recibe la operación del listing; el fake lo resuelve por ese arg)
+    class C(FakeConn):
+        async def fetchval(self, q, *a):
+            if "id::text FROM public.listing WHERE agent_id = $1 AND destacado AND destacado_tipo = 'gratis'" in q:
+                return "L0" if a[-1] == "venta" else None
+            return await super().fetchval(q, *a)
+
+        async def fetchrow(self, q, *a):
+            return await super().fetchrow(q, *a)
+
+    venta = run(feat.opciones(C(listing_row=_listing(operacion="venta")), "a1", "L1"))
+    arriendo = run(feat.opciones(C(listing_row=_listing(operacion="arriendo")), "a1", "L1"))
+    assert venta["operacion"] == "venta" and venta["niveles"]["barrio"]["gratis_disponible"] is False
+    assert arriendo["operacion"] == "arriendo" and arriendo["niveles"]["barrio"]["gratis_disponible"] is True
 
 
 def test_gratis_exige_ser_preferente():
@@ -183,7 +219,7 @@ def test_pago_idempotente_por_pago_ref():
 def test_admin_pago_no_consume_ledger():
     # pago_ref='admin' NO va al ledger (PK): sin el carve-out, el 2º admin-pago
     # chocaría y devolvería "duplicado" sin asignar. ledger_new=None simula ese choque.
-    conn = FakeConn(listing_row=_listing(), cap_total=8, paid_usados=0, ledger_new=None)
+    conn = FakeConn(listing_row=_listing(), cap_total=12, paid_usados=0, ledger_new=None)
     r = run(feat.procesar_pago_featured(FakePool(conn), "a1", "L1", "barrio", 1, "admin"))
     assert r["accion"] == "destacado" and r["tipo"] == "pago"
     assert conn.set_calls == [("pago", "barrio", "270")]

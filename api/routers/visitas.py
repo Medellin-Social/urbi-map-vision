@@ -3,13 +3,15 @@ import asyncio
 import json
 import logging
 import os
+import re
 import smtplib
-from datetime import datetime
+import uuid
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from api.db import get_pool
 from api.dependencies import get_optional_user
@@ -18,6 +20,59 @@ from api.utils import ghl_client
 
 router = APIRouter()
 log = logging.getLogger(__name__)
+
+_BOGOTA = timezone(timedelta(hours=-5))  # Colombia, sin DST
+_SLOT_MIN = 30  # granularidad de los slots de visita (ver listings.get_slots)
+
+
+def _parse_fecha(raw: str) -> datetime:
+    """ISO 8601 → datetime aware en Bogotá. Sin zona (naive) se interpreta como hora de
+    Bogotá — `astimezone` sobre un naive usaría la zona del servidor (UTC) y correría 5 h.
+    Trunca a minuto: la franja/choque razonan en minutos, no en segundos."""
+    d = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=_BOGOTA)
+    return d.replace(second=0, microsecond=0)
+
+
+def _fmt_bogota(d: datetime) -> str:
+    """Hora de Bogotá para emails (asyncpg devuelve timestamptz en UTC)."""
+    return d.astimezone(_BOGOTA).strftime("%Y-%m-%d %H:%M")
+
+
+def _en_franja(franjas, fecha: datetime) -> bool:
+    """¿`fecha` cae dentro de alguna franja semanal (dia_semana, hora_inicio, hora_fin)
+    del agente? Hora local de Bogotá; el slot debe empezar en la grilla de 30 min desde
+    el inicio de la franja. Sin franjas configuradas no se restringe (el caller no llama)."""
+    b = fecha.astimezone(_BOGOTA)
+    t = (b.hour, b.minute)
+    for f in franjas:
+        if f["dia_semana"] != b.weekday():
+            continue
+        ini, fin = (f["hora_inicio"].hour, f["hora_inicio"].minute), (f["hora_fin"].hour, f["hora_fin"].minute)
+        if ini <= t < fin and ((t[0] * 60 + t[1]) - (ini[0] * 60 + ini[1])) % _SLOT_MIN == 0:
+            return True
+    return False
+
+
+async def _validar_horario_agente(conn, agent_id, fecha: datetime) -> None:
+    """Re-valida en el servidor lo que el modal ya filtra (el cliente no es de fiar y dos
+    compradores pueden abrir el mismo horario a la vez). Debe llamarse DENTRO de una
+    transacción: el advisory lock serializa las reservas del mismo agente hasta el commit.
+    409 si el horario está fuera de su disponibilidad o ya lo tiene otra visita."""
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"visita-agente-{agent_id}")
+    franjas = await conn.fetch(
+        "SELECT dia_semana, hora_inicio, hora_fin FROM agent_disponibilidad WHERE agent_id = $1", agent_id)
+    if franjas and not _en_franja(franjas, fecha):
+        raise HTTPException(status_code=409, detail="Ese horario no está disponible. Elige otro.")
+    choque = await conn.fetchval(
+        "SELECT 1 FROM visita_solicitud WHERE agent_id = $1 AND fecha_visita IS NOT NULL "
+        "AND estado IN ('pendiente', 'confirmada') "
+        "AND fecha_visita > $2::timestamptz - make_interval(mins => $3) "
+        "AND fecha_visita < $2::timestamptz + make_interval(mins => $3) LIMIT 1",
+        agent_id, fecha, _SLOT_MIN)
+    if choque:
+        raise HTTPException(status_code=409, detail="Ese horario ya fue reservado. Elige otro.")
 
 # Buzón interno para visitas de inmuebles SIN agente patrocinador de la zona.
 RENTAL_INQUIRIES_TO = os.getenv("RENTAL_INQUIRIES_TO", "rentalinquiries@medellinsocial.com")
@@ -31,7 +86,7 @@ def _send_visita_email(req: "VisitaRequest", fecha: Optional[datetime]) -> None:
         log.warning("SMTP no configurado; visita sin agente NO enviada por email: %s", req.listing_url)
         return
     remitente = os.getenv("SMTP_FROM") or os.getenv("SMTP_USER") or "noreply@medellinsocial.com"
-    cuando = fecha.strftime("%Y-%m-%d %H:%M") if fecha else "sin fecha propuesta"
+    cuando = _fmt_bogota(fecha) if fecha else "sin fecha propuesta"
     msg = EmailMessage()
     msg["Subject"] = " ".join(f"Nueva solicitud de visita — {req.listing_url}".split())  # no CR/LF
     msg["From"] = remitente
@@ -79,7 +134,7 @@ async def notificar_visita_al_realtor(agent_id: str, visita_id: str, pool) -> No
         if not row or not row["email"]:
             return
         app_url = os.getenv("APP_URL", "https://medellin.social")
-        cuando = row["fecha_visita"].strftime("%Y-%m-%d %H:%M") if row["fecha_visita"] else "sin fecha propuesta"
+        cuando = _fmt_bogota(row["fecha_visita"]) if row["fecha_visita"] else "sin fecha propuesta"
         calif = " · ".join(filter(None, [row["intencion"], row["presupuesto"]]))
         await send_email(
             row["email"],
@@ -101,7 +156,7 @@ class VisitaRequest(BaseModel):
     listing_url: str = Field(min_length=1, max_length=600)
     nombre: Optional[str] = Field(None, max_length=120)
     telefono: Optional[str] = Field(None, max_length=30)
-    fecha_visita: Optional[str] = None  # ISO datetime
+    fecha_visita: Optional[str] = Field(None, max_length=40)  # ISO datetime
     mensaje: Optional[str] = Field(None, max_length=1000)
     # True cuando el inmueble no tiene agente patrocinador de zona → va al buzón interno.
     sin_agente: bool = False
@@ -113,31 +168,19 @@ class VisitaRequest(BaseModel):
     presupuesto: Optional[Literal["<200M", "200-500M", "500-1000M", ">1000M"]] = None
     plazo: Optional[Literal["ya", "1-3m", "3-6m", "explorando"]] = None
     credito: Optional[Literal["contado", "aprobado", "en_tramite", "no"]] = None
+    # Autorización de tratamiento de datos: obligatoria si no hay sesión (la cuenta ya la firmó al registrarse).
+    habeas_data: bool = False
 
-
-# Prospecto (#7): resuelve el realtor patrocinador de la zona del inmueble a partir
-# del listing_url (staging → barrio_id/comuna → sponsorship vigente). Prioriza
-# patrocinio de comuna sobre barrio y al owner de la agencia. Mismo criterio que
-# _LISTING_AGENT_ID_SQL (listings.py, slots de visita) pero keyando por url.
-_VISITA_ZONA_AGENT_SQL = """
-WITH lz AS (
-    SELECT l.barrio_id, bc.cd_comuna
-    FROM staging.stg_listings_unificado l
-    LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
-    WHERE l.url = $1
-    LIMIT 1
-)
-SELECT a.id
-FROM sponsorship s
-JOIN agency_member am ON am.agency_id = s.agency_id
-JOIN agent a ON a.id = am.agent_id AND a.estado = 'activo'
-JOIN lz ON ((s.zona_nivel = 'barrio' AND s.zona_codigo = lz.barrio_id::text)
-         OR (s.zona_nivel = 'comuna' AND s.zona_codigo = lz.cd_comuna::text))
-WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-ORDER BY CASE WHEN s.zona_nivel = 'comuna' THEN 0 ELSE 1 END,
-         CASE WHEN am.rol::text = 'owner' THEN 0 ELSE 1 END, s.fecha_inicio
-LIMIT 1
-"""
+    @field_validator("telefono")
+    @classmethod
+    def _telefono_valido(cls, v: Optional[str]) -> Optional[str]:
+        """Vacío → None; si viene, solo dígitos y + ( ) - . espacio, 7–15 dígitos (E.164)."""
+        v = (v or "").strip()
+        if not v:
+            return None
+        if not re.fullmatch(r"\+?[\d\s().-]+", v) or not 7 <= sum(c.isdigit() for c in v) <= 15:
+            raise ValueError("teléfono inválido")
+        return v
 
 
 @router.post("", status_code=201)
@@ -148,12 +191,21 @@ async def crear_visita(
     user: Optional[dict] = Depends(get_optional_user),
     pool=Depends(get_pool),
 ):
+    if not user:
+        from api.consent import exigir_habeas
+        exigir_habeas(req.habeas_data)
+        from api.consent import registrar_consentimiento
+        await registrar_consentimiento(pool, f"tel:{(req.telefono or '').strip()}", 'visita')
     fecha = None
     if req.fecha_visita:
         try:
-            fecha = datetime.fromisoformat(req.fecha_visita.replace("Z", "+00:00"))
+            fecha = _parse_fecha(req.fecha_visita)
         except ValueError:
             raise HTTPException(status_code=400, detail="fecha_visita inválida (ISO 8601)")
+        if fecha <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=409, detail="Ese horario ya pasó. Elige otro.")
+    if not (req.telefono or "").strip() and not user:
+        raise HTTPException(status_code=422, detail="Se requiere un teléfono o iniciar sesión para contactarte")
     async with pool.acquire() as conn:
         # La URL debe ser un inmueble real (listing propio o scrapeado): evita visitas
         # fantasma y que el cliente dispare emails/pushes con URLs inventadas.
@@ -180,42 +232,42 @@ async def crear_visita(
             "SELECT agent_id FROM listing WHERE id::text = $1",
             req.listing_url,
         )
-        # Prospecto (#7): si no es un listing propio, rutear al realtor PATROCINADOR
-        # de la zona del inmueble (barrio → comuna). Así una visita sobre un aviso
-        # scrapeado en zona patrocinada igual aterriza en el realtor que paga la zona
-        # — sin esto el agent_id quedaba NULL y la visita no le llegaba a nadie.
+        # Fuente única con el calendario (GET /listings/{id}/slots): agente fijo del
+        # inmueble, o la zona con la regla 2:1 comuna/barrio (api/services/agente_visita).
+        # `req.agent_id` = el agente que el comprador VIO en el modal (cuyo calendario
+        # usó): se honra si atiende la zona → agenda de A ⇒ visita para A. El turno
+        # solo avanza aquí, al crear la visita (en el calendario solo se mira).
         if agent_id is None:
-            agent_id = await conn.fetchval(_VISITA_ZONA_AGENT_SQL, req.listing_url)
-        # Realtor Preferido: el comprador aceptó que el realtor mostrado en la página
-        # (rotación de /realtor-preferido/siguiente) lo contacte → el lead va a ese
-        # agente. Solo se honra si tiene un slot activo vigente (no se confía en el cliente).
-        if agent_id is None and req.agent_id:
-            agent_id = await conn.fetchval(
-                "SELECT a.id FROM agent a WHERE a.id = $1::uuid AND a.estado::text = 'activo' "
-                "AND EXISTS (SELECT 1 FROM realtor_preferido_slot s WHERE s.agent_id = a.id "
-                "AND s.estado = 'activo' AND (s.fecha_fin IS NULL OR s.fecha_fin >= CURRENT_DATE))",
-                req.agent_id,
+            from api.services import agente_visita as av
+            lid = await av.listing_id_de_url(conn, req.listing_url)
+        async with conn.transaction():
+            if agent_id is None:
+                # Honra al agente que vio el comprador si es elegible (agente fijo del
+                # inmueble o atiende su comuna/barrio); si no, el que toca por turno.
+                asignado = await av.asignar(conn, lid, req.agent_id)
+                agent_id = uuid.UUID(asignado) if asignado else None
+            if agent_id is not None and fecha is not None:
+                await _validar_horario_agente(conn, agent_id, fecha)
+            row = await conn.fetchrow(
+                """
+                INSERT INTO visita_solicitud
+                    (listing_url, usuario_id, nombre, telefono, fecha_visita, mensaje, agent_id,
+                     intencion, presupuesto, plazo, credito)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                RETURNING id
+                """,
+                req.listing_url,
+                user["id"] if user else None,
+                req.nombre or (user or {}).get("nombre"),
+                req.telefono,
+                fecha,
+                req.mensaje,
+                agent_id,
+                req.intencion,
+                req.presupuesto,
+                req.plazo,
+                req.credito,
             )
-        row = await conn.fetchrow(
-            """
-            INSERT INTO visita_solicitud
-                (listing_url, usuario_id, nombre, telefono, fecha_visita, mensaje, agent_id,
-                 intencion, presupuesto, plazo, credito)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-            RETURNING id
-            """,
-            req.listing_url,
-            user["id"] if user else None,
-            req.nombre or (user or {}).get("nombre"),
-            req.telefono,
-            fecha,
-            req.mensaje,
-            agent_id,
-            req.intencion,
-            req.presupuesto,
-            req.plazo,
-            req.credito,
-        )
         # Lead (capa 4 del funnel): la visita agendada es la señal de lead más
         # fuerte. event_type='visit_request' (no termina en _click/_save → no se
         # confunde con Intención). Ver docs/FUNNEL_B2B.md.

@@ -106,8 +106,21 @@ type FormData = {
   acepta_terminos: boolean;
   acepta_propietario: boolean;
   acepta_comision: boolean;
-  directo_dueno: boolean;   // vender SIN realtor (solo dueños, no agentes)
+  // ¿Necesitas un realtor? (solo dueños). "no" = directo con el dueño.
+  necesita_realtor: "" | "si" | "no";
+  // Cómo se entra a verlo (solo si pidió realtor) → listing_acceso.
+  urbanizacion_cerrada: "" | "si" | "no";
+  llaves_porteria: "" | "si" | "no";
+  acceso_relacion: string;
+  acceso_nombre: string;
+  acceso_telefono: string;
+  acceso_horario: string;
+  acceso_indicaciones: string;
+  acepta_realtores: boolean;
 };
+
+/** Con llaves en portería nadie tiene que abrir; en los demás casos hace falta un contacto. */
+const pideContacto = (d: FormData) => d.urbanizacion_cerrada === "no" || d.llaves_porteria === "no";
 
 const INITIAL_FORM: FormData = {
   tipo_operacion: "", tipo_inmueble: "", titulo: "", precio_cop: "",
@@ -131,7 +144,9 @@ const INITIAL_FORM: FormData = {
   nombre_contacto: "", telefono: "", email_contacto: "",
   horario_contacto: "", acepta_terminos: false,
   acepta_propietario: false, acepta_comision: false,
-  directo_dueno: false,
+  necesita_realtor: "", urbanizacion_cerrada: "", llaves_porteria: "",
+  acceso_relacion: "", acceso_nombre: "", acceso_telefono: "", acceso_horario: "", acceso_indicaciones: "",
+  acepta_realtores: false,
 };
 
 const STEPS = ["Información básica", "Características", "Ubicación y fotos", "Información legal", "Contacto"];
@@ -1287,6 +1302,101 @@ function OtpTelefono({ telefono }: { telefono: string }) {
   );
 }
 
+// ── ¿Necesitas un realtor? + cómo se entra ─────────────────────────────────────
+
+const QUIEN_ABRE = [
+  { v: "propietario", l: "Yo" }, { v: "familiar", l: "Un familiar" }, { v: "vecino", l: "Un vecino" },
+  { v: "inquilino", l: "El inquilino" }, { v: "otro", l: "Otra persona" },
+];
+
+function NecesitaRealtor({ data, setData }: { data: FormData; setData: (p: Partial<FormData>) => void }) {
+  const opciones = [
+    { v: "si" as const, t: "Sí, necesito un realtor", d: "Los realtors de tu zona ven tu inmueble y te llaman. Tú eliges a uno solo. Pagas comisión solo si se cierra." },
+    { v: "no" as const, t: "No, lo hago yo mismo", d: "Sale como «Directo con el dueño» con tu contacto. No participa ningún realtor." },
+  ];
+  return (
+    <fieldset style={{ border: 0, padding: 0, margin: 0 }} data-testid="necesita-realtor">
+      <legend style={{ fontFamily: K.serif, fontSize: "0.98rem", color: K.ink, fontWeight: 700, marginBottom: 10 }}>
+        ¿Necesitas un realtor?
+      </legend>
+      <div className="grid gap-2.5 sm:grid-cols-2">
+        {opciones.map((o) => {
+          const on = data.necesita_realtor === o.v;
+          return (
+            <label key={o.v} style={{
+              display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer", padding: "14px", borderRadius: 12,
+              border: `1.5px solid ${on ? K.teal : K.line}`, background: on ? K.tealLight : "#fff",
+            }}>
+              <input type="radio" name="necesita_realtor" checked={on} onChange={() => setData({ necesita_realtor: o.v })}
+                style={{ marginTop: 2, width: 18, height: 18, accentColor: K.teal, flexShrink: 0 }} />
+              <span>
+                <span style={{ display: "block", fontSize: 14, fontWeight: 700, color: K.ink }}>{o.t}</span>
+                <span style={{ display: "block", fontSize: 13, color: K.muted, marginTop: 2, lineHeight: 1.5 }}>{o.d}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function AccesoVisitas({ data, setData }: { data: FormData; setData: (p: Partial<FormData>) => void }) {
+  return (
+    <div style={{ background: K.surface, border: `1px solid ${K.line}`, borderRadius: 12, padding: 16 }} data-testid="acceso-visitas">
+      <Section title="¿Cómo entran a ver el inmueble?" subtitle="Solo lo ve el realtor que tú elijas.">
+        <Field label="¿Queda en una urbanización cerrada o un edificio con portería?" required>
+          <Chips options={SI_NO} value={data.urbanizacion_cerrada}
+            onSelect={(v) => setData({ urbanizacion_cerrada: v as "si" | "no", llaves_porteria: "" })} />
+        </Field>
+
+        {data.urbanizacion_cerrada === "si" && (
+          <Field label="¿Puedes dejar las llaves en la portería?" required>
+            <Chips options={SI_NO} value={data.llaves_porteria} onSelect={(v) => setData({ llaves_porteria: v as "si" | "no" })} />
+          </Field>
+        )}
+
+        {pideContacto(data) && (
+          <>
+            <Field label="¿Quién abre la puerta?" required>
+              <Chips options={QUIEN_ABRE} value={data.acceso_relacion}
+                onSelect={(v) => setData(v === "propietario"
+                  ? { acceso_relacion: v, acceso_nombre: data.nombre_contacto, acceso_telefono: data.telefono }
+                  : data.acceso_relacion === "propietario"
+                    ? { acceso_relacion: v, acceso_nombre: "", acceso_telefono: "" }
+                    : { acceso_relacion: v })} />
+            </Field>
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <Field label="Nombre de quien abre" required>
+                <Input value={data.acceso_nombre} maxLength={120} onChange={(e) => setData({ acceso_nombre: e.target.value })} aria-label="Nombre de quien abre" />
+              </Field>
+              <Field label="Teléfono de quien abre" required>
+                <Input inputMode="tel" value={data.acceso_telefono} maxLength={40} onChange={(e) => setData({ acceso_telefono: e.target.value })} placeholder="+57 300 000 0000" aria-label="Teléfono de quien abre" />
+              </Field>
+            </div>
+          </>
+        )}
+
+        {(data.llaves_porteria === "si" || pideContacto(data)) && (
+          <>
+            <Field label="¿En qué horario se puede visitar?">
+              <Select value={data.acceso_horario} onChange={(e) => setData({ acceso_horario: e.target.value })} aria-label="Horario para visitas">
+                <option value="">Seleccionar</option>
+                {HORARIOS.map((h) => <option key={h} value={h}>{h}</option>)}
+              </Select>
+            </Field>
+            <Field label="Indicaciones para entrar" hint="(opcional)">
+              <textarea className={inputCls} style={inputStyle} rows={2} maxLength={500} value={data.acceso_indicaciones} aria-label="Indicaciones para entrar"
+                onChange={(e) => setData({ acceso_indicaciones: e.target.value })}
+                placeholder={data.llaves_porteria === "si" ? "Ej.: torre 2, apto 503. Pedir las llaves a nombre de Marta." : "Ej.: avisar una hora antes."} />
+            </Field>
+          </>
+        )}
+      </Section>
+    </div>
+  );
+}
+
 // ── Step 4 ─────────────────────────────────────────────────────────────────────
 
 function Step4({
@@ -1295,6 +1405,8 @@ function Step4({
   data: FormData; setData: (p: Partial<FormData>) => void; esAgente: boolean;
 }) {
   const esVenta = data.tipo_operacion === "venta";
+  const directo = !esAgente && data.necesita_realtor === "no";
+  const conRealtor = !esAgente && data.necesita_realtor === "si";
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
@@ -1329,7 +1441,10 @@ function Step4({
         </Select>
       </Field>
 
-      {esVenta && (
+      {!esAgente && <NecesitaRealtor data={data} setData={setData} />}
+      {conRealtor && <AccesoVisitas data={data} setData={setData} />}
+
+      {esVenta && (esAgente || conRealtor) && (
         <div
           style={{
             background: K.tealLight,
@@ -1362,51 +1477,13 @@ function Step4({
         </div>
       )}
 
-      {!esAgente && (
-        <div style={{ background: K.surface, border: `1px solid ${K.line}`, borderRadius: 12, padding: "16px" }}>
-          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer" }}>
-            <input
-              type="checkbox"
-              checked={data.directo_dueno}
-              onChange={(e) => setData({ directo_dueno: e.target.checked })}
-              style={{ marginTop: 3, width: 16, height: 16, accentColor: K.ink, flexShrink: 0 }}
-            />
-            <span>
-              <span style={{ fontSize: 13, fontWeight: 700, color: K.ink }}>
-                Quiero venderlo yo mismo, sin agente inmobiliario
-              </span>
-              <span style={{ display: "block", fontSize: 12.5, color: K.muted, marginTop: 2, lineHeight: 1.5 }}>
-                Tu inmueble aparecerá como “Directo con el dueño” con tu contacto. No participará ningún realtor.
-              </span>
-            </span>
-          </label>
-          {data.directo_dueno && (
-            <div style={{ marginTop: 12, background: "rgba(252,209,22,0.14)", border: `1px solid ${K.amber}`, borderRadius: 10, padding: "10px 12px" }}>
-              {/* ponytail: 50% es el número a calibrar — ajústalo cuando tengas el dato real. */}
-              <span style={{ fontSize: 12.5, color: K.amber, fontWeight: 600, lineHeight: 1.5 }}>
-                ⚠️ Sin la ayuda de un agente inmobiliario, tu inmueble puede tardar hasta un 50% más en venderse. ¿Estás seguro?
-              </span>
-            </div>
-          )}
-        </div>
+      {directo && (
+        <p style={{ fontSize: 13, color: K.amber, fontWeight: 600, lineHeight: 1.5, margin: 0 }}>
+          Sin la ayuda de un realtor, tu inmueble puede tardar más en {esVenta ? "venderse" : "arrendarse"}. Puedes cambiar tu respuesta arriba.
+        </p>
       )}
 
-      {!esAgente && !data.directo_dueno && (
-        <div style={{ background: K.surface, border: `1px solid ${K.line}`, borderRadius: 12, padding: "16px" }}>
-          <p style={{ fontSize: 13, fontWeight: 700, color: K.ink, marginBottom: 6 }}>
-            ¿Quieres más visibilidad?
-          </p>
-          <p style={{ fontSize: 13, color: K.muted, lineHeight: 1.6 }}>
-            Conecta con un agente verificado para llegar a más compradores e
-            inversores extranjeros.{" "}
-            <Link to="/real-estate" style={{ color: K.teal, fontWeight: 600 }}>
-              Ver agentes →
-            </Link>
-          </p>
-        </div>
-      )}
-
-      {!data.directo_dueno && (data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo") && (
+      {(esAgente || conRealtor) && (data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo") && (
         <Field
           label="Comisión para el realtor"
           info="El porcentaje que ofreces al agente que cierre la operación. Solo se cobra si se cierra. Un % más alto atrae a más realtors a trabajar tu inmueble."
@@ -1438,7 +1515,13 @@ function Step4({
             key: "acepta_propietario" as const,
             label: "Confirmo que soy el propietario o tengo autorización para publicar esta propiedad",
           },
-          ...(!data.directo_dueno && (data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo")
+          ...(conRealtor
+            ? [{
+                key: "acepta_realtores" as const,
+                label: `Autorizo a los realtors de mi zona a ver mi nombre, teléfono y correo para contactarme${pideContacto(data) && data.acceso_relacion !== "propietario" ? ". Tengo permiso de quien abre la puerta para compartir su nombre y teléfono con el realtor que elija" : ""}`,
+              }]
+            : []),
+          ...((esAgente || conRealtor) && (data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo")
             ? [{
                 key: "acepta_comision" as const,
                 label: `Acepto el modelo de comisión del ${data.comision_pct || "3"}% ${data.tipo_operacion === "venta" ? "sobre el precio de venta" : "sobre el canon"} (solo aplica si se cierra la operación)`,
@@ -1543,51 +1626,32 @@ function SuccessDirecto({ listingId: _listingId, mapId }: { listingId: string; m
   );
 }
 
-function SuccessPropietario({ listingId }: { listingId: string }) {
+function SuccessPropietario({ conRealtors }: { conRealtors: boolean }) {
+  const pasos = conRealtors
+    ? [
+        "Te llaman los realtors de tu zona que estén interesados. Pueden ser varios.",
+        "Elige a uno y dale tu permiso. Solo ese lleva tu inmueble y hace las visitas.",
+        "Ese realtor lo publica en el mapa y te avisamos por correo quién quedó.",
+      ]
+    : [
+        "Todavía no hay realtors en tu zona, así que nuestro equipo revisa los datos.",
+        "Cuando esté aprobado, sale en el mapa.",
+        "Si llega un realtor a tu zona, podrá llamarte para llevarlo.",
+      ];
   return (
-    <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }}>
-      <div style={{ fontSize: 52, marginBottom: 16 }}>🕐</div>
-      <h2 style={{ fontFamily: K.serif, color: K.ink, fontSize: "1.5rem", fontWeight: 800, marginBottom: 12 }}>
-        Tu propiedad está en revisión
+    <div style={{ padding: "48px 24px", maxWidth: 520, margin: "0 auto" }} data-testid="publicar-exito">
+      <h2 style={{ fontFamily: K.serif, color: K.ink, fontSize: "1.5rem", fontWeight: 800, marginBottom: 20 }}>
+        {conRealtors ? "Tu inmueble ya les llegó a los realtors de tu zona" : "Recibimos tu inmueble"}
       </h2>
-      <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 20 }}>
-        Nuestro equipo verificará las fotos y los datos antes de publicarla en el mapa.
-        Recibirás un email cuando esté activa, normalmente en <strong>menos de 24 horas</strong>.
-      </p>
-      <div
-        style={{
-          background: K.tealLight,
-          border: `1px solid ${K.teal}`,
-          borderRadius: 12,
-          padding: "16px",
-          marginBottom: 28,
-          textAlign: "left",
-        }}
-      >
-        <p style={{ fontSize: 13, fontWeight: 700, color: K.tealDeep, marginBottom: 6 }}>
-          Conecta con un agente verificado
-        </p>
-        <p style={{ fontSize: 13, color: K.ink, lineHeight: 1.6, marginBottom: 10 }}>
-          Un agente te ayudará a llegar a más compradores e inversores. Tu propiedad se activa de inmediato.
-        </p>
-        <Link
-          to="/conectar-agente"
-          search={{ listing_id: listingId }}
-          style={{
-            display: "inline-block",
-            background: K.teal, color: "#fff",
-            padding: "9px 18px",
-            borderRadius: 6, fontWeight: 700, fontSize: 12, textDecoration: "none",
-          }}
-        >
-          Conectar con agente →
-        </Link>
-      </div>
+      <p style={{ fontSize: 14, fontWeight: 700, color: K.ink, marginBottom: 10 }}>Qué sigue</p>
+      <ol style={{ display: "grid", gap: 12, margin: "0 0 28px", paddingLeft: 20, listStyle: "decimal", color: K.ink, fontSize: 14, lineHeight: 1.6 }}>
+        {pasos.map((t) => <li key={t}>{t}</li>)}
+      </ol>
       <Link
         to="/mis-propiedades"
-        style={{ display: "inline-block", color: K.teal, fontSize: 13, fontWeight: 700, textDecoration: "none" }}
+        style={{ display: "inline-block", background: K.teal, color: "#fff", padding: "12px 24px", borderRadius: 8, fontSize: 14, fontWeight: 700, textDecoration: "none" }}
       >
-        Ver mis propiedades →
+        Ver mis propiedades
       </Link>
     </div>
   );
@@ -1626,8 +1690,7 @@ function NotLoggedIn() {
           </p>
         </Link>
         <Link
-          to="/conectar-agente"
-          search={{ listing_id: "" }}
+          to="/agentes/registro"
           style={{
             display: "block",
             background: K.tealDeep,
@@ -1638,10 +1701,10 @@ function NotLoggedIn() {
           }}
         >
           <p style={{ fontSize: 13, fontWeight: 700, color: "#fff", marginBottom: 4 }}>
-            Soy agente verificado — Publicar destacado
+            Soy agente — Regístrate para publicar
           </p>
           <p style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>
-            Listing activo inmediatamente con badge de agente.
+            Los agentes aprobados publican con badge de agente.
           </p>
         </Link>
         <p style={{ fontSize: 13, color: K.muted }}>
@@ -1761,7 +1824,7 @@ function StepperBar({ step }: { step: number }) {
 
 // ── Validation ─────────────────────────────────────────────────────────────────
 
-function validateStep(step: number, data: FormData): string | null {
+function validateStep(step: number, data: FormData, esAgente: boolean): string | null {
   if (step === 0) {
     if (!data.tipo_operacion) return "Selecciona el tipo de operación";
     if (!data.tipo_inmueble) return "Selecciona el tipo de inmueble";
@@ -1791,10 +1854,21 @@ function validateStep(step: number, data: FormData): string | null {
   if (step === 4) {
     if (!data.nombre_contacto.trim()) return "Ingresa tu nombre";
     if (!data.telefono.trim()) return "Ingresa tu teléfono";
+    if (!esAgente && !data.necesita_realtor) return "Dinos si necesitas un realtor";
+    if (!esAgente && data.necesita_realtor === "si") {
+      if (!data.urbanizacion_cerrada) return "Indica si queda en una urbanización cerrada o con portería";
+      if (data.urbanizacion_cerrada === "si" && !data.llaves_porteria) return "Indica si puedes dejar las llaves en la portería";
+      if (pideContacto(data)) {
+        if (!data.acceso_relacion) return "Indica quién abre la puerta";
+        if (!data.acceso_nombre.trim()) return "Escribe el nombre de quien abre la puerta";
+        if (data.acceso_telefono.replace(/\D/g, "").length < 7) return "Escribe un teléfono válido de quien abre la puerta";
+      }
+      if (!data.acepta_realtores) return "Autoriza a los realtors de tu zona a contactarte";
+    }
     if (!data.acepta_terminos) return "Debes aceptar los términos y condiciones";
     if (!data.acepta_propietario) return "Debes confirmar que eres propietario o tienes autorización";
     const tieneOperacion = data.tipo_operacion === "venta" || data.tipo_operacion === "arriendo";
-    if (tieneOperacion && !data.directo_dueno && !data.acepta_comision) return "Debes aceptar el modelo de comisión";
+    if (tieneOperacion && (esAgente || data.necesita_realtor === "si") && !data.acepta_comision) return "Debes aceptar el modelo de comisión";
   }
   return null;
 }
@@ -1809,7 +1883,7 @@ function PublicarPage() {
   const [photos, setPhotos]   = useState<PhotoEntry[]>([]);
   const [error, setError]     = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [done, setDone]       = useState<{ id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean } | null>(null);
+  const [done, setDone]       = useState<{ id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean; estado?: string } | null>(null);
   const [esAgente, setEsAgente] = useState(false);
 
   const setData = (p: Partial<FormData>) => setFormRaw((f) => ({ ...f, ...p }));
@@ -1831,11 +1905,11 @@ function PublicarPage() {
   if (done) {
     if (done.es_agente) return <SuccessAgente listingId={done.id} mapId={done.map_id ?? null} />;
     if (done.directo)   return <SuccessDirecto listingId={done.id} mapId={done.map_id ?? null} />;
-    return <SuccessPropietario listingId={done.id} />;
+    return <SuccessPropietario conRealtors={done.estado === "borrador"} />;
   }
 
   const next = () => {
-    const err = validateStep(step, form);
+    const err = validateStep(step, form, esAgente);
     if (err) { setError(err); return; }
     if (step === 2 && photos.length === 0) { setError("Agrega al menos una foto de la propiedad"); return; }
     setError(null);
@@ -1845,7 +1919,7 @@ function PublicarPage() {
   const prev = () => { setError(null); setStep((s) => Math.max(s - 1, 0)); };
 
   const submit = async () => {
-    const err = validateStep(step, form);
+    const err = validateStep(step, form, esAgente);
     if (err) { setError(err); return; }
     setLoading(true);
     setError(null);
@@ -1897,7 +1971,20 @@ function PublicarPage() {
       fd.append("acepta_terminos",    String(form.acepta_terminos));
       fd.append("acepta_propietario", String(form.acepta_propietario));
       if (form.acepta_comision) fd.append("acepta_comision", "true");
-      if (form.directo_dueno) fd.append("directo_dueno", "true");
+      if (!esAgente && form.necesita_realtor === "no") fd.append("directo_dueno", "true");
+      if (!esAgente && form.necesita_realtor === "si") {
+        const conLlaves = form.llaves_porteria === "si";
+        fd.append("acepta_realtores", String(form.acepta_realtores));
+        fd.append("acceso", JSON.stringify({
+          urbanizacion_cerrada: form.urbanizacion_cerrada === "si",
+          llaves_porteria: conLlaves,
+          contacto_nombre:   conLlaves ? null : form.acceso_nombre,
+          contacto_telefono: conLlaves ? null : form.acceso_telefono,
+          contacto_relacion: conLlaves ? null : form.acceso_relacion,
+          horario: form.acceso_horario || null,
+          indicaciones: form.acceso_indicaciones || null,
+        }));
+      }
 
       // Declaraciones legales → JSON (booleans; strings/null para el resto).
       const b = (v: string) => (v === "si" ? true : v === "no" ? false : null);
@@ -1966,8 +2053,10 @@ function PublicarPage() {
         throw new Error((body as { detail?: string }).detail ?? `Error ${res.status}`);
       }
 
-      const result = await res.json() as { id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean };
+      const result = await res.json() as { id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean; estado?: string };
       setDone(result);
+      // El botón está al final del formulario. Según la página, hace scroll body o la ventana.
+      for (const s of [window, document.body]) s.scrollTo({ top: 0, behavior: "instant" });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Error al publicar. Intenta de nuevo.";
       setError(

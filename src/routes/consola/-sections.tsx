@@ -1,6 +1,7 @@
 // Secciones de la consola admin, extraídas para que el shell (/consola) las componga
 // junto con la Bandeja, el candado de entrada y Embajadores. Un solo cambio de look:
 // el contenido de cada sección es el del panel anterior, verificado y sin tocar su API.
+import { FichaInmueble, type FichaInmuebleData } from "@/components/FichaInmueble";
 import { Name } from "@/lib/i18n";
 import { formatMoney } from "@/lib/format";
 import { useEffect, useState } from "react";
@@ -292,8 +293,8 @@ type ListingRevision = {
   telefono: string | null;
   email_contacto: string | null;
   created_at: string;
-  fotos: string[] | null;
-};
+  duplicados: { fuente: string; precio_cop: number; area_m2: number; map_id: number }[] | null;
+} & FichaInmuebleData;
 
 const fmtCOP = (n: number) =>
   formatMoney(n, "COP", "es", { suffix: false });
@@ -330,21 +331,20 @@ function ListingsTab() {
       <p className="text-sm" style={{ color: K.muted }}>{data.length} listing{data.length !== 1 ? "s" : ""} en revisión</p>
       {data.map((l) => (
         <div key={l.id} className="rounded-xl border" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-          {/* Fotos */}
-          {l.fotos && l.fotos.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto p-3 pb-0">
-              {l.fotos.slice(0, 5).map((url, i) => (
-                <img key={i} src={url} alt="" style={{ height: 100, width: 140, objectFit: "cover", borderRadius: 8, flexShrink: 0 }} />
+          {!!l.duplicados?.length && (
+            <div role="alert" className="m-3 mb-0 rounded-lg p-3 text-[13px] leading-relaxed" style={{ background: K.coralLight, color: K.ink }}>
+              <strong>Puede estar repetido.</strong> Hay {l.duplicados.length === 1 ? "un inmueble parecido" : `${l.duplicados.length} inmuebles parecidos`} a menos de 100 m:{" "}
+              {l.duplicados.map((d, i) => (
+                <span key={d.map_id}>{i > 0 && ", "}
+                  <a href={`/map?listing=${d.map_id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{fmtCOP(d.precio_cop)} · {d.area_m2} m² ({d.fuente})</a>
+                </span>
               ))}
             </div>
           )}
-          {(!l.fotos || l.fotos.length === 0) && (
-            <div className="p-3 pb-0">
-              <div className="flex h-24 items-center justify-center rounded-lg" style={{ background: K.surface }}>
-                <span className="text-xs" style={{ color: K.muted }}>Sin fotos</span>
-              </div>
-            </div>
-          )}
+          <details className="order-last px-3 pt-3" open={data.length === 1}>
+            <summary className="min-h-[32px] cursor-pointer text-sm font-semibold" style={{ color: K.tealDeep }}>Ver toda la información</summary>
+            <div className="max-w-3xl py-3"><FichaInmueble data={l} /></div>
+          </details>
           {/* Info */}
           <div className="flex flex-wrap items-start justify-between gap-3 p-3">
             <div className="min-w-0 space-y-0.5">

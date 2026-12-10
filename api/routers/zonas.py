@@ -33,7 +33,7 @@ def _gateway_configurado() -> bool:
 def _simulacion_habilitada() -> bool:
     # /confirmar-simulado asigna una zona de PAGO sin cobrar → atajo solo-dev.
     # Debe habilitarse explícitamente; NUNCA inferir "dev" de la ausencia de
-    # STRIPE_SECRET_KEY (si esa var falta en prod, el atajo quedaría abierto).
+    # una variable de pasarela (si faltara en prod, el atajo quedaría abierto).
     return os.getenv("ENABLE_SIMULATED_PAYMENTS", "").lower() in ("1", "true", "yes")
 
 

@@ -23,14 +23,13 @@ const STEPS: TourStep[] = [
     },
     selector: '[data-tour="bandeja-resumen"]',
   },
-  // Propietarios + Pool: copia alineada con api/services/asignador_service.py
-  // (asignación directa → 24 h para aceptar → Pool zona-lock → el primero que toma).
+  // Propietarios + Pool: copia alineada con api/services/pool_abierto.py
+  // (les aparece a todos los de la zona → contactan → el dueño da permiso a UNO).
   {
-    title: { es: "Propietarios", en: "Owners" },
+    title: { es: "Leads por inmueble", en: "Leads by property" },
     body: {
-      // Regla de reparto: api/services/reparto_zona.py (2:1 a favor de la comuna).
-      es: "Dueños de tu zona que quieren publicar contigo. Cada uno se asigna a UN solo agente, por turnos: primero la comuna. De cada 3 propietarios de un barrio, 2 van al realtor de comuna y 1 al del barrio (si un nivel no tiene a nadie, el otro recibe todos). Si te tocó a ti, tienes 24 horas para aceptarlo. Luego: Aceptar → completar la ficha → Publicar.",
-      en: "Owners in your zone who want to list with you. Each one is assigned to ONE agent, taking turns: comuna first. Out of every 3 owners in a neighborhood, 2 go to the comuna agent and 1 to the neighborhood agent (if a level has nobody, the other gets them all). If it's yours, you have 24 hours to accept it. Then: Accept → fill the listing → Publish.",
+      es: "Dueños de tu zona que pidieron realtor. Les aparecen a todos los realtors de ese barrio y de su comuna, con fotos, precio y comisión.",
+      en: "Owners in your zone who asked for a realtor. Every realtor in that neighborhood and its comuna sees them, with photos, price and commission.",
     },
     clickSelector: "#subtab-propietarios",
     selector: "#subtab-propietarios",
@@ -38,14 +37,14 @@ const STEPS: TourStep[] = [
   {
     title: { es: "¿Qué es el Pool?", en: "What's the Pool?" },
     body: {
-      es: "Si el agente asignado no acepta en 24 horas (o en el barrio no había a quién asignárselo), el inmueble pasa al Pool. Solo lo ven los agentes que patrocinan ese barrio o su comuna, y ahí sí: el primero que toca «Tomar» se lo queda. Al tomarlo tienes otras 24 horas para aceptarlo; si no, vuelve al Pool.",
-      en: "If the assigned agent doesn't accept within 24 hours (or the neighborhood had nobody to assign it to), the property goes to the Pool. Only agents sponsoring that neighborhood or its comuna see it, and there yes: the first to tap «Take» keeps it. Once taken you have another 24 hours to accept it; otherwise it goes back to the Pool.",
+      es: "Son los inmuebles que todavía no tienen realtor. Toca «Contactar al propietario», llámalo y pídele permiso. Si te dice que sí, márcalo como tuyo: queda solo a tu nombre y sale en el mapa contigo. Si no te interesa, no afecta tu puntaje.",
+      en: "Properties that don't have a realtor yet. Tap «Contact the owner», call and ask for permission. If they say yes, mark it as yours: it's under your name only and appears on the map with you. If you're not interested, it doesn't affect your score.",
     },
     clickSelector: "#subtab-propietarios",
     selector: '[data-tour="bandeja-filtros"]',
   },
   {
-    title: { es: "Visitas", en: "Visits" },
+    title: { es: "Leads por visita", en: "Leads by visit" },
     body: {
       es: "Compradores que pidieron ver un inmueble. Confírmalas rápido (las destacadas, en menos de 4 horas). Después de la visita marca cómo terminó: hará oferta, interesado o no le interesó.",
       en: "Buyers who asked to see a property. Confirm them fast (featured ones in under 4 hours). After the visit, mark how it went: will make an offer, interested or not interested.",

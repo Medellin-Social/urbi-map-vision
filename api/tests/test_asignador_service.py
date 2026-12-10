@@ -278,17 +278,16 @@ async def test_comuna_sin_owner_activo_cae_a_barrio(patch_deps):
 
 
 @pytest.mark.asyncio
-async def test_preferido_gana_antes_que_patrocinio(patch_deps, monkeypatch):
-    """Hay preferente (aquí de comuna) → se asigna a él, sin llegar a patrocinios."""
+async def test_patrocinio_gana_antes_que_preferido(patch_deps, monkeypatch):
+    """G2: la zona pagada (patrocinio) gana al slot Preferido; el slot ni se consulta."""
     patch_deps(["ag-barrio"], {"ag-barrio": "owner-b"})
 
     async def pref(conn, barrio_id):
-        return ({"id": "realtor-c"}, "comuna")
+        raise AssertionError("el slot se consultó antes que el patrocinio")
     monkeypatch.setattr(asig, "siguiente_preferido", pref)
     res = await asignar_intake(_intake(), FakePool(FakeConn()))
-    assert res["via"] == "realtor_preferido"
-    assert res["agent_id"] == "realtor-c"
-    assert res["nivel"] == "comuna"
+    assert res["agent_id"] == "owner-b"
+    assert res.get("via") != "realtor_preferido"
 
 
 @pytest.mark.asyncio

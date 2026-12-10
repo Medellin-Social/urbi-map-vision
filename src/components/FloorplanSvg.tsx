@@ -4,7 +4,7 @@
 // el nombre del cuarto (no se guardan): editar el plano los recoloca solo.
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import {
-  ZONE, WALL, PAPER, ACCENT, roomArea, readFloorPlan, groupInfo, groupMembers, isInterior,
+  ZONE, WALL, PAPER, ACCENT, roomArea, planoPublico, groupInfo, groupMembers, isInterior,
   type FloorPlan, type Room, type Side,
 } from "@/lib/floorplan";
 
@@ -1164,9 +1164,9 @@ function PlanPanel({ plan, li, setLi, tall }: { plan: FloorPlan; li: number; set
   );
 }
 
-// Viewer para el listing público: lee caracteristicas.floorplan y lo pinta read-only.
+// Viewer para el listing público: pinta read-only el plano (foto o dibujo) que el realtor decidió mostrar.
 export function FloorplanViewer({ c }: { c?: Record<string, unknown> | null }) {
-  const plan = readFloorPlan(c);
+  const pub = planoPublico(c);
   const [li, setLi] = useState(0);
   const [full, setFull] = useState(false);
   useEffect(() => {
@@ -1175,12 +1175,16 @@ export function FloorplanViewer({ c }: { c?: Record<string, unknown> | null }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [full]);
-  if (!plan) return null;
-  const level = Math.min(li, plan.levels.length - 1);
-  const note = plan.auto
+  if (!pub) return null;
+  const { foto, plan } = pub;
+  const auto = !!plan?.auto;
+  const level = plan ? Math.min(li, plan.levels.length - 1) : 0;
+  const note = foto
+    ? "Plano compartido por el agente · confirma las medidas en la visita."
+    : auto
     ? FLOORPLAN_ESTIMATE_NOTE.es
     : "Plano ilustrativo · medidas aproximadas, no es un plano oficial.";
-  const badge = plan.auto && (
+  const badge = auto && (
     <span className="ml-2 inline-flex items-center rounded-full bg-[#FFF3D6] px-2 py-0.5 align-middle text-[10px] font-semibold text-[#7A5A00]">Estimado</span>
   );
   return (
@@ -1188,8 +1192,8 @@ export function FloorplanViewer({ c }: { c?: Record<string, unknown> | null }) {
       <section className="space-y-2.5" aria-label="Plano de la propiedad">
         <div className="flex items-end justify-between gap-2">
           <div>
-            <h3 className="text-base font-semibold text-[#1F1F1F]">{plan.auto ? "Distribución estimada" : "Plano"}{badge}</h3>
-            <p className="text-xs text-[#6B6B6B]">{planSummary(plan)}</p>
+            <h3 className="text-base font-semibold text-[#1F1F1F]">{auto ? "Distribución estimada" : "Plano"}{badge}</h3>
+            {plan && <p className="text-xs text-[#6B6B6B]">{planSummary(plan)}</p>}
           </div>
           <button onClick={() => setFull(true)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#DADADA] px-3 py-1.5 text-xs font-semibold text-[#1F1F1F] hover:bg-[#F5F5F5]">
@@ -1198,33 +1202,37 @@ export function FloorplanViewer({ c }: { c?: Record<string, unknown> | null }) {
           </button>
         </div>
         {/* Estimado: el aviso va ARRIBA del dibujo (si va abajo queda fuera de vista). */}
-        {plan.auto && (
+        {auto && (
           <p className="rounded-lg bg-[#FFF8E6] px-3 py-2 text-xs leading-snug text-[#7A5A00]">{note}</p>
         )}
         <div className="cursor-zoom-in rounded-xl border border-[#E6E6E6] bg-white p-3" onClick={(e) => { if (!(e.target as HTMLElement).closest("[role=tab]")) setFull(true); }}>
-          <PlanPanel plan={plan} li={level} setLi={setLi} />
+          {plan
+            ? <PlanPanel plan={plan} li={level} setLi={setLi} />
+            : <img src={foto} alt="Plano de la propiedad" loading="lazy" className="mx-auto block max-h-[460px] max-w-full object-contain" />}
         </div>
-        {!plan.auto && <p className="text-[11px] text-[#8A8A8A]">{note}</p>}
+        {!auto && <p className="text-[11px] text-[#8A8A8A]">{note}</p>}
       </section>
       {full && (
         <div role="dialog" aria-modal="true" aria-label="Plano ampliado" className="fixed inset-0 z-[1000] flex flex-col bg-white">
           <div className="flex items-center justify-between border-b border-[#EDEDED] px-4 py-3 sm:px-6">
             <div>
-              <div className="text-sm font-semibold text-[#1F1F1F]">{plan.auto ? "Distribución estimada" : "Plano"}{badge}</div>
-              <div className="text-xs text-[#6B6B6B]">{planSummary(plan)}</div>
+              <div className="text-sm font-semibold text-[#1F1F1F]">{auto ? "Distribución estimada" : "Plano"}{badge}</div>
+              {plan && <div className="text-xs text-[#6B6B6B]">{planSummary(plan)}</div>}
             </div>
             <button onClick={() => setFull(false)} aria-label="Cerrar"
                     className="grid h-9 w-9 place-items-center rounded-full hover:bg-[#F2F2F2]">
               <svg width="16" height="16" viewBox="0 0 16 16" stroke="#1F1F1F" strokeWidth="1.6" aria-hidden><path d="M3 3l10 10M13 3 3 13" /></svg>
             </button>
           </div>
-          {plan.auto && (
+          {auto && (
             <p className="mx-4 mt-3 rounded-lg bg-[#FFF8E6] px-3 py-2 text-xs leading-snug text-[#7A5A00] sm:mx-6">{note}</p>
           )}
           <div className="flex min-h-0 flex-1 flex-col p-4 sm:p-8">
-            <PlanPanel plan={plan} li={level} setLi={setLi} tall />
+            {plan
+              ? <PlanPanel plan={plan} li={level} setLi={setLi} tall />
+              : <img src={foto} alt="Plano de la propiedad" className="m-auto min-h-0 max-h-full max-w-full object-contain" />}
           </div>
-          {!plan.auto && <p className="px-4 pb-3 text-center text-[11px] text-[#8A8A8A] sm:px-6">{note}</p>}
+          {!auto && <p className="px-4 pb-3 text-center text-[11px] text-[#8A8A8A] sm:px-6">{note}</p>}
         </div>
       )}
     </LookCtx.Provider>
