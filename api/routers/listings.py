@@ -2424,7 +2424,6 @@ class ListingAgente(BaseModel):
     foto_url: Optional[str] = None
     email: Optional[str] = None
     zona_nivel: str  # 'barrio' | 'comuna'
-    booking_url: Optional[str] = None  # calendario GHL propio; NULL → el front usa el general
     verificado: bool = False    # identidad verificada → label "Verificado"
     certificado: bool = False   # agente certificado (examen EASE + revisión)
     licencias: list = []        # certificados/licencias que tiene [{entidad,numero} | str]
@@ -2526,7 +2525,6 @@ async def _agente_zona(conn, zona_nivel: str, zona_codigo: str) -> Optional["Lis
             lic = []
     return ListingAgente(id=r["id"], nombre=r["nombre"], telefono=r["telefono"] or "",
                          foto_url=r["foto_url"], email=None, zona_nivel=zona_nivel,
-                         booking_url=r["booking_url"],
                          verificado=bool(r["verificado"]), certificado=bool(r["certificado"]),
                          licencias=lic or [])
 

@@ -1378,7 +1378,6 @@ async def sync_visita(visita_id: str) -> Optional[str]:
 
 # ── Calendar por realtor (un calendario GHL por agente que paga) ─────────────
 _BOOKING_BASE = os.getenv("GHL_BOOKING_BASE", "https://api.leadconnectorhq.com/widget/booking")
-CALENDARIO_GENERAL_ID = "gGwukKQn6IbcQGzMrxhZ"   # "Medellín Social Visits" (fallback)
 
 
 def booking_url_for(calendar_id: str) -> str:
