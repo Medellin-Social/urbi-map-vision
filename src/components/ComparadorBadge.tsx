@@ -3,9 +3,22 @@ import { useNavigate } from "@tanstack/react-router";
 import { X } from "@/lib/icons";
 import { useComparadorStore, MAX_COMPARADOR } from "@/hooks/useComparadorStore";
 import { useIsAgente } from "@/components/LockedField";
+import { auth } from "@/lib/auth";
 import type { ApiListing } from "@/lib/adapters";
 
 const LS_EXPLAINED = "comparador_explicado";
+
+// «No volver a mostrar» del modal ¿comparar o agregar más?: clave POR CUENTA (correo de
+// la sesión, igual que searchHistory) para que no afecte a otra cuenta del mismo navegador.
+function promptOcultoKey(): string {
+  return `comparador_prompt_oculto:${auth.get()?.email?.toLowerCase() || "anon"}`;
+}
+function promptOculto(): boolean {
+  try { return localStorage.getItem(promptOcultoKey()) === "1"; } catch { return false; }
+}
+function ocultarPrompt() {
+  try { localStorage.setItem(promptOcultoKey(), "1"); } catch { /* storage bloqueado */ }
+}
 
 // ─── Onboarding popup (primera vez) ──────────────────────────────────────────
 
@@ -80,6 +93,13 @@ function ComparadorPromptModal({
   onAgregar: () => void;
   onComparar: () => void;
 }) {
+  const [noMostrar, setNoMostrar] = useState(false);
+
+  function elegir(accion: () => void) {
+    if (noMostrar) ocultarPrompt();
+    accion();
+  }
+
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center p-4"
@@ -94,20 +114,29 @@ function ComparadorPromptModal({
         </p>
         <div className="space-y-2">
           <button
-            onClick={onAgregar}
+            onClick={() => elegir(onAgregar)}
             className="w-full rounded-xl py-2.5 text-sm font-medium transition hover:bg-[#F3F0E8]"
             style={{ border: "0.5px solid #E5E0D5", color: "#5B5F5C" }}
           >
             + Agregar más (máx. {MAX_COMPARADOR})
           </button>
           <button
-            onClick={onComparar}
+            onClick={() => elegir(onComparar)}
             className="w-full rounded-xl py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
             style={{ background: "#0F8A4F" }}
           >
             Comparar ahora →
           </button>
         </div>
+        <label className="mt-2 flex min-h-[44px] cursor-pointer items-center justify-center gap-2 text-xs text-[#6E726E]">
+          <input
+            type="checkbox"
+            checked={noMostrar}
+            onChange={(e) => setNoMostrar(e.target.checked)}
+            className="h-4 w-4 accent-[#0F8A4F]"
+          />
+          No volver a mostrar
+        </label>
       </div>
     </div>
   );
@@ -159,7 +188,7 @@ export function ComparadorBadge({ guided = false, onSalir }: { guided?: boolean;
     // Show "comparar o agregar" prompt when reaching exactly 2
     if (listings.length === 2 && prevCount === 1) {
       const explained = localStorage.getItem(LS_EXPLAINED);
-      if (explained) setShowPrompt(true);
+      if (explained && !promptOculto()) setShowPrompt(true);
     }
     setPrevCount(listings.length);
   }, [listings.length]); // eslint-disable-line react-hooks/exhaustive-deps
