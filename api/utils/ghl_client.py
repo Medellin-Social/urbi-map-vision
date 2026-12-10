@@ -16,7 +16,7 @@ import hmac
 import json
 import logging
 import os
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Optional
 
@@ -30,7 +30,7 @@ _GHL_PRIVATE_TOKEN = os.getenv("GHL_PRIVATE_TOKEN")
 _GHL_LOCATION_ID = os.getenv("GHL_LOCATION_ID")
 GHL_WEBHOOK_SECRET = os.getenv("GHL_WEBHOOK_SECRET")
 
-_BASE_URL = "https://services.leadconnectorhq.com"
+_BASE_URL = os.getenv("GHL_BASE_URL", "https://services.leadconnectorhq.com")  # override solo para mock local
 _VERSION = "2021-07-28"
 _LISTING_OBJECT_KEY = "custom_objects.real_estate_listing"
 
@@ -235,7 +235,7 @@ async def find_or_create_contact(usuario_id: int, email: str, nombre: str) -> Op
     None si GHL no está configurado."""
     if not is_configured():
         return None
-    contact_id = await upsert_contact(email=email, nombre=nombre, tags=["usuario"])
+    contact_id = await upsert_contact(email=email, nombre=nombre, tags=["user"])
     await get_pool().execute(
         "UPDATE public.usuarios SET ghl_contact_id = $1 WHERE id = $2", contact_id, usuario_id
     )
@@ -997,6 +997,13 @@ async def push_deal_to_ghl(deal_id: int, campos: dict) -> Optional[str]:
 #   - Nombres reales de los custom fields propuestos en el PDF/doc
 #   - Si el `codigo` de referido se genera acá o lo asigna GHL
 
+# Tags en GHL van en inglés; los valores internos de la DB siguen en español.
+_TIPO_REFERRER = {"embajador": "ambassador", "afiliado": "affiliate"}
+_AGENT_ESTADO_TAG = {"activo": "active", "pendiente": "pending", "rechazado": "rejected", "inactivo": "inactive"}
+_INTAKE_ESTADO_TAG = {"nuevo": "new", "en_pool": "in-pool", "asignado": "assigned",
+                      "en_verificacion": "in-verification", "aceptado": "accepted", "descartado": "discarded"}
+
+
 async def push_referidor_to_ghl(referidor_id: int, campos: dict) -> Optional[str]:
     """aplicacion_referidor -> Contact en GHL (lead del programa), con tag por
     tipo y una nota con la aplicación. La comisión/Referral object queda para
@@ -1005,11 +1012,11 @@ async def push_referidor_to_ghl(referidor_id: int, campos: dict) -> Optional[str
         tipo = campos.get("tipo") or "afiliado"
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
-            phone=campos.get("telefono"), tags=["referidor", f"referidor-{tipo}"],
+            phone=campos.get("telefono"), tags=["referrer", f"referrer-{_TIPO_REFERRER.get(tipo, tipo)}"],
         )
         await add_contact_note(contact_id, (
-            f"Aplicación {tipo} #{referidor_id}\nCanal: {campos.get('canal')}\n"
-            f"Experiencia: {campos.get('experiencia')}\nMotivación: {campos.get('motivacion')}"
+            f"{tipo.capitalize()} application #{referidor_id}\nChannel: {campos.get('canal')}\n"
+            f"Experience: {campos.get('experiencia')}\nMotivation: {campos.get('motivacion')}"
         ))
         await upsert_opportunity(contact_id, "embajadores", f"{tipo.capitalize()}: {campos.get('nombre') or referidor_id}")
         # Guarda el contact_id en ghl_object_mapping (+ marca synced + resuelve el
@@ -1060,7 +1067,7 @@ async def push_agent_to_ghl(agent_id: str, campos: dict) -> Optional[str]:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
             phone=campos.get("telefono"),
-            tags=["agent", f"agent-{campos.get('estado') or 'pending'}",
+            tags=["agent", f"agent-{_AGENT_ESTADO_TAG.get(campos.get('estado') or 'pendiente', campos.get('estado'))}",
                   *(campos.get("tags_extra") or [])],
         )
     except Exception as e:
@@ -1100,10 +1107,10 @@ async def sync_agent(agent_id: str) -> Optional[str]:
         "SELECT zona_nivel, zona_codigo FROM public.realtor_preferido_slot "
         "WHERE agent_id = $1 AND estado = 'activo'", agent_id)
     if slots:
-        extra.append("realtor-preferido")
-        extra += [f"zona-{x['zona_nivel']}-{x['zona_codigo']}" for x in slots]
+        extra.append("preferred-realtor")
+        extra += [f"zone-{x['zona_nivel']}-{x['zona_codigo']}" for x in slots]
     if campos.pop("es_realtor_casa", False):
-        extra.append("realtor-casa")
+        extra.append("house-realtor")
     campos["tags_extra"] = extra
     return await push_agent_to_ghl(agent_id, campos)
 
@@ -1129,7 +1136,7 @@ async def sync_owner_intake(intake_id: str) -> Optional[str]:
             return None
         contact_id = await upsert_contact(
             email=row["email"], nombre=row["nombre"], phone=row["telefono"],
-            tags=["owner", f"owner-intake-{row['estado']}"])
+            tags=["owner", f"owner-intake-{_INTAKE_ESTADO_TAG.get(row['estado'], row['estado'])}"])
         await _record_sync_result("owner_intake", str(intake_id), contact_id, "synced", None)
         return contact_id
     except Exception as e:  # noqa: BLE001
@@ -1143,7 +1150,7 @@ async def sync_owner_intake(intake_id: str) -> Optional[str]:
 
 
 async def sync_contact_safe(email, nombre=None, phone=None, tags=None, source: str = "sitio") -> Optional[str]:
-    """Contact genérico con tags (buyer, pasante, negocio-local...). Best-effort, nunca levanta."""
+    """Contact genérico con tags (buyer, intern, local-business...). Best-effort, nunca levanta."""
     if not is_configured() or not email:
         return None
     try:
@@ -1171,14 +1178,15 @@ _ESTADO_TO_APPT = {
     "pendiente": "new", "confirmada": "confirmed", "realizada": "showed",
     "no_asistio": "noshow", "cancelada": "cancelled",
 }
+_BOGOTA = timezone(timedelta(hours=-5))   # Colombia sin DST
 _APPT_DURACION_MIN = 60   # la solicitud no trae hora_fin → bloque de 1h
 
 
 def _visita_nota(visita_id, campos: dict) -> str:
-    return (f"Solicitud de visita #{visita_id}\nListing: {campos.get('listing_url')}\n"
-            f"Fecha pedida: {campos.get('fecha_visita')}\nMensaje: {campos.get('mensaje')}\n"
-            f"Agente: {campos.get('agente_nombre') or ''} ({campos.get('agent_id')})\n"
-            f"Intención: {campos.get('intencion')} · Presupuesto: {campos.get('presupuesto')}")
+    return (f"Visit request #{visita_id}\nListing: {campos.get('listing_url')}\n"
+            f"Requested date: {campos.get('fecha_visita')}\nMessage: {campos.get('mensaje')}\n"
+            f"Agent: {campos.get('agente_nombre') or ''} ({campos.get('agent_id')})\n"
+            f"Intent: {campos.get('intencion')} · Budget: {campos.get('presupuesto')}")
 
 async def push_lead_servicio_to_ghl(lead_id, campos: dict, label: str) -> Optional[str]:
     """leads_servicio ("Más información": realtor de la casa / property manager /
@@ -1205,21 +1213,21 @@ async def push_lead_servicio_to_ghl(lead_id, campos: dict, label: str) -> Option
 
 
 async def push_negocio_lead_to_ghl(lead_id, campos: dict) -> Optional[str]:
-    """leads_negocio -> Contact (tag negocio-local) + nota + oportunidad en
+    """leads_negocio -> Contact (tag local-business) + nota + oportunidad en
     pipeline "Local Businesses". Best-effort: no levanta."""
     if not is_configured():
         return None
     try:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre_negocio"),
-            phone=campos.get("telefono"), tags=["negocio-local"],
+            phone=campos.get("telefono"), tags=["local-business"],
         )
         await add_contact_note(contact_id, (
-            f"Aplicación negocio #{lead_id}\nNegocio: {campos.get('nombre_negocio')}\n"
-            f"Categoría: {campos.get('categoria')}\nBarrio: {campos.get('barrio_id')}\n"
-            f"Plan: {campos.get('plan_tipo')}\nMensaje: {campos.get('mensaje')}"
+            f"Business application #{lead_id}\nBusiness: {campos.get('nombre_negocio')}\n"
+            f"Category: {campos.get('categoria')}\nNeighborhood: {campos.get('barrio_id')}\n"
+            f"Plan: {campos.get('plan_tipo')}\nMessage: {campos.get('mensaje')}"
         ))
-        await upsert_opportunity(contact_id, "negocios", f"Negocio: {campos.get('nombre_negocio')}")
+        await upsert_opportunity(contact_id, "negocios", f"Business: {campos.get('nombre_negocio')}")
         # Guarda el contact_id en ghl_object_mapping (+ synced + resuelve fallo).
         await _record_sync_result("negocio", lead_id, contact_id, "synced", None)
         return contact_id
@@ -1283,7 +1291,7 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
         contact_id = await upsert_contact(
             email=campos.get("email"), nombre=campos.get("nombre"),
             phone=campos.get("telefono"),
-            tags=["visita-solicitada"] + ([f"agent-{campos['agent_id']}"] if campos.get("agent_id") else []),
+            tags=["visit-requested"] + ([f"agent-{campos['agent_id']}"] if campos.get("agent_id") else []),
         )
     except Exception as e:
         logger.error("push_visita_to_ghl(%s) contacto falló: %s", visita_id, e)
@@ -1297,7 +1305,7 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
     if not calendar_id or fecha is None:
         try:
             await add_contact_note(contact_id, _visita_nota(visita_id, campos))
-            await upsert_opportunity(contact_id, "visitas", f"Visita: {campos.get('listing_url') or visita_id}")
+            await upsert_opportunity(contact_id, "visitas", f"Visit: {campos.get('listing_url') or visita_id}")
             await resolve_push_failure("visita", visita_id)
         except Exception as e:
             logger.error("push_visita_to_ghl(%s) lead básico falló: %s", visita_id, e)
@@ -1310,21 +1318,23 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
         "SELECT ghl_object_id FROM public.ghl_object_mapping WHERE object_type = 'visita' AND internal_object_id = $1",
         str(visita_id),
     )
+    if isinstance(fecha, datetime) and fecha.tzinfo is None:
+        fecha = fecha.replace(tzinfo=_BOGOTA)  # naive = hora local de Bogotá (nunca dejar ISO sin offset)
     start = fecha.isoformat() if hasattr(fecha, "isoformat") else str(fecha)  # timestamptz → ISO con offset
     body = {
         "calendarId": calendar_id,
         "locationId": _GHL_LOCATION_ID,
         "contactId": contact_id,
         "startTime": start,
-        "title": f"Visita: {campos.get('listing_url') or visita_id}"[:200],
+        "title": f"Visit: {campos.get('listing_url') or visita_id}"[:200],
         "appointmentStatus": _ESTADO_TO_APPT.get(campos.get("estado") or "pendiente", "new"),
         "toNotify": _APPOINTMENT_NOTIFY,
     }
     # GHL exige un usuario del equipo asignado a la cita (422 sin assignedUserId).
     if os.getenv("GHL_CALENDAR_USER_ID"):
         body["assignedUserId"] = os.getenv("GHL_CALENDAR_USER_ID")
-        # El horario ya se validó contra la disponibilidad del realtor en nuestra base.
-        body["ignoreFreeSlotValidation"] = True
+    # El horario ya se validó contra la disponibilidad del realtor en nuestra base.
+    body["ignoreFreeSlotValidation"] = True
     if hasattr(fecha, "isoformat"):
         body["endTime"] = (fecha + timedelta(minutes=_APPT_DURACION_MIN)).isoformat()
 
@@ -1339,7 +1349,6 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
             event_id = ((data.get("event") or data.get("appointment") or data) or {}).get("id")
             if not event_id:
                 raise ValueError(f"appointment sin id en respuesta: {str(data)[:200]}")
-            await add_contact_note(contact_id, _visita_nota(visita_id, campos))  # solo al crear
     except Exception as e:
         logger.warning("push_visita_to_ghl(%s) appointment falló: %s", visita_id, e)
         if existing:
@@ -1348,8 +1357,19 @@ async def push_visita_to_ghl(visita_id: str, campos: dict) -> Optional[str]:
             await _record_push_failure("visita", visita_id, str(e))
         return None
 
-    await upsert_opportunity(contact_id, "visitas", f"Visita: {campos.get('listing_url') or visita_id}")
-    await _record_sync_result("visita", visita_id, event_id, "synced", None)
+    # Mapping PRIMERO: la cita ya existe en GHL; si algo de lo siguiente falla, un
+    # reintento hace PUT en vez de POST (sin duplicar la cita).
+    try:
+        await _record_sync_result("visita", visita_id, event_id, "synced", None)
+    except Exception as e:
+        logger.error("push_visita_to_ghl(%s) mapping falló: %s", visita_id, e)
+        return event_id
+    if not existing:  # la nota solo al crear
+        try:
+            await add_contact_note(contact_id, _visita_nota(visita_id, campos))
+        except Exception as e:
+            logger.warning("push_visita_to_ghl(%s) nota falló: %s", visita_id, e)
+    await upsert_opportunity(contact_id, "visitas", f"Visit: {campos.get('listing_url') or visita_id}")
     return event_id
 
 
@@ -1378,7 +1398,6 @@ async def sync_visita(visita_id: str) -> Optional[str]:
 
 # ── Calendar por realtor (un calendario GHL por agente que paga) ─────────────
 _BOOKING_BASE = os.getenv("GHL_BOOKING_BASE", "https://api.leadconnectorhq.com/widget/booking")
-CALENDARIO_GENERAL_ID = "gGwukKQn6IbcQGzMrxhZ"   # "Medellín Social Visits" (fallback)
 
 
 def booking_url_for(calendar_id: str) -> str:
@@ -1417,17 +1436,21 @@ async def ensure_agent_calendar(agent_id: str) -> Optional[str]:
     try:
         async with _push_lock("agent_calendar", agent_id):
             pool = get_pool()
-            row = await pool.fetchrow(
-                "SELECT nombre, ghl_calendar_id FROM public.agent WHERE id = $1::uuid", str(agent_id))
-            if row is None:
-                return None
-            if row["ghl_calendar_id"]:
-                return row["ghl_calendar_id"]
-            cal_id = await _crear_calendario_ghl(row["nombre"])
-            await pool.execute(
-                "UPDATE public.agent SET ghl_calendar_id = $2, booking_url = $3, updated_at = NOW() "
-                "WHERE id = $1::uuid AND ghl_calendar_id IS NULL",
-                str(agent_id), cal_id, booking_url_for(cal_id))
+            # Lock en la DB (cruza réplicas/workers; el asyncio.Lock solo cubre este proceso):
+            # dos webhooks simultáneos del mismo agente no crean 2 calendarios en GHL.
+            async with pool.acquire() as conn, conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"agent-calendar-{agent_id}")
+                row = await conn.fetchrow(
+                    "SELECT nombre, ghl_calendar_id FROM public.agent WHERE id = $1::uuid", str(agent_id))
+                if row is None:
+                    return None
+                if row["ghl_calendar_id"]:
+                    return row["ghl_calendar_id"]
+                cal_id = await _crear_calendario_ghl(row["nombre"])
+                await conn.execute(
+                    "UPDATE public.agent SET ghl_calendar_id = $2, booking_url = $3, updated_at = NOW() "
+                    "WHERE id = $1::uuid AND ghl_calendar_id IS NULL",
+                    str(agent_id), cal_id, booking_url_for(cal_id))
             logger.info("calendario GHL creado para agent=%s", agent_id)
             return cal_id
     except Exception as e:  # noqa: BLE001

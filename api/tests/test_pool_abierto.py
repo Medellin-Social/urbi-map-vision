@@ -212,7 +212,10 @@ async def test_flujo_completo(client, db, mundo):
     assert (await post("ana", "quedarme", PERMISO)).json()["nuevo"] is False     # doble toque
     await asyncio.sleep(0.3)
     assert [c for c, asunto in m.correos if "Ya tienes realtor" in asunto] == [EMAILS["owner"]]
-    assert await mi_label() == "Tu realtor: Ana"
+    [mio] = (await client.get("/api/v1/listings-propios/mis-listings", headers=m.h["owner"])).json()
+    # El dueño ve a su realtor en una fila propia (con enlace al perfil) y la etiqueta dice dónde va.
+    assert mio["realtor"]["nombre"] == "Ana" and mio["realtor"]["id"] == str(m.ag["ana"])
+    assert mio["verificacion_label"] == ("En el mapa" if mio["estado"] == "publicado" else "Tu realtor lo está preparando")
     [a] = await m.lista("ana")
     assert a["mi_estado"] == "mio" and a["direccion"] == "Calle 1 # 2-3" and a["acceso"]["contacto_telefono"] == "300 123 4567"
     assert a["verificado"] is False  # el sello lo dan los documentos
@@ -234,7 +237,7 @@ async def test_flujo_completo(client, db, mundo):
         ag = (await client.get(f"/api/v1/listings/{map_id}/agente")).json()
         assert ag["representante"]["nombre"] == "Ana" and not ag["comuna"] and not ag["barrio"]
     r = await client.post("/api/v1/visitas", json={"listing_url": lid, "nombre": "Comprador", "telefono": "3009998877",
-                                                   "agent_id": str(m.ag["carla"])})
+                                                   "agent_id": str(m.ag["carla"]), "habeas_data": True})
     assert r.status_code == 201, r.text
     assert await db.fetchval("SELECT agent_id FROM visita_solicitud WHERE listing_url = $1", lid) == m.ag["ana"]
     [v] = (await client.get("/api/v1/realtor/agenda", headers=m.h["ana"])).json()["visitas"]

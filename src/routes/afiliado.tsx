@@ -1,6 +1,7 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
+import { HabeasCheckbox } from '@/components/ConsentFields'
 import { API_BASE_URL } from '@/config/api'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -133,6 +134,7 @@ function AfiliadoPage() {
   const [codigo, setCodigo] = useState('')
   const [copiado, setCopiado] = useState(false)
   const [error, setError] = useState('')
+  const [habeas, setHabeas] = useState(false)
   // window.* NO en render (rompe hidratación SSR vs cliente): se setea tras montar.
   const [origin, setOrigin] = useState('')
   useEffect(() => { setOrigin(window.location.origin) }, [])
@@ -148,6 +150,7 @@ function AfiliadoPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          habeas_data: habeas,
           nombre: `${nombre} ${apellido}`.trim(),
           email,
           telefono,
@@ -616,9 +619,10 @@ function AfiliadoPage() {
                       </p>
                     </div>
                     <div style={{ gridColumn: '1 / -1', textAlign: 'center', marginTop: 8 }}>
+                      <div style={{ marginBottom: 12, gridColumn: '1 / -1' }}><HabeasCheckbox checked={habeas} onChange={setHabeas} /></div>
                       {error && <p style={{ color: K.coral, fontSize: '.88rem', marginBottom: 12 }}>{error}</p>}
                       <button
-                        type="submit" disabled={loading}
+                        type="submit" disabled={loading || !habeas}
                         style={{
                           background: loading ? K.muted : K.teal, color: '#fff',
                           border: 'none', fontWeight: 800, padding: '18px 48px',

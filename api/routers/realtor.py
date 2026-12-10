@@ -1558,6 +1558,11 @@ async def actualizar_visita(
                            OR (sp.zona_nivel = 'comuna' AND sp.zona_codigo = bc.cd_comuna::text))
                     JOIN agency_member am ON am.agency_id = sp.agency_id AND am.agent_id = $1
                     WHERE s.url = v.listing_url
+                      -- G2: si la visita ya está ruteada a un agente, el patrocinio solo da
+                      -- permiso cuando ese agente es de la MISMA agencia (no cancelar ajenas).
+                      AND (v.agent_id IS NULL OR EXISTS (
+                            SELECT 1 FROM agency_member am2
+                            WHERE am2.agency_id = sp.agency_id AND am2.agent_id = v.agent_id))
                 )
             )
             RETURNING v.id
@@ -1686,8 +1691,8 @@ async def inteligencia(
 # ── Disponibilidad semanal del agente (para slots de visita, sin Google) ──────
 class Franja(BaseModel):
     dia_semana: int = Field(ge=0, le=6)   # 0=lunes .. 6=domingo
-    hora_inicio: str = Field(pattern=r"^\d{2}:\d{2}$")
-    hora_fin: str = Field(pattern=r"^\d{2}:\d{2}$")
+    hora_inicio: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    hora_fin: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 @router.get("/disponibilidad")

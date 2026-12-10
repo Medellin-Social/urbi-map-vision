@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/apiClient'
 import { API_ENDPOINTS } from '@/config/api'
 import type { ApiListingsResponse, ApiListing } from '@/lib/adapters'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
+import { useCiudadStats } from '@/hooks/useBarrios'
 import { MapView } from '@/components/MapView'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { K as TOKENS } from "@/design/tokens";
@@ -297,12 +298,15 @@ function ListingsDestacadosSection({ isMobile }: { isMobile: boolean }) {
   )
 }
 
+// ── Section 3: La historia ─────────────────────────────────────────────────────
+
 function HistoriaSection({ isMobile }: { isMobile: boolean }) {
   const t = useT()
+  const { data: ciudad } = useCiudadStats()
+  // Solo cifras que la API entrega (g7); sin datos, el bloque queda con lo que no es numérico.
   const metrics = [
-    { val: '54K+',  lbl: t('listings activos', 'active listings') },
-    { val: '606',   lbl: t('barrios mapeados', 'mapped barrios') },
-    { val: '12K+',  lbl: t('negocios locales', 'local businesses') },
+    ...(ciudad && ciudad.barrios_analizados > 0 ? [{ val: String(ciudad.barrios_analizados), lbl: t('barrios analizados', 'barrios analyzed') }] : []),
+    ...(ciudad && ciudad.oportunidades_activas > 0 ? [{ val: String(ciudad.oportunidades_activas), lbl: t('oportunidades detectadas', 'opportunities detected') }] : []),
     { val: t('reales', 'verified'), lbl: t('datos verificados', 'verified data') },
   ]
   return (

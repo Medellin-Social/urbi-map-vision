@@ -1690,8 +1690,7 @@ function NotLoggedIn() {
           </p>
         </Link>
         <Link
-          to="/conectar-agente"
-          search={{ listing_id: "" }}
+          to="/agentes/registro"
           style={{
             display: "block",
             background: K.tealDeep,
@@ -1702,10 +1701,10 @@ function NotLoggedIn() {
           }}
         >
           <p style={{ fontSize: 13, fontWeight: 700, color: "#fff", marginBottom: 4 }}>
-            Soy agente verificado — Publicar destacado
+            Soy agente — Regístrate para publicar
           </p>
           <p style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>
-            Listing activo inmediatamente con badge de agente.
+            Los agentes aprobados publican con badge de agente.
           </p>
         </Link>
         <p style={{ fontSize: 13, color: K.muted }}>

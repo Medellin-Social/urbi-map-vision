@@ -2,8 +2,11 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from api.utils.urls import require_plain_text
+
+from api.consent import exigir_habeas, registrar_consentimiento
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
@@ -19,6 +22,9 @@ class AplicarAfiliadoIn(BaseModel):
     email: EmailStr = Field(max_length=254)
     telefono: Optional[str] = Field(None, max_length=30)
     canal: Optional[str] = Field(None, max_length=200)
+    _v_nombre = field_validator("nombre")(require_plain_text(120, required=True))
+    _v_canal = field_validator("canal")(require_plain_text(200))
+    habeas_data: bool = False  # autorización de tratamiento de datos (obligatoria, Ley 1581)
     # Código que el afiliado elige para su link (su nombre/marca). Letras, números y
     # guiones; sin empezar/terminar en guion. Se guarda en minúsculas.
     codigo: str = Field(min_length=3, max_length=30,
@@ -35,6 +41,8 @@ class AplicarOut(BaseModel):
 @router.post("/aplicar", response_model=AplicarOut)
 @limiter.limit("5/minute")
 async def aplicar_afiliado(request: Request, body: AplicarAfiliadoIn = Body(...), pool=Depends(get_pool)):
+    exigir_habeas(body.habeas_data)
+    await registrar_consentimiento(pool, body.email, 'afiliado')
     # Dedup: mismo correo en las últimas 24 h → devolvemos la misma solicitud y su código
     # (sin duplicar fila ni push a GHL). El afiliado ya tiene cuenta+código de esa aplicación.
     previa = await pool.fetchval(
@@ -72,6 +80,11 @@ async def aplicar_afiliado(request: Request, body: AplicarAfiliadoIn = Body(...)
         raise HTTPException(status_code=500, detail="Error interno del servidor")
 
     ghl_client.spawn(ghl_client.sync_referidor(aplicacion_id))  # background, best-effort
+    # Auto-aprobado al instante: el correo de confirmación lleva su código y link
+    # (no el de "recibimos, te respondemos en 48 h", que ya no aplica).
+    from api.services.aplicaciones_service import _APP_URL
+    from api.utils.email import notify_referidor_aprobado
+    ghl_client.spawn(notify_referidor_aprobado(body.email, body.nombre, "afiliado", res["codigo"], _APP_URL()))
 
     return AplicarOut(
         ok=True,

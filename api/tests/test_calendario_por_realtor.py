@@ -9,14 +9,37 @@ from api.utils import ghl_client as G
 _Real = httpx.AsyncClient
 
 
+class _Tx:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+
 class Pool:
     def __init__(self, row):
-        self.row, self.updates = row, []
+        self.row, self.updates, self.locks = row, [], []
+
+    def acquire(self):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    def transaction(self):
+        return _Tx()
 
     async def fetchrow(self, sql, *a):
         return self.row
 
     async def execute(self, sql, *a):
+        if "pg_advisory_xact_lock" in sql:
+            self.locks.append(a)
+            return
         self.updates.append(a)
         if self.row is not None:
             self.row["ghl_calendar_id"] = a[1]
@@ -49,6 +72,7 @@ async def test_crea_calendario_y_guarda_id_y_url(env):
     body = json.loads(calls[0].content)
     assert body["calendarType"] == "round_robin" and body["slotDuration"] == 30 and body["slotBuffer"] == 15
     assert pool.updates[0][1] == "cal-123" and pool.updates[0][2].endswith("/cal-123")
+    assert pool.locks and "agent-calendar-" in pool.locks[0][0]  # lock en DB tomado antes de crear
 
 
 @pytest.mark.asyncio
@@ -65,6 +89,14 @@ async def test_segunda_llamada_no_crea_otro(env):
     await G.ensure_agent_calendar("a")
     await G.ensure_agent_calendar("a")
     assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrentes_no_crean_dos_calendarios(env):
+    import asyncio
+    _, calls = env
+    r = await asyncio.gather(*(G.ensure_agent_calendar("a") for _ in range(5)))
+    assert set(r) == {"cal-123"} and len(calls) == 1
 
 
 @pytest.mark.asyncio
@@ -168,7 +200,7 @@ async def test_cita_va_al_calendario_del_realtor_con_usuario_y_etiqueta(cita_env
     assert calls[0].url.path == "/calendars/events/appointments"
     assert body["calendarId"] == "cal-ana" and body["contactId"] == "c1"
     assert body["assignedUserId"] == "user-1" and body["toNotify"] is False
-    assert "agent-ag-1" in seen["tags"] and "visita-solicitada" in seen["tags"]
+    assert "agent-ag-1" in seen["tags"] and "visit-requested" in seen["tags"]
     assert "Carlos" in seen["note"]
 
 
@@ -184,3 +216,30 @@ async def test_sin_fecha_no_crea_cita(cita_env):
     calls, _ = cita_env
     assert await G.push_visita_to_ghl("v1", {"email": "b@x.co", "ghl_calendar_id": "cal-ana"}) == "c1"
     assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_cita_creada_se_mapea_antes_de_nota_y_falla_nota_no_duplica(cita_env, monkeypatch):
+    calls, _ = cita_env
+    orden = []
+
+    async def rec(*a, **k):
+        orden.append("mapping")
+
+    async def note(cid, body):
+        orden.append("nota")
+        raise RuntimeError("boom")
+    monkeypatch.setattr(G, "_record_sync_result", rec)
+    monkeypatch.setattr(G, "add_contact_note", note)
+    assert await G.push_visita_to_ghl("v1", {"email": "b@x.co", "fecha_visita": FECHA}) == "appt-9"
+    assert orden == ["mapping", "nota"] and len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_fecha_naive_se_envia_con_offset_bogota_e_ignora_free_slot(cita_env, monkeypatch):
+    calls, _ = cita_env
+    monkeypatch.delenv("GHL_CALENDAR_USER_ID")
+    await G.push_visita_to_ghl("v1", {"email": "b@x.co", "fecha_visita": dt.datetime(2026, 12, 17, 10, 0)})
+    body = json.loads(calls[0].content)
+    assert body["startTime"] == "2026-12-17T10:00:00-05:00" and body["endTime"] == "2026-12-17T11:00:00-05:00"
+    assert body["ignoreFreeSlotValidation"] is True and "assignedUserId" not in body

@@ -51,7 +51,7 @@ async def sweep_asignados_vencidos(pool: Any) -> int:
     async with pool.acquire() as conn:
         result = await conn.execute(
             # Con ficha ya creada por el propietario → pool de propietarios (pool_abierto.py).
-            "UPDATE intake SET estado = 'en_pool', agent_id = NULL, updated_at = NOW(), "
+            "UPDATE intake SET estado = 'en_pool', agent_id = NULL, recordatorio_at = NULL, updated_at = NOW(), "
             "abierto = abierto OR EXISTS (SELECT 1 FROM listing l WHERE l.id = intake.listing_id "
             "AND l.agent_id IS NULL AND l.deleted_at IS NULL AND NOT l.directo_dueno "
             "AND l.estado IN ('borrador', 'en_revision', 'publicado', 'pausado')) "
@@ -62,6 +62,26 @@ async def sweep_asignados_vencidos(pool: Any) -> int:
     if n:
         logger.info("sweep: %d intake(s) asignados vencidos devueltos al pool", n)
     return n
+
+
+RECORDATORIO_HORAS = int(os.getenv("ASIGNADO_RECORDATORIO_HORAS", "12"))
+
+
+async def recordar_asignados_pendientes(pool: Any) -> int:
+    """Aviso a las RECORDATORIO_HORAS (12 h) al realtor que aún no acepta el lead
+    asignado; una sola vez por asignación (intake.recordatorio_at). A las 24 h el
+    sweep lo devuelve al pool."""
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "UPDATE intake SET recordatorio_at = NOW() "
+            "WHERE estado = 'asignado' AND agent_id IS NOT NULL AND recordatorio_at IS NULL "
+            "AND updated_at < NOW() - make_interval(hours => $1) "
+            "RETURNING id, agent_id",
+            RECORDATORIO_HORAS,
+        )
+    for r in rows:
+        await _notificar_lead_asignado(r["agent_id"], r["id"], pool, recordatorio=True)
+    return len(rows)
 
 
 async def _reclamar(conn: Any, intake_id: Any, agent_id: Any, estado: str = "asignado") -> bool:
@@ -107,7 +127,7 @@ async def _owner_activo_de_agency(agency_id: str, pool: Any) -> Optional[str]:
     return row["agent_id"] if row else None
 
 
-async def _notificar_lead_asignado(agent_id: str, intake_id: str, pool: Any) -> None:
+async def _notificar_lead_asignado(agent_id: str, intake_id: str, pool: Any, recordatorio: bool = False) -> None:
     """Email al realtor: te llegó un lead nuevo. Best-effort — jamás tumba la
     asignación (el timeout de 48h es la red de seguridad si el aviso no llega)."""
     try:
@@ -131,7 +151,9 @@ async def _notificar_lead_asignado(agent_id: str, intake_id: str, pool: Any) -> 
         precio = f"${float(row['precio_esperado'] or 0):,.0f} COP"
         await send_email(
             row["email"],
-            f"Nuevo inmueble asignado en {row['barrio']} — acéptalo antes de {ASIGNADO_TIMEOUT_HORAS} h",
+            (f"Recordatorio: inmueble sin aceptar en {row['barrio']} — vuelve al pool en {ASIGNADO_TIMEOUT_HORAS - RECORDATORIO_HORAS} h"
+             if recordatorio else
+             f"Nuevo inmueble asignado en {row['barrio']} — acéptalo antes de {ASIGNADO_TIMEOUT_HORAS} h"),
             f"""
             <h3 style="color:#1D9E75">Te llegó un inmueble nuevo</h3>
             <p>Hola {esc(row['nombre'])}, un propietario publicó en tu zona patrocinada:</p>
@@ -175,28 +197,7 @@ async def asignar_intake(intake: Any, pool: Any) -> Dict[str, Any]:
     # la comuna toma el primer turno). Antes solo se miraba el BARRIO y la comuna
     # nunca recibía leads de propietario.
 
-    # 1b. Realtor Preferido (slots activos de la comuna y del barrio).
-    try:
-        async with pool.acquire() as conn:
-            # Transacción REAL: si el intake ya no está 'nuevo', se lanza
-            # _ClaimPerdido → rollback del avance de turnos (no se quema el turno).
-            async with conn.transaction():
-                res = await siguiente_preferido(conn, barrio_id)
-                if res and not await _reclamar(conn, intake.id, res[0]["id"]):
-                    raise _ClaimPerdido()
-        if res:
-            elegido, nivel = res
-            intake.agent_id = elegido["id"]
-            intake.estado = "asignado"
-            await _notificar_lead_asignado(elegido["id"], intake.id, pool)
-            return {"resultado": "asignado", "estado": "asignado",
-                    "agent_id": elegido["id"], "via": "realtor_preferido", "nivel": nivel}
-    except _ClaimPerdido:
-        return await _ya_procesado(intake, pool)
-    except Exception:
-        logger.exception("Ruteo por slot falló; sigue a patrocinadores/pool")
-
-    # 2. Patrocinadores vigentes de la COMUNA y del BARRIO (cada lista ordenada por
+    # 2. Patrocinadores vigentes (zona pagada: prioridad sobre cualquier slot) de la COMUNA y del BARRIO (cada lista ordenada por
     #    antigüedad). Solo cuentan agencies con owner activo (ESTADOS_ASIGNABLES).
     async with pool.acquire() as conn:
         cd_comuna = await comuna_de_barrio(conn, barrio_id)
@@ -236,6 +237,28 @@ async def asignar_intake(intake: Any, pool: Any) -> Dict[str, Any]:
         return {"resultado": "asignado", "estado": "asignado", "agent_id": owner_agent,
                 "agency_id": agency_id, "nivel": nivel,
                 "reparto": len(candidatos["comuna"]) + len(candidatos["barrio"]) > 1}
+
+    # 4. Realtor Preferido (slots activos de la comuna y del barrio). Va DESPUÉS del
+    #    patrocinio: la zona pagada gana (G2).
+    try:
+        async with pool.acquire() as conn:
+            # Transacción REAL: si el intake ya no está 'nuevo', se lanza
+            # _ClaimPerdido → rollback del avance de turnos (no se quema el turno).
+            async with conn.transaction():
+                res = await siguiente_preferido(conn, barrio_id)
+                if res and not await _reclamar(conn, intake.id, res[0]["id"]):
+                    raise _ClaimPerdido()
+        if res:
+            elegido, nivel = res
+            intake.agent_id = elegido["id"]
+            intake.estado = "asignado"
+            await _notificar_lead_asignado(elegido["id"], intake.id, pool)
+            return {"resultado": "asignado", "estado": "asignado",
+                    "agent_id": elegido["id"], "via": "realtor_preferido", "nivel": nivel}
+    except _ClaimPerdido:
+        return await _ya_procesado(intake, pool)
+    except Exception:
+        logger.exception("Ruteo por slot falló; sigue a patrocinadores/pool")
 
     # 0 patrocinadores, o ninguno con owner activo → pool.
     async with pool.acquire() as conn:

@@ -4,8 +4,9 @@ Agentes verificados → 'publicado' + verificado=true (salen al mapa de inmediat
 Propietarios (no agentes) → 'en_revision' (requieren aprobación admin antes de
 aparecer en el mapa). Las declaraciones legales van en listing.declaraciones.
 """
-from __future__ import annotations
-
+# Sin `from __future__ import annotations`: con @limiter.limit (slowapi envuelve la
+# función) FastAPI resolvía los tipos-string en el módulo de slowapi y
+# `Optional[List[UploadFile]]` quedaba sin definir → POST / respondía 500.
 import json
 import logging
 import os
@@ -18,14 +19,15 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from api.limiter import limiter
 from pydantic import BaseModel, Field, ValidationError
 
-from api.cache import insert_listing_into_cache
+from api.cache import insert_listing_into_cache, remove_listing_from_cache
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.schemas.intake_cuestionario import DECLARACIONES_KEYS, cuestionario_para
 from api.services import pool_abierto
 from api.services.due_diligence_service import generar_checklist
 from api.services.intake_service import _aplica, get_or_create_owner
-from api.services.listing_service import datos_minimos_completos
+from api.services.reclamo_service import normalizar_telefono
+from api.services.listing_service import TRANSICIONES_VALIDAS, datos_minimos_completos
 from api.services.sponsorship_service import zona_cubierta
 from api.services.zona_service import resolver_zona
 from api.utils import ghl_client
@@ -200,6 +202,9 @@ async def otp_enviar(request: Request, req: OtpEnviarRequest, current_user: dict
     ponytail: canal email (único proveedor configurado); cambiar a SMS/WhatsApp
     cuando haya proveedor, el resto del flujo no cambia.
     """
+    telefono = normalizar_telefono(req.telefono)
+    if telefono is None:
+        raise HTTPException(422, "Teléfono inválido: usa solo números (7 a 15 dígitos)")
     pool = get_pool()
     owner_id = await get_or_create_owner(current_user, pool)
     codigo = f"{secrets.randbelow(1_000_000):06d}"
@@ -207,7 +212,7 @@ async def otp_enviar(request: Request, req: OtpEnviarRequest, current_user: dict
         "UPDATE owner SET telefono = $1, otp_codigo = $2, otp_intentos = 0, "
         "otp_expira = NOW() + INTERVAL '10 minutes', telefono_verificado = FALSE "
         "WHERE id = $3::uuid",
-        req.telefono, codigo, owner_id,
+        telefono, codigo, owner_id,
     )
     try:
         await send_email(
@@ -252,7 +257,9 @@ async def otp_confirmar(request: Request, req: OtpConfirmarRequest, current_user
 # ── POST / ─────────────────────────────────────────────────────────────────────
 
 @router.post("/", status_code=201)
+@limiter.limit("30/hour")
 async def crear_listing(
+    request: Request,
     # Paso 1
     tipo_operacion:    str            = Form(...),
     tipo_inmueble:     str            = Form(...),
@@ -321,6 +328,16 @@ async def crear_listing(
     if operacion is None:
         raise HTTPException(400, f"Operación inválida: {tipo_operacion}")
 
+    # G9: validación de negocio (antes 1 COP / 1e18 COP / (0,0) / 25 fotos pasaban).
+    if not (PRECIO_MIN_COP <= precio_cop <= PRECIO_MAX_COP):
+        raise HTTPException(422, f"Precio fuera de rango ({PRECIO_MIN_COP:,.0f} a {PRECIO_MAX_COP:,.0f} COP)")
+    if not (LAT_MIN <= lat <= LAT_MAX and LON_MIN <= lon <= LON_MAX):
+        raise HTTPException(422, "La ubicación debe estar en el Valle de Aburrá")
+    if len([f for f in (fotos or []) if f.filename]) > MAX_FOTOS:
+        raise HTTPException(400, f"Máximo {MAX_FOTOS} fotos")
+    if telefono and normalizar_telefono(telefono) is None:
+        raise HTTPException(422, "Teléfono de contacto inválido: usa solo números (7 a 15 dígitos)")
+
     # Declaraciones legales obligatorias por operación (espejo del cuestionario).
     declaraciones_obj = {}
     if declaraciones:
@@ -336,15 +353,6 @@ async def crear_listing(
     # "Directo con el dueño": solo para no-agentes. No entra al pool/bridge y el
     # listing mostrará su contacto en vez de un realtor.
     directo = bool(directo_dueno) and not es_agente
-    acceso_obj = None
-    if not es_agente and not directo:
-        try:
-            acceso_obj = pool_abierto.Acceso.model_validate_json(acceso or "{}")
-        except ValidationError as e:
-            msg = e.errors()[0]["msg"].removeprefix("Value error, ")
-            raise HTTPException(400, msg if acceso else "Cuéntanos cómo se entra al inmueble para las visitas")
-        if not acepta_realtores:
-            raise HTTPException(400, "Debes autorizar a los realtors de tu zona a contactarte")
 
     # Anti-spam (equivalente a la llamada de verificación de Zillow FSBO):
     # un owner no publica sin teléfono verificado. Los agentes ya pasaron
@@ -355,6 +363,38 @@ async def crear_listing(
         )
         if not verificado:
             raise HTTPException(403, "telefono_no_verificado")
+        activos = await pool.fetchval(
+            "SELECT COUNT(*) FROM listing WHERE owner_id = $1::uuid "
+            "AND estado IN ('en_revision','publicado','pausado')", owner_id)
+        if activos >= MAX_ACTIVOS_OWNER:
+            raise HTTPException(429, f"Tienes {activos} publicaciones activas (máximo {MAX_ACTIVOS_OWNER}). Baja alguna para publicar otra.")
+
+    if barrio_id is not None:
+        cerca = await pool.fetchval(
+            "SELECT ST_DWithin(geometry::geography, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $3) "
+            "FROM raw.barrios WHERE id = $4", lon, lat, RADIO_BARRIO_M, barrio_id)
+        if cerca is None:
+            raise HTTPException(422, "El barrio seleccionado no existe")
+        if not cerca:
+            raise HTTPException(422, "El pin del mapa está lejos del barrio seleccionado")
+    matricula_norm = _norm_matricula(matricula_inmobiliaria)
+    if matricula_norm:
+        dup = await pool.fetchval(
+            "SELECT 1 FROM listing WHERE upper(regexp_replace(matricula_inmobiliaria, '[^A-Za-z0-9]', '', 'g')) = $1 "
+            "AND estado IN ('en_revision','publicado','pausado','borrador') LIMIT 1", matricula_norm)
+        if dup:
+            raise HTTPException(409, "Ya existe una publicación activa con esa matrícula inmobiliaria")
+
+    # Pidió realtor: cómo se entra a verlo (después de validar datos, ubicación y tope).
+    acceso_obj = None
+    if not es_agente and not directo:
+        try:
+            acceso_obj = pool_abierto.Acceso.model_validate_json(acceso or "{}")
+        except ValidationError as e:
+            msg = e.errors()[0]["msg"].removeprefix("Value error, ")
+            raise HTTPException(400, msg if acceso else "Cuéntanos cómo se entra al inmueble para las visitas")
+        if not acepta_realtores:
+            raise HTTPException(400, "Debes autorizar a los realtors de tu zona a contactarte")
 
     # Barrio/municipio denormalizados desde raw.barrios (listing guarda texto).
     barrio_nom = municipio_nom = None
@@ -652,6 +692,9 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
                (SELECT json_build_object('id', a.id::text, 'slug', a.slug, 'nombre', a.nombre,
                                          'foto_url', a.foto_url, 'telefono', a.telefono)::text
                   FROM agent a WHERE a.id = l.agent_id) AS realtor,
+               (SELECT m.motivo FROM listing_moderacion m WHERE m.listing_id = l.id
+                  AND m.accion = 'rechazado' ORDER BY m.created_at DESC LIMIT 1) AS motivo_rechazo,
+               l.motivo_cierre,
                -- Métricas de desempeño del listing (dashboard owner). Clave de join:
                -- l.id::text / l.slug (igual que mapa, favoritos y visitas).
                (SELECT COUNT(*) FROM public.user_events e
@@ -687,11 +730,25 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
     for r in rows:
         d = dict(r)
         d["realtor"] = json.loads(d["realtor"]) if d.get("realtor") else None
-        d["verificacion_label"] = (
-            "Verificada" if d.get("verificado")
-            else _label_pool_abierto(d) if d.get("pool_abierto")
-            else _SLA_LABEL.get(d.get("verificacion_estado") or "", "En proceso de verificación (máx. 72 h)")
-        )
+        est = d.get("estado")
+        if est == "cerrado":
+            d["verificacion_label"] = "Publicación cerrada"
+        elif est == "rechazado":
+            d["verificacion_label"] = "No aprobada"
+        elif est == "pausado":
+            d["verificacion_label"] = "Pausada"
+        else:
+            d["verificacion_label"] = (
+                _label_pool_abierto(d) if d.get("pool_abierto")
+                else "Verificada" if d.get("verificado")
+                else _SLA_LABEL.get(d.get("verificacion_estado") or "", "En proceso de verificación (máx. 72 h)")
+            )
+        # Acciones que el dueño puede ejecutar según el estado (la UI las muestra).
+        d["acciones"] = {
+            "publicado": ["pausar", "bajar", "editar"],
+            "pausado": ["reanudar", "bajar", "editar"],
+            "en_revision": ["bajar", "editar"],
+        }.get(est, [])
         out.append(d)
     return out
 
@@ -708,7 +765,21 @@ async def _owner_de_listing(pool, listing_id: str, user_id: int) -> None:
         raise HTTPException(403, "No autorizado")
 
 
+PRECIO_MIN_COP = 100_000            # mismo mínimo que el front
+PRECIO_MAX_COP = 100_000_000_000    # tope razonable (100 mil millones COP)
+MAX_FOTOS = 20                      # mismo tope que la UI
+MAX_ACTIVOS_OWNER = 10              # publicaciones vivas por propietario (anti-spam)
+LAT_MIN, LAT_MAX, LON_MIN, LON_MAX = 5.9, 6.5, -75.8, -75.2   # Valle de Aburrá
+RADIO_BARRIO_M = 2500               # el pin debe caer cerca del barrio elegido
+
+
+def _norm_matricula(m: Optional[str]) -> str:
+    return "".join(ch for ch in (m or "") if ch.isalnum()).upper()
+
+
 # ── PATCH /{listing_id} ────────────────────────────────────────────────────────
+
+
 
 @router.patch("/{listing_id}")
 async def actualizar_listing(
@@ -720,6 +791,17 @@ async def actualizar_listing(
 ):
     pool = get_pool()
     await _owner_de_listing(pool, listing_id, current_user["id"])
+    actual = await pool.fetchrow(
+        "SELECT estado::text AS estado, verificado, agent_id FROM listing WHERE id = $1", listing_id,
+    )
+
+    if precio_cop is not None and not (PRECIO_MIN_COP <= precio_cop <= PRECIO_MAX_COP):
+        raise HTTPException(422, "Precio inválido")
+    if estado is not None and estado not in ("publicado", "pausado"):
+        raise HTTPException(422, "Estado no permitido")
+
+    # Un listing publicado que cambia precio/descripción vuelve a moderación.
+    remoderar = actual["estado"] == "publicado" and (precio_cop is not None or descripcion is not None)
 
     updates: list[str] = []
     params: list = []
@@ -729,11 +811,17 @@ async def actualizar_listing(
         updates.append(f"precio = ${idx}"); params.append(precio_cop); idx += 1
     if descripcion is not None:
         updates.append(f"descripcion = ${idx}"); params.append(descripcion); idx += 1
-    if estado == "publicado" and not await pool.fetchval(
-        "SELECT estado IN ('publicado', 'pausado') FROM listing WHERE id = $1", listing_id
-    ):
-        raise HTTPException(409, "Tu inmueble se publica cuando elijas a un realtor o el equipo lo apruebe")
-    if estado is not None and estado in ("publicado", "pausado"):
+    if remoderar:
+        updates.append("estado = 'en_revision'::listing_estado")
+        updates.append("verificado = FALSE")
+    elif estado is not None:
+        # Solo publicado<->pausado; nunca desde en_revision/rechazado/cerrado/borrador.
+        # Reanudar exige listing aprobado: verificado por el equipo, o con el realtor
+        # que el propietario eligió en el pool (el dueño no se auto-aprueba).
+        if estado not in TRANSICIONES_VALIDAS.get(actual["estado"], frozenset()):
+            raise HTTPException(409, f"Transición no permitida: {actual['estado']} → {estado}")
+        if estado == "publicado" and not (actual["verificado"] or actual.get("agent_id")):
+            raise HTTPException(409, "Tu inmueble se publica cuando elijas a un realtor o el equipo lo apruebe")
         updates.append(f"estado = ${idx}::listing_estado"); params.append(estado); idx += 1
 
     if not updates:
@@ -745,6 +833,15 @@ async def actualizar_listing(
         f"UPDATE listing SET {', '.join(updates)} WHERE id = ${idx}",
         *params,
     )
+    # El mapa refleja el cambio al instante (antes seguía mostrando pausados/re-moderados
+    # hasta el refresh horario). Best-effort.
+    try:
+        if remoderar or estado == "pausado":
+            await remove_listing_from_cache(pool, listing_id)
+        elif estado == "publicado":
+            await insert_listing_into_cache(pool, listing_id)
+    except Exception:
+        logger.exception("actualizar_listing: cache falló para %s", listing_id)
     ghl_client.spawn(ghl_client.sync_listing(listing_id))
     return {"ok": True}
 
@@ -765,6 +862,16 @@ async def desactivar_listing(
         "updated_at = NOW() WHERE id = $1",
         listing_id, motivo,
     )
+    # Cierre propaga: el lead del realtor deja de estar vivo y el mapa lo retira ya.
+    await pool.execute(
+        "UPDATE intake SET estado = 'descartado', updated_at = NOW() "
+        "WHERE listing_id = $1 AND estado IN ('nuevo','asignado','en_pool','en_verificacion')",
+        listing_id,
+    )
+    try:
+        await remove_listing_from_cache(pool, listing_id)
+    except Exception:
+        logger.exception("desactivar_listing: cache falló para %s", listing_id)
     ghl_client.spawn(ghl_client.sync_listing(listing_id))
 # ── Email ──────────────────────────────────────────────────────────────────────
 

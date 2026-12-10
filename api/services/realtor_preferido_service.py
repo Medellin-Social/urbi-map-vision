@@ -74,6 +74,18 @@ async def slots_activos(conn, zona_nivel: str, zona_codigo: str):
     )
 
 
+async def slots_ocupados(conn, zona_nivel: str, zona_codigo: str):
+    """Posiciones realmente tomadas (uq_realtor_preferido_pos), INCLUYENDO las de agentes
+    suspendidos/rechazados: slots_activos() las oculta de la rotación pero siguen ocupando el
+    índice único, y asignar sobre ellas daba UniqueViolation (500) después de cobrar."""
+    return await conn.fetch(
+        "SELECT s.id, s.posicion, s.agent_id, s.tipo, s.fecha_fin FROM realtor_preferido_slot s "
+        "WHERE s.zona_nivel = $1 AND s.zona_codigo = $2 AND s.estado = 'activo' "
+        "AND (s.fecha_fin IS NULL OR s.fecha_fin >= CURRENT_DATE) ORDER BY s.posicion",
+        zona_nivel, zona_codigo,
+    )
+
+
 async def realtors_de_zona(conn, zona_nivel: str, zona_codigo: str):
     """Lista enriquecida de preferidos activos de la zona, en orden de posición.
     Solo lectura — NO avanza la rotación (a diferencia de siguiente_realtor). La usa
@@ -129,7 +141,7 @@ async def asignar_slot(conn, agent_id: str, zona_nivel: str, zona_codigo: str,
         )
         return {"slot_id": str(propio["id"]), "accion": "renovado"}
 
-    activos = await slots_activos(conn, zona_nivel, zona_codigo)
+    activos = await slots_ocupados(conn, zona_nivel, zona_codigo)
     ocupadas = {r["posicion"] for r in activos}
     libres = [p for p in range(1, CAPACIDAD[zona_nivel] + 1) if p not in ocupadas]
     if libres:
@@ -203,7 +215,7 @@ async def actual_realtor(conn, zona_nivel: str, zona_codigo: str):
     idx = (max(contador, 1) - 1) % len(activos)
     elegido = activos[idx]
     return await conn.fetchrow(
-        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, a.booking_url, "
+        "SELECT a.id::text AS id, a.nombre, a.foto_url, a.telefono, "
         "       a.certificado, COALESCE(a.certificado, false) AS verificado, a.licencias, a.anios_experiencia, "
         "       ag.nombre AS agencia_nombre, rev.rating_promedio, rev.n_resenas, $1::text AS tipo "
         "FROM agent a "
