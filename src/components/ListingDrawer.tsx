@@ -990,7 +990,8 @@ function dayInfo(d: Date, lang: string): DiaInfo {
   const diff = Math.round((d0.getTime() - t0.getTime()) / 86400000);
   const hoy = lang === "en" ? "Today" : "Hoy";
   const manana = lang === "en" ? "Tomorrow" : "Mañana";
-  const label = diff === 0 ? hoy : diff === 1 ? manana : cap(d.toLocaleDateString(loc, { weekday: "short" }));
+  // Chip angosto en móvil: "Mañana/Tomorrow" no cabe → día corto (el recap `largo` sí dice Mañana).
+  const label = diff === 0 ? hoy : cap(d.toLocaleDateString(loc, { weekday: "short" }));
   const largo = diff === 0 ? hoy : diff === 1 ? manana : cap(d.toLocaleDateString(loc, { weekday: "long" }));
   const mes = cap(d.toLocaleDateString(loc, { month: "short" }));
   return { date: d, label, sub: `${d.getDate()} ${mes}`, largo };
