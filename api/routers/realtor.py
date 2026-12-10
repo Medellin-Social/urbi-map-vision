@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.routers.barrios import BarrioResponse, _BARRIO_SQL, _build_response
+from api.services import pool_abierto as pool_abierto_srv
 from api.services.asignador_service import AsignadorError, sweep_asignados_vencidos, tomar_del_pool
 from api.services.listing_service import TRANSICIONES_VALIDAS, EstadoError, datos_minimos_completos
 from api.services.moderacion_service import aprobar
@@ -307,8 +308,16 @@ async def pool_abierto(user: dict = Depends(get_current_user), pool=Depends(get_
             FROM intake i
             LEFT JOIN raw.barrios b ON b.id::text = i.zona_codigo
             LEFT JOIN listing l ON l.id = i.listing_id
-            WHERE i.estado = 'en_pool'
-              AND EXISTS (
+            WHERE i.estado = 'en_pool' AND NOT i.abierto
+              AND (EXISTS (
+                SELECT 1 FROM realtor_preferido_slot ps
+                WHERE ps.agent_id = $1 AND ps.estado = 'activo'
+                  AND (ps.fecha_fin IS NULL OR ps.fecha_fin >= CURRENT_DATE)
+                  AND ( (ps.zona_nivel = 'barrio' AND ps.zona_codigo = i.zona_codigo)
+                     OR (ps.zona_nivel = 'comuna' AND ps.zona_codigo IN (
+                           SELECT bc.cd_comuna::text FROM analytics.barrios_cd bc
+                           WHERE bc.barrio_id::text = i.zona_codigo)) )
+              ) OR EXISTS (
                 SELECT 1 FROM sponsorship s
                 JOIN agency_member am ON am.agency_id = s.agency_id AND am.agent_id = $1
                 WHERE s.estado = 'activa'
@@ -317,7 +326,7 @@ async def pool_abierto(user: dict = Depends(get_current_user), pool=Depends(get_
                      OR (s.zona_nivel = 'comuna' AND s.zona_codigo IN (
                            SELECT bc.cd_comuna::text FROM analytics.barrios_cd bc
                            WHERE bc.barrio_id::text = i.zona_codigo)) )
-              )
+              ))
             ORDER BY i.created_at ASC
             """,
             agent.id,
@@ -342,48 +351,67 @@ async def tomar(intake_id: str, user: dict = Depends(get_current_user), pool=Dep
         raise HTTPException(status_code=403, detail=str(e))
 
 
-@router.post("/listings/{listing_id}/sumarme")
-async def sumarme_listing_abierto(listing_id: str, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
-    """El agente DE LA ZONA se suma a un anuncio ABIERTO (lo publicó una persona
-    natural, sin agente exclusivo) → aparece y rota en el listing. Opt-in, NO
-    exclusivo. No requiere DD; el DD da el sello «Verificada» + puntos (aparte)."""
+# ── Pool de propietarios: contactar → el dueño da permiso → es tuyo (uno solo) ──
+
+class RespuestaPoolRequest(BaseModel):
+    interesa: bool
+
+
+class QuedarmeRequest(BaseModel):
+    """Lo que declara el realtor al quedárselo. Las dos son obligatorias."""
+    permiso_propietario: bool
+    datos_correctos: bool
+
+
+@router.get("/abiertos")
+async def pool_abiertos(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     agent = await _agent_del_usuario(user, pool)
     async with pool.acquire() as conn:
-        lst = await conn.fetchrow(
-            "SELECT agent_id, estado::text AS estado, barrio_id, directo_dueno FROM listing "
-            "WHERE id = $1 AND deleted_at IS NULL",
-            listing_id,
-        )
-        if not lst:
-            raise HTTPException(status_code=404, detail="Listing no encontrado")
-        if lst["directo_dueno"]:
-            raise HTTPException(status_code=409, detail="El dueño eligió vender directo; no acepta agentes")
-        if lst["agent_id"] is not None:
-            raise HTTPException(status_code=409, detail="Este listing tiene agente exclusivo; no es abierto")
-        if lst["estado"] != "publicado":
-            raise HTTPException(status_code=409, detail="El listing no está publicado")
-        # Zona-lock: igual que el pool — patrocinio activo de barrio o su comuna.
-        cubre = await conn.fetchval(
-            """
-            SELECT EXISTS (
-              SELECT 1 FROM sponsorship s
-              JOIN agency_member am ON am.agency_id = s.agency_id AND am.agent_id = $1
-              WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-                AND ( (s.zona_nivel = 'barrio' AND s.zona_codigo = $2::text)
-                   OR (s.zona_nivel = 'comuna' AND s.zona_codigo IN (
-                         SELECT bc.cd_comuna::text FROM analytics.barrios_cd bc WHERE bc.barrio_id = $2)) )
-            )
-            """,
-            agent.id, lst["barrio_id"],
-        )
-        if not cubre:
-            raise HTTPException(status_code=403, detail="Solo agentes que patrocinan esta zona pueden sumarse")
-        await conn.execute(
-            "INSERT INTO listing_representante_abierto (listing_id, agent_id) VALUES ($1, $2) "
-            "ON CONFLICT (listing_id, agent_id) DO NOTHING",
-            listing_id, agent.id,
-        )
-    return {"listing_id": listing_id, "sumado": True}
+        return await pool_abierto_srv.listar(conn, agent.id)
+
+
+@router.post("/abiertos/{intake_id}/responder")
+async def responder_abierto(
+    intake_id: str, req: RespuestaPoolRequest,
+    user: dict = Depends(get_current_user), pool=Depends(get_pool),
+):
+    """"Contactar al propietario" o "No me interesa". No cuenta para el puntaje."""
+    agent = await _agent_del_usuario(user, pool)
+    try:
+        async with pool.acquire() as conn:
+            return await pool_abierto_srv.responder(conn, intake_id, agent.id, req.interesa)
+    except pool_abierto_srv.PoolError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+
+
+@router.post("/abiertos/{intake_id}/quedarme")
+async def quedarme_abierto(
+    intake_id: str, req: QuedarmeRequest,
+    user: dict = Depends(get_current_user), pool=Depends(get_pool),
+):
+    """El propietario le dio permiso: el inmueble queda a su nombre y se publica."""
+    if not (req.permiso_propietario and req.datos_correctos):
+        raise HTTPException(status_code=400, detail="Confirma los dos puntos para quedarte con el inmueble")
+    agent = await _agent_del_usuario(user, pool)
+    try:
+        res = await pool_abierto_srv.quedarse(pool, intake_id, agent.id)
+    except pool_abierto_srv.PoolError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    if res["nuevo"]:
+        # El permiso lo declara el realtor: el propietario siempre se entera de quién quedó.
+        ghl_client.spawn(_notify_owner_listing(pool, res["listing_id"], "con_realtor"))
+    return res
+
+
+@router.post("/abiertos/{intake_id}/soltar")
+async def soltar_abierto(intake_id: str, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Ya no lo representa: vuelve al pool."""
+    agent = await _agent_del_usuario(user, pool)
+    try:
+        async with pool.acquire() as conn:
+            return await pool_abierto_srv.soltar(conn, intake_id, agent.id)
+    except pool_abierto_srv.PoolError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
 
 
 @router.get("/listings")
@@ -895,6 +923,8 @@ async def subir_plano(
 # Email del owner: listing.owner_id → usuarios.email; fallback listing.email_contacto.
 _OWNER_EVENTO = {
     "publicado":  ("¡Tu inmueble ya está publicado!", "fue <strong>publicado en el mapa</strong> de Medellín Social y ya es visible para compradores."),
+    "con_realtor": ("Ya tienes realtor para tu inmueble", "ahora lo lleva <strong>{realtor}</strong>, con quien acordaste. "
+                    "Se encarga de las visitas y de los compradores. Si no le diste permiso, escríbenos a hola@medellin.social y lo corregimos."),
     "verificado": ("Tu inmueble obtuvo el sello «Verificada»", "pasó la verificación de documentos y ahora muestra el <strong>sello «Verificada»</strong>, que genera más confianza en los compradores."),
 }
 
@@ -909,7 +939,8 @@ async def _notify_owner_listing(pool, listing_id: str, evento: str) -> None:
                 """
                 SELECT COALESCE(u.email, l.email_contacto) AS email,
                        COALESCE(u.nombre, l.nombre_contacto, 'propietario') AS nombre,
-                       COALESCE(l.titulo, 'tu inmueble') AS titulo
+                       COALESCE(l.titulo, 'tu inmueble') AS titulo,
+                       (SELECT concat_ws(' · ', a.nombre, a.telefono) FROM agent a WHERE a.id = l.agent_id) AS realtor
                 FROM listing l
                 LEFT JOIN owner o ON o.id = l.owner_id
                 LEFT JOIN usuarios u ON u.id = o.usuario_id
@@ -919,6 +950,7 @@ async def _notify_owner_listing(pool, listing_id: str, evento: str) -> None:
             )
         if not row or not row["email"]:
             return
+        detalle = detalle.replace("{realtor}", esc(row["realtor"] or "un realtor"))
         html = _wrap(f"""
           <h3 style="color:#1D9E75">{esc(titulo)}</h3>
           <p style="font-size:14px;color:#1A1208;margin-bottom:8px">Hola <strong>{esc(row['nombre'])}</strong>,</p>
@@ -1117,7 +1149,8 @@ async def desempeno(user: dict = Depends(get_current_user), pool=Depends(get_poo
                    -- columna accepted_at si se necesita precisión
                    percentile_cont(0.5) WITHIN GROUP (
                        ORDER BY EXTRACT(EPOCH FROM (updated_at - created_at)) / 3600.0
-                   ) FILTER (WHERE estado = 'aceptado') AS mediana_horas
+                   -- Sin el pool de propietarios: ahí el tiempo es lo que tarda el dueño en elegir.
+                   ) FILTER (WHERE estado = 'aceptado' AND NOT abierto) AS mediana_horas
             FROM intake
             WHERE agent_id = $1 AND created_at > NOW() - INTERVAL '90 days'
             """,
@@ -1396,6 +1429,11 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
                    lst.operacion::text                                          AS operacion,
                    lst.area_m2, lst.habitaciones, lst.banos,
                    cov.url                                                      AS cover_url,
+                   CASE WHEN ac.listing_id IS NOT NULL THEN jsonb_build_object(
+                        'urbanizacion_cerrada', ac.urbanizacion_cerrada, 'llaves_porteria', ac.llaves_porteria,
+                        'contacto_nombre', ac.contacto_nombre, 'contacto_telefono', ac.contacto_telefono,
+                        'contacto_relacion', ac.contacto_relacion, 'horario', ac.horario,
+                        'indicaciones', ac.indicaciones) END                     AS acceso,
                    -- Calificación del lead (Zillow paso 2): el agente ve con quién habla.
                    v.intencion, v.presupuesto, v.plazo, v.credito,
                    (v.presupuesto IS NOT NULL OR v.plazo IS NOT NULL
@@ -1419,6 +1457,7 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
             LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = s.barrio_id
             LEFT JOIN public.usuarios u ON u.id = v.usuario_id
             LEFT JOIN public.listing lst ON lst.id::text = v.listing_url
+            LEFT JOIN listing_acceso ac ON ac.listing_id = lst.id AND lst.agent_id = $1
             LEFT JOIN LATERAL (
                 SELECT lm.url FROM public.listing_media lm
                 WHERE lm.listing_id = lst.id ORDER BY lm.es_portada DESC, lm.orden ASC LIMIT 1
@@ -1457,6 +1496,7 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
     return {
         "visitas": [
             {**dict(v),
+             "acceso": json.loads(v["acceso"]) if isinstance(v["acceso"], str) else v["acceso"],
              "precio": float(v["precio"]) if v["precio"] is not None else None,
              "area_m2": float(v["area_m2"]) if v["area_m2"] is not None else None,
              "fecha_visita": v["fecha_visita"].isoformat() if v["fecha_visita"] else None,

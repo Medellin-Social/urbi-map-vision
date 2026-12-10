@@ -5,6 +5,7 @@ import logging
 import os
 import re
 import smtplib
+import uuid
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Literal, Optional
@@ -182,31 +183,6 @@ class VisitaRequest(BaseModel):
         return v
 
 
-# Prospecto (#7): resuelve el realtor patrocinador de la zona del inmueble a partir
-# del listing_url (staging → barrio_id/comuna → sponsorship vigente). Prioriza
-# patrocinio de comuna sobre barrio y al owner de la agencia. Mismo criterio que
-# _LISTING_AGENT_ID_SQL (listings.py, slots de visita) pero keyando por url.
-_VISITA_ZONA_AGENT_SQL = """
-WITH lz AS (
-    SELECT l.barrio_id, bc.cd_comuna
-    FROM staging.stg_listings_unificado l
-    LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
-    WHERE l.url = $1
-    LIMIT 1
-)
-SELECT a.id
-FROM sponsorship s
-JOIN agency_member am ON am.agency_id = s.agency_id
-JOIN agent a ON a.id = am.agent_id AND a.estado = 'activo'
-JOIN lz ON ((s.zona_nivel = 'barrio' AND s.zona_codigo = lz.barrio_id::text)
-         OR (s.zona_nivel = 'comuna' AND s.zona_codigo = lz.cd_comuna::text))
-WHERE s.estado = 'activa' AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-ORDER BY CASE WHEN s.zona_nivel = 'comuna' THEN 0 ELSE 1 END,
-         CASE WHEN am.rol::text = 'owner' THEN 0 ELSE 1 END, s.fecha_inicio
-LIMIT 1
-"""
-
-
 @router.post("", status_code=201)
 @limiter.limit("5/minute")
 async def crear_visita(
@@ -256,22 +232,20 @@ async def crear_visita(
             "SELECT agent_id FROM listing WHERE id::text = $1",
             req.listing_url,
         )
-        # Prospecto (#7): si no es un listing propio, rutear al realtor PATROCINADOR
-        # de la zona del inmueble (barrio → comuna). Así una visita sobre un aviso
-        # scrapeado en zona patrocinada igual aterriza en el realtor que paga la zona
-        # — sin esto el agent_id quedaba NULL y la visita no le llegaba a nadie.
+        # Fuente única con el calendario (GET /listings/{id}/slots): agente fijo del
+        # inmueble, o la zona con la regla 2:1 comuna/barrio (api/services/agente_visita).
+        # `req.agent_id` = el agente que el comprador VIO en el modal (cuyo calendario
+        # usó): se honra si atiende la zona → agenda de A ⇒ visita para A. El turno
+        # solo avanza aquí, al crear la visita (en el calendario solo se mira).
         if agent_id is None:
-            agent_id = await conn.fetchval(_VISITA_ZONA_AGENT_SQL, req.listing_url)
-        # Realtor Preferido: el comprador aceptó que el realtor mostrado en la página
-        # (rotación de /realtor-preferido/siguiente) lo contacte → el lead va a ese
-        # agente. Solo se honra si tiene un slot activo vigente EN LA ZONA del inmueble (no se confía en el cliente; evita steering).
-        if agent_id is None and req.agent_id:
-            # Debe cubrir la zona del inmueble (mismo criterio que get_slots con ?agent_id=):
-            # la agenda que el comprador vio es la del agente que se valida aquí.
-            from api.routers.listings import _AGENTE_ZONA_VALIDO_SQL  # import tardío: evita ciclo
-            listing_hash = await conn.fetchval("SELECT ('x'||substr(md5($1),1,8))::bit(32)::int", req.listing_url)
-            agent_id = await conn.fetchval(_AGENTE_ZONA_VALIDO_SQL, listing_hash, req.agent_id)
+            from api.services import agente_visita as av
+            lid = await av.listing_id_de_url(conn, req.listing_url)
         async with conn.transaction():
+            if agent_id is None:
+                # Honra al agente que vio el comprador si es elegible (agente fijo del
+                # inmueble o atiende su comuna/barrio); si no, el que toca por turno.
+                asignado = await av.asignar(conn, lid, req.agent_id)
+                agent_id = uuid.UUID(asignado) if asignado else None
             if agent_id is not None and fecha is not None:
                 await _validar_horario_agente(conn, agent_id, fecha)
             row = await conn.fetchrow(

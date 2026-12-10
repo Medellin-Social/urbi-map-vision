@@ -121,7 +121,6 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
   const qc = useQueryClient();
   const p = usePendientes();
   const { ask, modal } = usePasswordPrompt();
-  const [rechazoListing, setRechazoListing] = useState<{ id: string; motivo: string } | null>(null);
 
   const refresh = (key: string) => {
     qc.invalidateQueries({ queryKey: ["pend", key] });
@@ -149,13 +148,6 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
   const simple = async (key: string, url: string, ok: string, body?: unknown) => {
     try { await run.mutateAsync({ url, body }); refresh(key); toast.success(ok); }
     catch (e) { toast.error((e as Error).message || "No se pudo completar"); }
-  };
-
-  const confirmarRechazoListing = async () => {
-    if (!rechazoListing?.motivo.trim()) return;
-    await simple("listings", API_ENDPOINTS.adminListingRechazar(rechazoListing.id), "Listing rechazado", { motivo: rechazoListing.motivo.trim() });
-    qc.invalidateQueries({ queryKey: ["admin", "listings-revision"] });
-    setRechazoListing(null);
   };
 
   const anyLoading = [p.realtors, p.listings, p.posts, p.eventos, p.negocios].some((q) => q.isLoading);
@@ -229,21 +221,7 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
                 <Row
                   title={<span className="capitalize">{l.tipo_inmueble} en {l.tipo_operacion} · {fmtCOP(l.precio_cop)}</span>}
                   meta={<>{[l.barrio, l.municipio].filter(Boolean).join(", ") || "—"}{l.nombre_contacto ? ` · ${l.nombre_contacto}` : ""}</>}
-                  actions={<>
-                    <PrimaryBtn onClick={() => simple("listings", API_ENDPOINTS.adminListingAprobar(l.id), "Listing publicado").then(() => qc.invalidateQueries({ queryKey: ["admin", "listings-revision"] }))} disabled={run.isPending}><Check className="h-3.5 w-3.5" /> Aprobar</PrimaryBtn>
-                    <GhostBtn tone="coral" onClick={() => setRechazoListing({ id: l.id, motivo: "" })} disabled={run.isPending}><X className="h-3.5 w-3.5" /> Rechazar</GhostBtn>
-                  </>} />
-                {rechazoListing?.id === l.id && (
-                  <div className="flex flex-col gap-2 px-4 pb-3" style={{ background: K.surface }}>
-                    <textarea autoFocus value={rechazoListing.motivo} onChange={(e) => setRechazoListing({ id: l.id, motivo: e.target.value })}
-                      rows={2} placeholder="Motivo del rechazo (se lo verá el dueño)…"
-                      className="rounded-lg border px-2.5 py-2 text-xs outline-none focus-visible:ring-2" style={{ borderColor: K.coral, color: K.ink, resize: "none" }} />
-                    <div className="flex gap-2">
-                      <GhostBtn tone="coral" onClick={confirmarRechazoListing} disabled={!rechazoListing.motivo.trim() || run.isPending}><X className="h-3.5 w-3.5" /> Confirmar rechazo</GhostBtn>
-                      <button onClick={() => setRechazoListing(null)} className="text-xs" style={{ color: K.muted }}>Cancelar</button>
-                    </div>
-                  </div>
-                )}
+                  actions={<PrimaryBtn onClick={() => onGoto("listings")}>Revisar ficha</PrimaryBtn>} />
               </div>
             ))}
             <MoreRow n={p.counts.listings - MAX_INLINE} onOpen={() => onGoto("listings")} />

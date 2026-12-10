@@ -38,6 +38,7 @@ export const API_ENDPOINTS = {
   trm: `${API_BASE_URL}/trm`,
   listing: (id: number) => `${API_BASE_URL}/listings/${id}`,
   listingVista: (id: number) => `${API_BASE_URL}/listings/${id}/vista`,
+  listingActividad: (id: number) => `${API_BASE_URL}/listings/${id}/actividad`,
   listingReportBrokenLink: (id: number) => `${API_BASE_URL}/listings/${id}/report-broken-link`,
   listingReclamar: (id: number) => `${API_BASE_URL}/listings/${id}/reclamar`,
   listingSimilares: (id: number) => `${API_BASE_URL}/listings/${id}/similares`,
@@ -51,6 +52,7 @@ export const API_ENDPOINTS = {
   agenteSimilares: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/similares`,
   realtorPerfil: `${API_BASE_URL}/realtor/me`,
   listingAgenteClick: (id: number) => `${API_BASE_URL}/listings/${id}/agente/click`,
+  // agentId = agente elegido a mano en la ficha; sin él, el servidor elige por la regla de zona.
   listingSlots: (id: number, agentId?: string | null) =>
     `${API_BASE_URL}/listings/${id}/slots${agentId ? `?agent_id=${encodeURIComponent(agentId)}` : ""}`,
   visitas: `${API_BASE_URL}/visitas`,

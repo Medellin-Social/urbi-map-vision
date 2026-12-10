@@ -18,26 +18,25 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Bandeja y agenda", en: "Inbox & calendar" },
     body: {
-      es: "Tu día empieza acá. Está organizada por quién te busca, en tres pestañas: Propietarios, Visitas e Interesados. El número rojo del menú es lo que espera tu respuesta.",
-      en: "Your day starts here. Organized by who's looking for you, in three tabs: Owners, Visits and Interested. The red number in the menu is what's awaiting your reply.",
+      es: "Tu día empieza acá. Está organizada por quién te busca, en tres pestañas: Leads por inmueble, Leads por visita e Interesados. El número rojo del menú es lo que espera tu respuesta.",
+      en: "Your day starts here. Organized by who's looking for you, in three tabs: Leads by property, Leads by visit and Interested. The red number in the menu is what's awaiting your reply.",
     },
     section: "bandeja",
     selector: '[data-nav="bandeja"]',
   },
   {
-    title: { es: "Propietarios", en: "Owners" },
+    title: { es: "Leads por inmueble", en: "Leads by property" },
     body: {
-      // Alineado con api/services/asignador_service.py (antes decía, mal, que el Pool
-      // es para zonas sin agente y que lo toma cualquiera).
-      es: "Dueños de tu zona que quieren publicar contigo. Cada uno se asigna a UN agente por turnos, primero la comuna (de cada 3 propietarios de un barrio, 2 van al de comuna y 1 al de barrio), y ese agente tiene 24 horas para aceptarlo; luego: Aceptar → completar la Ficha → Publicar. Si el asignado no acepta a tiempo, pasa al «Pool»: solo lo ven los agentes que patrocinan ese barrio o su comuna, y el primero que toca «Tomar» se lo queda. Verificar los documentos le da al aviso el sello «Verificada».",
-      en: "Owners in your zone who want to list with you. Each one is assigned to ONE agent taking turns, comuna first (out of every 3 owners in a neighborhood, 2 go to the comuna agent and 1 to the neighborhood agent), and that agent has 24 hours to accept it; then: Accept → fill the Listing → Publish. If the assigned agent doesn't accept in time, it goes to the «Pool»: only agents sponsoring that neighborhood or its comuna see it, and the first to tap «Take» keeps it. Verifying the documents earns the «Verified» badge.",
+      // Alineado con api/services/pool_abierto.py.
+      es: "Dueños de tu zona que pidieron realtor. Llama al que te interese y pídele permiso: si te dice que sí, el inmueble queda solo a tu nombre. Si no te interesa, no afecta tu puntaje.",
+      en: "Owners in your zone who asked for a realtor. Call the ones you like and ask for permission: if they say yes, the property is under your name only. If you're not interested, it doesn't affect your score.",
     },
     section: "bandeja",
     clickSelector: "#subtab-propietarios",
     selector: "#subtab-propietarios",
   },
   {
-    title: { es: "Visitas", en: "Visits" },
+    title: { es: "Leads por visita", en: "Leads by visit" },
     body: {
       es: "Compradores que pidieron ver un inmueble. Confírmalas rápido (las destacadas, en menos de 4 h). Después de la visita marca en un toque cómo terminó: Hará oferta, Interesado o No le interesó. También puedes registrar a mano una visita que agendaste por fuera.",
       en: "Buyers who asked to see a property. Confirm fast (featured ones in under 4 h). After the visit, mark in one tap how it went: Will make an offer, Interested or Not interested. You can also log by hand a visit you set up elsewhere.",

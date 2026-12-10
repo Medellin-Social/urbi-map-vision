@@ -50,7 +50,11 @@ async def sweep_asignados_vencidos(pool: Any) -> int:
     """
     async with pool.acquire() as conn:
         result = await conn.execute(
-            "UPDATE intake SET estado = 'en_pool', agent_id = NULL, recordatorio_at = NULL, updated_at = NOW() "
+            # Con ficha ya creada por el propietario → pool de propietarios (pool_abierto.py).
+            "UPDATE intake SET estado = 'en_pool', agent_id = NULL, recordatorio_at = NULL, updated_at = NOW(), "
+            "abierto = abierto OR EXISTS (SELECT 1 FROM listing l WHERE l.id = intake.listing_id "
+            "AND l.agent_id IS NULL AND l.deleted_at IS NULL AND NOT l.directo_dueno "
+            "AND l.estado IN ('borrador', 'en_revision', 'publicado', 'pausado')) "
             "WHERE estado = 'asignado' AND updated_at < NOW() - make_interval(hours => $1)",
             ASIGNADO_TIMEOUT_HORAS,
         )
@@ -286,7 +290,7 @@ async def tomar_del_pool(intake_id: str, agent: Any, pool: Any) -> Dict[str, Any
         # tomarlo (los leads más añejos — los que más urge tomar — quedan intomables).
         row = await conn.fetchrow(
             "UPDATE intake SET agent_id = $1, estado = 'asignado', updated_at = NOW() "
-            "WHERE id = $2 AND estado = 'en_pool' AND agent_id IS NULL "
+            "WHERE id = $2 AND estado = 'en_pool' AND agent_id IS NULL AND NOT abierto "
             "RETURNING id",
             agent.id, intake_id,
         )

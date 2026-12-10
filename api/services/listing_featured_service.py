@@ -9,9 +9,10 @@ Reglas clave:
   - Cupo por zona: el PAGO se capa en `cap_total − capacidad`; el GRATIS siempre
     pasa (acotado por el estatus de preferente, ≤ capacidad). NUNCA un contador
     total compartido — eso dejaría a los pagos bloqueando el gratis garantizado.
-  - 1 gratis por (agente, nivel, zona) donde el agente sea preferente activo;
-    vigente mientras lo sea (cron `sincronizar_gratis` lo baja si pierde el slot).
-    Re-canjear MUEVE el crédito (no es error).
+  - 1 gratis por (agente, nivel, zona, OPERACIÓN) donde el agente sea preferente
+    activo: uno de venta y uno de arriendo (dic-2026). Vigente mientras sea preferente
+    (cron `sincronizar_gratis` lo baja si pierde el slot). Re-canjear MUEVE el crédito
+    dentro de la misma operación (no es error); venta y arriendo no se pisan.
   - Solo inmuebles publicados y CON agente (`listing.agent_id`).
 
 El slot/featured de pago solo se activa tras pago verificado (webhook GHL/Stripe)
@@ -27,7 +28,9 @@ from api.services.realtor_preferido_service import CAPACIDAD
 logger = logging.getLogger(__name__)
 
 # Fallback si la tabla config aún no existe en el env (dbt/migración sin correr).
-CAP_DEFAULT = {"comuna": 16, "barrio": 8}
+CAP_DEFAULT = {"comuna": 24, "barrio": 12}
+# Créditos gratis por agente preferente y zona: uno por operación (venta, arriendo).
+OPERACIONES = ("venta", "arriendo")
 _LIMPIAR = (
     "destacado = false, destacado_nivel = NULL, destacado_zona_codigo = NULL, "
     "destacado_tipo = NULL, destacado_fecha_fin = NULL"
@@ -54,8 +57,9 @@ async def precio(conn, nivel: str) -> float:
 
 
 async def cupo_pago(conn, nivel: str) -> int:
-    """Cupos reservados a PAGO = cap_total − capacidad de agentes (el resto es del gratis)."""
-    return max(0, await cap_total(conn, nivel) - CAPACIDAD.get(nivel, 0))
+    """Cupos reservados a PAGO = cap_total − (capacidad de agentes × operaciones).
+    Cada agente preferente puede tener 1 gratis de venta + 1 de arriendo por zona."""
+    return max(0, await cap_total(conn, nivel) - CAPACIDAD.get(nivel, 0) * len(OPERACIONES))
 
 
 async def zona_del_listing(conn, listing_id, nivel: str) -> str | None:
@@ -85,7 +89,7 @@ async def _listing_del_agente(conn, listing_id, agent_id):
     """El listing debe existir, ser del agente, estar publicado y tener agente.
     (agent_id NULL → str(None) != agent_id → 'no es tuyo': cubre el hueco de dueño directo.)"""
     row = await conn.fetchrow(
-        "SELECT id, agent_id, estado::text AS estado, destacado, destacado_tipo, "
+        "SELECT id, agent_id, estado::text AS estado, operacion::text AS operacion, destacado, destacado_tipo, "
         "       destacado_nivel, destacado_zona_codigo, destacado_fecha_fin "
         "FROM public.listing WHERE id = $1 AND deleted_at IS NULL",
         listing_id,
@@ -137,17 +141,20 @@ async def redimir_gratis(conn, agent_id, listing_id, nivel: str) -> dict:
     if not await _es_preferente(conn, agent_id, nivel, zona):
         donde = "la comuna" if nivel == "comuna" else "el barrio"
         raise FeaturedError(f"No sos agente preferente de {donde} de este inmueble")
-    # Serializa el crédito del agente en esa zona (evita dos gratis por carrera).
-    await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"featgratis:{agent_id}:{nivel}:{zona}")
-    # Mueve: baja el gratis previo del agente en esta (nivel, zona), si está en otro listing.
+    operacion = lst["operacion"]
+    # Serializa el crédito del agente en esa zona+operación (evita dos gratis por carrera).
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))",
+                       f"featgratis:{agent_id}:{nivel}:{zona}:{operacion}")
+    # Mueve: baja el gratis previo del agente en esta (nivel, zona, operación), si está en
+    # otro listing. El de la otra operación (venta↔arriendo) NO se toca.
     for r in await conn.fetch(
         "SELECT id FROM public.listing WHERE agent_id = $1 AND destacado AND destacado_tipo = 'gratis' "
-        "AND destacado_nivel = $2 AND destacado_zona_codigo = $3 AND id <> $4",
-        agent_id, nivel, zona, listing_id,
+        "AND destacado_nivel = $2 AND destacado_zona_codigo = $3 AND id <> $4 AND operacion::text = $5",
+        agent_id, nivel, zona, listing_id, operacion,
     ):
         await quitar(conn, r["id"])
     await _set_destacado(conn, listing_id, nivel, zona, "gratis", None, None)
-    return {"accion": "destacado", "tipo": "gratis", "nivel": nivel, "zona_codigo": zona}
+    return {"accion": "destacado", "tipo": "gratis", "nivel": nivel, "zona_codigo": zona, "operacion": operacion}
 
 
 async def procesar_pago_featured(pool, agent_id, listing_id, nivel: str,
@@ -214,8 +221,8 @@ async def opciones(conn, agent_id, listing_id) -> dict:
         es_pref = await _es_preferente(conn, agent_id, nivel, zona)
         gratis_usado = await conn.fetchval(
             "SELECT id::text FROM public.listing WHERE agent_id = $1 AND destacado AND destacado_tipo = 'gratis' "
-            "AND destacado_nivel = $2 AND destacado_zona_codigo = $3 LIMIT 1",
-            agent_id, nivel, zona,
+            "AND destacado_nivel = $2 AND destacado_zona_codigo = $3 AND operacion::text = $4 LIMIT 1",
+            agent_id, nivel, zona, lst["operacion"],
         )
         pago_usados = await conn.fetchval(
             "SELECT count(*) FROM public.listing WHERE destacado AND destacado_tipo = 'pago' "
@@ -231,7 +238,7 @@ async def opciones(conn, agent_id, listing_id) -> dict:
             "cupo_pago_restante": max(0, await cupo_pago(conn, nivel) - int(pago_usados or 0)),
             "precio_mensual": await precio(conn, nivel),
         }
-    return {"listing_id": str(listing_id), "actual": actual, "niveles": niveles}
+    return {"listing_id": str(listing_id), "operacion": lst["operacion"], "actual": actual, "niveles": niveles}
 
 
 async def _nombre_zona(conn, nivel: str, zona: str) -> str | None:

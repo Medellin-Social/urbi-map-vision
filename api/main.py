@@ -21,6 +21,7 @@ from api.cache import refresh_listings_cache, run_periodic_cache_refresh
 from api.limiter import limiter
 from api.utils.body_limit import BodySizeLimitMiddleware
 from api.utils.anti_scrape import AntiScrapeMiddleware
+from api.utils.global_limit import GlobalRateLimitMiddleware
 from api.utils.session_cookie import SessionCookieMiddleware
 from api.dependencies import auth_cookie_mode
 from api.routers import admin, admin_agentes, admin_aplicaciones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, moderacion, oportunidades, pasantias, realtor, realtor_preferido, stats, suscripciones, tracking, trm, usuario, visitas, zonas
@@ -207,6 +208,8 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     response.headers.setdefault("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
+    # La API nunca debe aparecer en buscadores (la web sí; se sirve aparte).
+    response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
     return response
 
 app.add_middleware(SessionCookieMiddleware)
@@ -215,6 +218,7 @@ app.add_middleware(BodySizeLimitMiddleware)
 # Added before CORS so CORSMiddleware (added last = outermost) still wraps the
 # 403 → the browser can read a rejection on cross-origin calls.
 app.add_middleware(AntiScrapeMiddleware)
+app.add_middleware(GlobalRateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_build_origins(),

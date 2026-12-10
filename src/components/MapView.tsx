@@ -121,6 +121,8 @@ type Props = {
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const MATCH_NONE: mapboxgl.FilterSpecification = ["==", ["id"], -1];
+// Color del inmueble seleccionado en el mapa: único, ningún otro punto lo usa.
+const SELECTED_COLOR = "#E0218A";
 /** id de una comuna en las fuentes "comunas"/"comunas-labels": cd_comuna (Medellín) o el id del municipio. */
 const comunaFeatureId = (f: GeoJSON.Feature): number => (f.properties?.cd_comuna as number | null) ?? (f.id as number);
 // Valle de Aburrá completo (Barbosa → Caldas). Usado con fitBounds en vez de
@@ -1152,6 +1154,30 @@ export function MapView({
         },
       });
 
+      // Inmueble seleccionado: color propio (magenta, no lo usa ningún otro punto)
+      // con un halo que late, encima de todo. El filtro lo fija el efecto de highlight.
+      map.addLayer({
+        id: "listings-mls-selected-halo",
+        type: "circle",
+        source: "listings-mls",
+        filter: highlightedIdRef.current != null ? ["==", ["id"], highlightedIdRef.current] : MATCH_NONE,
+        layout: { visibility: "none" },
+        paint: { "circle-radius": 14, "circle-color": SELECTED_COLOR, "circle-opacity": 0.35, "circle-stroke-width": 0 },
+      });
+      map.addLayer({
+        id: "listings-mls-selected",
+        type: "circle",
+        source: "listings-mls",
+        filter: highlightedIdRef.current != null ? ["==", ["id"], highlightedIdRef.current] : MATCH_NONE,
+        layout: { visibility: "none" },
+        paint: {
+          "circle-radius": 11,
+          "circle-color": SELECTED_COLOR,
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+
       // Click en burbuja de cluster → siempre acercar zoom hacia ese punto (funciona
       // igual en desktop y móvil, donde el tap se traduce a "click"). El drill-down a
       // comuna/municipio queda a cargo del click directo sobre "comunas-fill" (abajo),
@@ -1239,6 +1265,11 @@ export function MapView({
         const t = (ts % PULSE_MS) / PULSE_MS;            // 0 → 1
         map.setPaintProperty("listings-mls-pulse", "circle-radius", 10 + 22 * t);
         map.setPaintProperty("listings-mls-pulse", "circle-opacity", 0.45 * (1 - t));
+        if (highlightedIdRef.current != null && map.getLayer("listings-mls-selected-halo")) {
+          // El seleccionado late más grande y más fuerte que los destacados.
+          map.setPaintProperty("listings-mls-selected-halo", "circle-radius", 12 + 30 * t);
+          map.setPaintProperty("listings-mls-selected-halo", "circle-opacity", 0.6 * (1 - t));
+        }
       };
       pulseRafRef.current = requestAnimationFrame(animatePulse);
     });
@@ -1338,7 +1369,7 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
-    const mlsLayers = ["listings-mls-clusters", "listings-mls-cluster-count", "listings-mls-pulse", "listings-mls-unclustered"] as const;
+    const mlsLayers = ["listings-mls-clusters", "listings-mls-cluster-count", "listings-mls-pulse", "listings-mls-unclustered", "listings-mls-selected-halo", "listings-mls-selected"] as const;
 
     if (mapView === "listings") {
       // Polygons stay as context — the polygon-tier effect (FIX 1c) toggles
@@ -1600,6 +1631,10 @@ export function MapView({
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded() || !map.getSource("listings-mls")) return;
     map.removeFeatureState({ source: "listings-mls" });
+    const filtro: mapboxgl.FilterSpecification = highlightedListingId != null ? ["==", ["id"], highlightedListingId] : MATCH_NONE;
+    for (const id of ["listings-mls-selected-halo", "listings-mls-selected"]) {
+      if (map.getLayer(id)) map.setFilter(id, filtro);
+    }
     if (highlightedListingId != null) {
       map.setFeatureState(
         { source: "listings-mls", id: highlightedListingId },

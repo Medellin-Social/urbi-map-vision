@@ -32,6 +32,8 @@ type MiPropiedad = {
   municipio: string | null;
   fotos: string[];
   verificacion_label: string;
+  // El realtor que lleva el inmueble (null si aún no hay).
+  realtor: { id: string; slug: string | null; nombre: string; foto_url: string | null; telefono: string | null } | null;
   motivo_rechazo?: string | null;
   motivo_cierre?: string | null;
   acciones?: string[];
@@ -162,10 +164,10 @@ function MisPropiedades() {
                       )}
                       <span
                         className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                        style={p.verificado ? { background: "#E7F4EC", color: K.tealDeep } : { background: "#FDF3E7", color: "#9A6A1F" }}
+                        style={p.verificado || p.estado === "publicado" ? { background: "#E7F4EC", color: K.tealDeep } : { background: "#FDF3E7", color: "#9A6A1F" }}
                       >
-                        {p.verificado ? <ShieldCheck className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
-                        {p.verificado ? "Verificada" : p.verificacion_label}
+                        {p.verificado || p.estado === "publicado" ? <ShieldCheck className="h-3 w-3" /> : <Clock className="h-3 w-3" />}
+                        {p.verificado && !p.realtor ? "Verificada" : p.verificacion_label}
                       </span>
                     </div>
                     <div className="mt-1.5 text-lg font-bold leading-tight" style={{ color: K.ink }}>
@@ -191,6 +193,26 @@ function MisPropiedades() {
                     )}
                   </div>
                 </div>
+                {p.realtor && (
+                  <Link
+                    to="/agentes/$id"
+                    params={{ id: p.realtor.slug || p.realtor.id }}
+                    className="flex min-h-[52px] items-center gap-3 border-t px-3 py-2.5 transition hover:bg-[#F3FAF6]"
+                    style={{ borderColor: K.line }}
+                    data-testid="mi-realtor"
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-bold" style={{ background: "#E7F4EC", color: K.tealDeep }}>
+                      {p.realtor.foto_url
+                        ? <img src={p.realtor.foto_url} alt="" className="h-full w-full object-cover" />
+                        : p.realtor.nombre.charAt(0).toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[11px]" style={{ color: K.muted }}>Tu realtor</span>
+                      <span className="block truncate text-sm font-semibold" style={{ color: K.ink }}>{p.realtor.nombre}</span>
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold" style={{ color: K.teal }}>Ver perfil →</span>
+                  </Link>
+                )}
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t px-3 py-2.5" style={{ borderColor: K.line, background: "#FBF9F5" }}>
                   <Metric icon={<Eye className="h-4 w-4" />} value={p.vistas_30d} label={`vistas 30d · ${p.vistas_total} total`} />
                   <Metric icon={<Heart className="h-4 w-4" />} value={p.favoritos} label="guardados" />

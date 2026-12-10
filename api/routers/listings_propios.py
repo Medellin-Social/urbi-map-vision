@@ -4,8 +4,9 @@ Agentes verificados → 'publicado' + verificado=true (salen al mapa de inmediat
 Propietarios (no agentes) → 'en_revision' (requieren aprobación admin antes de
 aparecer en el mapa). Las declaraciones legales van en listing.declaraciones.
 """
-from __future__ import annotations
-
+# Sin `from __future__ import annotations`: con @limiter.limit (slowapi envuelve la
+# función) FastAPI resolvía los tipos-string en el módulo de slowapi y
+# `Optional[List[UploadFile]]` quedaba sin definir → POST / respondía 500.
 import json
 import logging
 import os
@@ -16,18 +17,19 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, Request
 from api.limiter import limiter
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from api.cache import insert_listing_into_cache, remove_listing_from_cache
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.schemas.intake_cuestionario import DECLARACIONES_KEYS, cuestionario_para
-from api.services.asignador_service import asignar_intake
+from api.services import pool_abierto
 from api.services.due_diligence_service import generar_checklist
 from api.services.intake_service import _aplica, get_or_create_owner
 from api.services.reclamo_service import normalizar_telefono
 from api.services.listing_service import TRANSICIONES_VALIDAS, datos_minimos_completos
 from api.services.sponsorship_service import zona_cubierta
+from api.services.zona_service import resolver_zona
 from api.utils import ghl_client
 from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
 from api.utils.storage import read_upload_bounded, upload_file
@@ -174,7 +176,7 @@ async def my_tipo(current_user: dict = Depends(get_current_user)):
     return {
         "es_agente": await _es_agente_activo(pool, current_user["id"]),
         "agente_id": agente_id,
-        "nombre": f"{current_user.get('nombre', '')} {current_user.get('apellido', '')}".strip(),
+        "nombre": f"{current_user.get('nombre') or ''} {current_user.get('apellido') or ''}".strip(),
         "email": current_user.get("email", ""),
     }
 
@@ -303,6 +305,10 @@ async def crear_listing(
     # y el listing muestra su contacto. Solo aplica a no-agentes (un agente que publica
     # ES el agente del inmueble). Se persiste en listing.directo_dueno.
     directo_dueno:     Optional[bool]  = Form(False),
+    # Pidió realtor: cómo se entra a verlo (JSON, ver pool_abierto.Acceso) y autorización
+    # para que los realtors de la zona vean su contacto y lo llamen.
+    acceso:            Optional[str]   = Form(None),
+    acepta_realtores:  Optional[bool]  = Form(None),
     # Files
     fotos: Optional[List[UploadFile]]  = File(None),
     current_user: dict = Depends(get_current_user),
@@ -379,6 +385,17 @@ async def crear_listing(
         if dup:
             raise HTTPException(409, "Ya existe una publicación activa con esa matrícula inmobiliaria")
 
+    # Pidió realtor: cómo se entra a verlo (después de validar datos, ubicación y tope).
+    acceso_obj = None
+    if not es_agente and not directo:
+        try:
+            acceso_obj = pool_abierto.Acceso.model_validate_json(acceso or "{}")
+        except ValidationError as e:
+            msg = e.errors()[0]["msg"].removeprefix("Value error, ")
+            raise HTTPException(400, msg if acceso else "Cuéntanos cómo se entra al inmueble para las visitas")
+        if not acepta_realtores:
+            raise HTTPException(400, "Debes autorizar a los realtors de tu zona a contactarte")
+
     # Barrio/municipio denormalizados desde raw.barrios (listing guarda texto).
     barrio_nom = municipio_nom = None
     if barrio_id is not None:
@@ -431,16 +448,25 @@ async def crear_listing(
     listing_id = str(uuid.uuid4())
     slug = f"{(municipio_nom or 'med')[:6]}-{listing_id[:8]}".lower().replace(" ", "-")
 
-    # Estado inicial. Agente publica directo. Owner: si su zona tiene patrocinador
-    # (barrio o comuna) → 'borrador', lo revisa y publica el realtor de la zona.
-    # Sin patrocinador (zona huérfana) → 'en_revision', cae a la cola admin.
+    # Zona del pool: el barrio elegido o, si no eligió, el del pin.
+    zona_codigo = str(barrio_id) if barrio_id is not None else None
+    if acceso_obj is not None and zona_codigo is None:
+        try:
+            z = await resolver_zona(f"POINT({lon} {lat})", pool)
+            zona_codigo = str(z["barrio_id"]) if z and z["barrio_id"] is not None else None
+        except Exception:
+            logger.warning("crear_listing: no se pudo resolver el barrio del pin", exc_info=True)
+
+    # Estado inicial. Agente publica directo. Owner: si su zona tiene realtors (barrio o
+    # comuna) → 'borrador', lo publica el realtor al que el dueño le dé permiso.
+    # Sin realtors (zona huérfana) → 'en_revision', cae a la cola admin.
     if es_agente:
         estado_inicial = "publicado"
     elif directo:
         # Dueño directo: no entra al pool ni hay realtor que lo revise/publique →
         # se publica de una (teléfono ya verificado) con la nota "directo con el dueño".
         estado_inicial = "publicado"
-    elif barrio_id is not None and await zona_cubierta(pool, barrio_id, solo_asignable=True):
+    elif zona_codigo is not None and await zona_cubierta(pool, zona_codigo, solo_asignable=True):
         estado_inicial = "borrador"
     else:
         estado_inicial = "en_revision"
@@ -514,48 +540,37 @@ async def crear_listing(
                     "VALUES ($1, $2, $3, $4)",
                     listing_id, url, i, i == 0,
                 )
+            if acceso_obj is not None:
+                # Pool abierto, en la MISMA transacción: un inmueble que pidió realtor nunca
+                # queda en borrador sin que nadie lo vea.
+                await pool_abierto.guardar_acceso(conn, listing_id, acceso_obj)
+                await conn.execute(
+                    """
+                    INSERT INTO intake (
+                        id, owner_id, listing_id, estado, abierto, operacion, tipo_inmueble,
+                        geom, municipio, barrio, zona_nivel, zona_codigo,
+                        direccion_aprox, precio_esperado, area_m2, habitaciones,
+                        banos, declaraciones
+                    ) VALUES (
+                        $1, $2, $3, 'en_pool', TRUE, $4, $5,
+                        ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, 'barrio', $10,
+                        $11, $12, $13, $14, $15, $16::jsonb
+                    )
+                    """,
+                    str(uuid.uuid4()), owner_id, listing_id, operacion, tipo_inmueble,
+                    lon, lat, municipio_nom, barrio_nom, zona_codigo,
+                    direccion, precio_cop, area_m2, habitaciones, banos,
+                    json.dumps(declaraciones_obj),
+                )
 
     # "Directo con el dueño": persistir el flag (la columna default es FALSE).
     if directo:
         await pool.execute("UPDATE listing SET directo_dueno = TRUE WHERE id = $1", listing_id)
 
     ghl_client.spawn(ghl_client.sync_listing(listing_id))
-    # Puente al inbox del realtor: la publicación del owner crea un intake y el
-    # asignador lo entrega (zona patrocinada → realtor; sin patrocinador → pool).
-    # Si el dueño eligió "directo" (sin realtor) → NO entra al pool/bridge.
-    if not es_agente and not directo:
-        try:
-            intake_id = str(uuid.uuid4())
-            zona_codigo = str(barrio_id) if barrio_id is not None else None
-            async with pool.acquire() as conn:
-                await conn.execute(
-                    """
-                    INSERT INTO intake (
-                        id, owner_id, listing_id, estado, operacion, tipo_inmueble,
-                        geom, municipio, barrio, zona_nivel, zona_codigo,
-                        direccion_aprox, precio_esperado, area_m2, habitaciones,
-                        banos, declaraciones
-                    ) VALUES (
-                        $1, $2, $3, 'nuevo', $4, $5,
-                        ST_SetSRID(ST_MakePoint($6, $7), 4326), $8, $9, 'barrio', $10,
-                        $11, $12, $13, $14, $15, $16::jsonb
-                    )
-                    """,
-                    intake_id, owner_id, listing_id, operacion, tipo_inmueble,
-                    lon, lat, municipio_nom, barrio_nom, zona_codigo,
-                    direccion, precio_cop, area_m2, habitaciones, banos,
-                    json.dumps(declaraciones_obj),
-                )
-            await asignar_intake(
-                SimpleNamespace(
-                    id=intake_id, estado="nuevo", agent_id=None,
-                    zona_codigo=zona_codigo, geom=f"POINT({lon} {lat})",
-                ),
-                pool,
-            )
-        except Exception:
-            # El listing ya está publicado; la asignación no puede tumbar el flujo.
-            logger.exception("crear_listing: intake/asignación falló para listing %s", listing_id)
+    # Pide realtor → avisa a TODOS los realtors de la zona (el inmueble ya está en su pool).
+    if acceso_obj is not None:
+        ghl_client.spawn(pool_abierto.avisar_zona(pool, listing_id, zona_codigo))
     elif nuevo_agent_id is not None:
         # Agente auto-publica: NO va al pool (es suyo), pero igual necesita un
         # intake 'aceptado' a su nombre para colgar el checklist DD y poder GANAR
@@ -619,7 +634,7 @@ async def crear_listing(
                        + ("" if es_agente else " Aparece como “Directo con el dueño”."),
         }
     _MSG = {
-        "borrador": "Tu propiedad la revisa el realtor de tu zona; aparece en el mapa cuando él confirme los datos.",
+        "borrador": "Tu propiedad ya les llegó a los realtors de tu zona. Te van a llamar: sale en el mapa cuando elijas a uno.",
         "en_revision": "Tu propiedad está en revisión. La publicaremos en el mapa una vez verificada.",
     }
     return {
@@ -629,6 +644,17 @@ async def crear_listing(
         "es_agente": False,
         "mensaje": _MSG.get(estado_inicial, _MSG["en_revision"]),
     }
+
+
+def _label_pool_abierto(d: dict) -> str:
+    """En qué va un inmueble que pidió realtor, en palabras del propietario."""
+    if d["realtor_nombre"]:
+        # Quién es el realtor se ve en su propia fila (con enlace al perfil).
+        return "En el mapa" if d.get("estado") == "publicado" else "Tu realtor lo está preparando"
+    n = int(d["realtors_interesados"] or 0)
+    if n:
+        return f"{'1 realtor interesado' if n == 1 else f'{n} realtors interesados'} · dale permiso a uno"
+    return "Esperando que te llame un realtor de tu zona"
 
 
 # ── GET /mis-listings ──────────────────────────────────────────────────────────
@@ -658,6 +684,14 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
                ) AS fotos,
                (SELECT i.estado::text FROM intake i WHERE i.listing_id = l.id
                 ORDER BY i.created_at DESC LIMIT 1) AS verificacion_estado,
+               EXISTS (SELECT 1 FROM intake i WHERE i.listing_id = l.id AND i.abierto) AS pool_abierto,
+               (SELECT COUNT(*) FROM listing_representante_abierto r
+                 WHERE r.listing_id = l.id AND r.estado = 'contactando') AS realtors_interesados,
+               (SELECT a.nombre FROM agent a WHERE a.id = l.agent_id) AS realtor_nombre,
+               -- El realtor que lleva el inmueble: el dueño lo ve y abre su perfil.
+               (SELECT json_build_object('id', a.id::text, 'slug', a.slug, 'nombre', a.nombre,
+                                         'foto_url', a.foto_url, 'telefono', a.telefono)::text
+                  FROM agent a WHERE a.id = l.agent_id) AS realtor,
                (SELECT m.motivo FROM listing_moderacion m WHERE m.listing_id = l.id
                   AND m.accion = 'rechazado' ORDER BY m.created_at DESC LIMIT 1) AS motivo_rechazo,
                l.motivo_cierre,
@@ -695,6 +729,7 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
     out = []
     for r in rows:
         d = dict(r)
+        d["realtor"] = json.loads(d["realtor"]) if d.get("realtor") else None
         est = d.get("estado")
         if est == "cerrado":
             d["verificacion_label"] = "Publicación cerrada"
@@ -704,7 +739,8 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
             d["verificacion_label"] = "Pausada"
         else:
             d["verificacion_label"] = (
-                "Verificada" if d.get("verificado")
+                _label_pool_abierto(d) if d.get("pool_abierto")
+                else "Verificada" if d.get("verificado")
                 else _SLA_LABEL.get(d.get("verificacion_estado") or "", "En proceso de verificación (máx. 72 h)")
             )
         # Acciones que el dueño puede ejecutar según el estado (la UI las muestra).
@@ -756,7 +792,7 @@ async def actualizar_listing(
     pool = get_pool()
     await _owner_de_listing(pool, listing_id, current_user["id"])
     actual = await pool.fetchrow(
-        "SELECT estado::text AS estado, verificado FROM listing WHERE id = $1", listing_id,
+        "SELECT estado::text AS estado, verificado, agent_id FROM listing WHERE id = $1", listing_id,
     )
 
     if precio_cop is not None and not (PRECIO_MIN_COP <= precio_cop <= PRECIO_MAX_COP):
@@ -780,11 +816,12 @@ async def actualizar_listing(
         updates.append("verificado = FALSE")
     elif estado is not None:
         # Solo publicado<->pausado; nunca desde en_revision/rechazado/cerrado/borrador.
-        # Reanudar exige listing ya verificado (el dueño no se auto-aprueba).
-        if estado not in TRANSICIONES_VALIDAS.get(actual["estado"], frozenset()) or (
-            estado == "publicado" and not actual["verificado"]
-        ):
+        # Reanudar exige listing aprobado: verificado por el equipo, o con el realtor
+        # que el propietario eligió en el pool (el dueño no se auto-aprueba).
+        if estado not in TRANSICIONES_VALIDAS.get(actual["estado"], frozenset()):
             raise HTTPException(409, f"Transición no permitida: {actual['estado']} → {estado}")
+        if estado == "publicado" and not (actual["verificado"] or actual.get("agent_id")):
+            raise HTTPException(409, "Tu inmueble se publica cuando elijas a un realtor o el equipo lo apruebe")
         updates.append(f"estado = ${idx}::listing_estado"); params.append(estado); idx += 1
 
     if not updates:
@@ -870,13 +907,14 @@ async def _notify_admin_new_listing(
 # ── GET /agentes-para-contactar ────────────────────────────────────────────────
 
 @router.get("/agentes-para-contactar")
-async def agentes_para_contactar():
-    """Public list of verified active agents."""
+async def agentes_para_contactar(current_user: dict = Depends(get_current_user)):
+    """Verified active agents, for logged-in users. No email/telefono: the UI only
+    uses WhatsApp and the contact request goes through POST /solicitudes."""
     pool = get_pool()
     rows = await pool.fetch(
         """
         SELECT id, nombre_completo, foto_perfil, whatsapp,
-               zonas_opera, email, telefono
+               zonas_opera
         FROM public.agentes
         WHERE estado = 'aprobado'
         ORDER BY nombre_completo
