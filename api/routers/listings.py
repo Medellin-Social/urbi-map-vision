@@ -2864,12 +2864,35 @@ FROM visita_solicitud v
 LEFT JOIN staging.stg_listings_unificado s ON s.url = v.listing_url
 LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = s.barrio_id
 WHERE v.fecha_visita IS NOT NULL AND v.estado IN ('pendiente', 'confirmada')
-  AND EXISTS (
+  AND (v.agent_id = $1 OR EXISTS (
     SELECT 1 FROM sponsorship sp
     JOIN agency_member am ON am.agency_id = sp.agency_id AND am.agent_id = $1
     WHERE sp.estado = 'activa' AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
       AND ((sp.zona_nivel = 'barrio' AND sp.zona_codigo = s.barrio_id::text)
-        OR (sp.zona_nivel = 'comuna' AND sp.zona_codigo = bc.cd_comuna::text)))
+        OR (sp.zona_nivel = 'comuna' AND sp.zona_codigo = bc.cd_comuna::text))))
+"""
+
+# El agente que la ficha muestra (Realtor Preferido rotado o patrocinador) es el dueño de
+# la agenda: solo se acepta si realmente cubre la zona del inmueble (no se confía en el cliente).
+_AGENTE_ZONA_VALIDO_SQL = """
+WITH lz AS (
+    SELECT l.barrio_id, bc.cd_comuna
+    FROM staging.stg_listings_unificado l
+    LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
+    WHERE ('x'||substr(md5(l.url),1,8))::bit(32)::int = $1 LIMIT 1
+)
+SELECT a.id FROM agent a, lz
+WHERE a.id = $2::uuid AND a.estado::text = 'activo' AND (
+    EXISTS (SELECT 1 FROM realtor_preferido_slot s
+            WHERE s.agent_id = a.id AND s.estado = 'activo'
+              AND (s.fecha_fin IS NULL OR s.fecha_fin >= CURRENT_DATE)
+              AND ((s.zona_nivel = 'barrio' AND s.zona_codigo = lz.barrio_id::text)
+                OR (s.zona_nivel = 'comuna' AND s.zona_codigo = lz.cd_comuna::text)))
+    OR EXISTS (SELECT 1 FROM sponsorship sp JOIN agency_member am ON am.agency_id = sp.agency_id
+               WHERE am.agent_id = a.id AND sp.estado = 'activa'
+                 AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
+                 AND ((sp.zona_nivel = 'barrio' AND sp.zona_codigo = lz.barrio_id::text)
+                   OR (sp.zona_nivel = 'comuna' AND sp.zona_codigo = lz.cd_comuna::text))))
 """
 
 _BOGOTA = timezone(timedelta(hours=-5))  # Colombia, sin DST
@@ -2883,11 +2906,15 @@ def _fmt_hora(h: int, m: int) -> str:
 
 @router.get("/{listing_id}/slots")
 @limiter.limit("60/minute")
-async def get_slots(request: Request, listing_id: int):
+async def get_slots(request: Request, listing_id: int, agent_id: Optional[uuid.UUID] = None):
     """Slots de visita para el agente de zona del listing: su horario semanal menos
     los ya reservados. Sin agente/sin horario → slots vacío (el front usa fallback)."""
     pool = get_pool()
-    agent_id = await pool.fetchval(_LISTING_AGENT_ID_SQL, listing_id)
+    # Con ?agent_id= (el realtor que muestra la ficha) se usa SU horario, si cubre la zona.
+    if agent_id is not None:
+        agent_id = await pool.fetchval(_AGENTE_ZONA_VALIDO_SQL, listing_id, str(agent_id))
+    if not agent_id:
+        agent_id = await pool.fetchval(_LISTING_AGENT_ID_SQL, listing_id)
     if not agent_id:
         return {"has_agent": False, "configured": False, "slots": {}}
     franjas = await pool.fetch(

@@ -4,7 +4,7 @@ import json
 import logging
 import os
 import smtplib
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Literal, Optional
 
@@ -18,6 +18,44 @@ from api.utils import ghl_client
 
 router = APIRouter()
 log = logging.getLogger(__name__)
+
+_BOGOTA = timezone(timedelta(hours=-5))  # Colombia, sin DST
+_SLOT_MIN = 30  # granularidad de los slots de visita (ver listings.get_slots)
+
+
+def _en_franja(franjas, fecha: datetime) -> bool:
+    """¿`fecha` cae dentro de alguna franja semanal (dia_semana, hora_inicio, hora_fin)
+    del agente? Hora local de Bogotá; el slot debe empezar en la grilla de 30 min desde
+    el inicio de la franja. Sin franjas configuradas no se restringe (el caller no llama)."""
+    b = fecha.astimezone(_BOGOTA)
+    t = (b.hour, b.minute)
+    for f in franjas:
+        if f["dia_semana"] != b.weekday():
+            continue
+        ini, fin = (f["hora_inicio"].hour, f["hora_inicio"].minute), (f["hora_fin"].hour, f["hora_fin"].minute)
+        if ini <= t < fin and ((t[0] * 60 + t[1]) - (ini[0] * 60 + ini[1])) % _SLOT_MIN == 0:
+            return True
+    return False
+
+
+async def _validar_horario_agente(conn, agent_id, fecha: datetime) -> None:
+    """Re-valida en el servidor lo que el modal ya filtra (el cliente no es de fiar y dos
+    compradores pueden abrir el mismo horario a la vez). Debe llamarse DENTRO de una
+    transacción: el advisory lock serializa las reservas del mismo agente hasta el commit.
+    409 si el horario está fuera de su disponibilidad o ya lo tiene otra visita."""
+    await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"visita-agente-{agent_id}")
+    franjas = await conn.fetch(
+        "SELECT dia_semana, hora_inicio, hora_fin FROM agent_disponibilidad WHERE agent_id = $1", agent_id)
+    if franjas and not _en_franja(franjas, fecha):
+        raise HTTPException(status_code=409, detail="Ese horario no está disponible. Elige otro.")
+    choque = await conn.fetchval(
+        "SELECT 1 FROM visita_solicitud WHERE agent_id = $1 AND fecha_visita IS NOT NULL "
+        "AND estado IN ('pendiente', 'confirmada') "
+        "AND fecha_visita > $2::timestamptz - make_interval(mins => $3) "
+        "AND fecha_visita < $2::timestamptz + make_interval(mins => $3) LIMIT 1",
+        agent_id, fecha, _SLOT_MIN)
+    if choque:
+        raise HTTPException(status_code=409, detail="Ese horario ya fue reservado. Elige otro.")
 
 # Buzón interno para visitas de inmuebles SIN agente patrocinador de la zona.
 RENTAL_INQUIRIES_TO = os.getenv("RENTAL_INQUIRIES_TO", "rentalinquiries@medellinsocial.com")
@@ -196,26 +234,29 @@ async def crear_visita(
                 "AND s.estado = 'activo' AND (s.fecha_fin IS NULL OR s.fecha_fin >= CURRENT_DATE))",
                 req.agent_id,
             )
-        row = await conn.fetchrow(
-            """
-            INSERT INTO visita_solicitud
-                (listing_url, usuario_id, nombre, telefono, fecha_visita, mensaje, agent_id,
-                 intencion, presupuesto, plazo, credito)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-            RETURNING id
-            """,
-            req.listing_url,
-            user["id"] if user else None,
-            req.nombre or (user or {}).get("nombre"),
-            req.telefono,
-            fecha,
-            req.mensaje,
-            agent_id,
-            req.intencion,
-            req.presupuesto,
-            req.plazo,
-            req.credito,
-        )
+        async with conn.transaction():
+            if agent_id is not None and fecha is not None:
+                await _validar_horario_agente(conn, agent_id, fecha)
+            row = await conn.fetchrow(
+                """
+                INSERT INTO visita_solicitud
+                    (listing_url, usuario_id, nombre, telefono, fecha_visita, mensaje, agent_id,
+                     intencion, presupuesto, plazo, credito)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                RETURNING id
+                """,
+                req.listing_url,
+                user["id"] if user else None,
+                req.nombre or (user or {}).get("nombre"),
+                req.telefono,
+                fecha,
+                req.mensaje,
+                agent_id,
+                req.intencion,
+                req.presupuesto,
+                req.plazo,
+                req.credito,
+            )
         # Lead (capa 4 del funnel): la visita agendada es la señal de lead más
         # fuerte. event_type='visit_request' (no termina en _click/_save → no se
         # confunde con Intención). Ver docs/FUNNEL_B2B.md.
