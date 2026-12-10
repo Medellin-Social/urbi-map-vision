@@ -1646,8 +1646,8 @@ async def inteligencia(
 # ── Disponibilidad semanal del agente (para slots de visita, sin Google) ──────
 class Franja(BaseModel):
     dia_semana: int = Field(ge=0, le=6)   # 0=lunes .. 6=domingo
-    hora_inicio: str = Field(pattern=r"^\d{2}:\d{2}$")
-    hora_fin: str = Field(pattern=r"^\d{2}:\d{2}$")
+    hora_inicio: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    hora_fin: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 @router.get("/disponibilidad")
