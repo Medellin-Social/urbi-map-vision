@@ -14,12 +14,12 @@ async def test_zona_pagada_gana_al_slot_gratis(monkeypatch):
     async def fake_owner(agency_id, pool):
         return "owner-pago"
 
-    async def fake_slot(conn, nivel, codigo):  # el slot gratis de la casa NO debe consultarse primero
+    async def fake_slot(conn, barrio_id):  # el slot gratis de la casa NO debe consultarse primero
         raise AssertionError("el slot se consultó antes que el patrocinio")
 
     monkeypatch.setattr(asig, "patrocinadores_vigentes", fake_pat)
     monkeypatch.setattr(asig, "_owner_activo_de_agency", fake_owner)
-    monkeypatch.setattr(rps, "siguiente_realtor", fake_slot)
+    monkeypatch.setattr(asig, "siguiente_preferido", fake_slot)
     res = await asig.asignar_intake(_intake(), FakePool(FakeConn()))
     assert res["agent_id"] == "owner-pago" and res.get("via") != "realtor_preferido"
 
@@ -29,11 +29,11 @@ async def test_sin_patrocinio_cae_al_slot(monkeypatch):
     async def fake_pat(nivel, codigo, pool, hoy=None):
         return []
 
-    async def fake_slot(conn, nivel, codigo):
-        return {"id": "agent-slot"}
+    async def fake_slot(conn, barrio_id):
+        return ({"id": "agent-slot"}, "barrio")
 
     monkeypatch.setattr(asig, "patrocinadores_vigentes", fake_pat)
-    monkeypatch.setattr(rps, "siguiente_realtor", fake_slot)
+    monkeypatch.setattr(asig, "siguiente_preferido", fake_slot)
     res = await asig.asignar_intake(_intake(), FakePool(FakeConn()))
     assert res["agent_id"] == "agent-slot" and res["via"] == "realtor_preferido"
 
