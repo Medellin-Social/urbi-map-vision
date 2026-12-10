@@ -19,6 +19,7 @@ from api.services.asignador_service import asignar_intake
 from api.services.intake_service import get_or_create_owner
 from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
+from api.utils.plano import sin_plano_oculto
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
 
@@ -2401,6 +2402,7 @@ async def get_listing_by_id(
         except Exception:
             logger.warning("get_listing_by_id: excepción suprimida (best-effort)", exc_info=True)
             row_d["caracteristicas"] = None
+    row_d["caracteristicas"] = sin_plano_oculto(row_d.get("caracteristicas"))
     historia = await pool.fetch(_PRECIO_HISTORIA_SQL, row_d.get("url") or "")  # before url is nulled for 'propio'
     _finalize_row(row_d, await get_usd_rate())
     row_d["precio_historia"] = [dict(h) for h in historia] if historia else []

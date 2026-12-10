@@ -14,8 +14,8 @@ export const Route = createFileRoute("/dev/floorplan")({ component: DevFloorplan
 // Pop-up REAL del mapa con un listing de mentira: el detalle se siembra en el caché de
 // react-query (misma key que usa el pop-up) → no pega a la API.
 const PREVIEW_ID = -999001;
-function PopupPreview({ plan, area, beds, baths, tipo, onClose }: {
-  plan: FloorPlan; area: number; beds: number; baths: number; tipo: string; onClose: () => void;
+function PopupPreview({ plan, foto, area, beds, baths, tipo, onClose }: {
+  plan: FloorPlan; foto?: string; area: number; beds: number; baths: number; tipo: string; onClose: () => void;
 }) {
   const qc = useQueryClient();
   const listing = {
@@ -24,7 +24,7 @@ function PopupPreview({ plan, area, beds, baths, tipo, onClose }: {
   } as unknown as ApiListing;
   useState(() => qc.setQueryData(["listing-drawer", PREVIEW_ID], {   // una vez, antes de montar el pop-up
     ...listing, barrio_display: "Perpetuo Socorro", municipio_display: "Medellín", fotos: [],
-    caracteristicas: { floorplan: { ...plan, auto: true } },
+    caracteristicas: { floorplan: { ...plan, auto: true }, plano_url: foto, mostrar_plano: true },
   }));
   return <ListingPopup listing={listing} onClose={onClose} onViewMore={onClose} />;
 }
@@ -46,7 +46,7 @@ function DevFloorplan() {
   const [niveles, setNiveles] = useState(2);
   const [plan, setPlan] = useState<FloorPlan>(() => seedFromListing(155, 3, 4, { tipo: "casa", niveles: 2 }));
   const [edit, setEdit] = useState(false);
-  const [popup, setPopup] = useState(false);
+  const [popup, setPopup] = useState<"dibujo" | "foto" | null>(null);
 
   if (!import.meta.env.DEV) return <div className="p-8 text-sm">Solo disponible en desarrollo.</div>;
 
@@ -79,7 +79,8 @@ function DevFloorplan() {
         <label className="text-xs font-medium text-muted-foreground">Niveles<br /><input type="number" min={1} max={3} value={niveles} onChange={(e) => setNiveles(+e.target.value)} className={inp} /></label>
         <button onClick={() => gen()} className={`${btn} bg-slate-600`}>Generar plano</button>
         <button onClick={() => setEdit(true)} className={`${btn} bg-emerald-600`}>Editar planta</button>
-        <button onClick={() => setPopup(true)} className={`${btn} bg-amber-600`} data-testid="ver-popup">Ver pop-up del mapa</button>
+        <button onClick={() => setPopup("dibujo")} className={`${btn} bg-amber-600`} data-testid="ver-popup">Ver pop-up del mapa</button>
+        <button onClick={() => setPopup("foto")} className={`${btn} bg-amber-600`} data-testid="ver-popup-foto">Pop-up con foto</button>
       </div>
 
       <div className="space-y-6">
@@ -94,7 +95,7 @@ function DevFloorplan() {
       </div>
 
       {edit && <FloorplanEditorModal initial={plan} area={area} onSave={setPlan} onClose={() => setEdit(false)} />}
-      {popup && <PopupPreview plan={plan} area={area} beds={beds} baths={baths} tipo={tipo} onClose={() => setPopup(false)} />}
+      {popup && <PopupPreview plan={plan} foto={popup === "foto" ? "https://placehold.co/900x700/png?text=Plano" : undefined} area={area} beds={beds} baths={baths} tipo={tipo} onClose={() => setPopup(null)} />}
     </div>
   );
 }

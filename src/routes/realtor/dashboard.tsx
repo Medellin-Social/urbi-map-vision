@@ -16,7 +16,7 @@ import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
 import { FloorplanSvg } from "@/components/FloorplanSvg";
 import { FloorplanEditorModal } from "@/components/FloorplanEditor";
-import { seedFromListing, readFloorPlan, confirmPlan, type FloorPlan } from "@/lib/floorplan";
+import { seedFromListing, readFloorPlan, readPlanoFoto, planoPublico, confirmPlan, type FloorPlan } from "@/lib/floorplan";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
 import { PieChart, Pie, Cell } from "recharts";
@@ -1252,6 +1252,33 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
   // Planta editable (caracteristicas.floorplan)
   const [plano, setPlano] = useState<FloorPlan | null>(() => readFloorPlan(listing.caracteristicas));
   const [editarPlano, setEditarPlano] = useState(false);
+  // Foto del plano (caracteristicas.plano_url): si existe, manda sobre el dibujo.
+  const [planoUrl, setPlanoUrl] = useState<string | null>(() => readPlanoFoto(listing.caracteristicas));
+  const [planoFile, setPlanoFile] = useState<File | null>(null);
+  const [planoPreview, setPlanoPreview] = useState<string | null>(null);
+  const planoInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!planoFile) { setPlanoPreview(null); return; }
+    const u = URL.createObjectURL(planoFile);
+    setPlanoPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [planoFile]);
+  const hayFotoPlano = !!(planoFile || planoUrl);
+  // Casilla "Mostrar": el público solo ve el plano si el realtor lo aprueba.
+  const [mostrarPlano, setMostrarPlano] = useState(() => planoPublico(listing.caracteristicas) != null);
+  const elegirFotoPlano = (f: File | undefined) => {
+    if (!f) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) { setErr("El plano debe ser una imagen JPG, PNG o WEBP."); return; }
+    if (f.size > 10 * 1024 * 1024) { setErr("La foto del plano pesa más de 10 MB."); return; }
+    setErr(null);
+    setPlanoFile(f);
+  };
+  const quitarFotoPlano = () => {
+    setPlanoFile(null);
+    setPlanoUrl(null);
+    // Vuelve a verse el dibujo: si no hay o es el estimado, el realtor aún no lo ha aprobado.
+    if (!plano || plano.auto) setMostrarPlano(false);
+  };
   const [err, setErr] = useState<string | null>(null);
   const [fieldErrs, setFieldErrs] = useState<Record<string, string>>({});
 
@@ -1323,9 +1350,14 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     richStr(estado, "estado");
     richStr(orient, "orientacion");
     richStr(vista, "vista");
-    // Planta: guarda solo si cambió (o se removió) vs lo que ya tenía.
-    const origFp = (origC as { floorplan?: unknown }).floorplan ?? null;
-    if (JSON.stringify(plano) !== JSON.stringify(origFp)) caracs.floorplan = plano;
+    // Plano: guarda solo lo que cambió. Marcar "Mostrar" sobre el dibujo estimado = aprobarlo.
+    const planoFinal = plano && mostrarPlano && !hayFotoPlano ? confirmPlan(plano) : plano;
+    const cambioDibujo = JSON.stringify(planoFinal) !== JSON.stringify(readFloorPlan(origC));
+    const quitoFoto = !hayFotoPlano && readPlanoFoto(origC) != null;
+    if (cambioDibujo) caracs.floorplan = planoFinal;
+    if (quitoFoto) caracs.plano_url = null;
+    if (cambioDibujo || quitoFoto || planoFile || mostrarPlano !== (planoPublico(origC) != null))
+      caracs.mostrar_plano = mostrarPlano && (hayFotoPlano || !!plano);
     if (Object.keys(caracs).length) campos.caracteristicas = caracs;
 
     if (Object.keys(campos).length === 0 && fotos.length === 0) {
@@ -1343,7 +1375,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     setFieldErrs({});
     setErr(null);
     try {
-      await editar.mutateAsync({ listingId: listing.id, campos, fotos });
+      await editar.mutateAsync({ listingId: listing.id, campos, fotos, planoFoto: planoFile });
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo guardar");
@@ -1420,42 +1452,64 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
             <ChipField label="Vista" icon={Eye} value={vista} onChange={setVista} options={EDITOR_VISTA_OPTS} />
           </EdSection>
 
-          <EdSection icon={Maximize2} title="Planta" hint="Plano esquemático editable — se publica en el aviso" grid={false}>
-            {plano ? (
+          <EdSection icon={Maximize2} title="Plano" hint="Créalo aquí o sube una foto si ya lo tienes" grid={false}>
+            <input
+              ref={planoInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
+              aria-label="Foto del plano" data-testid="plano-foto-input"
+              onChange={(e) => { elegirFotoPlano(e.target.files?.[0]); e.target.value = ""; }}
+            />
+            {hayFotoPlano || plano ? (
               <div className="space-y-3">
-                <div className={`mx-auto rounded-xl border p-2 ${plano.levels.length > 1 ? "max-w-2xl" : "max-w-md"}`} style={{ borderColor: C.line, background: "#FFFFFF" }}>
-                  <FloorplanSvg plan={plano} />
+                <div className={`mx-auto rounded-xl border p-2 ${!hayFotoPlano && plano && plano.levels.length > 1 ? "max-w-2xl" : "max-w-md"}`} style={{ borderColor: C.line, background: "#FFFFFF" }}>
+                  {hayFotoPlano
+                    ? <img src={planoPreview ?? planoUrl ?? undefined} alt="Plano de la propiedad" className="mx-auto block max-h-[420px] max-w-full object-contain" />
+                    : plano && <FloorplanSvg plan={plano} />}
                 </div>
-                {plano.auto && (
+                {!hayFotoPlano && plano?.auto && (
                   <p className="mx-auto max-w-md rounded-lg px-3 py-2 text-center text-xs" style={{ background: "#FFF6E0", color: "#7A5A00" }}>
-                    Lo armamos automáticamente con los datos del aviso y se ve como <b>"distribución estimada"</b>. Revísalo: si está bien, confírmalo; si no, ajústalo.
+                    Lo armamos automáticamente con los datos del aviso. Si te gusta, marca la casilla; si no, ajústalo o sube el tuyo.
                   </p>
                 )}
+                <label className="mx-auto flex min-h-[44px] max-w-md cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2.5" style={{ borderColor: mostrarPlano ? C.brand : C.line, background: C.card }}>
+                  <input type="checkbox" checked={mostrarPlano} onChange={(e) => setMostrarPlano(e.target.checked)} className="h-5 w-5 shrink-0 accent-[#0F8A4F]" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold" style={{ color: C.ink }}>Mostrar este plano</span>
+                    <span className="block text-xs" style={{ color: C.muted }}>{mostrarPlano ? "Se verá en el mapa y en el aviso." : "Ahora solo lo ves tú."}</span>
+                  </span>
+                </label>
                 <div className="flex flex-wrap justify-center gap-2">
-                  {plano.auto && (
-                    <button type="button" onClick={() => setPlano(confirmPlan(plano))} className="inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold text-white" style={{ background: C.brand }}>Está bien así</button>
+                  {hayFotoPlano ? (
+                    <>
+                      <button type="button" onClick={() => planoInputRef.current?.click()} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Cambiar foto</button>
+                      <button type="button" onClick={quitarFotoPlano} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-medium" style={{ borderColor: C.line, color: C.sub }}>Quitar foto</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" onClick={() => setEditarPlano(true)} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Editar plano</button>
+                      <button type="button" onClick={() => planoInputRef.current?.click()} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Subir foto del plano</button>
+                      <button type="button" onClick={() => { setPlano(null); setMostrarPlano(false); }} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-medium" style={{ borderColor: C.line, color: C.sub }}>Quitar</button>
+                    </>
                   )}
-                  <button type="button" onClick={() => setEditarPlano(true)}
-                          className={`inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold ${plano.auto ? "border" : "text-white"}`}
-                          style={plano.auto ? { borderColor: C.line, color: C.brand } : { background: C.brand }}>Editar planta</button>
-                  <button type="button" onClick={() => setPlano(null)} className="inline-flex min-h-[40px] items-center rounded-lg border px-4 text-sm font-medium" style={{ borderColor: C.line, color: C.sub }}>Quitar</button>
                 </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center gap-2 py-3 text-center">
-                <p className="text-xs" style={{ color: C.muted }}>Aún no tiene plano. Lo armamos con el área, alcobas, baños y niveles de la ficha; luego lo ajustas.</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlano(seedFromListing(
-                      Number(area) || listing.area_m2, Number(hab) || listing.habitaciones, Number(banos) || listing.banos,
-                      { tipo: tipo || listing.tipo_inmueble, niveles: Number(niveles) || null },
-                    ));
-                    setEditarPlano(true);
-                  }}
-                  className="inline-flex min-h-[40px] items-center rounded-lg px-4 text-sm font-semibold text-white"
-                  style={{ background: C.brand }}
-                >Crear plano</button>
+              <div className="flex flex-col items-center gap-3 py-3 text-center">
+                <p className="text-xs" style={{ color: C.muted }}>Aún no tiene plano. Lo armamos con los datos de la ficha y lo ajustas, o subes una foto del tuyo.</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPlano(seedFromListing(
+                        Number(area) || listing.area_m2, Number(hab) || listing.habitaciones, Number(banos) || listing.banos,
+                        { tipo: tipo || listing.tipo_inmueble, niveles: Number(niveles) || null },
+                      ));
+                      setEditarPlano(true);
+                    }}
+                    className="inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-semibold text-white"
+                    style={{ background: C.brand }}
+                  >Crear plano</button>
+                  <button type="button" onClick={() => planoInputRef.current?.click()} className="inline-flex min-h-[44px] items-center rounded-lg border px-4 text-sm font-semibold" style={{ borderColor: C.line, color: C.brand }}>Subir foto del plano</button>
+                </div>
               </div>
             )}
           </EdSection>

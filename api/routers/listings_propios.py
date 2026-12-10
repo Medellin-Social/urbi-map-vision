@@ -365,7 +365,8 @@ async def crear_listing(
         try:
             parsed = json.loads(caracteristicas)
             if isinstance(parsed, dict):
-                caracteristicas_obj = {k: v for k, v in parsed.items() if v not in (None, "", [], {})}
+                caracteristicas_obj = {k: v for k, v in parsed.items()
+                                       if v not in (None, "", [], {}) and k != "plano_url"}  # plano_url: solo vía /realtor/…/plano
         except Exception:
             logger.warning("crear_listing: excepción suprimida (best-effort)", exc_info=True)
             pass

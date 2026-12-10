@@ -31,7 +31,7 @@ import { auth } from "@/lib/auth";
 import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { FloorplanViewer } from "@/components/FloorplanSvg";
-import { readFloorPlan } from "@/lib/floorplan";
+import { planoPublico } from "@/lib/floorplan";
 import { formatNumber } from "@/lib/format";
 import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
 import { AgenteTipoBadges } from "@/components/agentes/agenteShared";
@@ -2019,7 +2019,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
   // Plano: se pinta en analysisContent (entre entorno y valor estimado) + ancla para
   // el botón "Plano" de la galería.
-  const tienePlano = !!readFloorPlan(listing?.caracteristicas);
+  const tienePlano = !!planoPublico(listing?.caracteristicas);
   const planoSection = listing && tienePlano ? (
     <div id="listing-plano" style={{ scrollMarginTop: 12 }}>
       <FloorplanViewer c={listing.caracteristicas} />

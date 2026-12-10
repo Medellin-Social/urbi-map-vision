@@ -495,6 +495,9 @@ async def editar_listing(
     lat = data.pop("lat", None)
     lon = data.pop("lon", None)
     caracs = data.pop("caracteristicas", None)
+    # plano_url solo se puede quitar (null) por aquí: la URL la pone la subida, nunca el cliente.
+    if caracs and caracs.get("plano_url") is not None:
+        caracs.pop("plano_url")
     # tour/video: sanear al host embebible (anti-clickjacking), igual que en /publicar.
     # ponytail: URL inválida → None → se ignora (no se puede limpiar el campo, aceptable).
     for k in ("tour_url", "video_url"):
@@ -861,6 +864,31 @@ async def subir_fotos(
     if not urls:
         raise HTTPException(status_code=400, detail="Ninguna foto válida")
     return {"id": listing_id, "fotos": urls}
+
+
+@router.post("/listings/{listing_id}/plano", status_code=201)
+async def subir_plano(
+    listing_id: str,
+    plano: UploadFile,
+    user: dict = Depends(get_current_user),
+    pool=Depends(get_pool),
+):
+    """Foto del plano. Va a caracteristicas.plano_url, no a la galería (listing_media).
+    Publicarla o no lo decide mostrar_plano, que llega por el PATCH."""
+    agent = await _agent_del_usuario(user, pool)
+    own = await pool.fetchval(
+        "SELECT 1 FROM listing WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL", listing_id, agent.id
+    )
+    if not own:
+        raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+    url = await upload_file(await read_upload_bounded(plano), plano.filename or "plano.jpg", folder="planos")
+    await pool.execute(
+        "UPDATE listing SET caracteristicas = COALESCE(caracteristicas, '{}'::jsonb) "
+        "|| jsonb_build_object('plano_url', $3::text), updated_at = NOW() "
+        "WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL",
+        listing_id, agent.id, url,
+    )
+    return {"id": listing_id, "plano_url": url}
 
 
 # Gap C: avisar al propietario cuando su inmueble se publica o se verifica.

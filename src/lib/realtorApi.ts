@@ -487,6 +487,8 @@ export interface RealtorDashboardApi {
   actualizarListing(listingId: string, campos: ListingPatch): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/fotos (multipart) */
   subirFotosListing(listingId: string, files: File[]): Promise<void>;
+  /** POST /api/v1/realtor/listings/:id/plano (multipart) — foto del plano, fuera de la galería */
+  subirPlanoListing(listingId: string, file: File): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/cerrar — marca vendido + graba el cierre (incentivo) */
   cerrarListing(listingId: string, input: CerrarListingInput): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/bajar — la bajó sin venderla (motivo_cierre='bajada') */
@@ -836,6 +838,9 @@ const mockApi: RealtorDashboardApi = {
   async subirFotosListing(_listingId, _files) {
     await _d(500);
   },
+  async subirPlanoListing(_listingId, _file) {
+    await _d(500);
+  },
 
   async getInteligenciaBarrio(zonaCodigo) {
     await _d(500);
@@ -932,6 +937,21 @@ const httpApi: RealtorDashboardApi = {
     const fd = new FormData();
     fd.append("foto", file);
     const res = await fetch(`${API_BASE_URL}/realtor/me/foto`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: authCredentials,
+      body: fd,
+    });
+    if (!res.ok) {
+      const b = await res.json().catch(() => ({}));
+      throw new Error((b as { detail?: string }).detail ?? `Error ${res.status}`);
+    }
+  },
+  async subirPlanoListing(id, file) {
+    // multipart — no puede pasar por apiFetch (fuerza Content-Type JSON)
+    const fd = new FormData();
+    fd.append("plano", file);
+    const res = await fetch(`${API_BASE_URL}/realtor/listings/${id}/plano`, {
       method: "POST",
       headers: authHeaders(),
       credentials: authCredentials,

@@ -16,7 +16,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useFavoritosListings, favKey } from "@/hooks/useFavoritosListings";
 import { PopupGallery } from "./PopupGallery";
 import { FloorplanSvg, FLOORPLAN_ESTIMATE_NOTE } from "@/components/FloorplanSvg";
-import { readFloorPlan } from "@/lib/floorplan";
+import { planoPublico } from "@/lib/floorplan";
 
 const POPUP_WIDTH = 300;
 
@@ -152,7 +152,8 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
   const municipio = d?.municipio_display ?? titleCase(listing.municipio);
   const ubicacion = [barrio, municipio].filter(Boolean).join(", ");
   const tipoInmueble = titleCase(d?.tipo_inmueble ?? listing.tipo_inmueble);
-  const plano = readFloorPlan(d?.caracteristicas);
+  const planoPub = planoPublico(d?.caracteristicas); // solo si el realtor marcó "Mostrar"
+  const plano = planoPub?.plan;
 
   // Proyecto con precio variable → "Desde $X" (rango de cluster)
   const desdePrecio =
@@ -316,6 +317,12 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
 
           {/* 5. Plano — primer piso en miniatura (el detalle trae todos los pisos y "Ampliar").
               Si es estimado (auto) lo decimos claro: no es el plano real ni está comprobado. */}
+          {planoPub?.foto && (
+            <div className="rounded-xl border bg-white p-2" style={{ borderColor: "#E6E6E6" }}>
+              <div className="mb-1 text-[11px] font-semibold" style={{ color: "#1F1F1F" }}>{lang === "en" ? "Floor plan" : "Plano"}</div>
+              <img src={planoPub.foto} alt={lang === "en" ? "Floor plan" : "Plano"} loading="lazy" className="mx-auto block max-h-64 max-w-full object-contain" />
+            </div>
+          )}
           {plano && (
             <div className="rounded-xl border bg-white p-2" style={{ borderColor: "#E6E6E6" }}>
               <div className="mb-1 flex items-center justify-between gap-2">

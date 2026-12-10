@@ -194,17 +194,21 @@ export function useSubirEvidenciaDD(intakeId: string) {
 export function useEditarListing() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ listingId, campos, fotos }: {
+    mutationFn: async ({ listingId, campos, fotos, planoFoto }: {
       listingId: string;
       campos: import("@/lib/realtorApi").ListingPatch;
       fotos: File[];
+      planoFoto?: File | null;
     }) => {
+      // Primero la foto: si falla, no queda "Mostrar" activo sobre el plano anterior.
+      if (planoFoto) await realtorApi.subirPlanoListing(listingId, planoFoto);
       if (Object.keys(campos).length > 0) await realtorApi.actualizarListing(listingId, campos);
       if (fotos.length > 0) await realtorApi.subirFotosListing(listingId, fotos);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["realtor", "asignados"] });
       qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
+      qc.invalidateQueries({ queryKey: ["listing-drawer"] }); // pop-up y detalle del mapa
     },
     onError: () => toast.error("No se pudo guardar la ficha"),
   });
