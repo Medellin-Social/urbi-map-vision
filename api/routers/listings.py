@@ -1743,7 +1743,7 @@ rev AS (
     FROM agent_review
     GROUP BY agent_id
 )
-SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono,
+SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
        COALESCE(array_agg(DISTINCT sp.zona_nombre) FILTER (WHERE sp.zona_nombre IS NOT NULL), '{}') AS zonas,
        agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada,
        rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas,
@@ -2314,7 +2314,7 @@ rev AS (
            COUNT(*)::int AS n_resenas
     FROM agent_review GROUP BY agent_id
 )
-SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono,
+SELECT a.id::text, a.slug, a.nombre, a.foto_url, a.telefono, a.email,
        COALESCE(array_agg(DISTINCT sp.zona_nombre) FILTER (WHERE sp.zona_nombre IS NOT NULL), '{}') AS zonas,
        agcy.agencia_nombre, COALESCE(agcy.agencia_verificada, false) AS agencia_verificada,
        rev.rating_promedio, COALESCE(rev.n_resenas, 0) AS n_resenas,
