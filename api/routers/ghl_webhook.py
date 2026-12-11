@@ -708,6 +708,10 @@ async def _pago_listing_featured(payload: dict) -> None:
     if nivel not in ("barrio", "comuna") or not listing_id or (not agent_id and not email):
         raise HTTPException(status_code=400, detail="falta nivel, listing_id o agent_id/agent_email")
     try:
+        listing_id = str(uuid.UUID(listing_id))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="listing_id inválido")
+    try:
         meses = max(1, min(12, int(props.get("meses") or 1)))
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="meses inválido")

@@ -9,6 +9,7 @@ el ForwardRef (ver memoria fastapi+slowapi body bug / realtor_preferido.py).
 """
 
 import os
+import uuid
 from typing import Literal, Optional
 from urllib.parse import urlencode
 
@@ -50,6 +51,10 @@ async def opciones(listing_id: str = Query(max_length=64), user: dict = Depends(
     agent_id = await _agente_activo(user, pool)
     async with pool.acquire() as conn:
         try:
+            try:
+                uuid.UUID(listing_id)
+            except ValueError:
+                raise HTTPException(status_code=404, detail="Listing no encontrado")
             return await svc.opciones(conn, agent_id, listing_id)
         except svc.FeaturedError as e:
             raise HTTPException(status_code=422, detail=str(e))
