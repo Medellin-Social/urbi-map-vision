@@ -572,6 +572,13 @@ async def _registrar_pago_huerfano(conn, pago_ref, agent_id, email, zona_nivel, 
         logger.exception("no se pudo registrar pago huérfano pago_ref=%s", pago_ref)
 
 
+def _pago_ref_invalido(pago_ref: str) -> bool:
+    """Sin pago_ref real no hay idempotencia. GHL manda el texto 'null'/'undefined' (o deja la
+    etiqueta '{{order.id}}' sin resolver) cuando el workflow corre sin una orden (Test workflow)."""
+    r = (pago_ref or "").strip().lower()
+    return not r or r in ("simulado", "null", "none", "undefined", "nan") or "{{" in r
+
+
 async def _activar_slot_realtor_preferido(payload: dict) -> None:
     """Pago aprobado en Stripe (vía GHL) -> activa/renueva el slot de Realtor Preferido.
 
@@ -585,7 +592,7 @@ async def _activar_slot_realtor_preferido(payload: dict) -> None:
     email = (props.get("agent_email") or "").strip().lower()
     zona_nivel, zona_codigo = props.get("zona_nivel"), str(props.get("zona_codigo") or "")
     pago_ref = str(props.get("pago_ref") or "").strip()
-    if not pago_ref or pago_ref == "simulado":
+    if _pago_ref_invalido(pago_ref):
         # Sin pago_ref real no hay idempotencia: un reenvío extendería el slot dos veces.
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
     if zona_nivel not in ("barrio", "comuna") or not zona_codigo or (not agent_id and not email):
@@ -677,7 +684,7 @@ async def _pago_sponsorship(payload: dict) -> None:
     email = (props.get("agent_email") or "").strip().lower()
     zona_nivel, zona_codigo = props.get("zona_nivel"), str(props.get("zona_codigo") or "")
     pago_ref = str(props.get("pago_ref") or "").strip()
-    if not pago_ref or pago_ref == "simulado":
+    if _pago_ref_invalido(pago_ref):
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
     if zona_nivel not in ("barrio", "comuna") or not zona_codigo or (not agent_id and not email):
         raise HTTPException(status_code=400, detail="falta zona_nivel/zona_codigo o agent_id/agent_email")
@@ -718,7 +725,7 @@ async def _pago_listing_featured(payload: dict) -> None:
     listing_id = str(props.get("listing_id") or "").strip()
     nivel = props.get("nivel")
     pago_ref = str(props.get("pago_ref") or "").strip()
-    if not pago_ref or pago_ref == "simulado":
+    if _pago_ref_invalido(pago_ref):
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
     if nivel not in ("barrio", "comuna") or not listing_id or (not agent_id and not email):
         raise HTTPException(status_code=400, detail="falta nivel, listing_id o agent_id/agent_email")
@@ -760,7 +767,7 @@ async def _pago_plan(payload: dict) -> None:
     producto = (props.get("producto") or props.get("plan") or "").strip()
     pago_ref = str(props.get("pago_ref") or "").strip()
     email = (props.get("email") or props.get("agent_email") or "").strip().lower()
-    if not pago_ref or pago_ref == "simulado":
+    if _pago_ref_invalido(pago_ref):
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
     if not producto:
         raise HTTPException(status_code=400, detail="falta producto")
