@@ -781,7 +781,7 @@ async def _expand_neighbors(
             continue
         nearby = await pool.fetch(_NEARBY_BARRIOS_SQL, barrio_id, float(radio))
         ids = [barrio_id] + [r["id"] for r in nearby]
-        names = [names[0]] + [r["nombre"] for r in nearby]
+        names = names[:1] + [r["nombre"] for r in nearby]
 
     result = (ids, names, radios[-1])
     _NEIGHBORS_CACHE[cache_key] = (result, time.time())

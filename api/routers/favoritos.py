@@ -123,6 +123,8 @@ async def list_favoritos(request: Request, current_user: dict = Depends(get_curr
 @limiter.limit("30/minute")
 async def add_favorito(request: Request, req: FavoritoRequest, current_user: dict = Depends(get_current_user)):
     pool = get_pool()
+    if not await pool.fetchval("SELECT 1 FROM raw.barrios WHERE id = $1", req.barrio_id):
+        raise HTTPException(status_code=404, detail="Barrio no encontrado")
     try:
         row = await pool.fetchrow(
             """

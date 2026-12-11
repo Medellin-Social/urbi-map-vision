@@ -1,9 +1,9 @@
 """Alertas de precio — notify Pro users when listings match their criteria."""
 from __future__ import annotations
 
-from typing import Optional
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from typing import Literal, Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 from api.db import get_pool
 from api.dependencies import get_current_user
@@ -13,8 +13,8 @@ router = APIRouter()
 
 class AlertaCreate(BaseModel):
     barrio_id: int
-    tipo_operacion: str
-    precio_max: Optional[float] = None
+    tipo_operacion: Literal["venta", "arriendo"]
+    precio_max: Optional[float] = Field(default=None, gt=0)
     tipo_inmueble: Optional[str] = None
 
 
@@ -24,6 +24,8 @@ async def crear_alerta(
     current_user: dict = Depends(get_current_user),
 ):
     pool = get_pool()
+    if not await pool.fetchval("SELECT 1 FROM raw.barrios WHERE id = $1", body.barrio_id):
+        raise HTTPException(status_code=404, detail="Barrio no encontrado")
     row = await pool.fetchrow(
         """
         INSERT INTO public.alertas_precio
