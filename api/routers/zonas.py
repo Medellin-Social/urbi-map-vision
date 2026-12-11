@@ -25,9 +25,25 @@ from api.services.zona_sponsor_service import (
 router = APIRouter()
 
 
+def _zona_checkout_vars(zona_nivel: str | None = None) -> list[str]:
+    """Env vars de checkout GHL para zonas, por prioridad: la del nivel (funnel
+    'choose-your-barrio' / 'choose-your-comuna') y la genérica como respaldo."""
+    esp = [f"GHL_ZONA_CHECKOUT_URL_{zona_nivel.upper()}"] if zona_nivel in ("barrio", "comuna") else \
+        ["GHL_ZONA_CHECKOUT_URL_BARRIO", "GHL_ZONA_CHECKOUT_URL_COMUNA"]
+    return esp + ["GHL_ZONA_CHECKOUT_URL"]
+
+
+def _zona_checkout_link(zona_nivel: str, params: dict) -> str | None:
+    for var in _zona_checkout_vars(zona_nivel):
+        url = ghl_client.checkout_link(var, params)
+        if url:
+            return url
+    return None
+
+
 def _gateway_configurado() -> bool:
     """Link de pago de GHL para zonas. El webhook GHL object_type "sponsorship" asigna la zona."""
-    return bool(os.getenv("GHL_ZONA_CHECKOUT_URL"))
+    return any(os.getenv(v) for v in _zona_checkout_vars())
 
 
 def _simulacion_habilitada() -> bool:
@@ -112,7 +128,7 @@ async def checkout(body: ZonaCheckout, user: dict = Depends(get_current_user), p
 
     base = {"zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo, "meses": body.meses,
             "precio_mensual": precio, "total": precio * body.meses}
-    url = ghl_client.checkout_link("GHL_ZONA_CHECKOUT_URL", {
+    url = _zona_checkout_link(body.zona_nivel, {
         "email": email, "zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo, "meses": body.meses})
     if url:
         # El workflow GHL "Pago aprobado" llama al webhook con object_type "sponsorship".
