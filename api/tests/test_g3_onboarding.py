@@ -54,5 +54,6 @@ async def test_reactivar_inactivo_sin_cuenta_falla():
 
 
 def test_modelos_publicos_no_exponen_email():
-    assert "email" not in AgenteDirectorio.model_fields
+    # AgenteDirectorio (/agentes, /similares) SÍ expone email: decisión de Israel 2026-12-10.
+    # La ficha del listing (ListingAgente) sigue sin exponerlo.
     assert "email" not in ListingAgente.model_fields
