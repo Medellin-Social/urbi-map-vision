@@ -1721,6 +1721,7 @@ class AgenteDirectorio(BaseModel):
     nombre: str
     foto_url: Optional[str] = None
     telefono: str
+    email: str
     zonas: list[str] = []
     agencia_nombre: Optional[str] = None
     agencia_verificada: bool = False
@@ -1732,7 +1733,6 @@ class AgenteDirectorio(BaseModel):
 
 def _agente_directorio(r) -> "AgenteDirectorio":
     d = dict(r)
-    d.pop("email", None)  # directorio público: el email NO se expone (el teléfono sí: es el canal de contacto)
     d["preferente"] = _parse_preferente(d.pop("preferente_json", None))
     return AgenteDirectorio(**d)
 
