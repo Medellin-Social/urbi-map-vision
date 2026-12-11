@@ -103,6 +103,24 @@ class CheckoutIn(BaseModel):
     meses: int = Field(default=1, ge=1, le=12)
 
 
+def _slot_checkout_vars(zona_nivel: str) -> list[str]:
+    """Env vars del link de pago del slot, por prioridad: la del nivel (funnel propio de barrio/comuna)
+    y la genérica GHL_SLOT_CHECKOUT_URL como respaldo."""
+    return [f"GHL_SLOT_CHECKOUT_URL_{zona_nivel.upper()}", "GHL_SLOT_CHECKOUT_URL"]
+
+
+def _slot_checkout_link(zona_nivel: str, params: dict) -> Optional[str]:
+    for var in _slot_checkout_vars(zona_nivel):
+        url = ghl_client.checkout_link(var, params)
+        if url:
+            return url
+    return None
+
+
+def _slot_link_configurado() -> bool:
+    return any((os.getenv(v) or "").strip() for v in _slot_checkout_vars("barrio") + _slot_checkout_vars("comuna"))
+
+
 @router.post("/checkout")
 async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     """Devuelve el link de pago Stripe (orden form / payment link de GHL) con los datos del slot,
@@ -122,18 +140,17 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), poo
         raise HTTPException(status_code=409, detail="No quedan slots de pago en esta zona")
     base = {"zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo, "meses": body.meses,
             "precio_mensual": precio, "total": precio * body.meses}
-    link = os.getenv("GHL_SLOT_CHECKOUT_URL")
+    link = _slot_checkout_link(body.zona_nivel, {"email": email, "zona_nivel": body.zona_nivel,
+                                                 "zona_codigo": body.zona_codigo, "meses": body.meses})
     if link:
-        q = urlencode({"email": email, "zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo,
-                       "meses": body.meses})
-        return {**base, "modo": "ghl_stripe", "checkout_url": f"{link}{'&' if '?' in link else '?'}{q}"}
+        return {**base, "modo": "ghl_stripe", "checkout_url": link}
     return {**base, "modo": "simulado", "mensaje": "Link de pago no configurado (GHL_SLOT_CHECKOUT_URL)."}
 
 
 @router.post("/confirmar-simulado")
 async def confirmar_simulado(body: CheckoutIn, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     """DEV: simula el pago aprobado. Requiere ENABLE_SIMULATED_PAYMENTS y que NO haya link real."""
-    if os.getenv("GHL_SLOT_CHECKOUT_URL") or not _simulacion_habilitada():
+    if _slot_link_configurado() or not _simulacion_habilitada():
         raise HTTPException(status_code=403, detail="Confirmación simulada deshabilitada")
     agent_id = await _agente_activo(user, pool)
     try:
