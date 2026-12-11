@@ -18,12 +18,14 @@ idea de "Propiedad Destacada del dueño por $1.000 USD" (descartada).
   inmueble (su barrio, o la comuna de ese barrio). No se elige una zona ajena.
 - **Trato uniforme.** Gratis o pago, el mecanismo y el render son idénticos.
 - **Crédito gratis del preferente.** El agente **preferente** (slot activo de
-  Realtor Preferido) recibe **1 featured gratis por zona donde sea preferente**,
-  tanto a nivel **barrio como comuna**. Es **1 vigente mientras sea preferente**:
-  si pierde el slot, su featured gratis se baja (cron). No es de un solo uso.
+  Realtor Preferido) recibe **1 featured gratis de VENTA + 1 de ARRIENDO por zona
+  donde sea preferente** (dic-2026), tanto a nivel **barrio como comuna**. Son
+  **2 vigentes (1 por operación) mientras sea preferente**: si pierde el slot, sus
+  featured gratis se bajan (cron). No es de un solo uso.
 - **El gratis se puede mover (re-apuntar).** Si vende/pausa el inmueble
-  destacado, re-apunta su único crédito a otro inmueble suyo de esa zona. No es
-  error reusar el crédito; mueve el destacado.
+  destacado, re-apunta su crédito a otro inmueble suyo **de la misma operación** y
+  zona. No es error reusar el crédito; mueve el destacado. Venta y arriendo no se
+  pisan entre sí.
 - **Pago = término.** El featured comprado vive hasta `fecha_fin`
   (independiente del estatus de preferente). El gratis no vence por fecha; vence
   cuando deja de ser preferente.
@@ -35,10 +37,13 @@ idea de "Propiedad Destacada del dueño por $1.000 USD" (descartada).
 El cap total por zona debe ser **mayor que la cantidad de agentes** (para que
 todos los gratis quepan) pero **no tanto** que el featured pierda valor.
 
-| Nivel | `cap_total` | capacidad agentes (reservado a gratis) | **cupo PAGO** = `cap_total − capacidad` |
+| Nivel | `cap_total` | capacidad agentes × 2 operaciones (reservado a gratis) | **cupo PAGO** = `cap_total − capacidad×2` |
 |---|---|---|---|
-| comuna | 16 | 8 | 8 |
-| barrio | 8 | 4 | 4 |
+| comuna | 24 | 8 × 2 = 16 | 8 |
+| barrio | 12 | 4 × 2 = 8 | 4 |
+
+(Con el gratis de venta + arriendo se subió `cap_total` — migración 0154 — para que
+el cupo de PAGO quede igual: 8 comuna / 4 barrio.)
 
 **Regla de enforcement (CRÍTICA — es una ruta de dinero/garantía):**
 
@@ -46,7 +51,7 @@ todos los gratis quepan) pero **no tanto** que el featured pierda valor.
   (`count(*) activos >= cap_total → rechazar`), los pagos llenan el pool y
   **bloquean el crédito gratis garantizado del preferente**. Eso rompe la promesa
   de Ken.
-- **Se capa SOLO el pago**, en `cap_total − capacidad`. El gratis **siempre pasa**
+- **Se capa SOLO el pago**, en `cap_total − capacidad×2`. El gratis **siempre pasa**
   (está acotado por el estatus de preferente: ≤ capacidad por zona, no necesita
   contador). El total cae ≤ `cap_total` automáticamente.
 - Reservar contra **la capacidad** (8/4), no contra los slots activos del momento

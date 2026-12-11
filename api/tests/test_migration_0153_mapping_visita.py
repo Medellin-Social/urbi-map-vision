@@ -4,7 +4,7 @@ import pathlib
 import sys
 import types
 
-PATH = pathlib.Path(__file__).resolve().parents[2] / "alembic/versions/0153_ghl_mapping_visita.py"
+PATH = pathlib.Path(__file__).resolve().parents[2] / "alembic/versions/0162_ghl_mapping_visita.py"
 
 
 def _sql(fn):

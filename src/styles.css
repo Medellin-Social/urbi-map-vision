@@ -382,6 +382,10 @@ main a, main button { transition: transform .15s ease, box-shadow .15s ease, bac
   .ms-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
 
+/* /map: sin pellizco ni doble-tap de página (ver viewport en routes/map.tsx). En body
+   para cubrir también las hojas que van por portal; el scroll sigue igual. */
+body:has(.map-page) { touch-action: pan-x pan-y; }
+
 /* Listing drawer open: the map underneath must not take touches/scroll (iOS). */
 body.drawer-open .mapboxgl-canvas-container,
 body.drawer-open .mapboxgl-canvas {

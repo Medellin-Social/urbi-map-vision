@@ -200,7 +200,7 @@ async def test_cita_va_al_calendario_del_realtor_con_usuario_y_etiqueta(cita_env
     assert calls[0].url.path == "/calendars/events/appointments"
     assert body["calendarId"] == "cal-ana" and body["contactId"] == "c1"
     assert body["assignedUserId"] == "user-1" and body["toNotify"] is False
-    assert "agent-ag-1" in seen["tags"] and "visita-solicitada" in seen["tags"]
+    assert "agent-ag-1" in seen["tags"] and "visit-requested" in seen["tags"]
     assert "Carlos" in seen["note"]
 
 

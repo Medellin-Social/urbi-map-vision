@@ -78,7 +78,7 @@ async def test_refresh_never_returns_the_token_it_revoked(client):
 async def test_magic_link_token_is_consumed_atomically(client):
     email = "r2_magic_race@example.com"
     await _clean(email)
-    assert (await client.post("/api/v1/auth/magic-link", json={"email": email})).status_code == 200
+    assert (await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})).status_code == 200
     pool = await _pool()
     token = "known-" + __import__("uuid").uuid4().hex
     await pool.execute("UPDATE magic_link_tokens SET token = $2 WHERE email = $1", email, _hash_token(token))
@@ -90,7 +90,7 @@ async def test_magic_link_token_is_consumed_atomically(client):
 async def test_expired_magic_link_is_rejected_and_not_consumed_state_untouched(client):
     email = "r2_magic_exp@example.com"
     await _clean(email)
-    await client.post("/api/v1/auth/magic-link", json={"email": email})
+    await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     pool = await _pool()
     await pool.execute("UPDATE magic_link_tokens SET expires_at = NOW() - interval '1 minute' WHERE email = $1", email)
     token = "known-" + __import__("uuid").uuid4().hex

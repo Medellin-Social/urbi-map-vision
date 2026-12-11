@@ -11,6 +11,7 @@ import { useDeals } from '@/hooks/useDeals'
 import { useDirectorio } from '@/hooks/useDirectorio'
 import { useNoticias } from '@/hooks/useNoticias'
 import { useEventosSemana } from '@/hooks/useEventosSemana'
+import { useCiudadStats } from '@/hooks/useBarrios'
 import { HomeTourModal } from '@/components/HomeTourModal'
 import { safeHref } from '@/lib/utils'
 import { K as TOKENS } from "@/design/tokens";
@@ -44,15 +45,13 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 }
 
 // Hero (Ken, 21-nov): titular fijo + beneficios rotando con crossfade y zoom lento.
-const IMG_CITY = 'https://images.unsplash.com/photo-1697082390861-9f5186b44431?auto=format&fit=crop&w=1800&q=80'
 const IMG_HOME = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1800&q=80'
 
-// Slider del hero (Ken): fotos coloridas con licencia libre (Wikimedia Commons). Créditos en el pie del hero.
+// Slider del hero (Ken): fotos a pantalla completa, sin marco. Licencias libres (Wikimedia Commons); créditos en el pie del hero.
 const HERO_SLIDES = [
-  { src: IMG_CITY, pos: 'center 40%', credit: '', href: '' },
-  { src: '/hero/silleta-flores.jpg',        pos: 'center 55%', credit: 'Feria de las Flores — © Iván Erre Jota, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:DESFILE_DE_SILLETEROS_-_2014_-_Flickr_-_%5EIv%C3%A1n_Erre_Jota.jpg' },
-  { src: '/hero/parques-rio-panorama.jpg',  pos: 'center 55%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_57.jpg' },
-  { src: '/hero/parques-rio-luces.jpg',     pos: 'center 60%', credit: 'Alumbrados, Parques del Río — © XalD, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Alumbrado_navide%C3%B1o_en_Medell%C3%ADn,_2022_-_Parques_del_R%C3%ADo_Medell%C3%ADn_-_52.jpg' },
+  { src: '/hero/comuna13-colibries.jpg',     pos: 'center 45%', kb: 'heroKbA', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_06.jpg' },
+  { src: '/hero/medellin-noche.jpg',         pos: 'center 55%', kb: 'heroKbB', credit: 'Metrocable de noche — © JoranL, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Metrocable_in_Medell%C3%ADn_by_night.jpg' },
+  { src: '/hero/comuna13-colibri-noche.jpg', pos: 'center 40%', kb: 'heroKbC', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_09.jpg' },
 ]
 const BENEFITS: { es: string; en: string; img: number }[] = [
   { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city', img: 0 },
@@ -102,35 +101,39 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
     { icon: '🤝', label: t('Comunidad', 'Community'), href: '/comunidad' },
   ]
   return (
-    <section style={{ padding: isMobile ? '12px 12px 0' : '22px 26px 0' }}>
+    <section>
       <style>{`
+        @keyframes heroKbA { from { transform: scale(1.04) translate3d(0,0,0) } to { transform: scale(1.16) translate3d(-2.5%,-1.5%,0) } }
+        @keyframes heroKbB { from { transform: scale(1.14) translate3d(2%,0,0) } to { transform: scale(1.03) translate3d(-1%,1%,0) } }
+        @keyframes heroKbC { from { transform: scale(1.04) translate3d(-2%,1%,0) } to { transform: scale(1.16) translate3d(2%,-1%,0) } }
         @keyframes heroKenBurns { from { transform: scale(1) } to { transform: scale(1.08) } }
+        @keyframes heroBar { from { transform: scaleX(0) } to { transform: scaleX(1) } }
         @keyframes heroBenefitIn { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
-        .hero-bg { transition: opacity 1.2s ease; animation: heroKenBurns 12s ease-in-out infinite alternate; }
+        .hero-bg { transition: opacity 1.4s ease; animation: heroKenBurns 12s ease-in-out infinite alternate; filter: saturate(1.25) contrast(1.06) brightness(.92); }
         .hero-benefit { animation: heroBenefitIn .4s ease both; }
-        @media (prefers-reduced-motion: reduce) { .hero-bg, .hero-benefit { animation: none; transition: none; } }
+        @media (prefers-reduced-motion: reduce) { .hero-bg, .hero-benefit, .hero-bar { animation: none !important; transition: none; } }
       `}</style>
       <div style={{
-        position: 'relative', maxWidth: 1240, margin: '0 auto', borderRadius: isMobile ? 18 : 26, overflow: 'hidden',
-        minHeight: isMobile ? 520 : 600, display: 'flex', alignItems: 'flex-end', background: K.ink,
-        boxShadow: '0 20px 60px rgba(17,20,24,.22)',
+        position: 'relative', width: '100%', overflow: 'hidden',
+        minHeight: isMobile ? 'min(92svh, 700px)' : 'min(92vh, 860px)', display: 'flex', alignItems: 'flex-end', background: '#0b0d10',
       }}>
         {HERO_SLIDES.map((sl, k) => (
           <div key={sl.src} className="hero-bg" aria-hidden style={{
             position: 'absolute', inset: 0, opacity: b.img === 0 && k === slide ? 1 : 0,
             backgroundImage: `url('${sl.src}')`, backgroundSize: 'cover', backgroundPosition: sl.pos,
+            animation: reduced ? 'none' : `${sl.kb} 9s ease-out forwards`,
           }} />
         ))}
         <div className="hero-bg" aria-hidden style={{
           position: 'absolute', inset: 0, opacity: b.img === 1 ? 1 : 0,
           backgroundImage: `url('${IMG_HOME}')`, backgroundSize: 'cover', backgroundPosition: 'center 40%',
         }} />
-        <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(17,20,24,.05) 0%, rgba(17,20,24,.4) 45%, rgba(17,20,24,.9) 100%)' }} />
-        <div style={{ display: 'flex', height: 6, position: 'absolute', top: 0, left: 0, right: 0 }} aria-hidden>
+        <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8,10,14,.78) 0%, rgba(8,10,14,.35) 48%, rgba(8,10,14,0) 75%), linear-gradient(180deg, rgba(8,10,14,.35) 0%, rgba(8,10,14,0) 28%, rgba(8,10,14,0) 55%, rgba(8,10,14,.82) 100%)' }} />
+        <div style={{ display: 'flex', height: 5, position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 2 }} aria-hidden>
           <div style={{ flex: 2, background: K.amarillo }} /><div style={{ flex: 1, background: K.azul }} /><div style={{ flex: 1, background: K.rojo }} />
         </div>
-        <div style={{ position: 'relative', padding: isMobile ? '28px 20px 30px' : '56px 56px 54px', color: '#fff', maxWidth: 900 }}>
-          <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.1rem, 6.4vw, 4.4rem)', lineHeight: 1, letterSpacing: '-2px', margin: '0 0 14px' }}>
+        <div style={{ position: 'relative', padding: isMobile ? '28px 20px 100px' : '72px max(26px, 6vw) 90px', color: '#fff', maxWidth: 940 }}>
+          <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.3rem, 7.4vw, 5.6rem)', lineHeight: .96, letterSpacing: '-2.5px', margin: '0 0 16px', textShadow: '0 4px 40px rgba(0,0,0,.45)' }}>
             {t('Un solo lugar para locales y turistas en Medellín.', 'One place for locals and tourists in Medellín.')}
           </h1>
           <p style={{ fontSize: isMobile ? '1.02rem' : '1.2rem', lineHeight: 1.5, color: 'rgba(255,255,255,.88)', margin: '0 0 18px', maxWidth: 640, fontStyle: 'italic' }}>
@@ -157,15 +160,19 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
             </Link>
           </div>
         </div>
-        <div style={{ position: 'absolute', right: isMobile ? 12 : 22, bottom: isMobile ? 10 : 16, zIndex: 2, display: 'flex', alignItems: 'center', gap: 10 }}>
-          {b.img === 0 && HERO_SLIDES[slide].credit && (
-            <a href={HERO_SLIDES[slide].href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, color: 'rgba(255,255,255,.7)', textDecoration: 'none', maxWidth: isMobile ? 150 : 320, textAlign: 'right' }}>{HERO_SLIDES[slide].credit}</a>
-          )}
-          <div style={{ display: 'flex', gap: 6 }}>
+        <div style={{ position: 'absolute', right: isMobile ? 14 : 'max(26px, 6vw)', bottom: isMobile ? 20 : 28, zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
             {HERO_SLIDES.map((sl, k) => (
-              <button key={sl.src} aria-label={`Foto ${k + 1}`} onClick={() => setSlide(k)} style={{ width: 8, height: 8, borderRadius: 99, border: 0, padding: 0, cursor: 'pointer', background: k === slide ? '#fff' : 'rgba(255,255,255,.4)' }} />
+              <button key={sl.src} aria-label={`Foto ${k + 1}`} onClick={() => setSlide(k)} style={{ width: isMobile ? 34 : 56, height: 14, border: 0, padding: 0, cursor: 'pointer', background: 'transparent', display: 'flex', alignItems: 'center' }}>
+                <span style={{ display: 'block', width: '100%', height: 3, borderRadius: 3, background: 'rgba(255,255,255,.35)', overflow: 'hidden' }}>
+                  <span key={k === slide ? `on-${slide}` : 'off'} className="hero-bar" style={{ display: 'block', height: '100%', background: '#fff', transformOrigin: 'left', transform: k < slide ? 'scaleX(1)' : 'scaleX(0)', animation: k === slide && !reduced ? 'heroBar 6s linear forwards' : 'none' }} />
+                </span>
+              </button>
             ))}
           </div>
+          {b.img === 0 && HERO_SLIDES[slide].credit && (
+            <a href={HERO_SLIDES[slide].href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, color: 'rgba(255,255,255,.65)', textDecoration: 'none', maxWidth: isMobile ? 190 : 340, textAlign: 'right' }}>{HERO_SLIDES[slide].credit}</a>
+          )}
         </div>
       </div>
     </section>
@@ -176,6 +183,7 @@ function HomeContent() {
   const { lang } = useLang()
   const isMobile = useIsMobile()
   const t = useT()
+  const { data: ciudad } = useCiudadStats()
   const catLabel = (cat: string) => categoriaNegocioLabel(cat, lang)
 
   const navigate = useNavigate()
@@ -588,25 +596,29 @@ function HomeContent() {
                 )}
               </p>
 
-              {/* Financial metrics — Stripe-style */}
-              <div style={{ display: 'flex', gap: 0, marginBottom: 28, borderTop: `1.5px solid ${K.line}`, borderBottom: `1.5px solid ${K.line}`, padding: '20px 0' }}>
-                <div style={{ flex: 1, paddingRight: 22, borderRight: `1.5px solid ${K.line}` }}>
-                  <div style={{ fontFamily: K.manrope, fontSize: '.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.2px', color: K.muted, marginBottom: 8 }}>
-                    {t('Arriendos desde', 'Rentals from')}
+              {/* Cifras reales (GET /stats/ciudad). Sin datos → no se muestra el bloque: nunca cifras fijas. */}
+              {ciudad && (ciudad.barrios_analizados > 0 || ciudad.yield_promedio != null) && (
+                <div data-testid="home-stats" style={{ display: 'flex', gap: 0, marginBottom: 28, borderTop: `1.5px solid ${K.line}`, borderBottom: `1.5px solid ${K.line}`, padding: '20px 0' }}>
+                  <div style={{ flex: 1, paddingRight: 22, borderRight: `1.5px solid ${K.line}` }}>
+                    <div style={{ fontFamily: K.manrope, fontSize: '.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.2px', color: K.muted, marginBottom: 8 }}>
+                      {t('Barrios analizados', 'Neighborhoods analyzed')}
+                    </div>
+                    <div style={{ fontFamily: K.serif, fontSize: 'clamp(2rem, 4.5vw, 2.8rem)', fontWeight: 900, color: K.tealDeep, letterSpacing: '-1.5px', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+                      {ciudad.barrios_analizados}
+                    </div>
                   </div>
-                  <div style={{ fontFamily: K.serif, fontSize: 'clamp(2rem, 4.5vw, 2.8rem)', fontWeight: 900, color: K.tealDeep, letterSpacing: '-1.5px', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
-                    $1.4M<span style={{ fontSize: '1rem', fontWeight: 500, color: K.muted, letterSpacing: 0 }}>/mes</span>
-                  </div>
+                  {ciudad.yield_promedio != null && (
+                    <div style={{ flex: 1, paddingLeft: 22 }}>
+                      <div style={{ fontFamily: K.manrope, fontSize: '.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.2px', color: K.muted, marginBottom: 8 }}>
+                        {t('Yield bruto promedio', 'Avg. gross yield')}
+                      </div>
+                      <div style={{ fontFamily: K.serif, fontSize: 'clamp(2rem, 4.5vw, 2.8rem)', fontWeight: 900, color: K.coral, letterSpacing: '-1.5px', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+                        {ciudad.yield_promedio.toFixed(1)}%
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div style={{ flex: 1, paddingLeft: 22 }}>
-                  <div style={{ fontFamily: K.manrope, fontSize: '.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '1.2px', color: K.muted, marginBottom: 8 }}>
-                    {t('Yield promedio', 'Avg. yield')}
-                  </div>
-                  <div style={{ fontFamily: K.serif, fontSize: 'clamp(2rem, 4.5vw, 2.8rem)', fontWeight: 900, color: K.coral, letterSpacing: '-1.5px', lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
-                    7.2%<span style={{ fontSize: '1rem', fontWeight: 500, color: K.muted, letterSpacing: 0 }}> EA</span>
-                  </div>
-                </div>
-              </div>
+              )}
 
               <a href="/map" style={{ fontFamily: K.manrope, display: 'inline-block', background: K.ink, color: '#fff', fontWeight: 800, padding: '13px 26px', borderRadius: 999, textDecoration: 'none', fontSize: '.92rem', alignSelf: 'flex-start', letterSpacing: '.2px' }}>
                 {t('Ver el mapa de inversión', 'Explore investment map')}

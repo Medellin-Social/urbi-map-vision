@@ -1,6 +1,7 @@
 import { apiFetch, authHeaders, authCredentials } from "@/lib/apiClient";
 import { API_BASE_URL } from "@/config/api";
 import type { ApiBarrio } from "@/lib/adapters";
+import type { AccesoInmueble, FichaInmuebleData } from "@/components/FichaInmueble";
 
 // ── Enums — aligned with backend models (realtors.py / listing.py) ─────────────
 
@@ -85,6 +86,28 @@ export type ItemPool = {
   comision_pct: number | null;   // % ofrecido al realtor que cierre
   created_at: string;
 };
+
+// Pool abierto (api/services/pool_abierto.py): el propietario pidió realtor y les aparece
+// a todos los de la zona; se lo queda UNO. El contacto del dueño viene null hasta tocar
+// "Contactar"; dirección exacta y acceso, hasta que el inmueble es suyo.
+export type ItemAbierto = FichaInmuebleData & {
+  id: string; // intake.id
+  listing_id: string;
+  listing_estado: EstadoListing;
+  verificado: boolean;
+  map_id: number;
+  tipo_inmueble: TipoInmueble;
+  operacion: Operacion;
+  precio: number | null;
+  barrio: string;
+  municipio: string;
+  comision_pct: number | null;
+  mi_estado: "contactando" | "descartado" | "mio" | "tomado" | null; // tomado = lo lleva otro
+  n_otros: number; // otros realtors que también lo están contactando
+  documentos_completos: boolean;
+  created_at: string;
+};
+export type PermisoAbierto = { permiso_propietario: boolean; datos_correctos: boolean };
 
 export type MiListing = {
   id: string;
@@ -326,6 +349,7 @@ export type VisitaSolicitud = {
   habitaciones: number | null;
   banos: number | null;
   cover_url: string | null;
+  acceso?: AccesoInmueble | null; // llaves/contacto; solo si la visita es tuya
   created_at: string;
   es_pro: boolean;
   horas_pendiente: number | null; // horas sin responder; null si ya se atendió
@@ -455,6 +479,11 @@ export interface RealtorDashboardApi {
   getAsignados(): Promise<ItemAsignado[]>;
   /** GET /api/v1/realtor/pool */
   getPool(): Promise<ItemPool[]>;
+  /** GET /api/v1/realtor/abiertos — pool abierto de mi zona */
+  getAbiertos(): Promise<ItemAbierto[]>;
+  responderAbierto(id: string, interesa: boolean): Promise<void>;
+  quedarmeAbierto(id: string, puntos: PermisoAbierto): Promise<{ estado: EstadoListing }>;
+  soltarAbierto(id: string): Promise<void>;
   /** POST /api/v1/realtor/pool/:id/tomar */
   tomarDelPool(id: string): Promise<void>;
   /** POST /api/v1/intake/:id/aceptar — crea listing borrador + checklist DD */
@@ -691,6 +720,11 @@ const mockApi: RealtorDashboardApi = {
     return [..._pool];
   },
 
+  async getAbiertos() { await _d(200); return []; },
+  async responderAbierto() { await _d(200); },
+  async quedarmeAbierto() { await _d(200); return { estado: "publicado" }; },
+  async soltarAbierto() { await _d(200); },
+
   async tomarDelPool(id) {
     await _d(400);
     _pool = _pool.filter((p) => p.id !== id);
@@ -898,6 +932,10 @@ const httpApi: RealtorDashboardApi = {
   getPerfil:            ()     => apiFetch<PerfilAgente>       (`${API_BASE_URL}/realtor/me`),
   getAsignados:         ()     => apiFetch<ItemAsignado[]>     (`${API_BASE_URL}/realtor/asignados`),
   getPool:              ()     => apiFetch<ItemPool[]>         (`${API_BASE_URL}/realtor/pool`),
+  getAbiertos:          ()     => apiFetch<ItemAbierto[]>      (`${API_BASE_URL}/realtor/abiertos`),
+  responderAbierto:     (id, interesa) => apiFetch<void>       (`${API_BASE_URL}/realtor/abiertos/${id}/responder`, { method: "POST", body: JSON.stringify({ interesa }) }),
+  quedarmeAbierto:      (id, puntos) => apiFetch<{ estado: EstadoListing }>(`${API_BASE_URL}/realtor/abiertos/${id}/quedarme`, { method: "POST", body: JSON.stringify(puntos) }),
+  soltarAbierto:        (id)   => apiFetch<void>               (`${API_BASE_URL}/realtor/abiertos/${id}/soltar`,    { method: "POST" }),
   tomarDelPool:         (id)   => apiFetch<void>               (`${API_BASE_URL}/realtor/pool/${id}/tomar`,         { method: "POST" }),
   aceptarAsignado:      (id)   => apiFetch<void>               (`${API_BASE_URL}/intake/${id}/aceptar`,             { method: "POST" }),
   getMisListings:       ()     => apiFetch<MiListing[]>        (`${API_BASE_URL}/realtor/listings`),

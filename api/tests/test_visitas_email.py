@@ -1,5 +1,5 @@
 """Tests para el email fallback de visitas sin agente (punto 3)."""
-from datetime import datetime
+from datetime import datetime, timezone
 
 import api.routers.visitas as v
 from api.routers.visitas import VisitaRequest, _send_visita_email
@@ -23,7 +23,7 @@ def test_send_skips_when_smtp_unset(monkeypatch, caplog):
     monkeypatch.delenv("SMTP_HOST", raising=False)
     called = {"smtp": False}
     monkeypatch.setattr(v.smtplib, "SMTP", lambda *a, **k: called.__setitem__("smtp", True))
-    _send_visita_email(_req(sin_agente=True), datetime(2026, 8, 1, 15, 0))
+    _send_visita_email(_req(sin_agente=True), datetime(2026, 8, 1, 15, 0, tzinfo=timezone.utc))
     assert called["smtp"] is False  # nunca abrió conexión
 
 
@@ -45,14 +45,14 @@ def test_send_builds_correct_message(monkeypatch):
         def send_message(self, msg): sent["msg"] = msg
 
     monkeypatch.setattr(v.smtplib, "SMTP", FakeSMTP)
-    _send_visita_email(_req(sin_agente=True), datetime(2026, 8, 1, 15, 0))
+    _send_visita_email(_req(sin_agente=True), datetime(2026, 8, 1, 15, 0, tzinfo=timezone.utc))
 
     msg = sent["msg"]
     assert msg["To"] == "rentalinquiries@medellinsocial.com"
     assert msg["From"] == "noreply@medellinsocial.com"
     assert "solicitud de visita" in msg["Subject"].lower()
     body = msg.get_content()
-    assert "Ana" in body and "3001112233" in body and "2026-08-01 15:00" in body
+    assert "Ana" in body and "3001112233" in body and "2026-08-01 10:00" in body  # 15:00 UTC = 10:00 Bogotá
     assert "login" not in sent  # sin SMTP_USER no intenta login
 
 

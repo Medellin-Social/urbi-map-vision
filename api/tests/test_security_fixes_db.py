@@ -42,11 +42,11 @@ from api.routers.auth import _hash_token  # noqa: E402
 
 
 async def _register(client, email, pw=PW):
-    return await client.post("/api/v1/auth/register", json={"email": email, "password": pw, "nombre": "X"})
+    return await client.post("/api/v1/auth/register", json={"email": email, "password": pw, "nombre": "X", "habeas_data": True})
 
 
 async def _magic_login(client, email):
-    r = await client.post("/api/v1/auth/magic-link", json={"email": email})
+    r = await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     assert r.status_code == 200
     pool = await _pool()
     token = "known-" + __import__("uuid").uuid4().hex  # en DB solo se guarda el hash: fijamos uno conocido
@@ -270,9 +270,9 @@ async def test_per_email_throttle_on_magic_link_and_forgot_password(client):
     await _clean(email)
     pool = await _pool()
     for _ in range(3):
-        assert (await client.post("/api/v1/auth/magic-link", json={"email": email})).status_code == 200
+        assert (await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})).status_code == 200
     t1 = await pool.fetchval("SELECT token FROM magic_link_tokens WHERE email=$1", email)
-    r = await client.post("/api/v1/auth/magic-link", json={"email": email})
+    r = await client.post("/api/v1/auth/magic-link", json={"email": email, "habeas_data": True})
     assert r.status_code == 200                                       # same answer...
     assert await pool.fetchval("SELECT token FROM magic_link_tokens WHERE email=$1", email) == t1  # ...but no new token/mail
 

@@ -19,6 +19,7 @@ import type { Neighborhood } from "@/lib/adapters";
 import type { ApiListing } from "@/lib/adapters";
 import { auth } from "@/lib/auth";
 import { track } from "@/lib/tracking";
+import { favKey } from "@/hooks/useFavoritosListings";
 import { useListings, useBarriosRaw, type ListingsApiFilters } from "@/hooks/useBarrios";
 import { geoSelectionForBarrio } from "@/lib/listingParams";
 import { barrioToNeighborhood, barrioToOption, type BarrioOption } from "@/lib/adapters";
@@ -40,7 +41,14 @@ const MLSPanel = lazy(() => import("@/components/MLSPanel").then((m) => ({ defau
 const ListingDrawer = lazy(() => import("@/components/ListingDrawer").then((m) => ({ default: m.ListingDrawer })));
 
 export const Route = createFileRoute("/map")({
-  head: () => seo({ title: "Mapa de inmuebles y barrios · Medellín Social", description: "Explora apartamentos, casas y locales en venta y arriendo en Medellín y el Valle de Aburrá, con precios por barrio, seguridad y rentabilidad.", path: "/map" }),
+  head: () => {
+    const base = seo({ title: "Mapa de inmuebles y barrios · Medellín Social", description: "Explora apartamentos, casas y locales en venta y arriendo en Medellín y el Valle de Aburrá, con precios por barrio, seguridad y rentabilidad.", path: "/map" });
+    // Sin zoom de PÁGINA en /map: un pellizco sobre la barra o una tarjeta ampliaba la web
+    // entera y sacaba navbar/buscador/filtros de la pantalla (y el mapa captura el gesto
+    // para volver). El zoom del mapa es de Mapbox y no cambia. iOS ignora maximum-scale
+    // para el pellizco → lo cubre `body:has(.map-page)` en styles.css.
+    return { ...base, meta: [...base.meta, { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" }] };
+  },
   component: MapPage,
   errorComponent: RouteError,
   pendingComponent: RoutePending,
@@ -345,6 +353,7 @@ function MapPageInner() {
   const [activeComuna, setActiveComuna] = useState<string | null>(null);
   const [activeComunaCd, setActiveComunaCd] = useState<number | null>(null);
   const [activeMunicipio, setActiveMunicipio] = useState<string | null>(null);
+  const fitZoneRef = useRef<(() => void) | null>(null);
   const returnToComunasRef = useRef<((speed?: number) => void) | null>(null);
   const [comunaBarriosList, setComunaBarriosList] = useState<ComunaBarrioItem[]>([]);
 
@@ -703,6 +712,8 @@ function MapPageInner() {
 
   function handleBackToCommune() {
     setMlsBarrio(null);
+    setActiveBarrioInComune(null);
+    fitZoneRef.current?.();
   }
 
   // Cascader Zona (filter bar): null = toda la ciudad; cd = activar comuna + volar.
@@ -789,10 +800,10 @@ function MapPageInner() {
       setGlobalSearch(false);
       setMapView("listings");
     }
-    track('listing_preview', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
-    track('card_click', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
+    track('listing_preview', { entity_type: 'listing', entity_id: favKey(listing) ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
+    track('card_click', { entity_type: 'listing', entity_id: favKey(listing) ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     if (listing.fuente_display === "propio_pro" || listing.fuente_display === "agente_verificado") {
-      track('destacado_click', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined });
+      track('destacado_click', { entity_type: 'listing', entity_id: favKey(listing) ?? undefined, barrio_id: listing.barrio_id ?? undefined });
     }
     setMiniPopupData({ listing, x: screenX, y: screenY });
   }
@@ -802,7 +813,7 @@ function MapPageInner() {
     setHighlightedListingId(id);
     const listing = viewportListings.find((l) => l.id === id) ?? mergedListings.find((l) => l.id === id);
     if (!listing) return;
-    track('listing_preview', { entity_type: 'listing', entity_id: listing.url ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
+    track('listing_preview', { entity_type: 'listing', entity_id: favKey(listing) ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
     setMiniPopupData({ listing, x: screenX, y: screenY });
   }
 
@@ -829,7 +840,7 @@ function MapPageInner() {
   }
 
   return (
-    <div className="relative h-dvh w-full max-w-full overflow-hidden bg-background">
+    <div className="map-page relative h-dvh w-full max-w-full overflow-hidden bg-background">
       <div
         className={showSplit ? "absolute z-0 overflow-hidden" : "absolute inset-0 z-0"}
         style={showSplit ? { top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", right: 0, bottom: 0, width: "55%", borderLeft: "1px solid #E5E0D5" } : undefined}
@@ -856,6 +867,12 @@ function MapPageInner() {
           onViewportListingsChange={setViewportListings}
           onViewportLoadingChange={setViewportLoading}
           onBarrioClick={handleMapBarrioClick}
+          fitZoneRef={fitZoneRef}
+          onZoneSwitch={(cd, nombre, municipio) => {
+            handleViewLevelChange("barrios", nombre, municipio, cd);  // limpia barrio, fija zona
+            setActiveBarrioInComune(null);
+            track('comuna_click', { metadata: { cd_comuna: cd ?? undefined, nombre, origen: 'map_barrio_fuera' } });
+          }}
           paused={segmentoGate !== "done" && !isListingDeepLink}
           onReady={() => setMapReady(true)}
           highlightedListingId={highlightedListingId}

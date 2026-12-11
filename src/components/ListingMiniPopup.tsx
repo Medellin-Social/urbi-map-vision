@@ -8,6 +8,9 @@ import type { ApiListing } from "@/lib/adapters";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
 import { useIsAgente } from "@/components/LockedField";
 import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/apiClient";
+import { API_ENDPOINTS } from "@/config/api";
 
 const POPUP_WIDTH = 300;
 const POPUP_HEIGHT = 340;
@@ -64,6 +67,15 @@ export function ListingMiniPopup({ listing, onClose, onViewMore }: Props) {
 
   const tipo = listing.tipo_operacion;
   const dias = diasLabel(listing.dias_en_mercado);
+
+  // Vistas y guardados: el payload del mapa no los trae (contarlos para miles de pines
+  // sería caro), así que se piden solo del inmueble abierto.
+  const { data: actividad } = useQuery<{ vistas: number; guardados: number }>({
+    queryKey: ["listing-actividad", listing.id],
+    queryFn: () => apiFetch(API_ENDPOINTS.listingActividad(listing.id)),
+    staleTime: 60_000,
+  });
+  const plural = (n: number, s: string, p: string) => `${n} ${n === 1 ? s : p}`;
 
   return (
     <>
@@ -141,6 +153,13 @@ export function ListingMiniPopup({ listing, onClose, onViewMore }: Props) {
           {dias && (
             <div className="flex items-center gap-1 text-[11px]" style={{ color: "#6E726E" }}>
               <Clock className="h-3 w-3 shrink-0" />{dias}
+            </div>
+          )}
+
+          {actividad && (
+            <div className="flex items-center gap-3 text-[11px]" style={{ color: "#6E726E" }} data-testid="mini-popup-actividad">
+              <span>{plural(actividad.vistas, "vista", "vistas")}</span>
+              <span>{plural(actividad.guardados, "guardado", "guardados")}</span>
             </div>
           )}
 

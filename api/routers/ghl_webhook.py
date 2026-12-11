@@ -561,6 +561,17 @@ async def _upsert_visita_from_ghl(payload: dict) -> None:
     await _link_mapping(pool, "visita", internal_id, event_id)
 
 
+async def _registrar_pago_huerfano(conn, pago_ref, agent_id, email, zona_nivel, zona_codigo, meses, motivo) -> None:
+    """Cola para humano: pago cobrado sin slot. Idempotente por pago_ref; nunca rompe el webhook."""
+    try:
+        await conn.execute(
+            "INSERT INTO realtor_pago_huerfano (pago_ref, agent_id, agent_email, zona_nivel, zona_codigo, meses, motivo) "
+            "VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (pago_ref) DO UPDATE SET motivo = EXCLUDED.motivo",
+            pago_ref, agent_id, email or None, zona_nivel, zona_codigo, meses, motivo)
+    except Exception:
+        logger.exception("no se pudo registrar pago huérfano pago_ref=%s", pago_ref)
+
+
 async def _activar_slot_realtor_preferido(payload: dict) -> None:
     """Pago aprobado en Stripe (vía GHL) -> activa/renueva el slot de Realtor Preferido.
 
@@ -597,6 +608,8 @@ async def _activar_slot_realtor_preferido(payload: dict) -> None:
             agent_id = await conn.fetchval(
                 "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text = 'activo'", email)
         if not agent_id:
+            await _registrar_pago_huerfano(conn, pago_ref, None, email, zona_nivel, zona_codigo, meses,
+                                           "agente activo no encontrado")
             raise HTTPException(status_code=404, detail="agente activo no encontrado")
     try:
         r = await procesar_pago_slot(pool, str(agent_id), zona_nivel, zona_codigo, meses, pago_ref)
@@ -604,6 +617,8 @@ async def _activar_slot_realtor_preferido(payload: dict) -> None:
         # Dinero cobrado pero sin slot: requiere acción humana (reasignar o reembolsar).
         logger.error("realtor_slot PAGO SIN SLOT pago_ref=%s agent=%s zona=%s/%s: %s",
                      pago_ref, agent_id, zona_nivel, zona_codigo, e)
+        async with pool.acquire() as conn:
+            await _registrar_pago_huerfano(conn, pago_ref, str(agent_id), email, zona_nivel, zona_codigo, meses, str(e))
         raise HTTPException(status_code=409, detail=str(e))
     if r.get("accion") == "duplicado":
         return  # reenvío del mismo pago: ya procesado, nada que sincronizar

@@ -313,6 +313,26 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
                 <Building2 className="h-3 w-3 shrink-0" /><Name>{d.nombre_edificio}</Name>
               </div>
             )}
+
+            {/* Actividad: días publicado · vistas · guardados (mismos datos que el drawer).
+                Vistas/guardados llegan con el detalle; los días salen del pin mientras carga. */}
+            {(() => {
+              const dias = d?.dias_en_mercado ?? listing.dias_en_mercado;
+              const parts: string[] = [];
+              if (dias != null && dias >= 0)
+                parts.push(dias === 0 ? (lang === "en" ? "Listed today" : "Publicado hoy")
+                  : lang === "en" ? `${dias} ${dias === 1 ? "day" : "days"} listed` : `${dias} ${dias === 1 ? "día" : "días"} publicado`);
+              if (d) {
+                const v = d.vistas ?? 0, g = d.favoritos_count ?? 0;
+                parts.push(lang === "en" ? `${formatNumber(v, lang)} ${v === 1 ? "view" : "views"}` : `${formatNumber(v, lang)} ${v === 1 ? "vista" : "vistas"}`);
+                parts.push(lang === "en" ? `${formatNumber(g, lang)} ${g === 1 ? "save" : "saves"}` : `${formatNumber(g, lang)} ${g === 1 ? "guardado" : "guardados"}`);
+              }
+              return parts.length > 0 ? (
+                <div className="mt-1.5 text-[11px]" style={{ color: "#6E726E" }} data-testid="popup-actividad">
+                  {parts.join("  ·  ")}
+                </div>
+              ) : null;
+            })()}
           </div>
 
           {/* 5. Plano — primer piso en miniatura (el detalle trae todos los pisos y "Ampliar").

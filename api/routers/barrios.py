@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from api.config import USD_TO_COP
 from api.db import get_pool
 from api.dependencies import get_optional_user, is_agente
+from api.utils.like_escape import escape_like
 from api.utils.ttl_cache import TTLCache
 from api.routers.listings import ListingFull, ListingsAllResponse, _finalize_row, _gate_market_fields
 from api.services.trm_service import get_usd_rate
@@ -1040,7 +1041,7 @@ async def buscar_barrio(response: Response, q: str = Query(..., min_length=2, ma
     out = [a for a in await _load_aliases() if nq in a["alias_norm"]]
     if len(out) < 10:
         try:
-            rows = await get_pool().fetch(_BUSCAR_SQL, nq)
+            rows = await get_pool().fetch(_BUSCAR_SQL, escape_like(nq))
             seen = {a["barrio_id"] for a in out}
             for r in rows:
                 if r["barrio_id"] in seen:
@@ -1374,7 +1375,7 @@ SELECT
     NULL::text                    AS match_label,
     NULL::text[]                  AS match_razones
 FROM lraw l
-CROSS JOIN med
+LEFT JOIN med ON TRUE   -- barrio sin fila en barrios_mercado: sigue listando (B11)
 JOIN raw.barrios b                ON b.id = l.barrio_id
 JOIN analytics.listings_georef g  ON g.url = l.url
 WHERE ($2::text   IS NULL OR l.tipo_operacion = $2)

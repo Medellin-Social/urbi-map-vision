@@ -19,6 +19,7 @@ import { ProgramaTab } from "./-ProgramaTab";
 import { Bandeja, usePendientes } from "./-bandeja";
 import { EmbajadoresSection } from "./-embajadores";
 import { ConsolaLock, useConsolaUnlock } from "./-lock";
+import { BandejaTab } from "@/components/admin/BandejaTab";
 
 // Ruta legible (/consola). La seguridad NUNCA fue el nombre: el gate real es
 // server-side (require_admin + IP/rol opcionales), el candado de entrada (capa 2,
@@ -125,7 +126,13 @@ function Consola() {
           {section === "embajadores" && <EmbajadoresSection />}
           {section === "usuarios" && <UsuariosTab />}
           {section === "leads" && <LeadsTab />}
-          {section === "metricas" && <OverviewTab data={gate.data} />}
+          {section === "metricas" && (
+            <div className="space-y-6">
+              {/* g12: tablero de negocio (zonas/MRR) + pipeline + colas, antes en panel-x9k2 */}
+              <BandejaTab goTo={(t) => setSection(({ eventos: "contenido", negocios: "contenido", overview: "metricas" } as Record<string, Section>)[t] ?? (SECTION_TITLE[t as Section] ? (t as Section) : "bandeja"))} />
+              <OverviewTab data={gate.data} />
+            </div>
+          )}
           {section === "seguridad" && <SeguridadTab />}
         </main>
       </div>

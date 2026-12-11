@@ -86,7 +86,12 @@ type Props = {
   onListingDoubleClickFromMap?: (id: number) => void;
   activeBarrioName?: string | null;
   activeTab?: MapTab;
+  // Click en un barrio de OTRA comuna/municipio que la zona activa → se sube a nivel
+  // comuna (no se selecciona el barrio). Solo dentro de la misma zona se cambia de barrio.
+  onZoneSwitch?: (cd: number | null, nombre: string, municipio: string | null) => void;
   onBarrioClick?: (id: number, nombre: string, lat: number, lng: number, cdComuna: number | null, municipio: string | null) => void;
+  // "Volver a la comuna" desde un barrio: re-encuadra la zona activa (la cámara quedaba en el barrio).
+  fitZoneRef?: React.MutableRefObject<(() => void) | null>;
   flyToBarriosRef?: React.MutableRefObject<(() => void) | null>;
   cooperativeGestures?: boolean;
   // Pixels of UI (overlay bar/card) covering the bottom of the map container.
@@ -116,6 +121,8 @@ type Props = {
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const MATCH_NONE: mapboxgl.FilterSpecification = ["==", ["id"], -1];
+// Color del inmueble seleccionado en el mapa: único, ningún otro punto lo usa.
+const SELECTED_COLOR = "#E0218A";
 /** id de una comuna en las fuentes "comunas"/"comunas-labels": cd_comuna (Medellín) o el id del municipio. */
 const comunaFeatureId = (f: GeoJSON.Feature): number => (f.properties?.cd_comuna as number | null) ?? (f.id as number);
 // Valle de Aburrá completo (Barbosa → Caldas). Usado con fitBounds en vez de
@@ -234,7 +241,9 @@ export function MapView({
   onListingDoubleClickFromMap,
   activeBarrioName,
   onBarrioClick,
+  onZoneSwitch,
   flyToBarriosRef,
+  fitZoneRef,
   cooperativeGestures = false,
   bottomInset = 0,
   pitch,
@@ -301,6 +310,10 @@ export function MapView({
   useEffect(() => { onViewportLoadingChangeRef.current = onViewportLoadingChange; }, [onViewportLoadingChange]);
   const onBarrioClickRef = useRef(onBarrioClick);
   useEffect(() => { onBarrioClickRef.current = onBarrioClick; }, [onBarrioClick]);
+  const onZoneSwitchRef = useRef(onZoneSwitch);
+  useEffect(() => { onZoneSwitchRef.current = onZoneSwitch; }, [onZoneSwitch]);
+  const zoneRef = useRef<{ cd: number | null; municipio: string | null }>({ cd: null, municipio: null });
+  zoneRef.current = { cd: mlsCdComuna ?? null, municipio: mlsMunicipio ?? null };
   const bottomInsetRef = useRef(bottomInset);
   useEffect(() => { bottomInsetRef.current = bottomInset; }, [bottomInset]);
   const pitchRef = useRef(pitch);
@@ -454,6 +467,26 @@ export function MapView({
     returnToComunasRef.current = (speed) => {
       const map = mapRef.current;
       if (map && mapLoadedRef.current) switchToComunas(map, speed);
+    };
+  });
+
+  useEffect(() => {
+    if (!fitZoneRef) return;
+    fitZoneRef.current = () => {
+      const map = mapRef.current;
+      if (!map || !mapLoadedRef.current) return;
+      const { cd, municipio } = zoneRef.current;
+      const zf = (staticFeaturesRef.current ?? []).find((sf) =>
+        cd != null ? sf.properties?.cd_comuna === cd
+          : !!municipio && (sf.properties?.nombre ?? "").toString().toUpperCase() === municipio.toUpperCase());
+      if (!zf) return;
+      const zb = featureBounds(zf as mapboxgl.MapboxGeoJSONFeature);
+      lastComunaBoundsRef.current = zb;
+      flattenSkipRef.current = true;
+      map.fitBounds(zb, {
+        padding: { top: 40, bottom: 40 + bottomInsetRef.current, left: 40, right: 40 },
+        maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450,
+      });
     };
   });
 
@@ -962,6 +995,39 @@ export function MapView({
         // Un punto de listing encima gana sobre el polígono.
         if (map.queryRenderedFeatures(e.point, { layers: ["listings-mls-unclustered", "listings-mls-clusters"] }).length) return;
         const feat = e.features[0];
+        // Zona del barrio clickeado vs zona activa: si difiere → nivel comuna/municipio.
+        const cdRaw = feat.properties?.cd_comuna;
+        const clickedCd = cdRaw != null && cdRaw !== "null" ? Number(cdRaw) : null;
+        const bid = typeof feat.id === "number" ? feat.id : Number(feat.id);
+        const clickedMuni = clickedCd == null
+          ? (barriosRef.current.find((b) => b.barrio_id === bid)?.municipio ?? null)
+          : null;
+        const act = zoneRef.current;
+        const hasActive = act.cd != null || !!act.municipio;
+        const sameZone = clickedCd != null
+          ? act.cd === clickedCd
+          : !!clickedMuni && (act.municipio ?? "").toUpperCase() === clickedMuni.toUpperCase();
+        if (hasActive && !sameZone && onZoneSwitchRef.current && (clickedCd != null || clickedMuni)) {
+          const zf = (staticFeaturesRef.current ?? []).find((sf) =>
+            clickedCd != null
+              ? sf.properties?.cd_comuna === clickedCd
+              : (sf.properties?.nombre ?? "").toString().toUpperCase() === clickedMuni!.toUpperCase());
+          if (zf) {
+            const zNombre = (zf.properties?.nombre ?? "").toString();
+            markSelectedComuna(map, comunaFeatureId(zf));
+            const zb = featureBounds(zf as mapboxgl.MapboxGeoJSONFeature);
+            lastComunaBoundsRef.current = zb;
+            flattenSkipRef.current = true;
+            enteringBarriosRef.current = true;
+            setTimeout(() => { enteringBarriosRef.current = false; }, 600);
+            map.fitBounds(zb, {
+              padding: { top: 40, bottom: 40 + bottomInsetRef.current, left: 40, right: 40 },
+              maxZoom: POLYGON_TIER_ZOOM - 1, pitch: 0, bearing: 0, duration: 450,
+            });
+            onZoneSwitchRef.current(clickedCd, zNombre, clickedCd == null ? clickedMuni : null);
+            return;
+          }
+        }
         map.fitBounds(featureBounds(feat), {
           padding: { top: 60, bottom: 60 + bottomInsetRef.current, left: 60, right: 60 },
           maxZoom: 15, duration: 400,
@@ -1088,6 +1154,30 @@ export function MapView({
         },
       });
 
+      // Inmueble seleccionado: color propio (magenta, no lo usa ningún otro punto)
+      // con un halo que late, encima de todo. El filtro lo fija el efecto de highlight.
+      map.addLayer({
+        id: "listings-mls-selected-halo",
+        type: "circle",
+        source: "listings-mls",
+        filter: highlightedIdRef.current != null ? ["==", ["id"], highlightedIdRef.current] : MATCH_NONE,
+        layout: { visibility: "none" },
+        paint: { "circle-radius": 14, "circle-color": SELECTED_COLOR, "circle-opacity": 0.35, "circle-stroke-width": 0 },
+      });
+      map.addLayer({
+        id: "listings-mls-selected",
+        type: "circle",
+        source: "listings-mls",
+        filter: highlightedIdRef.current != null ? ["==", ["id"], highlightedIdRef.current] : MATCH_NONE,
+        layout: { visibility: "none" },
+        paint: {
+          "circle-radius": 11,
+          "circle-color": SELECTED_COLOR,
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#ffffff",
+        },
+      });
+
       // Click en burbuja de cluster → siempre acercar zoom hacia ese punto (funciona
       // igual en desktop y móvil, donde el tap se traduce a "click"). El drill-down a
       // comuna/municipio queda a cargo del click directo sobre "comunas-fill" (abajo),
@@ -1175,6 +1265,11 @@ export function MapView({
         const t = (ts % PULSE_MS) / PULSE_MS;            // 0 → 1
         map.setPaintProperty("listings-mls-pulse", "circle-radius", 10 + 22 * t);
         map.setPaintProperty("listings-mls-pulse", "circle-opacity", 0.45 * (1 - t));
+        if (highlightedIdRef.current != null && map.getLayer("listings-mls-selected-halo")) {
+          // El seleccionado late más grande y más fuerte que los destacados.
+          map.setPaintProperty("listings-mls-selected-halo", "circle-radius", 12 + 30 * t);
+          map.setPaintProperty("listings-mls-selected-halo", "circle-opacity", 0.6 * (1 - t));
+        }
       };
       pulseRafRef.current = requestAnimationFrame(animatePulse);
     });
@@ -1274,7 +1369,7 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
-    const mlsLayers = ["listings-mls-clusters", "listings-mls-cluster-count", "listings-mls-pulse", "listings-mls-unclustered"] as const;
+    const mlsLayers = ["listings-mls-clusters", "listings-mls-cluster-count", "listings-mls-pulse", "listings-mls-unclustered", "listings-mls-selected-halo", "listings-mls-selected"] as const;
 
     if (mapView === "listings") {
       // Polygons stay as context — the polygon-tier effect (FIX 1c) toggles
@@ -1410,6 +1505,7 @@ export function MapView({
                 tipo_inmueble: l.tipo_inmueble ?? "",
                 fuente_display: l.fuente_display ?? l.fuente ?? "",
                 tier: l.tier ?? "",
+                barrio_nombre: l.barrio_nombre ?? "",  // el filtro por chip de barrio atenúa los demás pins con esto
               },
             })),
           } as unknown as GeoJSON.FeatureCollection);
@@ -1535,6 +1631,10 @@ export function MapView({
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded() || !map.getSource("listings-mls")) return;
     map.removeFeatureState({ source: "listings-mls" });
+    const filtro: mapboxgl.FilterSpecification = highlightedListingId != null ? ["==", ["id"], highlightedListingId] : MATCH_NONE;
+    for (const id of ["listings-mls-selected-halo", "listings-mls-selected"]) {
+      if (map.getLayer(id)) map.setFilter(id, filtro);
+    }
     if (highlightedListingId != null) {
       map.setFeatureState(
         { source: "listings-mls", id: highlightedListingId },
