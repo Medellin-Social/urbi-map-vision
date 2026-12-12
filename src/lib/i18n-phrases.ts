@@ -3922,6 +3922,7 @@ export const PHRASES: Array<[string, string]> = [
   ["Ya visitaron: llévalos a oferta", "They visited: move them to an offer"],
   ["No siguen: canceladas o perdidas", "Not moving forward: canceled or lost"],
   ["Cada comprador avanza de izquierda a derecha hasta la oferta.", "Each buyer moves left to right toward an offer."],
+  ["Cada comprador avanza de arriba hacia abajo hasta la oferta.", "Each buyer moves top to bottom toward an offer."],
   ["Pro en menos de 4 h, el resto en menos de 24 h", "Pro in under 4 h, the rest in under 24 h"],
   ["No tienes visitas agendadas por ahora.", "You have no scheduled visits for now."],
   ["Nadie en seguimiento. Cuando una visita termine con «Interesado» o «Hará oferta», sigue aquí hasta el cierre.", "No one to follow up. When a visit ends with «Interested» or «Will make an offer», it stays here until closing."],

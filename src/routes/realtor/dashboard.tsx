@@ -2100,11 +2100,13 @@ function etapaVisita(estado: VisitaSolicitud["estado"], resultado?: VisitaSolici
 const VISITA_PASOS = ["Pidió visita", "Agendada", "Visitó", "Oferta"];
 const pasoVisita = (v: VisitaSolicitud) => (v.resultado === "oferta" ? 3 : 2);
 
-function EtapasVisitaNav({ value, onChange, cuenta, alerta }: {
+function EtapasVisitaNav({ value, onChange, cuenta, alerta, vertical = false }: {
   value: EtapaVisita; onChange: (e: EtapaVisita) => void; cuenta: Record<EtapaVisita, number>; alerta: boolean;
+  /** Escritorio: columna angosta a la izquierda en vez de 4 cajas a todo lo ancho. */
+  vertical?: boolean;
 }) {
   return (
-    <div role="group" aria-label="Etapas de la visita" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div role="group" aria-label="Etapas de la visita" className={vertical ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
       {ETAPAS_VISITA.map((e) => {
         const on = value === e.id;
         const t = TONE[e.tone];
@@ -2130,7 +2132,7 @@ function EtapasVisitaNav({ value, onChange, cuenta, alerta }: {
                 <span className="truncate text-[13px] font-semibold" style={{ color: on ? t.fg : C.ink }}>{e.label}</span>
                 {urgente && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE.bad.solid }} aria-label="hay visitas fuera de tiempo" />}
               </span>
-              <span className="hidden truncate text-[11px] sm:block" style={{ color: C.muted }}>{e.hint}</span>
+              <span className={`truncate text-[11px] ${vertical ? "block" : "hidden sm:block"}`} style={{ color: C.muted }}>{e.hint}</span>
             </span>
             <span className="shrink-0 text-[18px] font-bold tabular-nums" style={{ color: cuenta[e.id] > 0 ? (on ? t.fg : C.ink) : C.muted }}>
               {cuenta[e.id]}
@@ -2251,57 +2253,68 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
     terminadas: "Aquí quedan las visitas canceladas, las que no asistieron y las que no siguieron.",
   };
 
-  // Lista de una etapa (la usan las pestañas de escritorio y el acordeón del celular).
-  const contenido = (e: EtapaVisita) => {
+  // Lista de una etapa. Celular (acordeón): filas una debajo de otra.
+  // Escritorio (grid): cada visita es una tarjeta, en 2 columnas si hay ancho.
+  const contenido = (e: EtapaVisita, grid = false) => {
     const lista = porEtapa[e];
     const todas = !!verTodas[e];
     const vis = todas ? lista : lista.slice(0, LIMIT);
     const verMas = lista.length > LIMIT && (
-      <button onClick={() => setVerTodas((x) => ({ ...x, [e]: !todas }))} className="min-h-[44px] w-full px-5 py-3 text-left text-[12.5px] font-semibold hover:underline"
-        style={{ color: TONE.brand.fg, borderTop: `1px solid ${C.line}` }}>
+      <button onClick={() => setVerTodas((x) => ({ ...x, [e]: !todas }))}
+        className={`min-h-[44px] px-5 py-3 text-left text-[12.5px] font-semibold hover:underline ${grid ? "col-span-full" : "w-full"}`}
+        style={{ color: TONE.brand.fg, borderTop: grid ? undefined : `1px solid ${C.line}` }}>
         {todas ? "Ver menos" : `Ver ${lista.length - LIMIT} más`}
       </button>
     );
     if (lista.length === 0) {
       return (
-        <p className="flex items-center gap-2 px-5 py-6 text-[13px]" style={{ color: C.muted }}>
+        <p className={`flex items-center gap-2 px-5 py-6 text-[13px] ${grid ? "rounded-2xl" : ""}`}
+          style={{ color: C.muted, ...(grid ? { background: C.card, border: `1px solid ${C.line}` } : {}) }}>
           <CheckCircle className="h-4 w-4 shrink-0" style={{ color: C.good }} /> {vacio[e]}
         </p>
       );
     }
-    if (e === "confirmar") return <>{vis.map((v, i) => <VisitaCard key={v.id} {...props(v)} first={i === 0} />)}{verMas}</>;
+    // En grid cada fila va en su propia tarjeta (sin el borde superior de "lista").
+    const fila = (v: VisitaSolicitud, i: number) => {
+      const first = grid || i === 0;
+      const nodo = e === "seguimiento" ? (
+        <SeguimientoRow
+          v={v}
+          first={first}
+          pending={actualizar.isPending && actualizar.variables?.id === v.id}
+          puedeCerrar={puedeCerrarDesdeVisita(v)}
+          onOferta={() => mover(v, "realizada", { resultado: "oferta" })}
+          onPerdido={() => mover(v, "realizada", { resultado: "descartado" })}
+          onOtraVisita={() => agendarSeguimiento(v)}
+          onCierre={() => reportarCierre(v)}
+        />
+      ) : e === "terminadas" ? (
+        <TerminadaRow v={v} first={first} onReagendar={() => agendarSeguimiento(v)} />
+      ) : (
+        <VisitaCard {...props(v)} first={first} />
+      );
+      return grid
+        ? <div key={v.id} className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${C.line}` }}>{nodo}</div>
+        : <div key={v.id}>{nodo}</div>;
+    };
+    const caja = grid ? "grid items-start gap-3 xl:grid-cols-2" : "";
+
     if (e === "agendadas") {
-      return [...porDia.entries()].map(([dia, items], di) => (
-        <div key={dia}>
-          <div className="px-5 py-2 text-[11px] font-bold uppercase tracking-wide"
-            style={{ color: dia === "Hoy" ? TONE.brand.fg : C.muted, borderTop: di === 0 ? undefined : `1px solid ${C.line}` }}>
-            {dia}
-          </div>
-          {items.map((v) => <VisitaCard key={v.id} {...props(v)} first={false} />)}
-        </div>
-      ));
-    }
-    if (e === "seguimiento") {
       return (
-        <>
-          {vis.map((v, i) => (
-            <SeguimientoRow
-              key={v.id}
-              v={v}
-              first={i === 0}
-              pending={actualizar.isPending && actualizar.variables?.id === v.id}
-              puedeCerrar={puedeCerrarDesdeVisita(v)}
-              onOferta={() => mover(v, "realizada", { resultado: "oferta" })}
-              onPerdido={() => mover(v, "realizada", { resultado: "descartado" })}
-              onOtraVisita={() => agendarSeguimiento(v)}
-              onCierre={() => reportarCierre(v)}
-            />
+        <div className={caja}>
+          {[...porDia.entries()].map(([dia, items], di) => (
+            <div key={dia} className={grid ? "contents" : ""}>
+              <div className={`px-5 py-2 text-[11px] font-bold uppercase tracking-wide ${grid ? "col-span-full px-1 pb-0" : ""}`}
+                style={{ color: dia === "Hoy" ? TONE.brand.fg : C.muted, borderTop: grid || di === 0 ? undefined : `1px solid ${C.line}` }}>
+                {dia}
+              </div>
+              {items.map((v) => fila(v, 1))}
+            </div>
           ))}
-          {verMas}
-        </>
+        </div>
       );
     }
-    return <>{vis.map((v, i) => <TerminadaRow key={v.id} v={v} first={i === 0} onReagendar={() => agendarSeguimiento(v)} />)}{verMas}</>;
+    return <div className={caja}>{vis.map(fila)}{verMas}</div>;
   };
 
   const alerta = porEtapa.confirmar.some(slaVencido);
@@ -2360,25 +2373,25 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
     );
   }
 
+  // Escritorio: etapas en una columna angosta a la izquierda (no 4 cajas a todo lo
+  // ancho) y las visitas como tarjetas en 2 columnas → se aprovecha el espacio.
   const info = ETAPAS_VISITA.find((e) => e.id === etapa)!;
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px]" style={{ color: C.muted }}>Cada comprador avanza de izquierda a derecha hasta la oferta.</span>
-        {registrarBtn}
-      </div>
+    <div className="grid items-start gap-5 md:grid-cols-[230px_minmax(0,1fr)]">
+      <aside className="space-y-3 md:sticky md:top-4">
+        <EtapasVisitaNav value={etapa} onChange={irA} cuenta={cuenta} alerta={alerta} vertical />
+        <div className="[&>button]:w-full [&>button]:justify-center">{registrarBtn}</div>
+        <p className="px-1 text-[11.5px] leading-snug" style={{ color: C.muted }}>Cada comprador avanza de arriba hacia abajo hasta la oferta.</p>
+      </aside>
 
-      <EtapasVisitaNav value={etapa} onChange={irA} cuenta={cuenta} alerta={alerta} />
-
-      {avisoMovida}
-
-      <section className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${C.line}` }}>
-        <header className="flex items-center gap-2 px-5 py-3" style={{ borderBottom: `1px solid ${C.line}`, background: C.soft }}>
-          <span className="text-[14px] font-semibold" style={{ color: C.ink }}>{info.label}</span>
-          <span className="text-[12px]" style={{ color: C.muted }}>· {info.hint}</span>
+      <section className="min-w-0 space-y-3">
+        {avisoMovida}
+        <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
+          <h3 className="text-[16px] font-bold" style={{ color: C.ink }}>{info.label} <span className="tabular-nums" style={{ color: C.muted }}>({cuenta[etapa]})</span></h3>
+          <span className="text-[12.5px]" style={{ color: C.muted }}>{info.hint}</span>
           {etapa === "confirmar" && <span className="ml-auto text-[11.5px]" style={{ color: C.muted }}>Pro en menos de 4 h, el resto en menos de 24 h</span>}
         </header>
-        {contenido(etapa)}
+        {contenido(etapa, true)}
       </section>
 
       {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
