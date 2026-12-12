@@ -112,6 +112,8 @@ export type ApiBarrio = {
   excluir_inversion: boolean | null;
   uso_suelo_dominante?: string | null;
   uso_suelo_score?: number | null;
+  /** Zona rural (vereda DANE): el mapa la pinta en otro color. */
+  es_vereda?: boolean;
   n_remates_municipio?: number | null;
   scores: {
     corto: number | null;

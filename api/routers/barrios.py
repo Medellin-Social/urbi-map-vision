@@ -267,6 +267,8 @@ class BarrioResponse(BaseModel):
     excluir_inversion: Optional[bool] = None
     uso_suelo_dominante: Optional[str] = None
     uso_suelo_score: Optional[int] = None
+    # Zona rural (vereda DANE) — el mapa la pinta en otro color que los barrios urbanos.
+    es_vereda: bool = False
     scores: Scores
     mercado: Mercado
     airbnb: Airbnb
@@ -317,6 +319,7 @@ _BARRIO_MAP_SQL = """
         b.excluir_inversion,
         b.uso_suelo_dominante,
         b.uso_suelo_score,
+        (b.fuente = 'veredas_dane')         AS es_vereda,
         op.oportunidad_detectada,
         op.tipo_oportunidad,
         op.descripcion_oportunidad,
@@ -462,6 +465,7 @@ _BARRIO_SQL = """
         b.excluir_inversion,
         b.uso_suelo_dominante,
         b.uso_suelo_score,
+        (b.fuente = 'veredas_dane')         AS es_vereda,
         -- renta corta (POT): True=alta/media mixtura, False=residencial MDE, NULL=sin dato (fuera MDE)
         CASE
           WHEN b.municipio NOT ILIKE 'medellin' THEN NULL
@@ -712,6 +716,7 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
         excluir_inversion=excluir,
         uso_suelo_dominante=row.get("uso_suelo_dominante"),
         uso_suelo_score=row.get("uso_suelo_score"),
+        es_vereda=bool(row.get("es_vereda")),
         scores=Scores(
             corto=_i(row, "score_corto"),
             cat_corto=row.get("cat_corto"),

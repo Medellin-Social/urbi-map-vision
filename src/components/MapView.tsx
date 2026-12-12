@@ -157,6 +157,8 @@ function heroFit(): { bounds: [[number, number], [number, number]]; maxBounds: [
 const POLYGON_TIER_ZOOM = 13;       // solo para encuadres (fitBounds maxZoom); el backend decide puntos vs clusters
 // Barrios: visibles (hover/click) desde este zoom; antes se ocultaban hasta 15.
 const BARRIO_MIN_ZOOM = 12;
+/** Veredas (zona rural, fuente DANE) — ocre para separarlas de los barrios urbanos (azul). */
+const VEREDA_COLOR = "#A0661C";
 const BARRIO_LABEL_MIN_ZOOM = 13.5;
 // En vista listings el relleno de comuna cede el paso a los barrios a este zoom (zoom range, no visibility).
 const COMUNA_FILL_MAX_ZOOM = BARRIO_MIN_ZOOM;
@@ -508,7 +510,7 @@ export function MapView({
             type: "Feature" as const,
             id: b.barrio_id,
             geometry: b.geometry as GeoJSON.Geometry,
-            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null },
+            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true },
           }));
         src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
         barrioSourceDataRef.current = barriosRef.current;
@@ -912,11 +914,13 @@ export function MapView({
         layout: { visibility: "none" },
         paint: {
           // Relleno visible al hover y al seleccionar; base > 0 para que el hit-test funcione.
-          "fill-color": "#003893",
+          // Veredas (zona rural) en ocre y con un velo de base, para distinguirlas del casco urbano.
+          "fill-color": ["case", ["==", ["get", "es_vereda"], true], VEREDA_COLOR, "#003893"],
           "fill-opacity": [
             "case",
             ["boolean", ["feature-state", "hover"], false], 0.28,
             ["boolean", ["feature-state", "selected"], false], 0.14,
+            ["==", ["get", "es_vereda"], true], 0.12,
             0.02,
           ],
         },
@@ -928,11 +932,12 @@ export function MapView({
         minzoom: BARRIO_MIN_ZOOM,
         layout: { visibility: "none" },
         paint: {
-          "line-color": "#003893",
+          "line-color": ["case", ["==", ["get", "es_vereda"], true], VEREDA_COLOR, "#003893"],
           "line-opacity": [
             "case",
             ["boolean", ["feature-state", "hover"], false], 0.9,
             ["boolean", ["feature-state", "selected"], false], 0.7,
+            ["==", ["get", "es_vereda"], true], 0.7,
             0.4,
           ],
           "line-width": [
@@ -1575,7 +1580,7 @@ export function MapView({
         type: "Feature" as const,
         id: b.barrio_id,
         geometry: b.geometry as GeoJSON.Geometry,
-        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null },
+        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true },
       }));
     src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
     barrioSourceDataRef.current = barriosRaw;
