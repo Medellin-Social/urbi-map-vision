@@ -1748,7 +1748,12 @@ async def precio_rango(request: Request, response: Response):
             FROM staging.stg_listings_unificado
             WHERE tipo_operacion IN ('venta', 'arriendo')
               AND lat IS NOT NULL AND lat != 0 AND lon IS NOT NULL AND lon != 0
+              AND url IS NOT NULL
               AND (precio_cop >= 500000 OR (tipo_operacion = 'arriendo' AND precio_cop >= 150000))
+              -- mismos topes que _VIEWPORT_POINTS_BODY: el máximo debe ser el de los
+              -- listings que el mapa SÍ muestra, no outliers que nunca aparecen.
+              AND NOT (tipo_operacion = 'arriendo' AND precio_cop > 50000000)
+              AND NOT (tipo_operacion = 'venta'    AND precio_cop > 50000000000)
               AND {_LINK_ALIVE_STG}
             GROUP BY tipo_operacion
         """

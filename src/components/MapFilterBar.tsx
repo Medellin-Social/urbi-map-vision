@@ -617,8 +617,8 @@ function PrecioPanel({
   });
   const dist = rango?.[isRent ? "arriendo" : "venta"];
   const LO = isRent ? 300_000 : 20_000_000; // inicio de la escala (posición 0 = "Mín", sin mínimo)
-  // Fallback mientras carga ≈ máximos reales actuales.
-  const HI = Math.max(LO * 10, dist?.max ?? (isRent ? 400_000_000 : 65_000_000_000));
+  // Fallback mientras carga ≈ máximos actuales de lo que el mapa muestra.
+  const HI = Math.max(LO * 10, dist?.max ?? (isRent ? 50_000_000 : 47_000_000_000));
   const SPAN = Math.log(HI / LO);
 
   const trackRef = useRef<HTMLDivElement>(null);
