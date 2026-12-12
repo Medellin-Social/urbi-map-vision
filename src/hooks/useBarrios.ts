@@ -569,6 +569,7 @@ export type ListingsApiFilters = {
   tipo_inmueble?: string[] | null;
   segmento?: "residencial" | "comercial" | "todos" | null;
   ocultar_destacados?: boolean | null;
+  requisitos?: string[] | null;
 };
 
 export function useListings(
@@ -604,6 +605,10 @@ export function useListings(
       if (extraFilters?.habitaciones != null) params.set("habitaciones", String(extraFilters.habitaciones));
       if (extraFilters?.tipo_inmueble?.length) {
         for (const t of extraFilters.tipo_inmueble) params.append("tipo_inmueble", t);
+      }
+      // Requisitos solo aplican a arriendo (ver appendFilterParams).
+      if (tipoOperacion === "arriendo" && extraFilters?.requisitos?.length) {
+        for (const r of extraFilters.requisitos) params.append("requisitos", r);
       }
       appendSegmentParams(params, { segmento: extraFilters?.segmento, ocultarDestacados: extraFilters?.ocultar_destacados });
       return apiFetch<ApiListingsResponse>(`${API_ENDPOINTS.allListings}?${params}`);

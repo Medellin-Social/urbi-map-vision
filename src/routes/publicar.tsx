@@ -215,6 +215,8 @@ const VISTA_OPTS = [
   { v: "exterior", l: "Exterior" }, { v: "interior", l: "Interior" }, { v: "panoramica", l: "Panorámica" },
 ];
 const REQUISITOS = ["Codeudor", "Fiador", "Seguro de arrendamiento", "Depósito", "Certificado laboral"];
+// Se guarda como lista vacía: "sabemos que no pide nada" ≠ "no lo dijo" (sin la llave).
+const REQUISITO_NINGUNO = "Ninguno";
 const SERVICIOS_INCL = ["Agua", "Luz", "Gas", "Internet", "Administración", "TV / Cable"];
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -860,8 +862,18 @@ function Step2({
               placeholder="Elige una fecha"
             />
           </Field>
-          <Field label="Requisitos para arrendar" info="Codeudor, fiador o seguro: decirlo de entrada ahorra tiempo y filtra interesados serios.">
-            <Chips options={REQUISITOS.map((v) => ({ v, l: v }))} value={data.requisitos} onSelect={(v) => setData({ requisitos: toggleArr(data.requisitos, v) })} multi />
+          <Field label="Requisitos para arrendar" info="Marca lo que pides. Si no pides nada de esto, marca «Ninguno». Así el aviso aparece cuando alguien filtra en el mapa, por ejemplo, «Sin codeudor».">
+            <Chips
+              options={[...REQUISITOS, REQUISITO_NINGUNO].map((v) => ({ v, l: v }))}
+              value={data.requisitos}
+              onSelect={(v) => setData({
+                // «Ninguno» excluye al resto (y viceversa).
+                requisitos: v === REQUISITO_NINGUNO
+                  ? (data.requisitos.includes(REQUISITO_NINGUNO) ? [] : [REQUISITO_NINGUNO])
+                  : toggleArr(data.requisitos.filter((r) => r !== REQUISITO_NINGUNO), v),
+              })}
+              multi
+            />
           </Field>
           <Field label="Servicios incluidos en el canon" info="Qué cubre el arriendo (agua, luz, internet, administración). Define el costo real para el arrendatario.">
             <Chips options={SERVICIOS_INCL.map((v) => ({ v, l: v }))} value={data.servicios_incluidos} onSelect={(v) => setData({ servicios_incluidos: toggleArr(data.servicios_incluidos, v) })} multi />
@@ -2093,7 +2105,9 @@ function PublicarPage() {
         deposito_meses:       esArr ? num(form.deposito_meses) : undefined,
         estadia_minima_meses: esArr ? num(form.estadia_minima_meses) : undefined,
         disponible_desde:     esArr ? (form.disponible_desde || undefined) : undefined,
-        requisitos:           esArr && form.requisitos.length ? form.requisitos : undefined,
+        // «Ninguno» → [] (pasa los filtros "sin X" del mapa); nada marcado → la llave no viaja.
+        requisitos:           !esArr || !form.requisitos.length ? undefined
+                              : form.requisitos.includes(REQUISITO_NINGUNO) ? [] : form.requisitos,
         servicios_incluidos:  esArr && form.servicios_incluidos.length ? form.servicios_incluidos : undefined,
         // Venta
         precio_negociable:  esVta ? (form.precio_negociable || undefined) : undefined,

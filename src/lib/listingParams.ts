@@ -20,6 +20,8 @@ export type ListingQueryFilters = {
   pisoMin?: number | null;
   segmento?: Segmento | "todos" | null;
   ocultarDestacados?: boolean | null;
+  /** Requisitos para arrendar (sin_codeudor | sin_certificado | sin_deposito | con_poliza). */
+  requisitos?: string[] | null;
 };
 
 export type ZoneSelection = {
@@ -68,6 +70,8 @@ export function appendFilterParams(
   if (f.amenidades?.length) for (const a of f.amenidades) params.append("amenidades", a);
   if (f.estadoInmueble) params.set("estado_inmueble", f.estadoInmueble);
   if (f.pisoMin != null) params.set("piso_min", String(f.pisoMin));
+  // Requisitos solo existen en arriendos: con venta (o "todos") vaciarían el mapa.
+  if (f.tipoOp === "arriendo" && f.requisitos?.length) for (const r of f.requisitos) params.append("requisitos", r);
   appendSegmentParams(params, f);
 }
 

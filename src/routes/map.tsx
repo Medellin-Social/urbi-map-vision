@@ -289,7 +289,8 @@ function MapPageInner() {
     tipo_inmueble: sharedFilters.tipoInmueble,
     segmento:     sharedFilters.segmento,
     ocultar_destacados: sharedFilters.ocultarDestacados,
-  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.areaMin, sharedFilters.areaMax, sharedFilters.banos, sharedFilters.antiguedad,
+    requisitos:   sharedFilters.requisitos ?? null,
+  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.requisitos, sharedFilters.areaMin, sharedFilters.areaMax, sharedFilters.banos, sharedFilters.antiguedad,
        sharedFilters.amenidades, sharedFilters.amoblado, sharedFilters.precioMin, sharedFilters.precioMax,
        sharedFilters.habitaciones, sharedFilters.tipoInmueble]);
 
@@ -308,7 +309,8 @@ function MapPageInner() {
     pisoMin:        sharedFilters.pisoMin,
     segmento:       sharedFilters.segmento,
     ocultarDestacados: sharedFilters.ocultarDestacados,
-  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.habitaciones, sharedFilters.banos, sharedFilters.areaMin, sharedFilters.areaMax,
+    requisitos:     sharedFilters.requisitos ?? null,
+  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.requisitos, sharedFilters.habitaciones, sharedFilters.banos, sharedFilters.areaMin, sharedFilters.areaMax,
        sharedFilters.estrato, sharedFilters.tipoInmueble, sharedFilters.diasMercado, sharedFilters.busqueda,
        sharedFilters.amenidades, sharedFilters.estadoInmueble, sharedFilters.pisoMin]);
 

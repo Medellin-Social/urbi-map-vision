@@ -71,6 +71,7 @@ type Props = {
     pisoMin: number | null;
     segmento?: Segmento | null;
     ocultarDestacados?: boolean;
+    requisitos?: string[] | null;
   };
   /** Hold viewport fetching (e.g. until the residential/commercial segment is chosen). */
   paused?: boolean;
@@ -1565,7 +1566,7 @@ export function MapView({
       mlsFilters?.habitaciones, mlsFilters?.banos, mlsFilters?.areaMin, mlsFilters?.areaMax,
       mlsFilters?.estrato?.join(","), mlsFilters?.tipoInmueble?.join(","), mlsFilters?.diasMercado, mlsFilters?.busqueda,
       mlsFilters?.amenidades?.join(","), mlsFilters?.estadoInmueble, mlsFilters?.pisoMin,
-      mlsFilters?.segmento, mlsFilters?.ocultarDestacados, priceCurrency, priceTrm]);
+      mlsFilters?.segmento, mlsFilters?.ocultarDestacados, mlsFilters?.requisitos?.join(","), priceCurrency, priceTrm]);
 
   // ── Polígonos de barrio: fuente cargada una vez; capas por zoom range ──────
   // NINGUNA derivación por cámara: mover/zoomear el mapa no cambia zona ni filtros.

@@ -6,7 +6,7 @@
 // La clave es POR USUARIO (sufijo con el correo de la sesión) — antes era una sola
 // clave global y todos los que compartían el navegador veían el historial del otro.
 // Anónimo tiene su propio balde ':anon'. Al cambiar de sesión, cada quien lee el suyo.
-import { EMPTY_SHARED_FILTERS, type SharedFilters } from "@/components/MapFilterBar";
+import { EMPTY_SHARED_FILTERS, REQUISITO_OPTIONS, type SharedFilters } from "@/components/MapFilterBar";
 import { formatCOP } from "@/lib/format";
 import { auth } from "@/lib/auth";
 
@@ -51,7 +51,8 @@ function key(f: SharedFilters): string {
 const IGNORE = new Set(["orden", "tipoOp", "segmento", "ocultarDestacados"]);
 export function hasAnyFilter(f: SharedFilters): boolean {
   return (Object.keys(EMPTY_SHARED_FILTERS) as (keyof SharedFilters)[]).some(
-    (k) => !IGNORE.has(k as string) && JSON.stringify(f[k]) !== JSON.stringify(EMPTY_SHARED_FILTERS[k]),
+    // `?? null`: búsquedas guardadas antes de un campo nuevo (p. ej. requisitos) lo traen undefined.
+    (k) => !IGNORE.has(k as string) && JSON.stringify(f[k] ?? null) !== JSON.stringify(EMPTY_SHARED_FILTERS[k] ?? null),
   );
 }
 
@@ -98,5 +99,8 @@ export function describeSearch(f: SharedFilters): string {
   }
   if (f.estrato?.length) parts.push(`estrato ${f.estrato.join(",")}`);
   if (f.busqueda) parts.push(`"${f.busqueda}"`);
+  if (f.tipoOp === "arriendo" && f.requisitos?.length) {
+    parts.push(f.requisitos.map((k) => REQUISITO_OPTIONS.find((o) => o.key === k)?.label ?? k).join(", ").toLowerCase());
+  }
   return parts.join(" · ");
 }

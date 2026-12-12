@@ -67,6 +67,8 @@ export type SharedFilters = {
   segmento: Segmento;
   /** Hide featured/tier listings (sent as ocultar_destacados). */
   ocultarDestacados: boolean;
+  /** Requisitos para arrendar (solo arriendo). Opcional: búsquedas guardadas viejas no lo traen. */
+  requisitos?: string[] | null;
 };
 
 export const EMPTY_SHARED_FILTERS: SharedFilters = {
@@ -90,7 +92,17 @@ export const EMPTY_SHARED_FILTERS: SharedFilters = {
   pisoMin: null,
   segmento: "residencial",
   ocultarDestacados: false,
+  requisitos: null,
 };
+
+/** Filtro "Requisitos para arrendar". Sale de lo que el anunciante marcó en /publicar,
+ *  así que solo filtra avisos propios (de los portales no sabemos qué piden). */
+export const REQUISITO_OPTIONS: { key: string; label: string }[] = [
+  { key: "sin_codeudor",    label: "Sin codeudor ni fiador" },
+  { key: "con_poliza",      label: "Acepta póliza de arrendamiento" },
+  { key: "sin_certificado", label: "Sin certificado laboral" },
+  { key: "sin_deposito",    label: "Sin depósito" },
+];
 
 export const TAB_TIPO_OP: Record<MapTab, "venta" | "arriendo" | "todos"> = {
   buy:        "venta",
@@ -285,7 +297,7 @@ export function tipoOptionsFor(segmento: Segmento) {
   return TIPO_OPTIONS.filter((o) => TIPOS_POR_SEGMENTO[segmento].includes(o.value));
 }
 
-type DropdownId = "operacion" | "segmento" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
+type DropdownId = "operacion" | "segmento" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades" | "requisitos";
 
 function countActive(f: SharedFilters): number {
   let n = 0;
@@ -303,6 +315,7 @@ function countActive(f: SharedFilters): number {
   if (f.busqueda !== null) n++;
   if (f.estadoInmueble !== null) n++;
   if (f.pisoMin !== null) n++;
+  if (f.tipoOp === "arriendo" && (f.requisitos?.length ?? 0) > 0) n++;
   return n;
 }
 
@@ -503,6 +516,46 @@ const labelSm: React.CSSProperties = {
   textTransform: "uppercase", letterSpacing: "0.6px",
   marginBottom: 8, display: "block",
 };
+
+/** Chips de "Requisitos para arrendar" (multi, AND). Compartido por el panel de
+ *  escritorio y la hoja móvil. */
+function RequisitosChips({ current, onChange, touch }: {
+  current: string[];
+  onChange: (next: string[] | null) => void;
+  touch?: boolean;
+}) {
+  return (
+    <>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {REQUISITO_OPTIONS.map(({ key, label }) => {
+          const active = current.includes(key);
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              data-testid={`requisito-${key}`}
+              onClick={() => {
+                const next = active ? current.filter((k) => k !== key) : [...current, key];
+                onChange(next.length === 0 ? null : next);
+              }}
+              style={{
+                minHeight: touch ? 44 : 34, padding: "6px 12px", borderRadius: 8, fontSize: 12,
+                border: `1px solid ${active ? C.teal : C.border}`,
+                background: active ? C.teal : C.white, color: active ? "#fff" : C.ink, cursor: "pointer",
+              }}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <p style={{ fontSize: 11, color: C.muted, margin: "8px 0 0", lineHeight: 1.4 }}>
+        Solo muestra inmuebles cuyo anunciante dijo qué pide para arrendar.
+      </p>
+    </>
+  );
+}
 
 function BtnGroup({
   options, current, onChange,
@@ -1206,6 +1259,7 @@ export function MapFilterBar({
     filters.ocultarDestacados,
   ].filter(Boolean).length;
   const amenCount = filters.amenidades?.length ?? 0;
+  const reqCount = filters.requisitos?.length ?? 0;
 
   // Pills rápidos (Precio / Hab-Baños / Tipo) — compartidos por la fila desktop y la
   // barra móvil scrollable, para que el look Zillow (pills) exista en ambas.
@@ -1329,6 +1383,19 @@ export function MapFilterBar({
           isOpen={open === "amenidades"}
         />
       </div>
+
+      {/* Requisitos para arrendar — solo en Arrendar */}
+      {isRent && (
+        <div style={{ position: "relative", flexShrink: 0 }}>
+          <FilterPill
+            label={reqCount > 0 ? `Requisitos (${reqCount})` : "Requisitos"}
+            active={reqCount > 0}
+            onClear={reqCount > 0 ? () => onFiltersChange({ requisitos: null }) : undefined}
+            onClick={(a) => toggle("requisitos", a)}
+            isOpen={open === "requisitos"}
+          />
+        </div>
+      )}
 
       {/* Clear all */}
       {activeCount > 0 && (
@@ -1630,6 +1697,14 @@ export function MapFilterBar({
           </div>
         </div>
 
+        {/* Requisitos para arrendar — visible (no plegado): es la pregunta clave de quien arrienda */}
+        {isRent && (
+          <div style={{ marginBottom: 20 }}>
+            <span style={labelSm}>Requisitos para arrendar</span>
+            <RequisitosChips touch current={filters.requisitos ?? []} onChange={(next) => onFiltersChange({ requisitos: next })} />
+          </div>
+        )}
+
         {/* Más filtros — expandible (Área, Estrato, Tiempo en mercado, Amenidades) */}
         <button
           onClick={() => setMobileMore((v) => !v)}
@@ -1790,6 +1865,15 @@ export function MapFilterBar({
               onClose={close}
             />
           </div>
+        );
+      case "requisitos":
+        return (
+          <PanelShell innerRef={dropdownRef} style={wrapStyle} onDone={close} en={lang === "en"}>
+            <div style={{ ...panelBase, maxWidth: 340 }}>
+              <span style={labelSm}>Requisitos para arrendar</span>
+              <RequisitosChips current={filters.requisitos ?? []} onChange={(next) => onFiltersChange({ requisitos: next })} />
+            </div>
+          </PanelShell>
         );
       case "segmento":
         return (

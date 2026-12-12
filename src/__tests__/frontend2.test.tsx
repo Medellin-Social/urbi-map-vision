@@ -27,6 +27,14 @@ describe("filter state -> API params", () => {
     expect(p.get("moneda")).toBe("USD");
     expect(p.has("zona_completa")).toBe(false);
   });
+  it("sends requisitos only for arriendo (venta would empty the map)", () => {
+    const a = new URLSearchParams();
+    appendFilterParams(a, { tipoOp: "arriendo", requisitos: ["sin_codeudor", "con_poliza"] });
+    expect(a.getAll("requisitos")).toEqual(["sin_codeudor", "con_poliza"]);
+    const v = new URLSearchParams();
+    appendFilterParams(v, { tipoOp: "venta", requisitos: ["sin_codeudor"] });
+    expect(v.has("requisitos")).toBe(false);
+  });
   it("omits ocultar_destacados when off", () => {
     const p = new URLSearchParams();
     appendFilterParams(p, { segmento: "residencial", ocultarDestacados: false });

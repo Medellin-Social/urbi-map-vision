@@ -188,6 +188,48 @@ async def test_viewport_tipo_agente_param(api):
     assert pool.calls[-1][1][24] == ["certified"]     # $25
 
 
+# ── Requisitos para arrendar (caracteristicas.requisitos, solo propios) ──────
+def test_requisitos_patterns():
+    assert L._requisitos_patterns(None) == (None, None)
+    assert L._requisitos_patterns([]) == (None, None)
+    sin, con = L._requisitos_patterns(["sin_codeudor", "con_poliza"])
+    assert sin == ["%codeudor%", "%fiador%"] and con == ["%p_liza%", "%seguro%"]
+    assert L._requisitos_patterns(["sin_deposito"]) == (["%dep_sito%"], None)
+
+
+async def test_viewport_requisitos_params(api):
+    ac, pool = api
+    await ac.get("/api/v1/listings/viewport", params={**VP, "zoom": 14, "requisitos": ["sin_codeudor", "sin_certificado"]})
+    sql, args = pool.calls[-1]
+    assert args[25] == ["%certificado%", "%codeudor%", "%fiador%"] and args[26] is None   # $26 / $27
+    assert "$26::text[]" in sql and "$27::text[]" in sql and "_lp.requisitos" in sql
+    await ac.get("/api/v1/listings/viewport", params={**VP, "zoom": 14})
+    assert pool.calls[-1][1][25:27] == (None, None)
+
+
+async def test_viewport_requisitos_invalido_422(api):
+    ac, _ = api
+    r = await ac.get("/api/v1/listings/viewport", params={**VP, "zoom": 14, "requisitos": "sin_mascotas"})
+    assert r.status_code == 422
+
+
+async def test_listings_requisitos_after_amenidades_and_no_fast_path(api):
+    ac, pool = api
+    await ac.get("/api/v1/listings", params={"amenidades": ["piscina"], "requisitos": "con_poliza"})
+    sql, args = pool.calls[0]
+    # $19 = amenidades, requisitos sin/con = $20/$21
+    assert "$20::text[]" in sql and "$21::text[]" in sql and len(args) == 21
+    assert args[19] is None and args[20] == ["%p_liza%", "%seguro%"]
+    assert "_lp_owner.requisitos" in sql
+    assert all("LIMIT 700" not in c[0] for c in pool.calls)
+
+
+def test_lp_join_trae_requisitos():
+    assert "caracteristicas->'requisitos' AS requisitos" in L._LP_JOIN_SELECT
+    for name in ("_VIEWPORT_CLUSTERS_SQL", "_VIEWPORT_POINTS_SQL", "_VIEWPORT_POINTS_THIN_SQL"):
+        assert "_lp.requisitos" in getattr(L, name), name
+
+
 def test_agente_tipos_sql_multi_y_en_vivo():
     """Los 4 tipos salen de columnas/slots vivos (no de agent.tier guardado) y son multi."""
     sql = L._agente_tipos_sql("a")
@@ -213,8 +255,9 @@ async def test_viewport_zoom_tiers(api):
     j = r.json()
     assert j["mode"] == "points" and j["thinned"] is True and len(j["listings"]) == 1
     sql, args = pool.calls[-1]
-    assert "LIMIT 1500" in sql and "_cell_rn" in sql and len(args) == 26
-    assert args[25] == pytest.approx(L._thin_cell_deg(11))
+    assert "LIMIT 1500" in sql and "_cell_rn" in sql and len(args) == 28
+    assert args[27] == pytest.approx(L._thin_cell_deg(11))
+    assert "$28::float8" in sql
     pool.rows = []
     r = await ac.get("/api/v1/listings/viewport", params={**VP, "zoom": 9})
     assert r.json()["mode"] == "clusters"
