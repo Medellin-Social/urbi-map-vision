@@ -1453,15 +1453,16 @@ export function MapView({
     barrio: mlsBarrioId != null || !!activeBarrioName,  // barrio elegido o chip de barrio en la comuna
     zona: mlsCdComuna != null || !!mlsMunicipio,
   };
-  const zoneRef = useRef(zoneNow);
-  zoneRef.current = zoneNow;
+  const zoomOutZoneRef = useRef(zoneNow);
+  zoomOutZoneRef.current = zoneNow;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current || mapView !== "listings") return;
-    const onZoomEnd = (e: { originalEvent?: unknown }) => {
-      if (!e.originalEvent) return;
+    const onZoomEnd = (e: object) => {
+      // mapbox solo pone originalEvent cuando el zoom viene de un gesto/control del usuario
+      if (!(e as { originalEvent?: unknown }).originalEvent) return;
       const z = map.getZoom();
-      const { barrio, zona } = zoneRef.current;
+      const { barrio, zona } = zoomOutZoneRef.current;
       // Un solo alejón hasta el valle desde un barrio → directo a toda la ciudad.
       if ((barrio || zona) && z < ZOOM_OUT_COMUNA) onZoomOutZoneRef.current?.("comuna");
       else if (barrio && z < ZOOM_OUT_BARRIO) onZoomOutZoneRef.current?.("barrio");
