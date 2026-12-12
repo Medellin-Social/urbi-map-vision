@@ -236,7 +236,7 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
                    COUNT(*) FILTER (WHERE estado = 'pendiente') AS pendientes,
                    COALESCE(ARRAY_AGG(clave) FILTER (WHERE estado = 'pendiente'), '{}') AS faltantes
             FROM due_diligence_item
-            WHERE intake_id = ANY($1::uuid[])
+            WHERE intake_id = ANY($1::uuid[]) AND obligatorio
             GROUP BY intake_id
             """,
             [r["id"] for r in rows],

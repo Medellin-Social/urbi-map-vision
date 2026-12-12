@@ -13,7 +13,12 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
-from api.schemas.intake_cuestionario import DECLARACIONES_KEYS
+from api.schemas.documentos_dd import documentos_para
+
+# Lo que declara el intake de _intake_asignado → documentos que se le piden.
+_DECL = {"en_propiedad_horizontal": True, "al_dia_administracion": True, "al_dia_predial": True,
+         "tiene_hipoteca": False, "tiene_escritura": True, "servicios_al_dia": True}
+N_DOCS = len(documentos_para("venta", _DECL))
 
 EMAIL_OWNER = "pytest_dd_owner@example.com"
 EMAIL_REALTOR = "pytest_dd_realtor@example.com"
@@ -89,10 +94,7 @@ async def _intake_asignado(client, db, headers_owner, agent_id) -> str:
     assert geom, "raw.barrios sin geometrías — DB local incompleta"
     r = await client.post("/api/v1/intake", json={
         "operacion": "venta", "tipo_inmueble": "apartamento", "geom": geom,
-        "precio_esperado": 500_000_000, "area_m2": 80,
-        "en_propiedad_horizontal": True, "al_dia_administracion": True,
-        "al_dia_predial": True, "tiene_hipoteca": False, "tiene_escritura": True,
-        "servicios_al_dia": True,
+        "precio_esperado": 500_000_000, "area_m2": 80, **_DECL,
     }, headers=headers_owner)
     assert r.status_code == 201, r.text
     intake_id = r.json()["id"]
@@ -114,7 +116,7 @@ async def test_aceptar_crea_borrador_y_es_idempotente(client, db):
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["estado"] == "aceptado"
-    assert body["dd_items"] == len(DECLARACIONES_KEYS)
+    assert body["dd_items"] == N_DOCS
     listing_id = body["listing_id"]
 
     row = await db.fetchrow(
@@ -133,7 +135,7 @@ async def test_aceptar_crea_borrador_y_es_idempotente(client, db):
         "SELECT COUNT(*) FROM listing WHERE agent_id = $1", agent_id) == 1
     assert await db.fetchval(
         "SELECT COUNT(*) FROM due_diligence_item WHERE intake_id = $1",
-        uuid.UUID(intake_id)) == len(DECLARACIONES_KEYS)
+        uuid.UUID(intake_id)) == N_DOCS
 
 
 @pytest.mark.require_db
@@ -169,7 +171,9 @@ async def test_ciclo_due_diligence_completo(client, db):
     r = await client.get(f"/api/v1/intake/{intake_id}/due-diligence", headers=headers_realtor)
     assert r.status_code == 200
     dd = r.json()
-    assert len(dd["items"]) == len(DECLARACIONES_KEYS) and dd["completo"] is False
+    assert len(dd["items"]) == N_DOCS and dd["completo"] is False
+    # Primero los obligatorios; el opcional (recibos en venta) al final.
+    assert [i["obligatorio"] for i in dd["items"]] == sorted((i["obligatorio"] for i in dd["items"]), reverse=True)
     assert (await client.get(f"/api/v1/intake/{intake_id}/due-diligence",
                              headers=headers_owner)).status_code == 200
     assert (await client.get(f"/api/v1/intake/{intake_id}/due-diligence",

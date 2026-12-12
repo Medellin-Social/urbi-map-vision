@@ -1838,7 +1838,8 @@ function EmbedInput({ value, onChange, placeholder, maxLength }: { value: string
   );
 }
 
-// Etiquetas humanas de las claves del cuestionario legal
+// Etiquetas de las casillas VIEJAS (preguntas del cuestionario). Las nuevas son
+// documentos y traen su propio texto desde la API (api/schemas/documentos_dd.py).
 const DD_LABEL: Record<string, string> = {
   tiene_escritura: "Escritura",
   al_dia_predial: "Predial al día",
@@ -1870,28 +1871,57 @@ function DDChecklistSection({ intakeId }: { intakeId: string }) {
   const { data, isLoading, isError } = useDueDiligence(intakeId);
   const verificar = useVerificarDDItem(intakeId);
   const subir = useSubirEvidenciaDD(intakeId);
+  // Casillas viejas no traen `obligatorio`: todas contaban → se tratan como obligatorias.
+  const oblig = data?.items.filter((i) => i.obligatorio !== false) ?? [];
+  const opc = data?.items.filter((i) => i.obligatorio === false) ?? [];
+  const faltan = oblig.filter((i) => i.estado !== "verificado").length;
 
   return (
     <section className="md:col-span-2">
-      <h3 className="text-sm font-semibold" style={{ color: C.ink }}>Verificación de documentos</h3>
+      <h3 className="text-sm font-semibold" style={{ color: C.ink }}>Documentos del inmueble</h3>
       <p className="mt-0.5 text-xs" style={{ color: C.muted }}>
-        Revisa cada punto con el propietario y adjunta la evidencia como archivo (se guarda en la plataforma). Con todo verificado, el listing recibe el sello.
+        Pídele estos documentos al propietario, revísalos y adjunta una foto o PDF.
+        {data && oblig.length > 0 && (faltan === 0
+          ? " Ya tiene el sello «Verificada»."
+          : ` Te ${faltan === 1 ? "falta 1" : `faltan ${faltan}`} para el sello «Verificada».`)}
       </p>
 
       <PlausibilidadBanner intakeId={intakeId} />
 
       {isLoading && <Skeleton className="mt-3 h-32 rounded-lg" />}
-      {isError && <p className="mt-3 text-sm" style={{ color: C.bad }}>No se pudo cargar el checklist.</p>}
+      {isError && <p className="mt-3 text-sm" style={{ color: C.bad }}>No se pudieron cargar los documentos.</p>}
 
-      {data && (
+      {oblig.length > 0 && (
         <div className="mt-3 overflow-hidden rounded-xl" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
-          {data.items.map((item, i) => (
+          {oblig.map((item, i) => (
             <DDItemRow key={item.id} item={item} first={i === 0} verificar={verificar} subir={subir} />
           ))}
         </div>
       )}
+      {opc.length > 0 && (
+        <>
+          <p className="mt-4 text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>Si aplica (no cuentan para el sello)</p>
+          <div className="mt-1.5 overflow-hidden rounded-xl" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
+            {opc.map((item, i) => (
+              <DDItemRow key={item.id} item={item} first={i === 0} verificar={verificar} subir={subir} />
+            ))}
+          </div>
+        </>
+      )}
     </section>
   );
+}
+
+// "Dijo: escritura sí · hipoteca no" — lo que declaró el propietario, para contrastar.
+const DECL_CORTO: Record<string, string> = { tiene_escritura: "escritura", tiene_hipoteca: "hipoteca" };
+function declaradoTexto(v: import("@/lib/realtorApi").DDItem["declarado"]): string | null {
+  const sn = (b: unknown) => (b === true ? "sí" : b === false ? "no" : null);
+  if (v == null) return null;
+  if (typeof v === "object") {
+    const partes = Object.entries(v).map(([k, b]) => sn(b) && `${DECL_CORTO[k] ?? k.replaceAll("_", " ")} ${sn(b)}`).filter(Boolean);
+    return partes.length ? partes.join(" · ") : null;
+  }
+  return sn(v) ?? String(v);
 }
 
 function DDItemRow({ item, first, verificar, subir }: {
@@ -1914,10 +1944,11 @@ function DDItemRow({ item, first, verificar, subir }: {
     <div className="flex flex-col gap-2 px-4 py-2.5" style={first ? undefined : { borderTop: `1px solid ${C.line}` }}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <span className="text-sm" style={{ color: C.ink }}>{DD_LABEL[item.clave] ?? item.clave.replaceAll("_", " ")}</span>
-          <span className="ml-2 text-xs" style={{ color: C.muted }}>
-            declaró: {item.declarado === true ? "sí" : item.declarado === false ? "no" : item.declarado ?? "sin dato"}
-          </span>
+          <span className="text-sm font-medium" style={{ color: C.ink }}>{item.texto ?? DD_LABEL[item.clave] ?? item.clave.replaceAll("_", " ")}</span>
+          {declaradoTexto(item.declarado) && (
+            <span className="ml-2 text-xs" style={{ color: C.muted }}>el propietario dijo: {declaradoTexto(item.declarado)}</span>
+          )}
+          {item.ayuda && <p className="mt-0.5 text-xs leading-snug" style={{ color: C.muted }}>{item.ayuda}</p>}
           {item.nota && <span className="ml-2 text-xs italic" style={{ color: C.muted }}>“{item.nota}”</span>}
         </div>
         {pend ? (

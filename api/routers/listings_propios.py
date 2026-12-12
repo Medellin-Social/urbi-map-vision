@@ -605,7 +605,7 @@ async def crear_listing(
                     json.dumps(declaraciones_obj),
                 )
             await generar_checklist(
-                SimpleNamespace(id=intake_id, declaraciones=declaraciones_obj), pool
+                SimpleNamespace(id=intake_id, declaraciones=declaraciones_obj, operacion=operacion), pool
             )
         except Exception:
             # El listing ya está publicado; el checklist DD no puede tumbar el flujo.

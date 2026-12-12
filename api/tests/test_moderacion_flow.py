@@ -153,25 +153,25 @@ async def test_rechazar_sin_motivo_falla():
 
 # ── (B) due diligence ─────────────────────────────────────────────────────────
 
-def test_items_checklist_desde_declaraciones_keys():
-    decl = {"tiene_escritura": True, "al_dia_predial": False}
-    items = items_checklist(decl)
-    claves = {i["clave"] for i in items}
-    assert claves == set(DECLARACIONES_KEYS)  # un item por cada key, no hardcode
-    # declarado refleja lo dicho; None si no respondió
-    por_clave = {i["clave"]: i["declarado"] for i in items}
-    assert por_clave["tiene_escritura"] is True
-    assert por_clave["es_persona_juridica"] is None
+def test_items_checklist_son_documentos_de_venta():
+    decl = {"tiene_escritura": True, "al_dia_predial": False, "en_propiedad_horizontal": True}
+    items = items_checklist(decl, "venta")
+    por_clave = {i["clave"]: i for i in items}
+    # Documentos reales, no las preguntas del cuestionario.
+    assert not set(por_clave) & set(DECLARACIONES_KEYS)
+    assert por_clave["certificado_tradicion"]["declarado"] == {"tiene_escritura": True}
+    assert por_clave["paz_salvo_predial"]["declarado"] is False
+    assert por_clave["paz_salvo_administracion"]["obligatorio"] is True
+    assert "camara_comercio" not in por_clave  # no declaró empresa
 
 
 @pytest.mark.asyncio
-async def test_generar_checklist_inserta_todos():
+async def test_generar_checklist_inserta_uno_por_documento():
     conn = FakeConn()
-    intake = SimpleNamespace(id="i-1", declaraciones={"tiene_escritura": True})
+    intake = SimpleNamespace(id="i-1", declaraciones={"tiene_escritura": True}, operacion="arriendo")
     n = await generar_checklist(intake, FakePool(conn))
-    assert n == len(DECLARACIONES_KEYS)
     inserts = [s for s, _ in conn.executed if "due_diligence_item" in s]
-    assert len(inserts) == len(DECLARACIONES_KEYS)
+    assert n == len(items_checklist({"tiene_escritura": True}, "arriendo")) == len(inserts)
 
 
 # ── (C) verificación de agentes ───────────────────────────────────────────────

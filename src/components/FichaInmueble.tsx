@@ -150,7 +150,11 @@ function Galeria({ fotos }: { fotos: string[] }) {
   );
 }
 
-export function FichaInmueble({ data: d, ubicacionAproximada = false }: { data: FichaInmuebleData; ubicacionAproximada?: boolean }) {
+export function FichaInmueble({ data: d, ubicacionAproximada = false, sinDeclaraciones = false }: {
+  data: FichaInmuebleData; ubicacionAproximada?: boolean;
+  /** true si quien la usa ya muestra lo declarado aparte (resumen del pool del realtor). */
+  sinDeclaraciones?: boolean;
+}) {
   const n = (v: number | null, suf = "") => (v == null ? null : `${v.toLocaleString("es-CO")}${suf}`);
   const caracs = Object.entries(CARACS).map(([k, l]): [string, string | null] => [l, valor(d.caracteristicas?.[k])]);
   const decl = Object.entries(DECLARA).map(([k, l]): [string, string | null] => [l, valor(d.declaraciones?.[k])]);
@@ -198,11 +202,13 @@ export function FichaInmueble({ data: d, ubicacionAproximada = false }: { data: 
         )}
       </Bloque>
 
-      <Bloque titulo="Lo que declaró el propietario">
-        {decl.some(([, v]) => v != null)
-          ? <Datos filas={decl} />
-          : <p className="text-[13px]" style={{ color: K.muted }}>No respondió preguntas legales (en arriendo son opcionales).</p>}
-      </Bloque>
+      {!sinDeclaraciones && (
+        <Bloque titulo="Lo que declaró el propietario">
+          {decl.some(([, v]) => v != null)
+            ? <Datos filas={decl} />
+            : <p className="text-[13px]" style={{ color: K.muted }}>No respondió preguntas legales (en arriendo son opcionales).</p>}
+        </Bloque>
+      )}
 
       {(d.nombre_contacto || d.telefono) && (
         <Bloque titulo="Contacto del propietario">

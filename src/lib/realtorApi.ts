@@ -396,8 +396,14 @@ export type DDItemEstado = "pendiente" | "verificado" | "rechazado";
 export type DDItem = {
   id: string;
   clave: string;
-  declarado: boolean | string | null;
+  /** Lo que dijo el propietario. En el certificado de tradición: { tiene_escritura, tiene_hipoteca }. */
+  declarado: boolean | string | Record<string, boolean> | null;
   estado: DDItemEstado;
+  /** Documento (api/schemas/documentos_dd.py). null en casillas viejas. */
+  texto?: string | null;
+  ayuda?: string | null;
+  /** Solo los obligatorios cuentan para el sello «Verificada». */
+  obligatorio?: boolean;
   nota: string | null;
   // Gap A: evidencia en la DB (link y/o archivo bytea).
   evidencia?: string | null;

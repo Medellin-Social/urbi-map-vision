@@ -2,7 +2,7 @@
 // Regla: api/services/pool_abierto.py. Les aparece a todos los realtors de la zona; el que
 // quiera contacta al propietario y, si le da permiso, lo marca como suyo. Queda UNO solo.
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CheckCircle, MapPin, MapPinned, Phone, Users } from "@/lib/icons";
+import { ArrowLeft, Bath, Bed, Car, Check, CheckCircle, MapPin, MapPinned, Maximize2, Phone, Users, XCircle } from "@/lib/icons";
 import { FichaInmueble } from "@/components/FichaInmueble";
 import { useQuedarmeAbierto, useResponderAbierto, useSoltarAbierto } from "@/hooks/useRealtorDashboard";
 import type { ItemAbierto, PermisoAbierto } from "@/lib/realtorApi";
@@ -50,6 +50,7 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
   }, []);
   const mio = d.mi_estado === "mio";
   const contactando = d.mi_estado === "contactando";
+  const decidir = d.mi_estado === null || d.mi_estado === "descartado";
   const decir = (interesa: boolean) => responder.mutate({ id: d.id, interesa }, { onSuccess: () => { if (!interesa) onBack(); } });
 
   return (
@@ -79,29 +80,10 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
         </div>
       </header>
 
+      {/* Ya decidió (contactando / suyo / lo lleva otro): su siguiente paso va arriba. */}
+      {!decidir && (
       <div className="space-y-4 px-5 py-4" style={{ background: C.soft, borderBottom: `1px solid ${C.line}` }}>
         {(contactando || mio) && <Steps steps={PASOS} current={mio ? PASOS.length : et.step} />}
-
-        {(d.mi_estado === null || d.mi_estado === "descartado") && (
-          <>
-            <div>
-              <p className="text-[15px] font-bold" style={{ color: C.ink }}>¿Quieres {d.operacion === "arriendo" ? "arrendar" : "vender"} este inmueble?</p>
-              <p className="mt-0.5 max-w-[60ch] text-[13px] leading-relaxed" style={{ color: C.sub }}>
-                Llama al propietario y pídele permiso para llevarlo. Si te dice que sí, queda solo a tu nombre. Si no te interesa, no afecta tu puntaje.
-              </p>
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <button onClick={() => decir(true)} disabled={responder.isPending} className={`${btn} text-white`} style={{ background: C.brand }} data-testid="pool-contactar">
-                <Phone className="h-4 w-4" /> Contactar al propietario
-              </button>
-              {d.mi_estado === null && (
-                <button onClick={() => decir(false)} disabled={responder.isPending} className={btn} style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }} data-testid="pool-rechazar">
-                  No me interesa
-                </button>
-              )}
-            </div>
-          </>
-        )}
 
         {contactando && (
           <fieldset>
@@ -158,17 +140,41 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
           <p className="text-[13.5px] leading-relaxed" style={{ color: C.ink }}>El propietario le dio el permiso a otro agente inmobiliario. No afecta tu puntaje.</p>
         )}
 
-        {!mio && d.mi_estado !== "tomado" && d.n_otros > 0 && (
-          <p className="flex items-center gap-1.5 text-[12.5px]" style={{ color: C.sub }}>
-            <Users className="h-4 w-4 shrink-0" />
-            {d.n_otros === 1 ? "Otro agente inmobiliario también lo está contactando." : `Otros ${d.n_otros} agentes inmobiliarios también lo están contactando.`}
-          </p>
-        )}
+        {contactando && <OtrosContactando n={d.n_otros} />}
       </div>
+      )}
 
-      <div className="px-5 py-5"><FichaInmueble data={d} ubicacionAproximada={!mio} /></div>
+      {/* Primero TODA la información (como antes): resumen + ficha completa. */}
+      <div className="grid gap-4 px-5 pt-5 md:grid-cols-2">
+        <ResumenPropiedad d={d} />
+        <ResumenDeclarado d={d} />
+      </div>
+      <div className="px-5 py-5"><FichaInmueble data={d} ubicacionAproximada={!mio} sinDeclaraciones /></div>
 
       {mio && <div className="px-5 pb-5">{documentos}</div>}
+
+      {/* …y al final, con todo visto, la decisión. */}
+      {decidir && (
+        <div className="space-y-3 px-5 py-5" style={{ background: C.soft, borderTop: `1px solid ${C.line}` }} data-testid="pool-decidir">
+          <div>
+            <p className="text-[15px] font-bold" style={{ color: C.ink }}>¿Quieres {d.operacion === "arriendo" ? "arrendar" : "vender"} este inmueble?</p>
+            <p className="mt-0.5 max-w-[60ch] text-[13px] leading-relaxed" style={{ color: C.sub }}>
+              Llama al propietario y pídele permiso para llevarlo. Si te dice que sí, queda solo a tu nombre. Si no te interesa, no afecta tu puntaje.
+            </p>
+          </div>
+          <OtrosContactando n={d.n_otros} />
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button onClick={() => decir(true)} disabled={responder.isPending} className={`${btn} text-white`} style={{ background: C.brand }} data-testid="pool-contactar">
+              <Phone className="h-4 w-4" /> Contactar al propietario
+            </button>
+            {d.mi_estado === null && (
+              <button onClick={() => decir(false)} disabled={responder.isPending} className={btn} style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }} data-testid="pool-rechazar">
+                No me interesa
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {mio && (
         <div className="px-5 py-4" style={{ borderTop: `1px solid ${C.line}` }}>
@@ -186,5 +192,86 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
         </div>
       )}
     </article>
+  );
+}
+
+function OtrosContactando({ n }: { n: number }) {
+  if (n <= 0) return null;
+  return (
+    <p className="flex items-center gap-1.5 text-[12.5px]" style={{ color: C.sub }}>
+      <Users className="h-4 w-4 shrink-0" />
+      {n === 1 ? "Otro agente inmobiliario también lo está contactando." : `Otros ${n} agentes inmobiliarios también lo están contactando.`}
+    </p>
+  );
+}
+
+const cardTitulo = "text-[11px] font-bold uppercase tracking-wide";
+
+// Tarjeta «Propiedad» de la versión anterior: lo esencial de un vistazo.
+function ResumenPropiedad({ d }: { d: ItemAbierto }) {
+  const specs = [
+    d.area_m2 && { icon: Maximize2, txt: `${d.area_m2.toLocaleString("es-CO")} m²` },
+    d.habitaciones != null && { icon: Bed, txt: `${d.habitaciones} hab` },
+    d.banos != null && { icon: Bath, txt: `${d.banos} ${d.banos === 1 ? "baño" : "baños"}` },
+    d.parqueaderos != null && d.parqueaderos > 0 && { icon: Car, txt: `${d.parqueaderos} parq.` },
+  ].filter(Boolean) as { icon: typeof Bed; txt: string }[];
+  const extra = [
+    d.estrato != null && `Estrato ${d.estrato}`,
+    d.administracion ? `Administración ${formatCOP(d.administracion)}` : null,
+    d.antiguedad_anios != null && `${d.antiguedad_anios} años`,
+  ].filter(Boolean) as string[];
+  return (
+    <section className="rounded-xl p-4" style={{ background: C.soft }}>
+      <h3 className={cardTitulo} style={{ color: C.muted }}>Propiedad</h3>
+      <p className="mt-1.5 text-[14px] font-semibold first-letter:uppercase" style={{ color: C.ink }}>
+        {d.tipo_inmueble} en {d.operacion}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {specs.length === 0 && <span className="text-[12px]" style={{ color: C.muted }}>Sin medidas declaradas</span>}
+        {specs.map(({ icon: Icon, txt }) => (
+          <span key={txt} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-medium" style={{ background: C.card, color: C.ink }}>
+            <Icon className="h-3.5 w-3.5" style={{ color: C.muted }} />{txt}
+          </span>
+        ))}
+      </div>
+      {extra.length > 0 && <p className="mt-2 text-[12.5px]" style={{ color: C.sub }}>{extra.join(" · ")}</p>}
+    </section>
+  );
+}
+
+// Tarjeta «Declarado por el propietario» de la versión anterior, según la operación.
+function ResumenDeclarado({ d }: { d: ItemAbierto }) {
+  const dec = d.declaraciones ?? {};
+  const b = (k: string) => (typeof dec[k] === "boolean" ? (dec[k] as boolean) : null);
+  const hip = b("tiene_hipoteca");
+  const filas: [string, boolean | null][] = d.operacion === "arriendo"
+    ? [["Servicios al día", b("servicios_al_dia")]]
+    : [
+        ["Escritura", b("tiene_escritura")],
+        ["Predial al día", b("al_dia_predial")],
+        ...(b("en_propiedad_horizontal") !== false ? [["Administración al día", b("al_dia_administracion")] as [string, boolean | null]] : []),
+        ["Sin hipoteca", hip == null ? null : !hip],
+        ["Servicios al día", b("servicios_al_dia")],
+      ];
+  return (
+    <section className="rounded-xl p-4" style={{ border: `1px solid ${C.line}` }}>
+      <h3 className={cardTitulo} style={{ color: C.muted }}>Declarado por el propietario</h3>
+      <ul className="mt-1.5 divide-y" style={{ borderColor: C.line }}>
+        {filas.map(([label, v]) => (
+          <li key={label} className="flex items-center justify-between gap-2 py-2 text-[13px]" style={{ borderColor: C.line }}>
+            <span style={{ color: C.ink }}>{label}</span>
+            {v === true && <span className="inline-flex items-center gap-1 font-semibold" style={{ color: TONE.brand.fg }}><CheckCircle className="h-4 w-4" /> Sí</span>}
+            {v === false && <span className="inline-flex items-center gap-1 font-semibold" style={{ color: TONE.bad.fg }}><XCircle className="h-4 w-4" /> No</span>}
+            {v == null && <span style={{ color: C.muted }}>Sin dato</span>}
+          </li>
+        ))}
+      </ul>
+      {d.operacion === "arriendo" && (
+        <p className="mt-2 text-[12px] leading-snug" style={{ color: C.muted }}>En arriendo el propietario solo declara los servicios. Lo demás lo revisas con los documentos.</p>
+      )}
+      {typeof dec.notas_owner === "string" && dec.notas_owner.trim() && (
+        <p className="mt-2 break-words text-[12.5px] italic" style={{ color: C.sub }}>“{dec.notas_owner}”</p>
+      )}
+    </section>
   );
 }

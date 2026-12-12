@@ -24,7 +24,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from api.services.due_diligence_service import items_checklist
+from api.services.due_diligence_service import insertar_checklist
 from api.services.listing_service import datos_minimos_completos
 
 logger = logging.getLogger(__name__)
@@ -140,8 +140,8 @@ SELECT i.id::text AS id, l.id::text AS listing_id, l.estado::text AS listing_est
        CASE WHEN l.agent_id = $1 THEN 'mio' WHEN l.agent_id IS NOT NULL THEN 'tomado' ELSE yo.estado END AS mi_estado,
        (SELECT COUNT(*) FROM listing_representante_abierto r
          WHERE r.listing_id = l.id AND r.estado = 'contactando' AND r.agent_id <> $1) AS n_otros,
-       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id) AS dd_total,
-       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id AND d.estado = 'pendiente') AS dd_pendientes
+       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id AND d.obligatorio) AS dd_total,
+       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id AND d.obligatorio AND d.estado = 'pendiente') AS dd_pendientes
 FROM intake i
 JOIN listing l ON l.id = i.listing_id AND l.deleted_at IS NULL AND NOT l.directo_dueno
 LEFT JOIN listing_acceso ac ON ac.listing_id = l.id
@@ -225,7 +225,8 @@ async def _bloquear(conn: Any, intake_id: str, agent_id: Any) -> Any:
     except ValueError:
         raise PoolError(404, "Inmueble no encontrado")
     row = await conn.fetchrow(
-        "SELECT i.id, i.zona_codigo, i.declaraciones, l.id AS listing_id, l.agent_id, l.estado::text AS estado "
+        "SELECT i.id, i.zona_codigo, i.declaraciones, i.operacion::text AS operacion, "
+        "l.id AS listing_id, l.agent_id, l.estado::text AS estado "
         "FROM intake i JOIN listing l ON l.id = i.listing_id "
         "WHERE i.id = $1 AND i.abierto AND l.deleted_at IS NULL AND NOT l.directo_dueno "
         "FOR UPDATE OF l, i", iid,
@@ -285,12 +286,7 @@ async def quedarse(pool: Any, intake_id: str, agent_id: Any) -> dict:
             await conn.execute(
                 "UPDATE intake SET agent_id = $2, estado = 'aceptado', updated_at = now() WHERE id = $1", row["id"], agent_id)
             if not await conn.fetchval("SELECT 1 FROM due_diligence_item WHERE intake_id = $1 LIMIT 1", row["id"]):
-                for it in items_checklist(_json(row["declaraciones"])):
-                    await conn.execute(
-                        "INSERT INTO due_diligence_item (id, intake_id, clave, declarado, estado) "
-                        "VALUES ($1, $2, $3, $4::jsonb, 'pendiente')",
-                        str(uuid.uuid4()), row["id"], it["clave"], json.dumps(it["declarado"]),
-                    )
+                await insertar_checklist(conn, row["id"], row["operacion"], _json(row["declaraciones"]))
             ficha = await conn.fetchrow(
                 "SELECT l.id, l.estado::text AS estado, l.published_at, l.tipo_inmueble::text AS tipo_inmueble, "
                 "l.operacion::text AS operacion, l.precio, (l.geom IS NOT NULL) AS geom, l.barrio, l.municipio, "
