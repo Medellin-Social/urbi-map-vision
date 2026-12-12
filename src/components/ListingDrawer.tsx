@@ -2513,7 +2513,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
   // Columna 2 — SOLO realtores de la zona: comuna (principal) + barrio (secundario).
   const rightColContent = listing ? (
-    <div className="px-4 py-5">
+    <div className="px-4 py-5" data-tour="drawer-contacto">
       <RealtorColumn
         listingId={listing.id}
         agentes={agentes}
