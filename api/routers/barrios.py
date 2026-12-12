@@ -195,6 +195,7 @@ class Verde(BaseModel):
     indice_verde_pct: Optional[float] = None
     categoria: Optional[str] = None
     score_verde: Optional[int] = None
+    verde_rank: Optional[float] = None   # 0-1: fracción de barrios con MENOS verde que este
 
 
 class Trafico(BaseModel):
@@ -444,6 +445,7 @@ _BARRIO_SQL = """
         vd.indice_verde_pct,
         vd.categoria_verde,
         vd.score_verde,
+        vd.verde_rank,
         -- trafico (HERE Flow, campaña estática — NULL si el barrio no fue muestreado)
         tp.nivel_trafico,
         tp.jam_prom,
@@ -533,7 +535,13 @@ _BARRIO_SQL = """
     LEFT JOIN analytics.barrios_seguridad         seg ON b.id = seg.barrio_id
     LEFT JOIN analytics.barrios_pois_distancia    poi ON b.id = poi.barrio_id
     LEFT JOIN raw.obras_publicas_planeadas        obra ON obra.nombre = poi.nombre_obra_cercana
-    LEFT JOIN analytics.barrios_verde             vd  ON b.id = vd.barrio_id
+    -- verde_rank: posición del barrio entre TODOS (percent_rank 0-1) por % verde, en vivo.
+    -- No min-max lineal: la mediana real es 0 y hay un barrio atípico de ~60% → 1.1%
+    -- quedaría "rojo" aunque le gane a más de la mitad de los barrios.
+    LEFT JOIN (
+        SELECT v.*, percent_rank() OVER (ORDER BY v.indice_verde_pct) AS verde_rank
+        FROM analytics.barrios_verde v WHERE v.indice_verde_pct IS NOT NULL
+    ) vd ON b.id = vd.barrio_id
     LEFT JOIN analytics.barrios_trafico_perfil    tp  ON b.id = tp.barrio_id
     LEFT JOIN analytics.barrios_liquidez          lq  ON b.id = lq.barrio_id
     LEFT JOIN analytics.barrios_oportunidades     op  ON b.id = op.barrio_id
@@ -795,6 +803,7 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
             indice_verde_pct=_f(row, "indice_verde_pct"),
             categoria=row.get("categoria_verde"),
             score_verde=_i(row, "score_verde"),
+            verde_rank=_f(row, "verde_rank"),
         ),
         trafico=_build_trafico(row),
         liquidez=Liquidez(

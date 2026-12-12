@@ -8,7 +8,9 @@
 // ponytail: anchors hardcodeados — si cambia la distribución de fondo hay que recomputar;
 // lo ideal sería que el backend mande los percentiles con el response.
 export const ESCALE = {
-  verde:    { a: [0, 2.4, 11.7],     dir: "high" },
+  // verde: el drawer usa verde_rank (percent_rank en vivo del backend); esto es solo
+  // fallback. Recalibrado 2026-12-12 (DEV, 672 barrios): p10=0, p50=0, p90=8.04, max 59.6.
+  verde:    { a: [0, 0, 8.04],       dir: "high" },
   ruido:    { a: [55.6, 65.6, 69.4], dir: "low" },
   internet: { a: [235, 285, 323],    dir: "high" },
   metro:    { a: [0.41, 1.37, 2.88], dir: "low" },
