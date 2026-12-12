@@ -150,10 +150,11 @@ email_throttle = KeyedThrottle(max_events=3, window_s=3600)
 login_fail_throttle = KeyedThrottle(max_events=10, window_s=15 * 60)
 
 
-# View-count de-duplication: one counted view per (client IP, entity) per window.
-# Stops anonymous callers from inflating the "vistas" shown to owners/realtors by
-# looping on /track or /listings/{id}/vista (the per-IP rate limit only caps speed).
-view_throttle = KeyedThrottle(max_events=1, window_s=30 * 60)
+# View-count de-duplication: one counted view per (client IP, entity) per 30 s.
+# Producto: cada apertura del listing cuenta (reabrir, incógnito, otra pestaña, varias
+# personas en el mismo wifi). La ventana corta solo descarta dobles disparos/recargas;
+# el anti-inflado real es entity_flood_throttle (tope global por listing/min).
+view_throttle = KeyedThrottle(max_events=1, window_s=30)
 event_throttle = KeyedThrottle(max_events=1, window_s=5)
 # Impresión de una entidad: 1 por (IP, entidad) por 30 min. Y tope global por entidad/min
 # (vale aunque el atacante rote X-Forwarded-For / session_id): el "alcance" que ve el negocio no se infla.

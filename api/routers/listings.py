@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from api.db import get_pool
 from api.dependencies import get_current_user, get_optional_user, is_agente
-from api.limiter import _client_ip, limiter, view_throttle
+from api.limiter import _client_ip, entity_flood_throttle, limiter, view_throttle
 from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.like_escape import escape_like
@@ -2925,8 +2925,10 @@ async def registrar_vista(
 
     session_id = f"anon-{ip_hash or 'unknown'}"
 
-    # One counted view per (IP, listing) per 30 min.
-    if not view_throttle.allow(f"{ip_raw}|listing_view|listing|{listing_url}"):
+    # One counted view per (IP, listing) per 30 s (cada apertura real cuenta).
+    # + tope global por listing/min (vale aunque se roten IPs), igual que /track.
+    if not view_throttle.allow(f"{ip_raw}|listing_view|listing|{listing_url}") or \
+            not entity_flood_throttle.allow(f"listing_view|listing|{listing_url}"):
         vistas = await pool.fetchval(
             """SELECT COUNT(*)::int FROM public.user_events
                WHERE event_type = 'listing_view' AND entity_type = 'listing' AND entity_id = $1""",

@@ -58,7 +58,7 @@ async def track(
     metadata = req.metadata or {}
 
     # De-duplicate so a loop cannot inflate view counts: one 'listing_view' per
-    # (IP, entity) per 30 min; any other event with an entity once per 5 s.
+    # (IP, entity) per 30 s; any other event with an entity once per 5 s.
     # Dropped events still answer ok (no oracle, no client retry storm).
     if req.entity_id and not req.event_type.endswith(("_close", "_exit")):
         key = f"{client_ip(request)}|{req.event_type}|{req.entity_type}|{req.entity_id}"
