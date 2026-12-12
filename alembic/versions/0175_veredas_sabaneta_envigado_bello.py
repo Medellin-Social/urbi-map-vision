@@ -109,6 +109,12 @@ def _existing_tables(bind) -> list[str]:
 
 def upgrade() -> None:
     bind = op.get_bind()
+    # raw.barrios.codigo se agregó a mano en DEV (ingesta de Panamá) y nunca tuvo
+    # migración: en PROD no existía y esta migración abortaba el deploy (2026-12-12,
+    # "column codigo of relation barrios does not exist"). ciudad_id viene del CREATE
+    # TABLE IF NOT EXISTS de 0003, que no la agrega si la tabla ya existía. Idempotente.
+    op.execute("ALTER TABLE raw.barrios ADD COLUMN IF NOT EXISTS codigo TEXT")
+    op.execute("ALTER TABLE raw.barrios ADD COLUMN IF NOT EXISTS ciudad_id INTEGER DEFAULT 1")
     fc = json.loads(DATA.read_text())
     for f in fc["features"]:
         p = f["properties"]
