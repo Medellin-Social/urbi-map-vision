@@ -30,7 +30,7 @@ import { ResumenTab } from "./ResumenTab";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
 import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
-import { AccesoInfo } from "@/components/FichaInmueble";
+import { AccesoInfo, FichaInmueble } from "@/components/FichaInmueble";
 import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
 import { formatCOP } from "@/lib/format";
@@ -65,6 +65,7 @@ import {
   useAgenda,
   useDesempeno,
   useDueDiligence,
+  useFichaLead,
   useInteligenciaBarrio,
   useMisListings,
   usePublicarAsignado,
@@ -1053,6 +1054,37 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
       ].filter(Boolean) as { icon: typeof Bed; txt: string }[]
     : [];
 
+  // Toda la ficha (descripción, fotos, características…) para decidir con información.
+  const ficha = useFichaLead(d.id);
+  // Aún decide (nuevo asignado o libre en el Pool): primero ve todo y decide al final.
+  const decidiendo = lead.kind === "pool" || esNuevo;
+
+  const siguientePaso = (
+    <div className="space-y-4 px-5 py-4" style={{ borderBottom: decidiendo ? undefined : `1px solid ${C.line}`, background: "#FCFBF8" }}>
+      {lead.kind === "asignado" && <Steps steps={LEAD_STEPS} current={et.step} />}
+      <div
+        className="flex flex-col gap-3 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between"
+        style={{ background: TONE[et.tone].bg, boxShadow: `inset 0 0 0 1px ${TONE[et.tone].line}` }}
+      >
+        <div className="min-w-0">
+          <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: TONE[et.tone].fg }}>Siguiente paso</div>
+          <div className="mt-0.5 text-[14px] font-semibold" style={{ color: C.ink }}>{nextStep.titulo}</div>
+          <p className="text-[12.5px]" style={{ color: C.sub }}>{nextStep.texto}</p>
+        </div>
+        {nextStep.accion && (
+          <button
+            onClick={nextStep.accion.run}
+            disabled={nextStep.accion.pending}
+            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+            style={{ background: C.brand }}
+          >
+            {nextStep.accion.label} <ArrowRight className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${C.line}`, boxShadow: "0 1px 2px rgba(17,20,24,0.04)" }}>
       {/* Header */}
@@ -1079,30 +1111,8 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
         <LeadStatus lead={lead} />
       </div>
 
-      {/* Progreso + siguiente paso */}
-      <div className="space-y-4 px-5 py-4" style={{ borderBottom: `1px solid ${C.line}`, background: "#FCFBF8" }}>
-        {lead.kind === "asignado" && <Steps steps={LEAD_STEPS} current={et.step} />}
-        <div
-          className="flex flex-col gap-3 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between"
-          style={{ background: TONE[et.tone].bg, boxShadow: `inset 0 0 0 1px ${TONE[et.tone].line}` }}
-        >
-          <div className="min-w-0">
-            <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: TONE[et.tone].fg }}>Siguiente paso</div>
-            <div className="mt-0.5 text-[14px] font-semibold" style={{ color: C.ink }}>{nextStep.titulo}</div>
-            <p className="text-[12.5px]" style={{ color: C.sub }}>{nextStep.texto}</p>
-          </div>
-          {nextStep.accion && (
-            <button
-              onClick={nextStep.accion.run}
-              disabled={nextStep.accion.pending}
-              className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
-              style={{ background: C.brand }}
-            >
-              {nextStep.accion.label} <ArrowRight className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      </div>
+      {/* Ya lo aceptó: su siguiente paso va arriba. Si aún decide, va al final (tras ver todo). */}
+      {!decidiendo && siguientePaso}
 
       <div className="grid gap-5 px-5 py-5 md:grid-cols-2">
         {/* Propiedad */}
@@ -1153,6 +1163,13 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
           )}
         </section>
 
+        {/* Ficha COMPLETA: fotos, características, descripción, cómo se entra, ubicación. */}
+        <section className="md:col-span-2">
+          {ficha.isLoading && <Skeleton className="h-64 rounded-xl" />}
+          {ficha.isError && <p className="text-[13px]" style={{ color: C.muted }}>No pudimos cargar la ficha completa del inmueble.</p>}
+          {ficha.data && <FichaInmueble data={ficha.data} ubicacionAproximada={ficha.data.ubicacion_aproximada} sinDeclaraciones />}
+        </section>
+
         {/* Due diligence interactiva: el realtor verifica item por item */}
         {asignado && !esNuevo && !ddOk && (
           <DDChecklistSection intakeId={asignado.id} />
@@ -1169,6 +1186,8 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
           </section>
         )}
       </div>
+
+      {decidiendo && <div style={{ borderTop: `1px solid ${C.line}` }}>{siguientePaso}</div>}
 
       {editandoFicha && asignado?.listing && (
         <EditorFichaModal

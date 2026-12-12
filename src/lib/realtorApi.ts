@@ -512,6 +512,8 @@ export interface RealtorDashboardApi {
   putDisponibilidad(franjas: Franja[]): Promise<void>;
   /** GET /api/v1/intake/:id/due-diligence */
   getDueDiligence(intakeId: string): Promise<DDChecklist>;
+  /** GET /api/v1/realtor/asignados/:id/ficha — ficha completa para decidir. */
+  getFichaLead(intakeId: string): Promise<FichaInmuebleData & { ubicacion_aproximada: boolean }>;
   /** GET /api/v1/intake/:id/plausibilidad (cross-check catastral) */
   getPlausibilidad(intakeId: string): Promise<Plausibilidad>;
   /** POST /api/v1/due-diligence/:itemId/verificar */
@@ -830,6 +832,17 @@ const mockApi: RealtorDashboardApi = {
     await _d(400);
   },
 
+  async getFichaLead() {
+    await _d(300);
+    return {
+      fotos: [], titulo: null, descripcion: "Apartamento iluminado con vista, cerca al metro.", direccion: null,
+      nombre_edificio: null, area_m2: 85, area_lote_m2: null, habitaciones: 3, banos: 2, parqueaderos: 1,
+      estrato: 4, antiguedad_anios: 10, administracion: 350000, amoblado: false, mascotas: true, permite_airbnb: null,
+      amenidades: ["Balcón/terraza", "Portería 24h"], caracteristicas: {}, declaraciones: {}, matricula_inmobiliaria: null,
+      cedula_catastral: null, tour_url: null, video_url: null, nombre_contacto: null, telefono: null,
+      email_contacto: null, horario_contacto: null, lat: null, lon: null, acceso: null, ubicacion_aproximada: true,
+    };
+  },
   async getDueDiligence(intakeId) {
     await _d(400);
     return {
@@ -954,6 +967,7 @@ const httpApi: RealtorDashboardApi = {
   getDisponibilidad:    ()     => apiFetch<Franja[]>          (`${API_BASE_URL}/realtor/disponibilidad`),
   putDisponibilidad:    (fr)   => apiFetch<void>              (`${API_BASE_URL}/realtor/disponibilidad`, { method: "PUT", body: JSON.stringify(fr) }),
   getDueDiligence:      (id)   => apiFetch<DDChecklist>        (`${API_BASE_URL}/intake/${id}/due-diligence`),
+  getFichaLead:         (id)   => apiFetch<FichaInmuebleData & { ubicacion_aproximada: boolean }>(`${API_BASE_URL}/realtor/asignados/${id}/ficha`),
   getPlausibilidad:     (id)   => apiFetch<Plausibilidad>     (`${API_BASE_URL}/intake/${id}/plausibilidad`),
   verificarDDItem:      (id, estado, nota, evidencia) => apiFetch<void>   (`${API_BASE_URL}/due-diligence/${id}/verificar`, { method: "POST", body: JSON.stringify({ estado, nota, evidencia }) }),
   async subirEvidenciaDD(id, archivo) {

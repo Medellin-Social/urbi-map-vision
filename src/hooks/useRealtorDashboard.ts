@@ -184,6 +184,16 @@ export function useCrearVisitaManual() {
   });
 }
 
+/** Ficha completa de un lead asignado / del pool (descripción, fotos, características…). */
+export function useFichaLead(intakeId: string | null) {
+  return useQuery({
+    queryKey: ["realtor", "ficha-lead", intakeId],
+    queryFn: () => realtorApi.getFichaLead(intakeId!),
+    enabled: intakeId !== null,
+    staleTime: 60 * 1000,
+  });
+}
+
 export function useDueDiligence(intakeId: string | null) {
   return useQuery({
     queryKey: ["realtor", "dd", intakeId],

@@ -216,6 +216,66 @@ async def listar(conn: Any, agent_id: Any) -> list[dict]:
     return [presentar(r) for r in await conn.fetch(_LISTA_SQL, agent_id)]
 
 
+# ── Ficha completa de un lead asignado / del pool de rotación ─────────────────
+# Mismo contenido que la ficha del pool abierto, para que el realtor decida con
+# TODA la información (descripción, fotos, características, cómo se entra…).
+_FICHA_SQL = """
+SELECT i.id::text AS id, i.agent_id, i.estado::text AS intake_estado, i.abierto, i.zona_codigo,
+       l.titulo, l.descripcion, l.direccion_aprox AS direccion, l.nombre_edificio,
+       COALESCE(l.area_m2, i.area_m2) AS area_m2, l.area_lote_m2,
+       COALESCE(l.habitaciones, i.habitaciones) AS habitaciones, COALESCE(l.banos, i.banos) AS banos,
+       l.parqueaderos, l.estrato, l.antiguedad_anios, l.administracion, l.amoblado, l.mascotas, l.permite_airbnb,
+       COALESCE(l.amenidades, '{}') AS amenidades, COALESCE(l.caracteristicas, '{}'::jsonb) AS caracteristicas,
+       l.tour_url, l.video_url, l.matricula_inmobiliaria, l.cedula_catastral,
+       l.nombre_contacto, l.telefono, l.email_contacto, l.horario_contacto,
+       COALESCE(ST_Y(l.geom), ST_Y(i.geom)) AS lat, COALESCE(ST_X(l.geom), ST_X(i.geom)) AS lon,
+       i.declaraciones,
+       COALESCE((SELECT array_agg(m.url ORDER BY m.es_portada DESC, m.orden) FROM listing_media m
+                  WHERE m.listing_id = l.id), '{}') AS fotos,
+       ac.listing_id IS NOT NULL AS tiene_acceso, ac.urbanizacion_cerrada, ac.llaves_porteria,
+       ac.contacto_nombre, ac.contacto_telefono, ac.contacto_relacion, ac.horario, ac.indicaciones
+FROM intake i
+LEFT JOIN listing l ON l.id = i.listing_id AND l.deleted_at IS NULL
+LEFT JOIN listing_acceso ac ON ac.listing_id = l.id
+WHERE i.id = $1
+"""
+
+
+async def ficha_lead(conn: Any, intake_id: str, agent_id: Any) -> dict:
+    """Ficha de un intake asignado a este realtor o libre en el pool de su zona.
+    Contacto y dirección exacta solo cuando ya lo aceptó (es suyo)."""
+    try:
+        iid = uuid.UUID(str(intake_id))
+    except ValueError:
+        raise PoolError(404, "Inmueble no encontrado")
+    row = await conn.fetchrow(_FICHA_SQL, iid)
+    if not row:
+        raise PoolError(404, "Inmueble no encontrado")
+    asignado_a_mi = row["agent_id"] == agent_id
+    en_pool = row["intake_estado"] == "en_pool" and not row["abierto"]
+    if not asignado_a_mi and not (en_pool and await atiende(conn, row["zona_codigo"], agent_id)):
+        raise PoolError(403, "Este inmueble no está en tu bandeja")
+    d = dict(row)
+    for k in ("agent_id", "intake_estado", "abierto", "zona_codigo"):
+        d.pop(k)
+    mio = asignado_a_mi and row["intake_estado"] != "asignado"  # ya lo aceptó
+    for k in ("area_m2", "area_lote_m2", "administracion"):
+        d[k] = float(d[k]) if d[k] is not None else None
+    d["amenidades"], d["fotos"] = list(d["amenidades"]), list(d["fotos"])
+    d["caracteristicas"], d["declaraciones"] = _json(d["caracteristicas"]), _json(d["declaraciones"])
+    tiene, acceso = d.pop("tiene_acceso"), {k: d.pop(k) for k in _ACCESO}
+    if not mio:
+        for k in _CONTACTO + _PRIVADOS:
+            d[k] = None
+        for k in _ACCESO_PRIVADO:
+            acceso[k] = None
+        d["lat"] = round(d["lat"], 3) if d["lat"] is not None else None
+        d["lon"] = round(d["lon"], 3) if d["lon"] is not None else None
+    d["acceso"] = acceso if tiene else None
+    d["ubicacion_aproximada"] = not mio
+    return d
+
+
 # ── Acciones del realtor ──────────────────────────────────────────────────────
 
 async def _bloquear(conn: Any, intake_id: str, agent_id: Any) -> Any:

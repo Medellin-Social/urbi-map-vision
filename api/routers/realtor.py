@@ -290,6 +290,18 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
     return out
 
 
+@router.get("/asignados/{intake_id}/ficha")
+async def ficha_asignado(intake_id: str, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Ficha COMPLETA del inmueble (descripción, fotos, características, acceso…)
+    para decidir si interesa. Contacto y dirección exacta, solo cuando ya es suyo."""
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        try:
+            return await pool_abierto_srv.ficha_lead(conn, intake_id, agent.id)
+        except pool_abierto_srv.PoolError as e:
+            raise HTTPException(status_code=e.status, detail=str(e))
+
+
 @router.get("/pool")
 async def pool_abierto(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     agent = await _agent_del_usuario(user, pool)
