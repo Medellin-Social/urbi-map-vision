@@ -8,6 +8,11 @@ import { safeHref } from '@/lib/utils'
 import { track } from '@/lib/tracking'
 import { useImpression } from '@/lib/impressions'
 import { K as TOKENS } from "@/design/tokens";
+import { fotoMiniatura } from '@/lib/fotos'
+
+// Las fotos aparecen suaves al terminar de cargar (no de golpe).
+const FOTO_OCULTA: React.CSSProperties = { opacity: 0, transition: 'opacity .35s ease' }
+const aparecer = (e: React.SyntheticEvent<HTMLImageElement>) => { e.currentTarget.style.opacity = '1' }
 
 const K = TOKENS;
 
@@ -141,8 +146,9 @@ export function BusinessCardDirectory({ tienda }: { tienda: TiendaData }) {
       }}>
         {tienda.foto_url ? (
           <img
-            src={tienda.foto_url} alt={tienda.nombre}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            src={fotoMiniatura(tienda.foto_url, 320) ?? tienda.foto_url} alt={tienda.nombre}
+            loading="lazy" decoding="async" onLoad={aparecer}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', ...FOTO_OCULTA }}
             onError={e => { e.currentTarget.style.display = 'none' }}
           />
         ) : (
@@ -296,6 +302,7 @@ export function ServiceCard({ tienda, active, selected, onHover, onSelect }: {
   const { wa, tel, maps } = contactLinks(tienda)
   const impRef = useImpression(negocioImpression(tienda))
   const [fotoRota, setFotoRota] = useState(false)
+  const [fotoLista, setFotoLista] = useState(false)
   const btn = 'inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-[12.5px] font-semibold whitespace-nowrap transition hover:opacity-90'
 
   return (
@@ -314,7 +321,11 @@ export function ServiceCard({ tienda, active, selected, onHover, onSelect }: {
       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl grid place-items-center"
         style={{ background: `${color}14` }}>
         {tienda.foto_url && !fotoRota ? (
-          <img src={tienda.foto_url} alt="" loading="lazy" className="h-full w-full object-cover"
+          // Miniatura a 64 px: se pide a Google a ese tamaño (no 600×400) y aparece suave.
+          <img src={fotoMiniatura(tienda.foto_url, 64) ?? tienda.foto_url} alt="" loading="lazy" decoding="async"
+            width={64} height={64} className="h-full w-full object-cover"
+            onLoad={() => setFotoLista(true)}
+            style={{ opacity: fotoLista ? 1 : 0, transition: 'opacity .35s ease' }}
             onError={() => setFotoRota(true)} />
         ) : (
           <Icon className="h-7 w-7" style={{ color }} />
@@ -420,7 +431,8 @@ export function ServicePopup({ tienda, onClose, style }: {
       {/* 1. Banda superior: foto si carga; si no, ícono del servicio sobre su color */}
       <div className="relative grid h-[92px] shrink-0 place-items-center" style={{ background: `${color}1A` }}>
         {tienda.foto_url && !fotoRota ? (
-          <img src={tienda.foto_url} alt="" className="absolute inset-0 h-full w-full object-cover" onError={() => setFotoRota(true)} />
+          <img src={fotoMiniatura(tienda.foto_url, 320) ?? tienda.foto_url} alt="" decoding="async" onLoad={aparecer}
+            className="absolute inset-0 h-full w-full object-cover" style={FOTO_OCULTA} onError={() => setFotoRota(true)} />
         ) : (
           <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/80 shadow-sm">
             <Icon className="h-7 w-7" style={{ color }} />
@@ -524,8 +536,9 @@ export function BusinessCardList({ tienda }: { tienda: TiendaData }) {
       }}>
         {tienda.foto_url ? (
           <img
-            src={tienda.foto_url} alt={tienda.nombre} loading="lazy"
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            src={fotoMiniatura(tienda.foto_url, 108) ?? tienda.foto_url} alt={tienda.nombre} loading="lazy"
+            decoding="async" onLoad={aparecer}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', ...FOTO_OCULTA }}
             onError={e => { e.currentTarget.style.display = 'none' }}
           />
         ) : (

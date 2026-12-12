@@ -1,7 +1,8 @@
 import { useT, useLang } from '@/lib/i18n'
 import { createFileRoute } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { ItemDeslizante, PaginaDeslizante } from '@/components/ui/PaginaDeslizante'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useBarrio } from '@/components/comunidad/BarrioContext'
 import { EventCardMini, EventCardFeatured, type EventoData } from '@/components/comunidad/EventCard'
@@ -99,7 +100,7 @@ function EventosPage() {
 
   const hasData = !!(barrio.barrio_id || barrio.municipio_nombre)
 
-  const { data, isLoading } = useQuery<EventosResp | null>({
+  const { data, isLoading, isPlaceholderData } = useQuery<EventosResp | null>({
     queryKey: ['eventos', barrio.barrio_id, barrio.municipio_nombre, categoria, fecha, audiencia, gratuito, page],
     queryFn: async () => {
       if (!hasData) return null
@@ -110,7 +111,18 @@ function EventosPage() {
       return r.ok ? r.json() as Promise<EventosResp> : null
     },
     enabled: hasData,
+    // Mientras baja la página nueva se queda la anterior (sin parpadeo) y luego desliza.
+    placeholderData: keepPreviousData,
   })
+  // Página que de verdad se está mostrando (la anterior mientras carga la nueva).
+  const paginaMostradaRef = useRef(page)
+  if (!isPlaceholderData) paginaMostradaRef.current = page
+  const gridRef = useRef<HTMLDivElement>(null)
+  const goPage = (p: number) => {
+    setPage(p)
+    const top = gridRef.current ? gridRef.current.getBoundingClientRect().top + window.scrollY - 90 : 0
+    if (window.scrollY > top) window.scrollTo({ top, behavior: 'smooth' })
+  }
 
   const eventos  = data?.eventos ?? []
   const total    = data?.total ?? 0
@@ -248,19 +260,22 @@ function EventosPage() {
               </a>
             </div>
           ) : (
-            <div className="eventos-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
-              {regular.map(e => <EventCardMini key={e.id} evento={e} />)}
+            <div ref={gridRef}>
+              <PaginaDeslizante pagina={paginaMostradaRef.current} className="eventos-grid"
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
+                {regular.map(e => <ItemDeslizante key={e.id} style={{ display: 'grid' }}><EventCardMini evento={e} /></ItemDeslizante>)}
+              </PaginaDeslizante>
             </div>
           )
         )}
 
         {pages > 1 && (
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 40 }}>
-            <button disabled={page === 0} onClick={() => setPage(p => p - 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page === 0 ? .4 : 1 }}>
+            <button disabled={page === 0} onClick={() => goPage(page - 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page === 0 ? .4 : 1 }}>
               ← {t('Anterior', 'Previous')}
             </button>
             <span style={{ padding: '8px 14px', color: K.muted, fontSize: '.9rem' }}>{page + 1} / {pages}</span>
-            <button disabled={page >= pages - 1} onClick={() => setPage(p => p + 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page >= pages - 1 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page >= pages - 1 ? .4 : 1 }}>
+            <button disabled={page >= pages - 1} onClick={() => goPage(page + 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page >= pages - 1 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page >= pages - 1 ? .4 : 1 }}>
               {t('Siguiente', 'Next')} →
             </button>
           </div>

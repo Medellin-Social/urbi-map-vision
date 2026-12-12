@@ -1,4 +1,6 @@
+import { useState } from "react"
 import { safeHref } from "@/lib/utils"
+import { fotoMiniatura } from "@/lib/fotos"
 import { numberLocale } from "@/lib/format";
 import { track } from "@/lib/tracking";
 import { useImpression } from "@/lib/impressions";
@@ -93,11 +95,16 @@ function ImgPlaceholder({ categoria }: { categoria?: string | null }) {
 }
 
 function ImgWithFallback({ src, alt, categoria }: { src: string; alt: string; categoria?: string | null }) {
+  // Carga diferida + aparece suave al terminar de bajar (no todas de golpe).
+  const [lista, setLista] = useState(false)
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div style={{ width: '100%', height: '100%', position: 'relative', background: '#EFEBE3' }}>
       <img
-        src={src} alt={alt}
-        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        src={fotoMiniatura(src, 260) ?? src} alt={alt}
+        loading="lazy" decoding="async"
+        onLoad={() => setLista(true)}
+        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block',
+          opacity: lista ? 1 : 0, transition: 'opacity .35s ease' }}
         onError={e => {
           const img = e.currentTarget
           img.style.display = 'none'

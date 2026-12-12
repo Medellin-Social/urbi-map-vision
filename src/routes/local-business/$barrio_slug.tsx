@@ -1,6 +1,7 @@
 import { Name, useT, useLang } from "@/lib/i18n";
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useRef, useEffect, type ReactNode } from 'react'
+import { ItemDeslizante, PaginaDeslizante } from '@/components/ui/PaginaDeslizante'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
@@ -495,7 +496,10 @@ function ServiciosPage() {
     con_whatsapp: conWhatsapp || undefined,
   }
 
-  const { data, isLoading, isError, refetch } = useTiendas({ ...filters, limit: PAGE_SIZE, offset: page * PAGE_SIZE })
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useTiendas({ ...filters, limit: PAGE_SIZE, offset: page * PAGE_SIZE }, { mantenerAnterior: true })
+  // Página que de verdad se ve (la anterior mientras baja la nueva) → clave del deslizamiento.
+  const paginaMostradaRef = useRef(page)
+  if (!isPlaceholderData) paginaMostradaRef.current = page
   const { data: mapData }      = useTiendas({ ...filters, limit: 500, offset: 0 })
   const { data: featuredData } = useTiendas({ ...scope, destacado: true, limit: 6, offset: 0 })
 
@@ -714,10 +718,16 @@ function ServiciosPage() {
               </div>
             )}
 
-            {!isLoading && tiendas.map(neg => (
-              <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} selected={selectedId === neg.id}
-                onHover={setActiveId} onSelect={selectFromList} />
-            ))}
+            {!isLoading && tiendas.length > 0 && (
+              <PaginaDeslizante pagina={paginaMostradaRef.current} className="flex flex-col gap-3">
+                {tiendas.map(neg => (
+                  <ItemDeslizante key={neg.id}>
+                    <ServiceCard tienda={neg} active={activeId === neg.id} selected={selectedId === neg.id}
+                      onHover={setActiveId} onSelect={selectFromList} />
+                  </ItemDeslizante>
+                ))}
+              </PaginaDeslizante>
+            )}
           </div>
 
             {pages > 1 && (

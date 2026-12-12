@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { API_BASE_URL } from '@/config/api'
 
 export interface TiendaData {
@@ -66,7 +66,7 @@ export function useGrupoCounts(params: Pick<TiendasParams, 'barrio_id' | 'munici
   })
 }
 
-export function useTiendas(params: TiendasParams) {
+export function useTiendas(params: TiendasParams, opts?: { mantenerAnterior?: boolean }) {
   return useQuery<TiendasResp | null>({
     queryKey: ['tiendas', params],
     queryFn: async () => {
@@ -97,5 +97,7 @@ export function useTiendas(params: TiendasParams) {
     },
     enabled: !!(params.barrio_id || params.municipio_nombre),
     staleTime: 30 * 60 * 1000,
+    // Paginación: la página anterior se queda mientras baja la siguiente (luego desliza).
+    placeholderData: opts?.mantenerAnterior ? keepPreviousData : undefined,
   })
 }
