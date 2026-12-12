@@ -579,7 +579,7 @@ type BarrioFetch = {
   } | null;
   liquidez?: { score?: number | null } | null;
   trafico?: { nivel?: string | null; jam_prom?: number | null } | null;
-  verde?: { score_verde?: number | null; indice_verde_pct?: number | null; categoria_verde?: string | null } | null;
+  verde?: { score_verde?: number | null; indice_verde_pct?: number | null; categoria_verde?: string | null; verde_rank?: number | null } | null;
 };
 
 /** Score bar en escala 1-10 estilo Zillow. Recibe score interno 0-100. Público. */
@@ -828,11 +828,12 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
   const dMall = c?.dist_mall_km;
   // Solo residencial: para un local un mall cerca es COMPETENCIA, no amenidad → se oculta en comercial.
   if (!esComercial && dMall != null) facts.push({ icon: "🛍️", label: fl("Centro comercial"), ...km(dMall), ratio: scaleRatio(dMall, "mall"), cat: "lugares" });
-  // Zonas verdes: % de cobertura (indice_verde_pct). Mediana Medellín = 2.4%, p90 = 11.7%
-  // → un 3% está sobre la mitad de los barrios (ámbar), NO rojo. Antes un tope de 35%
-  // pintaba de rojo barrios realmente verdes.
+  // Zonas verdes: % de cobertura (indice_verde_pct). Se pinta RELATIVO a todos los barrios.
   const verde = data?.verde;
-  if (verde?.indice_verde_pct != null) facts.push({ icon: "🌳", label: fl("Zonas verdes"), value: verde.indice_verde_pct.toFixed(1), unit: "% área", ratio: scaleRatio(verde.indice_verde_pct, "verde"), cat: "lugares" });
+  // Color = posición real del barrio entre todos (verde_rank, en vivo desde el backend):
+  // 1.1% le gana a más de la mitad (mediana real = 0) → no es "rojo". Sin rank, anchors.
+  if (verde?.indice_verde_pct != null) facts.push({ icon: "🌳", label: fl("Zonas verdes"), value: verde.indice_verde_pct.toFixed(1), unit: "% área",
+    ratio: verde.verde_rank != null ? verde.verde_rank : scaleRatio(verde.indice_verde_pct, "verde"), cat: "lugares" });
   // Ruido día: MENOS dB = mejor. Medellín es ruidosa (mediana 65dB) → la escala lo refleja.
   const ruidoDb = c?.db_ruido_dia_cercano; const dRuido = c?.dist_ruido_km;
   // Residencial: menos dB = mejor. Comercial: MÁS dB = zona activa = bueno (arco invertido),
