@@ -6,7 +6,7 @@ import { API_BASE_URL } from "@/config/api";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K as TOKENS } from "@/design/tokens";
 
-export const Route = createFileRoute("/afiliado/panel")({
+export const Route = createFileRoute("/afiliado_/panel")({
   component: PanelAfiliado,
   head: () => seo({ title: "Mi panel de Afiliado · Medellín Social", description: "Tu enlace de referido y tus referidos.", path: "/afiliado/panel" }),
 });

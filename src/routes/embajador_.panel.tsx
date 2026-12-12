@@ -6,7 +6,7 @@ import { API_BASE_URL } from "@/config/api";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K as TOKENS } from "@/design/tokens";
 
-export const Route = createFileRoute("/embajador/panel")({
+export const Route = createFileRoute("/embajador_/panel")({
   component: PanelEmbajador,
   head: () => seo({ title: "Mi panel de Embajador · Medellín Social", description: "Tu barrio, tu enlace y tus comisiones.", path: "/embajador/panel" }),
 });
