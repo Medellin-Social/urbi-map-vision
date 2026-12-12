@@ -166,10 +166,10 @@ export function Chip({ children, onClick, active }: { children: ReactNode; onCli
 }
 
 /** Tile de tipo de cuarto: ícono en cuadro con el color de la zona. */
-export function TypeTile({ icon, label, color, active, onClick }: { icon: ReactNode; label: string; color: string; active?: boolean; onClick: () => void }) {
+export function TypeTile({ icon, label, color, active, onClick, disabled, title }: { icon: ReactNode; label: string; color: string; active?: boolean; onClick: () => void; disabled?: boolean; title?: string }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={active} title={label}
-            className="group flex min-h-[66px] flex-col items-center justify-center gap-1.5 rounded-[12px] border px-1 transition-all duration-150 hover:-translate-y-px hover:shadow-sm active:translate-y-0"
+    <button type="button" onClick={onClick} aria-pressed={active} title={title ?? label} disabled={disabled}
+            className="group flex min-h-[66px] flex-col items-center justify-center gap-1.5 rounded-[12px] border px-1 transition-all duration-150 hover:-translate-y-px hover:shadow-sm active:translate-y-0 disabled:pointer-events-none disabled:opacity-35"
             style={{ borderColor: active ? T.brand : T.line2, background: active ? T.brandSoft : T.bg, boxShadow: active ? `0 0 0 1px ${T.brand} inset` : undefined }}>
       <span className="grid h-7 w-7 place-items-center rounded-[8px]" style={{ background: color, color: active ? T.brand : T.ink2, boxShadow: "inset 0 0 0 1px rgba(42,51,46,0.12)" }}>{icon}</span>
       <span className="max-w-full truncate text-[11px] font-medium leading-none" style={{ color: active ? T.brand : T.ink2 }}>{label}</span>

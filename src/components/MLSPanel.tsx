@@ -571,6 +571,21 @@ export function MLSPanel({
 
   const headerName = toTitleCase(barrio.nombre);
   const isAtBarrioLevel = barrio.id > 0;
+  // La API amplía a barrios vecinos (500 m / 1 km) SOLO cuando el barrio no tiene ni un
+  // listing propio (p.ej. veredas). Antes el encabezado decía "Vereda X · 45 propiedades"
+  // con un aviso de 10px → parecía que eran de la vereda. Ahora se dice claro y se nombran
+  // los barrios reales de donde salen (contados de los propios listings, no de la lista
+  // de vecinos de la API, que incluye veredas vacías).
+  const ampliadoAVecinos = isAtBarrioLevel && !premiumFilterActive && effectiveRadio != null && effectiveRadio > 0;
+  const barriosReales = ampliadoAVecinos
+    ? Object.entries(
+        filtered.reduce<Record<string, number>>((acc, l) => {
+          const n = l.barrio_display ?? l.barrio_nombre;
+          if (n) acc[toTitleCase(n)] = (acc[toTitleCase(n)] ?? 0) + 1;
+          return acc;
+        }, {}),
+      ).sort((a, b) => b[1] - a[1])
+    : [];
   const isAtTopLevel = barrio.id === -1 && !activeComuna && !activeMunicipio;
   const comunaLabel = activeComuna
     ? toTitleCase(activeComuna)
@@ -758,6 +773,8 @@ export function MLSPanel({
                   const noLocalFilters = !premiumFilterActive && filters.scoreMin === null && filters.scoreMax === null
                     && filters.yieldMin === null && filters.yieldMax === null;
                   const count = noLocalFilters && total != null ? total : filtered.length;
+                  // Ampliado a vecinos: ninguno es del barrio elegido → no decir "N propiedades" a secas.
+                  if (ampliadoAVecinos) return lang === "en" ? `0 here · ${count} nearby` : `0 aquí · ${count} cerca`;
                   return `${count} ${lang === "en" ? (count === 1 ? "property" : "properties") : (count === 1 ? "propiedad" : "propiedades")}`;
                 })()}
               </span>
@@ -765,13 +782,26 @@ export function MLSPanel({
           </div>
 
           {/* El filtro barrio-de-comuna se movió a la barra de filtros (ZonaCascader). */}
-          {!isLoading && !premiumIsLoading && effectiveRadio != null && effectiveRadio > 0 && (
+          {!isLoading && !premiumIsLoading && ampliadoAVecinos && (
+            <div className="mt-2 rounded-lg border px-3 py-2 text-[12px] leading-snug" style={{ background: "#FFF8E6", borderColor: "#F0D98C", color: "#5C4600" }}>
+              {lang === "en" ? (
+                <>
+                  <strong>No listings in {headerName} yet.</strong> These are from nearby areas
+                  {effectiveRadio === 500 ? " (within 500 m)" : " (within 1 km)"}
+                  {barriosReales.length > 0 && <>: {barriosReales.slice(0, 4).map(([n, c]) => `${n} (${c})`).join(", ")}</>}.
+                </>
+              ) : (
+                <>
+                  <strong>Aún no hay inmuebles en {headerName}.</strong> Estos son de barrios cercanos
+                  {effectiveRadio === 500 ? " (a menos de 500 m)" : " (a menos de 1 km)"}
+                  {barriosReales.length > 0 && <>: {barriosReales.slice(0, 4).map(([n, c]) => `${n} (${c})`).join(", ")}</>}.
+                </>
+              )}
+            </div>
+          )}
+          {!isLoading && !premiumIsLoading && premiumFilterActive && premiumInCurrent === 0 && effectiveRadio != null && effectiveRadio > 0 && (
             <p className="mt-0.5 text-[10px] text-muted-foreground/70">
-              {premiumFilterActive && premiumInCurrent === 0
-                ? `✦ Premium más cercano — ${effectiveBarrios?.slice(0,3).join(", ")}`
-                : effectiveRadio === 500
-                ? "+ barrios cercanos (500 m)"
-                : "+ zona amplia (1 km)"}
+              {`✦ Premium más cercano — ${effectiveBarrios?.slice(0,3).join(", ")}`}
             </p>
           )}
         </div>

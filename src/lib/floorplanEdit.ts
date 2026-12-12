@@ -1,7 +1,10 @@
 // Operaciones de edición del plano que PRESERVAN el teselado: mover un muro
 // ajusta todos los cuartos que lo comparten, dividir/unir no deja huecos.
 // Puras (sin React) → testeables. Todo en metros.
-import { MIN_SIDE, ZONE, stripExtras, type FloorPlan, type Room, type Side } from "@/lib/floorplan";
+import {
+  MIN_SIDE, ZONE, WIN_KIND, stripExtras, maxChamfer, cornerFree,
+  type FloorPlan, type Room, type Side, type Corner, type Win, type WinKind,
+} from "@/lib/floorplan";
 
 const EPS = 0.02;
 export const FINE = 0.05;     // snap fino de muros (m)
@@ -184,7 +187,7 @@ export function ungroupRooms(rooms: Room[], i: number): Room[] {
   });
 }
 
-export type Corner = "tl" | "tr" | "bl" | "br";
+export type { Corner };
 
 /** Qué queda en la esquina recortada según el cuarto (lo más común en una casa real). */
 function cornerKind(r: Room): { t: Room["t"]; n: string } {
@@ -493,6 +496,24 @@ export function scalePlan(p: FloorPlan, W2: number, H2: number): FloorPlan {
 // cuarto al que estaban pegados (el modelo solo tiene franja exterior abajo).
 // ---------------------------------------------------------------------------
 const ROT_CW: Record<Side, Side> = { t: "r", r: "b", b: "l", l: "t" };
+const ROT_CORNER: Record<Corner, Corner> = { tl: "tr", tr: "br", br: "bl", bl: "tl" };
+const MIR_CORNER: Record<Corner, Corner> = { tl: "tr", tr: "tl", bl: "br", br: "bl" };
+const MIR_SIDE: Record<Side, Side> = { l: "r", r: "l", t: "t", b: "b" };
+const turnNorte = (n: number | undefined, f: (v: number) => number) => (n == null ? n : ((f(n) % 360) + 360) % 360);
+
+/** Ventanas y esquinas en diagonal siguen al muro físico al girar o voltear. */
+function remapExtras(r: Room, side: Record<Side, Side>, reversed: (s: Side) => boolean, corner: Record<Corner, Corner>): Room {
+  const out: Room = { ...r };
+  if (r.win) out.win = r.win.map((w) => ({ ...w, s: side[w.s], p: reversed(w.s) ? r2(1 - w.p) : w.p }));
+  if (r.ch) {
+    const ch: Partial<Record<Corner, number>> = {};
+    for (const c of Object.keys(r.ch) as Corner[]) ch[corner[c]] = r.ch[c];
+    out.ch = ch;
+  }
+  return out;
+}
+const rotExtras = (r: Room) => remapExtras(r, ROT_CW, (s) => s === "r" || s === "l", ROT_CORNER);
+const mirExtras = (r: Room) => remapExtras(r, MIR_SIDE, (s) => s === "t" || s === "b", MIR_CORNER);
 
 function withDoor(r: Room, d: Side | undefined, reversed: boolean): Room {
   const out: Room = { ...r };
@@ -533,10 +554,12 @@ function transformPlan(p: FloorPlan, W2: number, H2: number, map: (r: Room) => R
 
 /** Gira el plano 90° en sentido horario. */
 export function rotatePlan(p: FloorPlan): FloorPlan {
-  return transformPlan(p, p.H, p.W, (r) => {
-    const g: Room = { ...r, x: r2(p.H - (r.y + r.h)), y: r.x, w: r.h, h: r.w };
+  const out = transformPlan(p, p.H, p.W, (r) => {
+    const g: Room = rotExtras({ ...r, x: r2(p.H - (r.y + r.h)), y: r.x, w: r.h, h: r.w });
     return withDoor(g, r.d ? ROT_CW[r.d] : undefined, r.d === "r" || r.d === "l");
   });
+  if (p.norte != null) out.norte = turnNorte(p.norte, (v) => v + 90);
+  return out;
 }
 
 /** Espejo izquierda ↔ derecha. */
@@ -544,10 +567,11 @@ export function mirrorPlan(p: FloorPlan): FloorPlan {
   // Espejo puro en x: los patios siguen abajo, no hace falta re-anclar.
   return {
     ...p,
+    ...(p.norte != null ? { norte: turnNorte(p.norte, (v) => 360 - v) } : {}),
     levels: p.levels.map((l) => ({
       ...l,
       rooms: l.rooms.map((r) => {
-        const g: Room = { ...r, x: r2(p.W - r.x - r.w) };
+        const g: Room = mirExtras({ ...r, x: r2(p.W - r.x - r.w) });
         const d = r.d === "l" ? "r" : r.d === "r" ? "l" : r.d;
         return withDoor(g, d, r.d === "t" || r.d === "b");
       }),
@@ -565,7 +589,194 @@ export function rotateRoom(rooms: Room[], i: number, W: number, H: number, ext =
   const y = r2(Math.max(0, Math.min(maxH - h, cy - h / 2)));
   const d = r.d ? ROT_CW[r.d] : undefined;
   const out = rooms.slice();
-  out[i] = withDoor({ ...r, x, y, w: r2(w), h: r2(h) }, d, r.d === "r" || r.d === "l");
+  out[i] = withDoor(rotExtras({ ...r, x, y, w: r2(w), h: r2(h) }), d, r.d === "r" || r.d === "l");
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Ventanas a mano y esquinas en diagonal
+// ---------------------------------------------------------------------------
+const sideLen = (r: Room, s: Side) => (s === "l" || s === "r" ? r.h : r.w);
+const sideStart = (r: Room, s: Side) => (s === "l" || s === "r" ? r.y : r.x);
+
+/** Tramos libres (de fachada) del muro s del cuarto i, en coordenadas absolutas a lo largo
+ *  del muro: lo que no toca ningún espacio construido (los balcones sí cuentan como fachada). */
+export function facadeSpans(rooms: Room[], i: number, s: Side): [number, number][] {
+  const r = rooms[i];
+  const a = sideStart(r, s), len = sideLen(r, s);
+  let free: [number, number][] = [[a, a + len]];
+  rooms.forEach((b, j) => {
+    if (j === i || b.t === "garden") return;
+    let cov: [number, number] | null = null;
+    if (s === "l" && near(b.x + b.w, r.x)) cov = [b.y, b.y + b.h];
+    if (s === "r" && near(b.x, r.x + r.w)) cov = [b.y, b.y + b.h];
+    if (s === "t" && near(b.y + b.h, r.y)) cov = [b.x, b.x + b.w];
+    if (s === "b" && near(b.y, r.y + r.h)) cov = [b.x, b.x + b.w];
+    if (!cov) return;
+    const [c0, c1] = cov;
+    free = free.flatMap(([f0, f1]) => {
+      if (c1 <= f0 + EPS || c0 >= f1 - EPS) return [[f0, f1] as [number, number]];
+      const out: [number, number][] = [];
+      if (c0 > f0 + EPS) out.push([f0, c0]);
+      if (c1 < f1 - EPS) out.push([c1, f1]);
+      return out;
+    });
+  });
+  return free.filter(([f0, f1]) => f1 - f0 >= 0.5);
+}
+
+/** Muros del cuarto i donde cabe una ventana. */
+export const windowSides = (rooms: Room[], i: number): Side[] =>
+  (["t", "r", "b", "l"] as Side[]).filter((s) => facadeSpans(rooms, i, s).length > 0);
+
+/** Tramos de fachada del muro s que no ocupan las ventanas `others` (deja 10 cm entre ventanas). */
+function freeForWindow(rooms: Room[], i: number, s: Side, others: Win[]): [number, number][] {
+  const r = rooms[i];
+  const a = sideStart(r, s), len = sideLen(r, s);
+  let free = facadeSpans(rooms, i, s);
+  for (const o of others) {
+    if (o.s !== s) continue;
+    const c0 = a + o.p * len - o.w / 2 - 0.1, c1 = a + o.p * len + o.w / 2 + 0.1;
+    free = free.flatMap(([f0, f1]) => {
+      if (c1 <= f0 || c0 >= f1) return [[f0, f1] as [number, number]];
+      const out: [number, number][] = [];
+      if (c0 > f0) out.push([f0, c0]);
+      if (c1 < f1) out.push([c1, f1]);
+      return out;
+    });
+  }
+  return free.filter(([f0, f1]) => f1 - f0 >= 0.5);
+}
+
+/** Encaja la ventana dentro del tramo de fachada libre más cercano de su muro, sin montarse
+ *  sobre las otras ventanas del cuarto (o null si no cabe). */
+export function fitWindow(rooms: Room[], i: number, w: Win, others: Win[] = []): Win | null {
+  const r = rooms[i];
+  const spans = freeForWindow(rooms, i, w.s, others);
+  if (!spans.length) return null;
+  const a = sideStart(r, w.s), len = sideLen(r, w.s);
+  const c = a + w.p * len;
+  const [f0, f1] = spans.slice().sort((p, q) => Math.max(0, p[0] - c, c - p[1]) - Math.max(0, q[0] - c, c - q[1]))[0];
+  const width = r2(Math.max(0.4, Math.min(w.w, f1 - f0 - 0.2)));
+  const center = Math.max(f0 + 0.1 + width / 2, Math.min(f1 - 0.1 - width / 2, c));
+  return { ...w, w: width, p: r2((center - a) / len) };
+}
+
+/** Agrega una ventana del tipo k en el muro de fachada más largo que aún no tenga ventana. */
+export function addWindow(rooms: Room[], i: number, k: WinKind = "v", base: Win[] = rooms[i].win ?? []): Room[] {
+  const r = rooms[i];
+  const used = new Set(base.map((w) => w.s));
+  // Primero un muro sin ventanas; si no hay, el hueco libre más largo de uno que ya tenga.
+  const opts = (["t", "r", "b", "l"] as Side[]).flatMap((s) => freeForWindow(rooms, i, s, base).map(([f0, f1]) => ({ s, f0, f1 })))
+    .filter((o) => o.f1 - o.f0 >= 0.6)
+    .sort((p, q) => Number(used.has(p.s)) - Number(used.has(q.s)) || (q.f1 - q.f0) - (p.f1 - p.f0));
+  const o = opts[0];
+  if (!o) return rooms;
+  const a = sideStart(r, o.s), len = sideLen(r, o.s);
+  const w = fitWindow(rooms, i, { s: o.s, p: ((o.f0 + o.f1) / 2 - a) / len, w: WIN_KIND[k].ancho, ...(k !== "v" ? { k } : {}) }, base);
+  if (!w) return rooms;
+  const out = rooms.slice();
+  out[i] = { ...r, win: [...base, w] };
+  return out;
+}
+
+/** Cambia (patch) o borra (null) la ventana n del cuarto i; la reencaja en la fachada. */
+export function editWindow(rooms: Room[], i: number, n: number, patch: Partial<Win> | null): Room[] {
+  const r = rooms[i];
+  const wins = (r.win ?? []).slice();
+  if (!wins[n]) return rooms;
+  if (patch === null) wins.splice(n, 1);
+  else {
+    const next = { ...wins[n], ...patch };
+    if (patch.k === "v") delete next.k;
+    const fit = fitWindow(rooms, i, next, wins.filter((_, k) => k !== n));
+    if (!fit) return rooms;
+    wins[n] = fit;
+  }
+  const out = rooms.slice();
+  out[i] = { ...r, win: wins };
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Balcones y terrazas: se pegan por fuera a un muro de fachada de cualquier cuarto, en
+// cualquier piso. Si no caben dentro de la huella, la huella crece (y todo se corre si
+// crece hacia arriba o a la izquierda) en TODOS los pisos, para que sigan alineados.
+// ---------------------------------------------------------------------------
+export type OutdoorKind = "balcon" | "terraza";
+export const OUTDOOR: Record<OutdoorKind, { n: string; fondo: number; anchoMax: number }> = {
+  balcon: { n: "Balcón", fondo: 1.3, anchoMax: 4.5 },
+  terraza: { n: "Terraza", fondo: 2.5, anchoMax: 8 },
+};
+
+/** Muros del cuarto i donde se puede pegar un balcón (tramo de fachada de 1,2 m o más). */
+export const outdoorSides = (rooms: Room[], i: number): Side[] =>
+  rooms[i].t === "garden" || rooms[i].t === "void" ? []
+    : (["b", "t", "r", "l"] as Side[]).filter((s) => facadeSpans(rooms, i, s).some(([a, b]) => b - a >= 1.2));
+
+/** Pega un balcón/terraza al muro `side` del cuarto i del piso li. null si choca con algo. */
+export function addOutdoor(p: FloorPlan, li: number, i: number, kind: OutdoorKind, side?: Side): { plan: FloorPlan; idx: number } | null {
+  const rooms = p.levels[li].rooms;
+  const r = rooms[i];
+  const sides = outdoorSides(rooms, i);
+  const s = side && sides.includes(side) ? side : sides
+    .map((q) => ({ q, len: Math.max(...facadeSpans(rooms, i, q).map(([a, b]) => b - a)) }))
+    .sort((a, b) => b.len - a.len)[0]?.q;
+  if (!s) return null;
+  const spec = OUTDOOR[kind];
+  const [f0, f1] = facadeSpans(rooms, i, s).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
+  const w = r2(Math.min(f1 - f0, spec.anchoMax));
+  const a = r2(f0 + (f1 - f0 - w) / 2);
+  const d = spec.fondo;
+  // Rectángulo afuera del muro (coordenadas actuales)
+  let rect = s === "t" ? { x: a, y: r2(r.y - d), w, h: d }
+    : s === "b" ? { x: a, y: r2(r.y + r.h), w, h: d }
+    : s === "l" ? { x: r2(r.x - d), y: a, w: d, h: w }
+    : { x: r2(r.x + r.w), y: a, w: d, h: w };
+
+  let { W, H, ext } = p;
+  let dx = 0, dy = 0, pushStrip = 0;
+  if (s === "t" && rect.y < 0) { dy = -rect.y; H = r2(H + dy); }
+  if (s === "l" && rect.x < 0) { dx = -rect.x; W = r2(W + dx); }
+  if (s === "r" && rect.x + rect.w > W) W = r2(rect.x + rect.w);
+  if (s === "b" && rect.y + rect.h > H + EPS) {
+    // Primer piso pegado al fondo: va en la franja exterior (como el balcón de siempre).
+    if (li === 0 && near(r.y + r.h, p.H)) ext = Math.max(ext, d);
+    else { pushStrip = r2(rect.y + rect.h - H); H = r2(H + pushStrip); }
+  }
+  const move = (q: Room): Room => {
+    let out = q;
+    if (dx || dy) out = { ...out, x: r2(out.x + dx), y: r2(out.y + dy) };
+    if (pushStrip && q.y >= p.H - EPS) out = { ...out, y: r2(out.y + pushStrip) };   // patio de la franja baja
+    return out;
+  };
+  const levels = p.levels.map((l) => ({ ...l, rooms: l.rooms.map(move) }));
+  rect = { ...rect, x: r2(rect.x + dx), y: r2(rect.y + dy) };
+  const here = levels[li].rooms;
+  const hit = here.some((q) => {
+    const ow = Math.min(rect.x + rect.w, q.x + q.w) - Math.max(rect.x, q.x);
+    const oh = Math.min(rect.y + rect.h, q.y + q.h) - Math.max(rect.y, q.y);
+    return ow > EPS && oh > EPS;
+  });
+  if (hit) return null;
+  const room: Room = { t: "garden", n: spec.n, ...rect };
+  levels[li] = { ...levels[li], rooms: [...here, room] };
+  return { plan: { ...p, W, H, ext, levels }, idx: here.length };
+}
+
+/** Esquinas del cuarto i que se pueden cortar en diagonal (dan a la fachada y hay espacio). */
+export const chamferableCorners = (rooms: Room[], i: number): Corner[] =>
+  maxChamfer(rooms[i]) < 0.3 || rooms[i].t === "garden" ? [] : (["tl", "tr", "bl", "br"] as Corner[]).filter((c) => cornerFree(rooms, i, c));
+
+/** Corta (size en m) o endereza (null) la esquina c del cuarto i. */
+export function setChamfer(rooms: Room[], i: number, c: Corner, size: number | null): Room[] {
+  const r = rooms[i];
+  const ch = { ...(r.ch ?? {}) };
+  if (size == null) delete ch[c];
+  else ch[c] = r2(Math.max(0.3, Math.min(maxChamfer(r), size)));
+  const out = rooms.slice();
+  const { ch: _c, ...rest } = r;
+  out[i] = Object.keys(ch).length ? { ...rest, ch } : rest;
   return out;
 }
 

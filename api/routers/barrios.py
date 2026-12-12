@@ -256,6 +256,9 @@ class BarrioResponse(BaseModel):
     barrio_id: int
     nombre: Optional[str] = None
     comuna: Optional[str] = None
+    # Comuna/corregimiento de Medellín (analytics.barrios_cd). El front usa primero
+    # barrios_comunas.json; este valor cubre lo que ese JSON no conoce (veredas 50-90).
+    cd_comuna: Optional[int] = None
     municipio: Optional[str] = None
     estrato: Optional[int] = None
     poblacion_comuna: Optional[int] = None
@@ -267,6 +270,8 @@ class BarrioResponse(BaseModel):
     excluir_inversion: Optional[bool] = None
     uso_suelo_dominante: Optional[str] = None
     uso_suelo_score: Optional[int] = None
+    # Zona rural (vereda DANE) — el mapa la pinta en otro color que los barrios urbanos.
+    es_vereda: bool = False
     scores: Scores
     mercado: Mercado
     airbnb: Airbnb
@@ -299,7 +304,10 @@ _BARRIO_MAP_SQL = """
         pmun.poblacion                      AS poblacion_municipio,
         ztr.tiempo_poblado_min,
         ztr.tiempo_centro_min,
-        ST_AsGeoJSON(ST_SimplifyPreserveTopology(b.geometry, 0.0003)) AS geometry_raw,
+        -- Simplifica cada polígono por separado: con 0.0003 (~33 m) los bordes compartidos
+        -- (veredas de km de largo) se separaban y montaban. ~5 m + 5 decimales (~1 m)
+        -- deja los bordes casi exactos y pesa parecido (gzip ~115 KB vs 78 KB).
+        ST_AsGeoJSON(ST_SimplifyPreserveTopology(b.geometry, 0.00005), 5) AS geometry_raw,
         sc.score_corto,
         sc.categoria_corto                  AS cat_corto,
         sc.score_mediano,
@@ -317,6 +325,8 @@ _BARRIO_MAP_SQL = """
         b.excluir_inversion,
         b.uso_suelo_dominante,
         b.uso_suelo_score,
+        (b.fuente = 'veredas_dane')         AS es_vereda,
+        bcd.cd_comuna,
         op.oportunidad_detectada,
         op.tipo_oportunidad,
         op.descripcion_oportunidad,
@@ -364,6 +374,7 @@ _BARRIO_MAP_SQL = """
     LEFT JOIN analytics.score_largo_plazo         sl  ON b.id = sl.barrio_id
     LEFT JOIN raw.poblacion_comuna     pcom ON pcom.comuna    = b.comuna
     LEFT JOIN raw.poblacion_municipio  pmun ON pmun.municipio = b.municipio
+    LEFT JOIN analytics.barrios_cd     bcd  ON bcd.barrio_id  = b.id
     LEFT JOIN analytics.zona_tiempos_recorrido ztr
            ON ztr.zona_tipo   = CASE WHEN upper(b.municipio) = 'MEDELLIN' THEN 'comuna' ELSE 'municipio' END
           AND ztr.zona_codigo = CASE WHEN upper(b.municipio) = 'MEDELLIN' THEN upper(b.comuna) ELSE upper(b.municipio) END
@@ -462,6 +473,8 @@ _BARRIO_SQL = """
         b.excluir_inversion,
         b.uso_suelo_dominante,
         b.uso_suelo_score,
+        (b.fuente = 'veredas_dane')         AS es_vereda,
+        bcd_cat.cd_comuna,
         -- renta corta (POT): True=alta/media mixtura, False=residencial MDE, NULL=sin dato (fuera MDE)
         CASE
           WHEN b.municipio NOT ILIKE 'medellin' THEN NULL
@@ -701,6 +714,7 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
         barrio_id=row["barrio_id"],
         nombre=row.get("nombre"),
         comuna=row.get("comuna"),
+        cd_comuna=_i(row, "cd_comuna"),
         municipio=row.get("municipio"),
         estrato=row.get("estrato"),
         poblacion_comuna=_i(row, "poblacion_comuna"),
@@ -712,6 +726,7 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
         excluir_inversion=excluir,
         uso_suelo_dominante=row.get("uso_suelo_dominante"),
         uso_suelo_score=row.get("uso_suelo_score"),
+        es_vereda=bool(row.get("es_vereda")),
         scores=Scores(
             corto=_i(row, "score_corto"),
             cat_corto=row.get("cat_corto"),

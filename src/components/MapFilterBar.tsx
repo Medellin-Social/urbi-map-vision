@@ -19,6 +19,9 @@ import type { SearchOption } from "@/lib/barrioSearch";
 import { normSearch } from "@/lib/barrioSearch";
 import type { MapTab } from "./MapNavbar";
 import type { BarrioOption } from "@/lib/adapters";
+import { useQuery } from "@tanstack/react-query";
+import { apiFetch } from "@/lib/apiClient";
+import { API_ENDPOINTS } from "@/config/api";
 
 // ─── Shared filter state (lifted to map.tsx, passed down to both FilterBar and MLSPanel) ────
 // Orden de la lista que elige el usuario. "destacados" = orden del server (pro-first);
@@ -67,6 +70,8 @@ export type SharedFilters = {
   segmento: Segmento;
   /** Hide featured/tier listings (sent as ocultar_destacados). */
   ocultarDestacados: boolean;
+  /** Requisitos para arrendar (solo arriendo). Opcional: búsquedas guardadas viejas no lo traen. */
+  requisitos?: string[] | null;
 };
 
 export const EMPTY_SHARED_FILTERS: SharedFilters = {
@@ -90,7 +95,17 @@ export const EMPTY_SHARED_FILTERS: SharedFilters = {
   pisoMin: null,
   segmento: "residencial",
   ocultarDestacados: false,
+  requisitos: null,
 };
+
+/** Filtro "Requisitos para arrendar". Sale de lo que el anunciante marcó en /publicar,
+ *  así que solo filtra avisos propios (de los portales no sabemos qué piden). */
+export const REQUISITO_OPTIONS: { key: string; label: string }[] = [
+  { key: "sin_codeudor",    label: "Sin codeudor ni fiador" },
+  { key: "con_poliza",      label: "Acepta póliza de arrendamiento" },
+  { key: "sin_certificado", label: "Sin certificado laboral" },
+  { key: "sin_deposito",    label: "Sin depósito" },
+];
 
 export const TAB_TIPO_OP: Record<MapTab, "venta" | "arriendo" | "todos"> = {
   buy:        "venta",
@@ -285,7 +300,7 @@ export function tipoOptionsFor(segmento: Segmento) {
   return TIPO_OPTIONS.filter((o) => TIPOS_POR_SEGMENTO[segmento].includes(o.value));
 }
 
-type DropdownId = "operacion" | "segmento" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades";
+type DropdownId = "operacion" | "segmento" | "precio" | "habBanos" | "tipo" | "filtros" | "amenidades" | "requisitos";
 
 function countActive(f: SharedFilters): number {
   let n = 0;
@@ -303,6 +318,7 @@ function countActive(f: SharedFilters): number {
   if (f.busqueda !== null) n++;
   if (f.estadoInmueble !== null) n++;
   if (f.pisoMin !== null) n++;
+  if (f.tipoOp === "arriendo" && (f.requisitos?.length ?? 0) > 0) n++;
   return n;
 }
 
@@ -504,6 +520,46 @@ const labelSm: React.CSSProperties = {
   marginBottom: 8, display: "block",
 };
 
+/** Chips de "Requisitos para arrendar" (multi, AND). Compartido por el panel de
+ *  escritorio y la hoja móvil. */
+function RequisitosChips({ current, onChange, touch }: {
+  current: string[];
+  onChange: (next: string[] | null) => void;
+  touch?: boolean;
+}) {
+  return (
+    <>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {REQUISITO_OPTIONS.map(({ key, label }) => {
+          const active = current.includes(key);
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              data-testid={`requisito-${key}`}
+              onClick={() => {
+                const next = active ? current.filter((k) => k !== key) : [...current, key];
+                onChange(next.length === 0 ? null : next);
+              }}
+              style={{
+                minHeight: touch ? 44 : 34, padding: "6px 12px", borderRadius: 8, fontSize: 12,
+                border: `1px solid ${active ? C.teal : C.border}`,
+                background: active ? C.teal : C.white, color: active ? "#fff" : C.ink, cursor: "pointer",
+              }}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+      <p style={{ fontSize: 11, color: C.muted, margin: "8px 0 0", lineHeight: 1.4 }}>
+        Solo muestra inmuebles cuyo anunciante dijo qué pide para arrendar.
+      </p>
+    </>
+  );
+}
+
 function BtnGroup({
   options, current, onChange,
 }: {
@@ -548,18 +604,22 @@ function PrecioPanel({
   lang: string;
   fmtPrice: PriceFmt;
 }) {
-  const TOTAL_MIN = 0;
-  // Ranges scaled to where listings actually live, not the p99 outlier tail:
-  // a ~280px track spread over the full p99 (venta ~9B) gave the whole typical
-  // band (200M–1B) under a fifth of the track, so a 1px drag = tens of millions
-  // — the reported "big jumps". Capping venta at 2B (open "Máx" bucket above
-  // that, same as before) gives every pixel a far smaller, controllable delta.
-  const TOTAL_MAX = isRent ? 50_000_000 : 2_000_000_000;
-  const STEP      = isRent ? 100_000    : 1_000_000;
-  // Non-linear scale: most listings sit in the low/mid band, so a straight
-  // linear map gives that band a sliver of the track. Power curve gives it
-  // most of the drag distance instead, tail compressed into the rest.
-  const CURVE     = isRent ? 2.2 : 2.0;
+  // Escala hasta el precio MÁXIMO REAL de la base (/listings/precio-rango). Antes
+  // había un techo fijo (2.000M venta / 50M arriendo) y >10% de la venta quedaba
+  // encima: un mínimo tecleado por encima del techo dejaba las dos manijas al final
+  // ("de máximo a máximo"). Con un máximo real de decenas de miles de millones la
+  // escala lineal/potencia aplasta la franja típica → escala logarítmica: cada
+  // orden de magnitud ocupa el mismo largo y la mediana queda cerca del centro.
+  const { data: rango } = useQuery<Record<string, { max: number; q: number[] }>>({
+    queryKey: ["listings-precio-rango"],
+    queryFn: () => apiFetch(API_ENDPOINTS.listingsPrecioRango),
+    staleTime: 60 * 60_000,
+  });
+  const dist = rango?.[isRent ? "arriendo" : "venta"];
+  const LO = isRent ? 300_000 : 20_000_000; // inicio de la escala (posición 0 = "Mín", sin mínimo)
+  // Fallback mientras carga ≈ máximos actuales de lo que el mapa muestra.
+  const HI = Math.max(LO * 10, dist?.max ?? (isRent ? 50_000_000 : 47_000_000_000));
+  const SPAN = Math.log(HI / LO);
 
   const trackRef = useRef<HTMLDivElement>(null);
 
@@ -567,24 +627,25 @@ function PrecioPanel({
   // committed filter (→ onChange → map refetch) only updates on release.
   // Firing onChange per pointermove was pushing a full viewport refetch on
   // every pixel of drag, which is what made the slider itself feel laggy.
-  const [localMin, setLocalMin] = useState(filters.precioMin ?? TOTAL_MIN);
-  const [localMax, setLocalMax] = useState(filters.precioMax ?? TOTAL_MAX);
+  // localMin 0 = sin mínimo; localMax null = sin máximo ("Máx").
+  const [localMin, setLocalMin] = useState(filters.precioMin ?? 0);
+  const [localMax, setLocalMax] = useState<number | null>(filters.precioMax);
 
   useEffect(() => {
-    setLocalMin(filters.precioMin ?? TOTAL_MIN);
-    setLocalMax(filters.precioMax ?? TOTAL_MAX);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setLocalMin(filters.precioMin ?? 0);
+    setLocalMax(filters.precioMax);
   }, [filters.precioMin, filters.precioMax, isRent]);
 
-  const curMin = localMin;
-  const curMax = localMax;
+  // 2 cifras significativas: 734.123.456 → 730M, 1.234.567 → 1,2M.
+  const nice = (v: number) => {
+    const mag = Math.pow(10, Math.floor(Math.log10(v)) - 1);
+    return Math.round(v / mag) * mag;
+  };
+  const toR = (v: number) => (v <= LO ? 0 : Math.min(1, Math.log(v / LO) / SPAN));
+  const fromR = (r: number) => nice(LO * Math.exp(r * SPAN));
 
-  const snap  = (v: number) => Math.round(v / STEP) * STEP;
-  const toR   = (v: number) => Math.pow(Math.max(0, v - TOTAL_MIN) / (TOTAL_MAX - TOTAL_MIN), 1 / CURVE);
-  const fromR = (r: number) => snap(TOTAL_MIN + Math.pow(r, CURVE) * (TOTAL_MAX - TOTAL_MIN));
-
-  const minR = toR(curMin);
-  const maxR = toR(curMax);
+  const minR = toR(localMin);
+  const maxR = localMax === null ? 1 : toR(localMax);
 
   const getRatio = (e: React.PointerEvent) => {
     if (!trackRef.current) return 0;
@@ -594,24 +655,37 @@ function PrecioPanel({
 
   const BARS = 30;
   const hist = useMemo(() => {
-    // Peak set in money terms (typical Medellín listing) then mapped through the
-    // same curved toR() the thumbs use, so the decorative shape still lines up.
-    const peak  = toR(isRent ? 2_000_000 : 350_000_000);
-    const sigma = isRent ? 0.20 : 0.16;
-    const raw   = Array.from({ length: BARS }, (_, i) => {
-      const x = (i + 0.5) / BARS;
-      return Math.exp(-0.5 * ((x - peak) / sigma) ** 2);
-    });
-    const maxH = Math.max(...raw);
-    return raw.map(h => h / maxH);
-  }, [isRent]);
+    const q = dist?.q;
+    let raw: number[];
+    if (q && q.length > 1) {
+      // Histograma REAL: % de inmuebles en cada barra, interpolando la CDF entre
+      // cuantiles (en log). La 1ª barra también se lleva lo que queda bajo LO.
+      const cdf = (v: number) => {
+        if (v <= q[0]) return 0;
+        if (v >= q[q.length - 1]) return 1;
+        let k = 0;
+        while (k < q.length - 2 && q[k + 1] <= v) k++;
+        const a = Math.log(q[k]), b = Math.log(q[k + 1]);
+        const f = b > a ? (Math.log(v) - a) / (b - a) : 0;
+        return (k + f) / (q.length - 1);
+      };
+      raw = Array.from({ length: BARS }, (_, i) => {
+        const lo = i === 0 ? 0 : cdf(LO * Math.exp((i / BARS) * SPAN));
+        return cdf(LO * Math.exp(((i + 1) / BARS) * SPAN)) - lo;
+      });
+    } else {
+      // Mientras carga: campana aproximada centrada en la mediana típica.
+      const peak = toR(isRent ? 4_500_000 : 700_000_000);
+      raw = Array.from({ length: BARS }, (_, i) => Math.exp(-0.5 * (((i + 0.5) / BARS - peak) / 0.15) ** 2));
+    }
+    const maxH = Math.max(...raw) || 1;
+    return raw.map((h) => h / maxH);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dist, isRent, HI]);
 
-  const fmt  = (v: number) => {
-    // Range labels van en spans data-i18n-skip → traducir aquí.
-    if (v <= TOTAL_MIN) return lang === "en" ? "Min" : "Mín";
-    if (v >= TOTAL_MAX) return lang === "en" ? "Max" : "Máx";
-    return fmtPrice(v);
-  };
+  // Range labels van en spans data-i18n-skip → traducir aquí.
+  const fmtMin = (v: number) => (v <= 0 ? (lang === "en" ? "Min" : "Mín") : fmtPrice(v));
+  const fmtMax = (v: number | null) => (v === null ? (lang === "en" ? "Max" : "Máx") : fmtPrice(v));
 
   const thumbStyle: React.CSSProperties = {
     position: "absolute", bottom: 2,
@@ -628,8 +702,8 @@ function PrecioPanel({
       <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 6 }}><CurrencyToggle compact /></div>
       {/* Range labels */}
       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-        <span data-i18n-skip="true" style={{ fontSize: 13, fontWeight: 700, color: C.teal }}>{fmt(curMin)}</span>
-        <span data-i18n-skip="true" style={{ fontSize: 13, fontWeight: 700, color: C.teal }}>{fmt(curMax)}</span>
+        <span data-i18n-skip="true" style={{ fontSize: 13, fontWeight: 700, color: C.teal }}>{fmtMin(localMin)}</span>
+        <span data-i18n-skip="true" style={{ fontSize: 13, fontWeight: 700, color: C.teal }}>{fmtMax(localMax)}</span>
       </div>
 
       {/* Typed min/max (same parser + debounce as the mobile sheet); slider and inputs share filters */}
@@ -695,12 +769,12 @@ function PrecioPanel({
           onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
           onPointerMove={(e) => {
             if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-            const v = fromR(getRatio(e));
-            setLocalMin(Math.min(v, curMax - STEP));
+            const r = Math.min(getRatio(e), maxR - 0.02); // nunca cruza la manija del máximo
+            setLocalMin(r <= 0.005 ? 0 : fromR(r));
           }}
           onPointerUp={(e) => {
             e.currentTarget.releasePointerCapture(e.pointerId);
-            onChange({ precioMin: localMin <= TOTAL_MIN ? null : localMin });
+            onChange({ precioMin: localMin <= 0 ? null : localMin });
           }}
         />
 
@@ -710,12 +784,12 @@ function PrecioPanel({
           onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
           onPointerMove={(e) => {
             if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-            const v = fromR(getRatio(e));
-            setLocalMax(Math.max(v, curMin + STEP));
+            const r = Math.max(getRatio(e), minR + 0.02);
+            setLocalMax(r >= 0.995 ? null : fromR(r)); // extremo derecho = sin máximo
           }}
           onPointerUp={(e) => {
             e.currentTarget.releasePointerCapture(e.pointerId);
-            onChange({ precioMax: localMax >= TOTAL_MAX ? null : localMax });
+            onChange({ precioMax: localMax });
           }}
         />
       </div>
@@ -1206,6 +1280,7 @@ export function MapFilterBar({
     filters.ocultarDestacados,
   ].filter(Boolean).length;
   const amenCount = filters.amenidades?.length ?? 0;
+  const reqCount = filters.requisitos?.length ?? 0;
 
   // Pills rápidos (Precio / Hab-Baños / Tipo) — compartidos por la fila desktop y la
   // barra móvil scrollable, para que el look Zillow (pills) exista en ambas.
@@ -1329,6 +1404,19 @@ export function MapFilterBar({
           isOpen={open === "amenidades"}
         />
       </div>
+
+      {/* Requisitos para arrendar — solo en Arrendar */}
+      {isRent && (
+        <div style={{ position: "relative", flexShrink: 0 }}>
+          <FilterPill
+            label={reqCount > 0 ? `Requisitos (${reqCount})` : "Requisitos"}
+            active={reqCount > 0}
+            onClear={reqCount > 0 ? () => onFiltersChange({ requisitos: null }) : undefined}
+            onClick={(a) => toggle("requisitos", a)}
+            isOpen={open === "requisitos"}
+          />
+        </div>
+      )}
 
       {/* Clear all */}
       {activeCount > 0 && (
@@ -1630,6 +1718,14 @@ export function MapFilterBar({
           </div>
         </div>
 
+        {/* Requisitos para arrendar — visible (no plegado): es la pregunta clave de quien arrienda */}
+        {isRent && (
+          <div style={{ marginBottom: 20 }}>
+            <span style={labelSm}>Requisitos para arrendar</span>
+            <RequisitosChips touch current={filters.requisitos ?? []} onChange={(next) => onFiltersChange({ requisitos: next })} />
+          </div>
+        )}
+
         {/* Más filtros — expandible (Área, Estrato, Tiempo en mercado, Amenidades) */}
         <button
           onClick={() => setMobileMore((v) => !v)}
@@ -1789,6 +1885,16 @@ export function MapFilterBar({
               }}
               onClose={close}
             />
+          </div>
+        );
+      case "requisitos":
+        return (
+          // Sin PanelShell (sin "Aplicar"): los chips filtran al instante (pedido 2026-12-12).
+          <div ref={dropdownRef} style={wrapStyle}>
+            <div style={{ ...panelBase, maxWidth: 340 }}>
+              <span style={labelSm}>Requisitos para arrendar</span>
+              <RequisitosChips current={filters.requisitos ?? []} onChange={(next) => onFiltersChange({ requisitos: next })} />
+            </div>
           </div>
         );
       case "segmento":

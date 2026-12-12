@@ -2,11 +2,12 @@
 // ventanas, mobiliario a escala, etiquetas y cotas. viewBox en metros → escala
 // con el contenedor. Las puertas/ventanas/muebles se DERIVAN de la geometría y
 // el nombre del cuarto (no se guardan): editar el plano los recoloca solo.
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import {
-  ZONE, WALL, PAPER, ACCENT, roomArea, planoPublico, groupInfo, groupMembers, isInterior,
-  type FloorPlan, type Room, type Side,
+  ZONE, WALL, PAPER, ACCENT, roomArea, planoPublico, groupInfo, groupMembers, chamfersOf, levelArea as roomsArea,
+  type FloorPlan, type Room, type Side, type Corner, type WinKind,
 } from "@/lib/floorplan";
+import { facadeSpans } from "@/lib/floorplanEdit";
 
 // ---------- apariencia ----------
 // "clean": plano de portal (estilo Zillow) — cuartos blancos, muros gris carbón, solo
@@ -50,7 +51,9 @@ const EPS = 0.03;
 export const viewBoxFor = (p: Pick<FloorPlan, "W" | "H" | "ext">) =>
   `-1.05 -1.05 ${p.W + 2.1} ${p.H + p.ext + 2.0}`;   // margen para cotas y la flecha de entrada
 
-const isExterior = (r: Room, H: number) => r.t === "garden" && r.y >= H - EPS;
+// Balcones, terrazas y patios son exteriores estén en la franja de abajo o pegados a
+// cualquier otro muro (sin muros propios, borde punteado, sin puertas batientes).
+const isExterior = (r: Room, _H?: number) => r.t === "garden";
 
 type Kind = Room["t"] | "kitchen" | "laundry" | "entry" | "powder";
 function kind(r: Room): Kind {
@@ -174,12 +177,14 @@ function connections(rooms: Room[], W: number, H: number): Conn[] {
     linked.add(i); linked.add(j); linkedG.add(groupKey(i)); linkedG.add(groupKey(j));
   }
 
-  // 2) Patio/balcón: puerta corrediza desde la zona social (o estudio).
+  // 2) Patio/balcón: puerta corrediza desde la zona social; si no da a ella, desde el
+  //    estudio o la alcoba (balcón de la alcoba principal, típico en apartamentos).
+  const slideRank = (r: Room) => (r.t === "social" ? 0 : r.t === "study" ? 1 : r.t === "alc" ? 2 : 9);
   rooms.forEach((g) => {
     if (g.t !== "garden") return;
-    const best = rooms.map((r) => ({ r, e: r === g ? null : sharedEdge(r, g) }))
-      .filter((c) => c.e && (c.r.t === "social" || c.r.t === "study"))
-      .sort((a, b) => (b.e!.to - b.e!.from) - (a.e!.to - a.e!.from))[0];
+    const best = rooms.map((r) => ({ r, e: r === g || r.t === "garden" ? null : sharedEdge(r, g) }))
+      .filter((c) => c.e && slideRank(c.r) < 9)
+      .sort((a, b) => slideRank(a.r) - slideRank(b.r) || (b.e!.to - b.e!.from) - (a.e!.to - a.e!.from))[0];
     if (best) out.push({ e: best.e!, r: best.r, k: "slide", w: Math.min(2.4, best.e!.to - best.e!.from - 0.4) });
   });
 
@@ -353,35 +358,116 @@ function ConnMark({ c }: { c: Conn }) {
 // ---------- ventanas ----------
 // Ventana estándar de plano: vano blanco en el muro exterior + marco a ambos lados + vidrio al centro.
 const EXT_T = 0.24;   // grosor del muro exterior (m)
-function windows(rooms: Room[], W: number, H: number, conns: Conn[], th: Theme = THEMES.detail): ReactNode[] {
-  const out: ReactNode[] = [];
-  const WALL = th.wall, GLASS = th.glass;
+
+/** Ventana resuelta del nivel: las que puso el realtor (r.win) o, si el cuarto no tiene, las
+ *  automáticas. Es lo que se dibuja y lo que debe usar el 3D (o: v = muro vertical). */
+export type PlanWin = { i: number; s: Side; o: "v" | "h"; at: number; from: number; to: number; k: WinKind; auto: boolean };
+
+export function planWindows(rooms: Room[], W: number, H: number, conns: Conn[] = connections(rooms, W, H)): PlanWin[] {
+  const out: PlanWin[] = [];
   const busy = conns.filter((c) => c.k === "main" || c.k === "slide").map((c) => c.e);
   const clash = (e: Edge) => busy.some((b) => b.o === e.o && Math.abs(b.at - e.at) < EPS && b.from < e.to && e.from < b.to);
   rooms.forEach((r, i) => {
+    if (r.t === "garden" || r.t === "void") return;
+    if (r.win) {
+      for (const w of r.win) {
+        const e = sideEdge(r, w.s);
+        const c = e.from + w.p * (e.to - e.from), from = c - w.w / 2, to = c + w.w / 2;
+        // Solo sobre fachada: si el cuarto se movió y ese muro ya no da afuera, no se dibuja.
+        if (!facadeSpans(rooms, i, w.s).some(([f0, f1]) => from >= f0 - EPS && to <= f1 + EPS)) continue;
+        out.push({ i, s: w.s, o: e.o, at: e.at, from, to, k: w.k ?? "v", auto: false });
+      }
+      return;
+    }
     const k = kind(r);
     if (!(r.t === "alc" || r.t === "social" || r.t === "study" || k === "kitchen")) return;
     let edges = outerEdges(r, W, H, rooms).filter((e) => !clash(e) && e.to - e.from >= 0.9);
     if (r.t !== "social") edges = edges.sort((a, b) => (b.to - b.from) - (a.to - a.from)).slice(0, 1);
-    edges.forEach((e, j) => {
+    edges.forEach((e) => {
       const len = Math.min(r.t === "social" ? 2.4 : 1.5, (e.to - e.from) * 0.55);
       const s = (e.from + e.to) / 2 - len / 2;
-      const h = EXT_T / 2;
-      const ln = (off: number, color: string, sw: number) => e.o === "h"
-        ? <line x1={s} y1={e.at + off} x2={s + len} y2={e.at + off} stroke={color} strokeWidth={sw} />
-        : <line x1={e.at + off} y1={s} x2={e.at + off} y2={s + len} stroke={color} strokeWidth={sw} />;
-      out.push(
-        <g key={`w${i}-${j}`}>
-          {e.o === "h" ? <rect x={s} y={e.at - h} width={len} height={EXT_T} fill="#FFFFFF" /> : <rect x={e.at - h} y={s} width={EXT_T} height={len} fill="#FFFFFF" />}
-          {ln(-h + 0.01, WALL, 0.02)}{ln(h - 0.01, WALL, 0.02)}{ln(0, GLASS, 0.03)}
-          {e.o === "h"
-            ? <><line x1={s} y1={e.at - h} x2={s} y2={e.at + h} stroke={WALL} strokeWidth={0.02} /><line x1={s + len} y1={e.at - h} x2={s + len} y2={e.at + h} stroke={WALL} strokeWidth={0.02} /></>
-            : <><line x1={e.at - h} y1={s} x2={e.at + h} y2={s} stroke={WALL} strokeWidth={0.02} /><line x1={e.at - h} y1={s + len} x2={e.at + h} y2={s + len} stroke={WALL} strokeWidth={0.02} /></>}
-        </g>,
-      );
+      out.push({ i, s: sideOf(r, e), o: e.o, at: e.at, from: s, to: s + len, k: "v", auto: true });
     });
   });
   return out;
+}
+
+function windows(rooms: Room[], W: number, H: number, conns: Conn[], th: Theme = THEMES.detail): ReactNode[] {
+  const WALL = th.wall, GLASS = th.glass;
+  return planWindows(rooms, W, H, conns).map((pw, j) => {
+    const { o, at, from: s } = pw;
+    const len = pw.to - pw.from;
+    const h = EXT_T / 2;
+    const ln = (off: number, color: string, sw: number, dash?: string) => o === "h"
+      ? <line x1={s} y1={at + off} x2={s + len} y2={at + off} stroke={color} strokeWidth={sw} strokeDasharray={dash} />
+      : <line x1={at + off} y1={s} x2={at + off} y2={s + len} stroke={color} strokeWidth={sw} strokeDasharray={dash} />;
+    // Ventanal: doble vidrio. Ventana alta: vidrio punteado (convención de plano).
+    const glass = pw.k === "p" ? <>{ln(-0.035, GLASS, 0.025)}{ln(0.035, GLASS, 0.025)}</>
+      : pw.k === "a" ? ln(0, GLASS, 0.03, "0.07 0.05") : ln(0, GLASS, 0.03);
+    return (
+      <g key={`w${j}`}>
+        {o === "h" ? <rect x={s} y={at - h} width={len} height={EXT_T} fill="#FFFFFF" /> : <rect x={at - h} y={s} width={EXT_T} height={len} fill="#FFFFFF" />}
+        {ln(-h + 0.01, WALL, 0.02)}{ln(h - 0.01, WALL, 0.02)}{glass}
+        {o === "h"
+          ? <><line x1={s} y1={at - h} x2={s} y2={at + h} stroke={WALL} strokeWidth={0.02} /><line x1={s + len} y1={at - h} x2={s + len} y2={at + h} stroke={WALL} strokeWidth={0.02} /></>
+          : <><line x1={at - h} y1={s} x2={at + h} y2={s} stroke={WALL} strokeWidth={0.02} /><line x1={at - h} y1={s + len} x2={at + h} y2={s + len} stroke={WALL} strokeWidth={0.02} /></>}
+      </g>
+    );
+  });
+}
+
+// ---------- esquinas en diagonal ----------
+// Se recorta la esquina con una máscara (borra piso, muros y muebles más allá de la
+// diagonal) y encima se dibuja el muro de fachada en diagonal.
+function chamferGeom(r: Room, c: Corner, s: number) {
+  const left = c === "tl" || c === "bl", top = c === "tl" || c === "tr";
+  const cx = left ? r.x : r.x + r.w, cy = top ? r.y : r.y + r.h;
+  const ux = left ? 1 : -1, uy = top ? 1 : -1;
+  const P = (a: number, b: number) => `${cx + ux * a},${cy + uy * b}`;
+  const e = EXT_T;
+  const out = EXT_T / 2;                       // el muro de fachada sobresale esto hacia afuera
+  const d = (out - INSET) / 2;                 // centro del muro diagonal (hacia afuera)
+  const k = s - d * Math.SQRT2 + out;          // corta la cara exterior de los muros rectos
+  return {
+    cut: [P(s + e, -e), P(-e, -e), P(-e, s + e)].join(" "),
+    wall: { x1: cx + ux * k, y1: cy + uy * -out, x2: cx + ux * -out, y2: cy + uy * k, w: out + INSET },
+  };
+}
+
+/** Envuelve las capas del nivel y les corta las esquinas en diagonal. */
+export function ChamferCut({ rooms, children }: { rooms: Room[]; children: ReactNode }) {
+  const th = useTheme();
+  const id = `fpcut${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const cuts = rooms.flatMap((r, i) => chamfersOf(rooms, i).map((q) => chamferGeom(r, q.c, q.s)));
+  if (!cuts.length) return <>{children}</>;
+  return (
+    <>
+      <mask id={id} maskUnits="userSpaceOnUse" x={-500} y={-500} width={1000} height={1000}>
+        <rect x={-500} y={-500} width={1000} height={1000} fill="#fff" />
+        {cuts.map((g, k) => <polygon key={k} points={g.cut} fill="#000" />)}
+      </mask>
+      <g mask={`url(#${id})`}>{children}</g>
+      <g pointerEvents="none">
+        {cuts.map((g, k) => <line key={k} x1={g.wall.x1} y1={g.wall.y1} x2={g.wall.x2} y2={g.wall.y2} stroke={th.wall} strokeWidth={g.wall.w} />)}
+      </g>
+    </>
+  );
+}
+
+/** Flecha del norte (grados horarios desde arriba del plano), con la "N" siempre derecha. */
+export function NorthArrow({ norte, x, y, size = 0.28 }: { norte: number; x: number; y: number; size?: number }) {
+  const th = useTheme();
+  const a = (norte * Math.PI) / 180;
+  const tx = x + Math.sin(a) * (size + 0.17), ty = y - Math.cos(a) * (size + 0.17);
+  return (
+    <g pointerEvents="none" aria-label="Norte">
+      <circle cx={x} cy={y} r={size} fill="#fff" stroke={th.ink} strokeWidth={0.02} />
+      <g transform={`rotate(${norte} ${x} ${y})`}>
+        <path d={`M ${x} ${y - size * 0.85} L ${x + size * 0.38} ${y + size * 0.5} L ${x} ${y + size * 0.25} L ${x - size * 0.38} ${y + size * 0.5} Z`} fill={th.ink} />
+      </g>
+      <text x={tx} y={ty + 0.07} textAnchor="middle" fontSize={0.2} fontWeight={700} fill={th.ink}>N</text>
+    </g>
+  );
 }
 
 // ---------- acabados de piso ----------
@@ -934,7 +1020,8 @@ function labelAt(r: Room, mode: SocialMode = "auto"): { x: number; y: number; w:
 export function Labels({ rooms }: { rooms: Room[] }) {
   const info = groupInfo(rooms);
   return <>{rooms.map((r, i) => (info[i].primary
-    ? <RoomLabel key={`l${i}`} r={r} area={info[i].area} group={info[i].size > 1} mode={partMode(rooms, i, info) ?? "auto"} />
+    // espacio en L o con esquina en diagonal: se muestra el área, no "ancho × largo"
+    ? <RoomLabel key={`l${i}`} r={r} area={info[i].area} group={info[i].size > 1 || chamfersOf(rooms, i).length > 0} mode={partMode(rooms, i, info) ?? "auto"} />
     : null))}</>;
 }
 
@@ -1096,13 +1183,16 @@ function LevelSvg({ plan, li, style }: { plan: FloorPlan; li: number; style?: Re
   return (
     <svg viewBox={viewBoxFor({ W, H, ext })} style={{ width: "100%", height: "auto", display: "block", ...style }}
          role="img" aria-label={`Plano — ${plan.levels[li].n}`}>
-      <WallsUnder rooms={rooms} />
-      {rooms.map((r, i) => <RoomShape key={i} room={r} H={H} />)}
-      <Bridges rooms={rooms} />
-      <WallsOver rooms={rooms} />
-      <LevelDecor rooms={rooms} W={W} H={H} />
+      <ChamferCut rooms={rooms}>
+        <WallsUnder rooms={rooms} />
+        {rooms.map((r, i) => <RoomShape key={i} room={r} H={H} />)}
+        <Bridges rooms={rooms} />
+        <WallsOver rooms={rooms} />
+        <LevelDecor rooms={rooms} W={W} H={H} />
+      </ChamferCut>
       <Labels rooms={rooms} />
       {!th.clean && <Dims W={W} H={H} ext={ext} />}
+      {plan.norte != null && <NorthArrow norte={plan.norte} x={W + 0.5} y={-0.5} />}
     </svg>
   );
 }
@@ -1124,7 +1214,7 @@ export function FloorplanSvg({ plan, className, look = "clean" }: { plan: FloorP
   );
 }
 
-const levelArea = (l: FloorPlan["levels"][number]) => l.rooms.filter(isInterior).reduce((s, r) => s + r.w * r.h, 0);
+const levelArea = (l: FloorPlan["levels"][number]) => roomsArea(l.rooms);
 function planSummary(plan: FloorPlan) {
   let alc = 0, banos = 0;
   for (const l of plan.levels) {

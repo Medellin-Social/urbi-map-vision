@@ -193,12 +193,54 @@ def _norm_agente_tipos(tipos: Optional[list[str]]) -> Optional[list[str]]:
 # listing de agente puede no tener owner y viceversa; sigue siendo 1 fila por listing.
 _LP_JOIN_SELECT = (
     "SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.destacado_nivel AS destacado_nivel, "
+    "lo.caracteristicas->'requisitos' AS requisitos, "
     + _agente_tipos_sql("a") + " AS agente_tipos\n"
     "    FROM public.listing lo\n"
     "    LEFT JOIN public.owner o ON o.id = lo.owner_id\n"
     "    LEFT JOIN public.usuarios u ON u.id = o.usuario_id\n"
     "    LEFT JOIN public.agent a ON a.id = lo.agent_id AND a.estado = 'activo'"
 )
+
+
+# ── Filtro "Requisitos para arrendar" ─────────────────────────────────────────
+# Sale de listing.caracteristicas->'requisitos' (lo que el dueño/realtor marca en
+# /publicar), así que SOLO aplica a listings propios: de los scrapeados no sabemos
+# qué piden. El form guarda etiquetas ("Codeudor", "Seguro de arrendamiento") y el
+# comparador conoce claves cortas ("seguro", "deposito") → match por raíz (ILIKE).
+# Un listing sin la llave `requisitos` NO pasa un filtro "sin X": no sabemos si lo
+# pide. Una lista vacía ("Ninguno" en el form) sí pasa todos los "sin X".
+_REQUISITO_FILTROS: dict[str, tuple[str, list[str]]] = {
+    "sin_codeudor":    ("sin", ["%codeudor%", "%fiador%"]),
+    "sin_certificado": ("sin", ["%certificado%"]),
+    "sin_deposito":    ("sin", ["%dep_sito%"]),
+    "con_poliza":      ("con", ["%seguro%", "%p_liza%"]),
+}
+
+
+def _requisitos_patterns(keys: Optional[list[str]]) -> tuple[Optional[list[str]], Optional[list[str]]]:
+    """UI keys → (patrones que NO deben estar, patrones que SÍ deben estar). 422 si hay una key desconocida."""
+    if not keys:
+        return None, None
+    malas = [k for k in keys if k not in _REQUISITO_FILTROS]
+    if malas:
+        raise HTTPException(status_code=422, detail=f"requisitos inválidos: {', '.join(malas)}")
+    sin = sorted({p for k in keys if _REQUISITO_FILTROS[k][0] == "sin" for p in _REQUISITO_FILTROS[k][1]})
+    con = sorted({p for k in keys if _REQUISITO_FILTROS[k][0] == "con" for p in _REQUISITO_FILTROS[k][1]})
+    return (sin or None), (con or None)
+
+
+def _requisitos_where(alias: str, p_sin: str, p_con: str) -> str:
+    """WHERE para el filtro de requisitos. `alias` = subquery de _LP_JOIN_SELECT.
+    CASE (no AND) protege jsonb_array_elements_text de valores que no son array:
+    Postgres no garantiza el orden de evaluación de un AND."""
+    arr = f"CASE WHEN jsonb_typeof({alias}.requisitos) = 'array' THEN {alias}.requisitos ELSE '[]'::jsonb END"
+    tiene = f"COALESCE(jsonb_typeof({alias}.requisitos) = 'array', FALSE)"
+    return (
+        f"  AND ({p_sin}::text[] IS NULL OR ({tiene} AND NOT EXISTS (\n"
+        f"        SELECT 1 FROM jsonb_array_elements_text({arr}) _rq WHERE _rq ILIKE ANY({p_sin}::text[]))))\n"
+        f"  AND ({p_con}::text[] IS NULL OR EXISTS (\n"
+        f"        SELECT 1 FROM jsonb_array_elements_text({arr}) _rq WHERE _rq ILIKE ANY({p_con}::text[])))\n"
+    )
 
 
 def _build_amenidades_sql(keys: list[str], base: int = 18) -> tuple[str, list]:
@@ -867,6 +909,7 @@ async def get_all_listings(
     segmento: Optional[str] = Query(default=None, pattern="^(residencial|comercial|todos)$"),
     ocultar_destacados: bool = Query(default=False),
     tipo_agente: Optional[list[str]] = Query(default=None, description="member|certified|preferred|casa (OR); solo listings con agente"),
+    requisitos: Optional[list[str]] = Query(default=None, description="sin_codeudor|sin_certificado|sin_deposito|con_poliza (AND); solo listings propios"),
     incluir_inactivos: bool = Query(default=False, description="admin only: include listings retired for a dead link"),
     moneda: str = Query(default="COP", pattern="^(COP|USD)$"),
     limit: int = Query(default=200, ge=1, le=500),
@@ -910,6 +953,12 @@ async def get_all_listings(
             pass
 
     am_clauses, am_extra = _build_amenidades_sql(amenidades or [])
+    # Requisitos van después de las amenidades: sus $n arrancan donde terminan aquellas.
+    req_sin, req_con = _requisitos_patterns(requisitos)
+    if req_sin or req_con:
+        _n = 18 + len(am_extra)
+        am_clauses += "\n" + _requisitos_where("_lp_owner", f"${_n + 1}", f"${_n + 2}")
+        am_extra = [*am_extra, req_sin, req_con]
     _inc = incluir_inactivos and _is_admin(current_user)
     _eff_count_sql    = _lk(_COUNT_SQL_TMPL.format(amenidades_filter=am_clauses), _inc)
     _eff_listings_sql = _lk(_LISTINGS_SQL_TMPL.format(amenidades_filter=am_clauses), _inc)
@@ -951,6 +1000,7 @@ async def get_all_listings(
             and estrato_real is None and antiguedad is None and not amenidades
             and not only_premium and not perfil_dict and fetch_offset == 0
             and not ocultar_destacados and tipo_agente_arg is None
+            and not (req_sin or req_con)
         )
         listings_sql = _lk(_LISTINGS_ALLCITY_SQL, _inc) if allcity_fast else _eff_listings_sql
         total, rows = await asyncio.gather(
@@ -1274,7 +1324,11 @@ SELECT
     _lp_owner.caracteristicas,
     COALESCE(_lp_owner.nombre_edificio, l.nombre_edificio) AS nombre_edificio
 FROM listing l
-JOIN raw.barrios b ON b.id = l.barrio_id
+-- LEFT (no INNER): ~7k listings con coords caen fuera de los polígonos de barrio
+-- (barrio_id NULL: Guatapé, Rionegro rural, oriente…). El viewport los pinta, pero
+-- el INNER los dropeaba → 404 y el detalle no abría. Sin barrio, las métricas de
+-- zona salen NULL (comparables/medianas) y el resto de la ficha se muestra igual.
+LEFT JOIN raw.barrios b ON b.id = l.barrio_id
 -- LEFT (no INNER): 5,326 staging listings (22% de los caros >p90) no están en
 -- listings_georef → el INNER los dropeaba y el detalle salía VACÍO (el mini-popup
 -- del pin sí, porque usa el viewport). Coords salen de staging vía COALESCE arriba.
@@ -1416,7 +1470,8 @@ _VIEWPORT_PANEL_CAP = 200
 # $19 busqueda (ILIKE direccion), $20 amenidades ILIKE patterns text[] (OR match,
 # strict on NULL), $21 estado_inmueble ("Nuevo"|"Usado", metrocuadrado only),
 # $22 piso_min (>=, metrocuadrado only), $23 segmento ('residencial'|'comercial'|NULL),
-# $24 ocultar_destacados. The thinned-points SQL adds $25 = grid cell size (deg).
+# $24 ocultar_destacados, $25 tipo_agente, $26/$27 requisitos (patrones sin / con).
+# The thinned-points SQL adds $28 = grid cell size (deg).
 # Clusters group by comuna/municipio — no extra param needed.
 
 # dias_en_mercado ahora sale de analytics.listings_georef (g, keyed por url, todas
@@ -1465,7 +1520,7 @@ _VIEWPORT_EXTRA_WHERE = """\
   AND ($23::text   IS NULL OR ($23 = 'comercial') = (lower(coalesce(l.tipo_inmueble, '')) ~ '__COMERCIAL_RE__'))
   AND ($24::boolean IS NOT TRUE OR NOT COALESCE((__FEATURED__), FALSE))
   AND ($25::text[] IS NULL OR COALESCE(_lp.agente_tipos && $25::text[], FALSE))
-""".replace("__COMERCIAL_RE__", _COMERCIAL_RE)
+""".replace("__COMERCIAL_RE__", _COMERCIAL_RE) + _requisitos_where("_lp", "$26", "$27")
 
 # UI amenity key → substring patterns matched (ILIKE, OR) against the source
 # amenidades labels. Stems avoid accent/variant mismatches across fuentes
@@ -1637,7 +1692,7 @@ ORDER BY
 _VIEWPORT_POINTS_THIN_SQL = """
 SELECT * FROM (
     SELECT t.*, ROW_NUMBER() OVER (
-        PARTITION BY floor(t.lat / $26::float8), floor(t.lon / $26::float8)
+        PARTITION BY floor(t.lat / $28::float8), floor(t.lon / $28::float8)
         ORDER BY t._prio, t.url) AS _cell_rn
     FROM (""" + _VIEWPORT_POINTS_BODY + """) t
 ) c
@@ -1675,6 +1730,47 @@ async def sitemap_ids(request: Request):
     return out
 
 
+# Rango real de precios por operación para el slider del filtro de precio: el máximo
+# REAL de la base (antes el slider tenía techo fijo 2.000M venta / 50M arriendo y
+# >10% de la venta quedaba por encima) + 101 cuantiles (p0..p100) con los que el
+# front dibuja el histograma real. Cambia poco → cache 1 h en memoria.
+_PRECIO_RANGO_TTL_S = 3600
+_precio_rango_cache: dict = {"t": 0.0, "data": None}
+
+
+@router.get("/precio-rango")
+@limiter.limit("60/minute")
+async def precio_rango(request: Request, response: Response):
+    now = time.monotonic()
+    data = _precio_rango_cache["data"]
+    if data is None or now - _precio_rango_cache["t"] >= _PRECIO_RANGO_TTL_S:
+        sql = f"""
+            SELECT tipo_operacion,
+                   MAX(precio_cop)::float8 AS max,
+                   percentile_disc((SELECT array_agg(g / 100.0) FROM generate_series(0, 100) g))
+                     WITHIN GROUP (ORDER BY precio_cop) AS q
+            FROM staging.stg_listings_unificado
+            WHERE tipo_operacion IN ('venta', 'arriendo')
+              AND lat IS NOT NULL AND lat != 0 AND lon IS NOT NULL AND lon != 0
+              AND url IS NOT NULL
+              AND (precio_cop >= 500000 OR (tipo_operacion = 'arriendo' AND precio_cop >= 150000))
+              -- mismos topes que _VIEWPORT_POINTS_BODY: el máximo debe ser el de los
+              -- listings que el mapa SÍ muestra, no outliers que nunca aparecen.
+              AND NOT (tipo_operacion = 'arriendo' AND precio_cop > 50000000)
+              AND NOT (tipo_operacion = 'venta'    AND precio_cop > 50000000000)
+              AND {_LINK_ALIVE_STG}
+            GROUP BY tipo_operacion
+        """
+        rows = await get_pool().fetch(sql)
+        data = {
+            r["tipo_operacion"]: {"max": round(r["max"]), "q": [round(float(v)) for v in r["q"]]}
+            for r in rows
+        }
+        _precio_rango_cache.update(t=now, data=data)
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return data
+
+
 @router.get("/viewport", response_model=ViewportResponse)
 @limiter.limit("120/minute")
 async def get_listings_viewport(
@@ -1705,6 +1801,7 @@ async def get_listings_viewport(
     segmento: Optional[str] = Query(default=None, pattern="^(residencial|comercial|todos)$"),
     ocultar_destacados: bool = Query(default=False),
     tipo_agente: Optional[list[str]] = Query(default=None, description="member|certified|preferred|casa (OR); solo listings con agente"),
+    requisitos: Optional[list[str]] = Query(default=None, description="sin_codeudor|sin_certificado|sin_deposito|con_poliza (AND); solo listings propios"),
     moneda: str = Query(default="COP", pattern="^(COP|USD)$"),
     zona_completa: bool = Query(default=False),
     compact: bool = Query(default=False),
@@ -1736,6 +1833,7 @@ async def get_listings_viewport(
     estrato_arg = estrato if estrato else None
     tipo_inmueble_arg = _norm_tipos(tipo_inmueble)
     seg = _effective_segmento(segmento, tipo_operacion, tipo_inmueble_arg)
+    req_sin, req_con = _requisitos_patterns(requisitos)
     args = (
         *bbox, tipo_operacion, precio_min, precio_max, barrio_ids, cd_comuna, municipio, amoblado,
         habitaciones, banos, area_min, area_max, estrato_arg, tipo_inmueble_arg,
@@ -1743,6 +1841,7 @@ async def get_listings_viewport(
         _amenidad_like_patterns(amenidades),
         estado_inmueble, piso_min, seg, ocultar_destacados,
         _norm_agente_tipos(tipo_agente),
+        req_sin, req_con,
     )
 
     def _vl(r) -> ViewportListing:

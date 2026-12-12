@@ -35,6 +35,7 @@ export const API_ENDPOINTS = {
   barrioBuscar: (q: string) => `${API_BASE_URL}/barrios/buscar?q=${encodeURIComponent(q)}`,
   listings: (id: number) => `${API_BASE_URL}/barrios/${id}/listings`,
   allListings: `${API_BASE_URL}/listings`,
+  listingsPrecioRango: `${API_BASE_URL}/listings/precio-rango`,
   trm: `${API_BASE_URL}/trm`,
   listing: (id: number) => `${API_BASE_URL}/listings/${id}`,
   listingVista: (id: number) => `${API_BASE_URL}/listings/${id}/vista`,

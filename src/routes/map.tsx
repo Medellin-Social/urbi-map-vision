@@ -289,7 +289,8 @@ function MapPageInner() {
     tipo_inmueble: sharedFilters.tipoInmueble,
     segmento:     sharedFilters.segmento,
     ocultar_destacados: sharedFilters.ocultarDestacados,
-  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.areaMin, sharedFilters.areaMax, sharedFilters.banos, sharedFilters.antiguedad,
+    requisitos:   sharedFilters.requisitos ?? null,
+  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.requisitos, sharedFilters.areaMin, sharedFilters.areaMax, sharedFilters.banos, sharedFilters.antiguedad,
        sharedFilters.amenidades, sharedFilters.amoblado, sharedFilters.precioMin, sharedFilters.precioMax,
        sharedFilters.habitaciones, sharedFilters.tipoInmueble]);
 
@@ -308,7 +309,8 @@ function MapPageInner() {
     pisoMin:        sharedFilters.pisoMin,
     segmento:       sharedFilters.segmento,
     ocultarDestacados: sharedFilters.ocultarDestacados,
-  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.habitaciones, sharedFilters.banos, sharedFilters.areaMin, sharedFilters.areaMax,
+    requisitos:     sharedFilters.requisitos ?? null,
+  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.requisitos, sharedFilters.habitaciones, sharedFilters.banos, sharedFilters.areaMin, sharedFilters.areaMax,
        sharedFilters.estrato, sharedFilters.tipoInmueble, sharedFilters.diasMercado, sharedFilters.busqueda,
        sharedFilters.amenidades, sharedFilters.estadoInmueble, sharedFilters.pisoMin]);
 
@@ -606,6 +608,16 @@ function MapPageInner() {
       return;
     }
     setSharedFilters((f) => ({ ...f, ...partial }));
+    // Vista 1 (zonas, antes de elegir comuna): los filtros solo se aplican en la vista
+    // de listings, así que filtrar aquí "no hacía nada" hasta tocar una comuna o el
+    // botón "Buscar en el Valle". Un filtro real (no orden/operación) entra directo a
+    // resultados de TODA LA CIUDAD, igual que elegir "Toda la ciudad" en Zona.
+    const filtra = Object.entries(partial).some(([k, v]) =>
+      k !== "orden" && k !== "tipoOp" && v != null && v !== false && !(Array.isArray(v) && v.length === 0));
+    if (filtra && mapView === "zonas" && activeTab !== "sell" && activeTab !== "agent") {
+      setGlobalSearch(true);
+      setMapView("listings");
+    }
   }
 
   function handleChooseSegmento(seg: Segmento) {
@@ -873,6 +885,12 @@ function MapPageInner() {
             setActiveBarrioInComune(null);
             track('comuna_click', { metadata: { cd_comuna: cd ?? undefined, nombre, origen: 'map_barrio_fuera' } });
           }}
+          onZoomOutZone={(from) => {
+            // Alejarse = soltar el filtro de zona un nivel (sin mover la cámara: el
+            // usuario ya está encuadrando). Barrio → toda la comuna; comuna → ciudad.
+            if (from === "barrio") { setMlsBarrio(null); setActiveBarrioInComune(null); }
+            else handleComunaSelect(null, null);
+          }}
           paused={segmentoGate !== "done" && !isListingDeepLink}
           onReady={() => setMapReady(true)}
           highlightedListingId={highlightedListingId}
@@ -963,7 +981,8 @@ function MapPageInner() {
           z-index propio: el canvas del mapa (absolute, z-0) pinta por encima de
           elementos static sin esto — el ticker quedaba tapado. */}
       <div ref={headerRef} style={{ position: "relative", zIndex: 41 }}>
-        <ComunidadNavbar hideTicker compact />
+        {/* Escritorio: masthead grande con el logo (igual que el login). Celular: compacto. */}
+        <ComunidadNavbar hideTicker compact={isMobile} />
       </div>
       <MapFilterBar
         activeTab={activeTab}
