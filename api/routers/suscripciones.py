@@ -399,12 +399,17 @@ async def webhook_stripe(request: Request):
             if usuario_id and plan:
                 await _activar_plan(usuario_id, plan, "USD",
                                     stripe_sub_id=stripe_sub,
-                                    stripe_customer_id=customer)
+                                    stripe_customer_id=customer,
+                                    pago_ref=data.get("id"))
 
         elif etype == "invoice.payment_succeeded":
             stripe_sub = data.get("subscription")
             if stripe_sub:
-                await _renovar_suscripcion(stripe_sub_id=stripe_sub)
+                # La 1.ª factura (subscription_create) es el mismo cobro que checkout.session.completed:
+                # ya se acreditó ahí. Las siguientes son renovaciones → comisión recurrente.
+                es_renovacion = data.get("billing_reason") != "subscription_create"
+                await _renovar_suscripcion(stripe_sub_id=stripe_sub,
+                                           pago_ref=data.get("id") if es_renovacion else None)
 
         elif etype in ("invoice.payment_failed", "customer.subscription.deleted"):
             stripe_sub = data.get("id") if etype == "customer.subscription.deleted" else data.get("subscription")
@@ -434,6 +439,7 @@ async def _activar_plan(
     stripe_sub_id: Optional[str] = None,
     stripe_customer_id: Optional[str] = None,
     ghl_sub_id: Optional[str] = None,
+    pago_ref: Optional[str] = None,
 ) -> None:
     pool = get_pool()
     now = datetime.now(timezone.utc)
@@ -477,25 +483,32 @@ async def _activar_plan(
     # su suscripción confirma la comisión directa. Sin barrio → sin override. Nunca levanta.
     from api.services import afiliado_service, embajador_service
     await afiliado_service.confirmar_pago_usuario(usuario_id, "suscripcion", plan)
-    await embajador_service.confirmar_pago_directo(usuario_id, "suscripcion", plan)
+    await embajador_service.confirmar_pago_directo(usuario_id, "suscripcion", plan, pago_ref)
 
 
 _SUB_ID_COL = {"stripe": "stripe_subscription_id", "ghl": "ghl_subscription_id"}
 
 
-async def _renovar_suscripcion(stripe_sub_id: str, gateway: str = "stripe") -> bool:
+async def _renovar_suscripcion(stripe_sub_id: str, gateway: str = "stripe",
+                               pago_ref: Optional[str] = None) -> bool:
+    """Extiende la suscripción. Con `pago_ref` (un cobro de renovación real) acredita
+    además la comisión recurrente del embajador que refirió al usuario."""
     pool = get_pool()
     now = datetime.now(timezone.utc)
     fecha_fin = now + timedelta(days=31)
-    r = await pool.execute(
+    rows = await pool.fetch(
         f"""
         UPDATE public.suscripciones_usuario
         SET fecha_fin = $1, estado = 'activa', updated_at = NOW()
         WHERE {_SUB_ID_COL[gateway]} = $2
+        RETURNING usuario_id, plan
         """,
         fecha_fin, stripe_sub_id,
     )
-    return r.split()[-1] != "0"
+    if rows and pago_ref:
+        from api.services import embajador_service
+        await embajador_service.confirmar_pago_directo(rows[0]["usuario_id"], "suscripcion", rows[0]["plan"], pago_ref)
+    return bool(rows)
 
 
 async def _marcar_vencida(stripe_sub_id: str, gateway: str = "stripe") -> None:
@@ -555,7 +568,7 @@ async def procesar_evento_ghl(props: dict) -> dict:
         return {"accion": "duplicado"}
     try:
         # Renovación de una suscripción que ya conocemos → solo extiende.
-        if sub_id and await _renovar_suscripcion(sub_id, gateway="ghl"):
+        if sub_id and await _renovar_suscripcion(sub_id, gateway="ghl", pago_ref=pago_ref):
             accion = "renovada"
         else:
             if plan not in PLANES or plan == "pro":
@@ -564,7 +577,7 @@ async def procesar_evento_ghl(props: dict) -> dict:
                 raise HTTPException(404, "usuario no encontrado (mandar usuario_id o email registrado)")
             moneda = (props.get("moneda") or "COP").upper()
             await _activar_plan(usuario_id, plan, moneda if moneda in ("COP", "USD") else "COP",
-                                ghl_sub_id=sub_id or pago_ref)
+                                ghl_sub_id=sub_id or pago_ref, pago_ref=pago_ref)
             accion = "activada"
         await pool.execute("UPDATE public.ghl_pago SET resultado = $2::jsonb WHERE pago_ref = $1",
                            pago_ref, json.dumps({"accion": accion, "plan": plan}))

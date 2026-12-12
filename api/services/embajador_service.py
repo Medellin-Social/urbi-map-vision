@@ -96,10 +96,12 @@ async def atribuir_directo(conn, codigo: str, referido_usuario_id: int, manual: 
             referido_usuario_id, _ATRIB_DIAS)
         if not reciente:
             return {"attributed": False, "reason": "cuenta_no_reciente"}
+    # Un referido se atribuye una sola vez, a un solo embajador (índice uq_embajador_comision_atribucion).
     try:
         rid = await conn.fetchval(
-            "INSERT INTO public.embajador_comision (embajador_id, origen, referido_usuario_id, estado) "
-            "VALUES ($1, 'directo', $2, 'pendiente') RETURNING id",
+            "INSERT INTO public.embajador_comision "
+            "(embajador_id, origen, referido_usuario_id, estado, es_atribucion) "
+            "VALUES ($1, 'directo', $2, 'pendiente', TRUE) RETURNING id",
             emb["id"], referido_usuario_id)
     except asyncpg.UniqueViolationError:
         return {"attributed": False, "reason": "ya_atribuido"}
@@ -107,50 +109,102 @@ async def atribuir_directo(conn, codigo: str, referido_usuario_id: int, manual: 
     return {"attributed": True, "reason": "ok", "comision_id": rid}
 
 
-async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_ref: Optional[str] = None) -> None:
-    """Flip a 'pagado' el referido DIRECTO del usuario (si fue referido por un embajador)."""
+def _ref_pago(producto_tipo: str, producto_ref: Optional[str], pago_ref: Optional[str]) -> str:
+    """Clave de idempotencia de la comisión: el id del pago si existe; si no (destacar un
+    evento/negocio desde admin), el producto — re-editar el destacado no re-acredita."""
+    return pago_ref or f"{producto_tipo}:{producto_ref or ''}"
+
+
+async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_ref: Optional[str] = None,
+                                 pago_ref: Optional[str] = None) -> None:
+    """Acredita al embajador que refirió a `usuario_id` por UN pago.
+    Primer pago → la atribución pasa a 'pagado'. Pagos siguientes (renovación, otra compra)
+    → fila nueva 'pagado'. Idempotente por pago_ref. Best-effort — nunca levanta."""
     try:
         pool = get_pool()
-        await pool.execute(
-            "UPDATE public.embajador_comision SET estado = 'pagado', producto_tipo = $2, "
-            "producto_ref = $3, updated_at = NOW() "
-            "WHERE referido_usuario_id = $1 AND origen = 'directo' AND estado = 'pendiente'",
-            usuario_id, producto_tipo, producto_ref)
+        ref = _ref_pago(producto_tipo, producto_ref, pago_ref)
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                atrib = await conn.fetchrow(
+                    "SELECT id, embajador_id, estado FROM public.embajador_comision "
+                    "WHERE referido_usuario_id = $1 AND origen = 'directo' AND es_atribucion FOR UPDATE",
+                    usuario_id)
+                if not atrib:
+                    return
+                if await conn.fetchval(
+                        "SELECT 1 FROM public.embajador_comision "
+                        "WHERE embajador_id = $1 AND origen = 'directo' AND pago_ref = $2",
+                        atrib["embajador_id"], ref):
+                    return  # este pago ya se acreditó (reintento del webhook)
+                if atrib["estado"] == "pendiente":
+                    await conn.execute(
+                        "UPDATE public.embajador_comision SET estado = 'pagado', producto_tipo = $2, "
+                        "producto_ref = $3, pago_ref = $4, updated_at = NOW() WHERE id = $1",
+                        atrib["id"], producto_tipo, producto_ref, ref)
+                else:
+                    await conn.execute(
+                        "INSERT INTO public.embajador_comision "
+                        "(embajador_id, origen, referido_usuario_id, producto_tipo, producto_ref, pago_ref, estado) "
+                        "VALUES ($1, 'directo', $2, $3, $4, $5, 'pagado')",
+                        atrib["embajador_id"], usuario_id, producto_tipo, producto_ref, ref)
     except Exception as e:
         logger.warning("embajador.confirmar_pago_directo(%s) falló: %s", usuario_id, e)
 
 
-async def confirmar_pago_directo_agente(agent_id: str, producto_tipo: str, producto_ref: Optional[str] = None) -> None:
+async def confirmar_pago_directo_agente(agent_id: str, producto_tipo: str, producto_ref: Optional[str] = None,
+                                        pago_ref: Optional[str] = None) -> None:
     try:
         pool = get_pool()
         uid = await pool.fetchval("SELECT usuario_id FROM agent WHERE id = $1", agent_id)
         if uid:
-            await confirmar_pago_directo(uid, producto_tipo, producto_ref)
+            await confirmar_pago_directo(uid, producto_tipo, producto_ref, pago_ref)
     except Exception as e:
         logger.warning("embajador.confirmar_pago_directo_agente(%s) falló: %s", agent_id, e)
 
 
-async def confirmar_override(barrio_id: Optional[int], producto_tipo: str, producto_ref: str) -> None:
+async def confirmar_override(barrio_id: Optional[int], producto_tipo: str, producto_ref: str,
+                             pago_ref: Optional[str] = None,
+                             comprador_usuario_id: Optional[int] = None) -> None:
     """Override territorial: credita al embajador ACTIVO del barrio por una venta cerrada ahí.
-    Idempotente por (embajador, producto, ref). Se inserta ya 'pagado' (la venta ya ocurrió).
-    Best-effort — nunca levanta."""
+    NO acredita si el comprador es el propio embajador o su referido directo — esa venta ya
+    paga como directo ("nunca ambos en la misma cuenta"). Idempotente por pago_ref.
+    Se inserta ya 'pagado' (la venta ya ocurrió). Best-effort — nunca levanta."""
     if not barrio_id:
         return
     try:
         pool = get_pool()
-        emb = await pool.fetchval("SELECT id FROM public.embajadores WHERE barrio_id = $1 AND activo", barrio_id)
+        emb = await pool.fetchrow(
+            "SELECT id, usuario_id FROM public.embajadores WHERE barrio_id = $1 AND activo", barrio_id)
         if not emb:
             return
+        if comprador_usuario_id is not None:
+            if comprador_usuario_id == emb["usuario_id"]:
+                return
+            if await pool.fetchval(
+                    "SELECT 1 FROM public.embajador_comision WHERE embajador_id = $1 AND origen = 'directo' "
+                    "AND es_atribucion AND referido_usuario_id = $2", emb["id"], comprador_usuario_id):
+                return
         try:
             await pool.execute(
                 "INSERT INTO public.embajador_comision "
-                "(embajador_id, origen, producto_tipo, producto_ref, barrio_id, estado) "
-                "VALUES ($1, 'override', $2, $3, $4, 'pagado')",
-                emb, producto_tipo, producto_ref, barrio_id)
+                "(embajador_id, origen, producto_tipo, producto_ref, pago_ref, barrio_id, estado) "
+                "VALUES ($1, 'override', $2, $3, $4, $5, 'pagado')",
+                emb["id"], producto_tipo, producto_ref, _ref_pago(producto_tipo, producto_ref, pago_ref), barrio_id)
         except asyncpg.UniqueViolationError:
-            pass  # ya creditado (mismo sale)
+            pass  # este pago ya se acreditó
     except Exception as e:
         logger.warning("embajador.confirmar_override(barrio=%s) falló: %s", barrio_id, e)
+
+
+async def confirmar_override_agente(barrio_id: Optional[int], producto_tipo: str, producto_ref: str,
+                                    pago_ref: Optional[str], agent_id: str) -> None:
+    """confirmar_override con el comprador identificado por su agent_id."""
+    try:
+        uid = await get_pool().fetchval("SELECT usuario_id FROM agent WHERE id = $1", agent_id)
+    except Exception as e:
+        logger.warning("embajador.confirmar_override_agente(%s) falló: %s", agent_id, e)
+        return
+    await confirmar_override(barrio_id, producto_tipo, producto_ref, pago_ref, uid)
 
 
 def _mask_email(email: str) -> str:
@@ -168,7 +222,7 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
     if not emb:
         return None
     directos = await conn.fetch(
-        "SELECT c.estado, c.producto_tipo, c.created_at, u.nombre, u.email "
+        "SELECT c.estado, c.producto_tipo, c.created_at, c.es_atribucion, c.referido_usuario_id, u.nombre, u.email "
         "FROM public.embajador_comision c LEFT JOIN usuarios u ON u.id = c.referido_usuario_id "
         "WHERE c.embajador_id = $1 AND c.origen = 'directo' ORDER BY c.created_at DESC LIMIT 200",
         emb["id"])
@@ -189,9 +243,11 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
         "comision_pct": float(emb["comision_pct"] or 0),
         "activo": emb["activo"],
         "directos": {
-            "total": len(directos),
-            "pendientes": sum(1 for r in directos if r["estado"] == "pendiente"),
-            "pagados": sum(1 for r in directos if r["estado"] == "pagado"),
+            # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas).
+            "total": sum(1 for r in directos if r["es_atribucion"]),
+            "pendientes": sum(1 for r in directos if r["es_atribucion"] and r["estado"] == "pendiente"),
+            "pagados": len({r["referido_usuario_id"] for r in directos if r["estado"] == "pagado"}),
+            "pagos": sum(1 for r in directos if r["estado"] == "pagado"),
             "lista": [
                 {"nombre": r["nombre"] or _mask_email(r["email"] or ""),
                  "estado": r["estado"], "producto": r["producto_tipo"],

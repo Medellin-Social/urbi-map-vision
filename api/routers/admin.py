@@ -1211,7 +1211,8 @@ async def editar_evento(request: Request, evento_id: int, body: DestacadoPatch =
         if e and e["subido_por"]:
             await afiliado_service.confirmar_pago_usuario(e["subido_por"], "evento_destacado", str(evento_id))
             await embajador_service.confirmar_pago_directo(e["subido_por"], "evento_destacado", str(evento_id))
-        await embajador_service.confirmar_override(e["barrio_id"] if e else None, "evento_destacado", str(evento_id))
+        await embajador_service.confirmar_override(e["barrio_id"] if e else None, "evento_destacado", str(evento_id),
+                                                   comprador_usuario_id=e["subido_por"] if e else None)
     return dict(row)
 
 
@@ -1513,7 +1514,8 @@ async def editar_tienda(request: Request, tienda_id: int, body: DestacadoPatch =
         if t and t["subido_por"]:
             await afiliado_service.confirmar_pago_usuario(t["subido_por"], "negocio_featured", str(tienda_id))
             await embajador_service.confirmar_pago_directo(t["subido_por"], "negocio_featured", str(tienda_id))
-        await embajador_service.confirmar_override(t["barrio_id"] if t else None, "negocio_featured", str(tienda_id))
+        await embajador_service.confirmar_override(t["barrio_id"] if t else None, "negocio_featured", str(tienda_id),
+                                                   comprador_usuario_id=t["subido_por"] if t else None)
     return dict(row)
 
 

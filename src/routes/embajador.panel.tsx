@@ -32,7 +32,7 @@ type Panel = {
   barrio_nombre: string | null;
   comision_pct: number;
   activo: boolean;
-  directos: { total: number; pendientes: number; pagados: number; lista: Directo[] };
+  directos: { total: number; pendientes: number; pagados: number; pagos?: number; lista: Directo[] };
   override: { total: number; lista: Override[] };
   assessment?: Assessment;
 };
@@ -96,10 +96,11 @@ function PanelEmbajador() {
             </div>
 
             {/* Conteos */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 24 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12, marginBottom: 24 }}>
               {[
                 { label: "Referidos directos", val: data.directos.total, color: K.ink },
                 { label: "Ya pagando", val: data.directos.pagados, color: K.teal },
+                { label: "Pagos de tus referidos", val: data.directos.pagos ?? data.directos.pagados, color: K.teal },
                 { label: "Ventas en tu barrio", val: data.override.total, color: K.tealDeep },
               ].map((c) => (
                 <div key={c.label} style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "18px 16px", textAlign: "center" }}>
