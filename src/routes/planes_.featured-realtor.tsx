@@ -28,8 +28,8 @@ export const Route = createFileRoute("/planes_/featured-realtor")({
     zona_codigo: typeof s.zona_codigo === "string" ? s.zona_codigo.slice(0, 40) : undefined,
   }),
   head: () => seo({
-    title: "Realtor Preferido · Medellín Social",
-    description: "Sé el realtor preferido de tu barrio o comuna: los compradores y vendedores de tu zona te ven primero.",
+    title: "Agente Inmobiliario Preferido · Medellín Social",
+    description: "Sé el agente inmobiliario preferido de tu barrio o comuna: los compradores y vendedores de tu zona te ven primero.",
     path: "/planes/featured-realtor",
   }),
   component: RealtorPreferidoPage,
@@ -114,14 +114,14 @@ function RealtorPreferidoPage() {
 
   const COMP: [string, string, string][] = [
     [t("Leads de tu zona", "Leads from your zone"), t("El contacto pasa primero por el portal", "Contacts go through the portal first"), t("Compradores y vendedores de tu barrio o comuna llegan a ti", "Buyers and sellers from your neighborhood or commune come to you")],
-    [t("Propietarios que piden realtor", "Owners asking for a realtor"), t("No incluido", "Not included"), t("Te aparecen los de tu zona; pides permiso y quedas como su único realtor", "Owners in your zone show up for you; you ask permission and become their only realtor")],
+    [t("Propietarios que piden un agente inmobiliario", "Owners asking for a realtor"), t("No incluido", "Not included"), t("Te aparecen los de tu zona; pides permiso y quedas como su único agente inmobiliario", "Owners in your zone show up for you; you ask permission and become their only realtor")],
     [t("¿Tu zona rinde?", "Is your zone paying off?"), t("Vistas y clics del aviso", "Listing views and clicks"), t("Leads y resultados de la zona que pagas, sin inflar", "Leads and results for the zone you pay for, no padding")],
     [t("Herramientas para cerrar", "Tools to close"), t("Precios de oferta", "Asking prices"), t("Comparador de barrios y simulador de inversión (Airbnb, renta larga, compra) para mostrarle números a tu cliente", "Neighborhood comparison and investment simulator (Airbnb, long-term rental, purchase) to show your client the numbers")],
     [t("Dónde te ven", "Where you're seen"), t("Avisos individuales entre miles", "Single listings among thousands"), t("Página de tu barrio y comuna, en la cima, junto a eventos, negocios e historias", "Your neighborhood and commune page, on top, next to events, businesses and stories")],
     [t("Competencia en tu zona", "Competition in your zone"), t("Ilimitada", "Unlimited"), t("Máximo 4 por barrio / 8 por comuna", "At most 4 per neighborhood / 8 per commune")],
     [t("Exposición", "Exposure"), t("Sin posicionamiento destacado", "No featured placement"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
   ];
-  const WA = `https://wa.me/573122502394?text=${encodeURIComponent(t("Hola, quiero ser Realtor Preferido de mi zona.", "Hi, I want to be the Preferred Realtor of my zone."))}`;
+  const WA = `https://wa.me/573122502394?text=${encodeURIComponent(t("Hola, quiero ser Agente Inmobiliario Preferido de mi zona.", "Hi, I want to be the Preferred Realtor of my zone."))}`;
 
   const FAQ = [
     [t("¿Cómo funciona la rotación?", "How does the rotation work?"), t("Los preferidos de tu zona se muestran en orden fijo y repetitivo. Nadie tiene prioridad sobre otro.", "Preferred realtors in your zone are shown in a fixed, repeating order. Nobody gets priority over another.")],
@@ -136,7 +136,7 @@ function RealtorPreferidoPage() {
       <PlanStyles />
       <PlanHero
         eyebrow={t("Para agentes inmobiliarios", "For real estate agents")}
-        title={t("Sé el Realtor Preferido de tu zona", "Be your zone's Preferred Realtor")}
+        title={t("Sé el Agente Inmobiliario Preferido de tu zona", "Be your zone's Preferred Realtor")}
         lede={t("Quien busca vivir, comprar o vender en tu barrio te ve primero. Pocos cupos por zona.", "People looking to live, buy or sell in your neighborhood see you first. Few spots per zone.")}
       >
         <a href="#zona" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 28, background: K.amarillo, color: K.ink, fontWeight: 700, padding: "0 24px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>

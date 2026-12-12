@@ -146,7 +146,7 @@ export function RealtorsZonaCarousel({
         }}
       >
         <span style={{ fontFamily: K.manrope, fontSize: isMobile ? 9 : 9.5, fontWeight: 800, letterSpacing: isMobile ? ".07em" : ".08em", textTransform: "uppercase", color: ORO }}>
-          {lang === "en" ? "Are you a realtor?" : "¿Sos realtor?"}
+          {lang === "en" ? "Are you a realtor?" : "¿Sos agente inmobiliario?"}
         </span>
         <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: isMobile ? 13.5 : 15, lineHeight: 1.2, color: K.ink, margin: isMobile ? "3px 0 2px" : "4px 0 2px" }}>
           {lang === "en" ? `Be the preferred agent in ${zonaNombre ?? "this area"}` : `Sé el preferente de ${zonaNombre ?? "esta zona"}`}

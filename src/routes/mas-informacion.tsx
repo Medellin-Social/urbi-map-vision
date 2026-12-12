@@ -20,8 +20,8 @@ export const Route = createFileRoute("/mas-informacion")({
     listing: typeof s.listing === "string" && /^https?:\/\//.test(s.listing) ? s.listing.slice(0, 1000) : undefined,
   }),
   head: () => seo({
-    title: "Más información · Realtor de la casa, property manager y administración · Medellín Social",
-    description: "¿Necesitas un realtor de la casa, un property manager o alguien que administre tu inmueble en Medellín? Déjanos tus datos y te contactamos.",
+    title: "Más información · Agente inmobiliario de la casa, property manager y administración · Medellín Social",
+    description: "¿Necesitas un agente inmobiliario de la casa, un property manager o alguien que administre tu inmueble en Medellín? Déjanos tus datos y te contactamos.",
     path: "/mas-informacion",
   }),
   component: MasInformacionPage,
@@ -47,7 +47,7 @@ function MasInformacionPage() {
   const [ok, setOk] = useState(false);
 
   const OPCIONES: { id: TipoLead; titulo: string; desc: string }[] = [
-    { id: "realtor_casa", titulo: t("Realtor de la casa", "House realtor"),
+    { id: "realtor_casa", titulo: t("Agente inmobiliario de la casa", "House realtor"),
       desc: t("Un agente del equipo Medellín Social te acompaña a comprar, vender o arrendar.", "A Medellín Social team agent helps you buy, sell or rent.") },
     { id: "property_manager", titulo: t("Property manager", "Property manager"),
       desc: t("Alguien que gestione tu inmueble: arrendatarios, cobros, mantenimiento y reportes.", "Someone to run your property: tenants, rent collection, maintenance and reports.") },
@@ -84,7 +84,7 @@ function MasInformacionPage() {
           {t("Más información", "Get more information")}
         </p>
         <h1 style={{ fontFamily: K.serif, fontSize: "clamp(1.8rem,4.5vw,2.6rem)", fontWeight: 900, color: "#fff", margin: "0 0 12px", lineHeight: 1.15 }}>
-          {t("¿Necesitas un realtor, un manager o alguien que administre tu inmueble?", "Need a realtor, a manager or someone to manage your property?")}
+          {t("¿Necesitas un agente inmobiliario, un manager o alguien que administre tu inmueble?", "Need a realtor, a manager or someone to manage your property?")}
         </h1>
         <p style={{ color: "rgba(255,255,255,0.85)", fontSize: 15, maxWidth: 560, margin: "0 auto", lineHeight: 1.6 }}>
           {t("Cuéntanos qué buscas y nuestro equipo te contacta.", "Tell us what you need and our team will reach out.")}

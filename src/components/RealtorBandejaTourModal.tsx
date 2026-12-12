@@ -28,7 +28,7 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Leads por inmueble", en: "Leads by property" },
     body: {
-      es: "Dueños de tu zona que pidieron realtor. Les aparecen a todos los realtors de ese barrio y de su comuna, con fotos, precio y comisión.",
+      es: "Dueños de tu zona que pidieron un agente inmobiliario. Les aparecen a todos los agentes inmobiliarios de ese barrio y de su comuna, con fotos, precio y comisión.",
       en: "Owners in your zone who asked for a realtor. Every realtor in that neighborhood and its comuna sees them, with photos, price and commission.",
     },
     clickSelector: "#subtab-propietarios",
@@ -37,7 +37,7 @@ const STEPS: TourStep[] = [
   {
     title: { es: "¿Qué es el Pool?", en: "What's the Pool?" },
     body: {
-      es: "Son los inmuebles que todavía no tienen realtor. Toca «Contactar al propietario», llámalo y pídele permiso. Si te dice que sí, márcalo como tuyo: queda solo a tu nombre y sale en el mapa contigo. Si no te interesa, no afecta tu puntaje.",
+      es: "Son los inmuebles que todavía no tienen un agente inmobiliario. Toca «Contactar al propietario», llámalo y pídele permiso. Si te dice que sí, márcalo como tuyo: queda solo a tu nombre y sale en el mapa contigo. Si no te interesa, no afecta tu puntaje.",
       en: "Properties that don't have a realtor yet. Tap «Contact the owner», call and ask for permission. If they say yes, mark it as yours: it's under your name only and appears on the map with you. If you're not interested, it doesn't affect your score.",
     },
     clickSelector: "#subtab-propietarios",

@@ -207,7 +207,7 @@ function MisPropiedades() {
                         : p.realtor.nombre.charAt(0).toUpperCase()}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[11px]" style={{ color: K.muted }}>Tu realtor</span>
+                      <span className="block text-[11px]" style={{ color: K.muted }}>Tu agente inmobiliario</span>
                       <span className="block truncate text-sm font-semibold" style={{ color: K.ink }}>{p.realtor.nombre}</span>
                     </span>
                     <span className="shrink-0 text-xs font-semibold" style={{ color: K.teal }}>Ver perfil →</span>

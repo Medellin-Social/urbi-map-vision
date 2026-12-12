@@ -41,7 +41,7 @@ type NavGroup = { label?: string; items: NavItem[] };
 const GROUPS: NavGroup[] = [
   { items: [{ id: "bandeja", label: "Bandeja", Icon: Inbox, badge: "total" }] },
   { label: "Operación", items: [
-    { id: "realtors", label: "Realtors", Icon: ShieldCheck, badge: "realtors" },
+    { id: "realtors", label: "Agentes inmobiliarios", Icon: ShieldCheck, badge: "realtors" },
     { id: "listings", label: "Listings", Icon: Building2, badge: "listings" },
     { id: "programa", label: "Programa", Icon: Trophy },
     { id: "contenido", label: "Contenido", Icon: Star },
@@ -57,7 +57,7 @@ const GROUPS: NavGroup[] = [
 
 const SECTION_TITLE: Record<Section, string> = {
   bandeja: "Bandeja de aprobación",
-  realtors: "Realtors",
+  realtors: "Agentes inmobiliarios",
   listings: "Listings en revisión",
   programa: "Programa de agentes",
   contenido: "Contenido destacado",

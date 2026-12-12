@@ -195,7 +195,7 @@ function OverviewTab({ data }: { data?: Dashboard }) {
       <div>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider" style={{ color: K.muted }}>Negocio</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Kpi icon={<ShieldCheck className="h-4 w-4" />} accent={K.teal} value={n.realtors.activo ?? 0} label={`realtors activos (${n.realtors.pendiente ?? 0} pend.)`} />
+          <Kpi icon={<ShieldCheck className="h-4 w-4" />} accent={K.teal} value={n.realtors.activo ?? 0} label={`agentes inmobiliarios activos (${n.realtors.pendiente ?? 0} pend.)`} />
           <Kpi icon={<CreditCard className="h-4 w-4" />} accent={K.fucsia} value={subsTotal} label={`suscripciones (${n.suscripciones.pro ?? 0} pro · ${n.suscripciones.agente ?? 0} agente)`} />
           <Kpi icon={<Building2 className="h-4 w-4" />} value={n.listings.publicado ?? 0} label={`listings publicados (${n.listings.en_revision ?? 0} en revisión)`} />
           <Kpi icon={<MapPinned className="h-4 w-4" />} value={n.sponsorships_activos} label="zonas patrocinadas activas" />

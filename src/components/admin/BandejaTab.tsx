@@ -95,7 +95,7 @@ export function BandejaTab({ goTo }: { goTo: (tab: string) => void }) {
             <span>Vencen en 7 d: <b>{n.data.zonas.vence_7d}</b></span>
             <span>en 30 d: <b>{n.data.zonas.vence_30d}</b></span>
             <span>Canceladas este mes: {n.data.zonas.canceladas_mes}</span>
-            <span>Slots Realtor Preferido: {n.data.slots.activos}</span>
+            <span>Slots Agente Inmobiliario Preferido: {n.data.slots.activos}</span>
           </div>
           {n.data.vencen_30d.length > 0 && (
             <ul className="mt-3 space-y-1 text-xs" style={{ color: K.muted }}>

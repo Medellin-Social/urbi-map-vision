@@ -16,9 +16,9 @@ export function etapaAbierto(d: ItemAbierto): { step: number; tone: Tone; txt: s
   switch (d.mi_estado) {
     case "mio": return d.listing_estado === "pausado" ? { step: 2, tone: "neutral", txt: "Pausado por el dueño" } : { step: 2, tone: "brand", txt: "Es tuyo" };
     case "contactando": return { step: 1, tone: "warn", txt: "Falta el permiso" };
-    case "tomado": return { step: 0, tone: "neutral", txt: "Lo lleva otro realtor" };
+    case "tomado": return { step: 0, tone: "neutral", txt: "Lo lleva otro agente inmobiliario" };
     case "descartado": return { step: 0, tone: "neutral", txt: "No me interesa" };
-    default: return { step: 0, tone: "brand", txt: "Busca realtor" };
+    default: return { step: 0, tone: "brand", txt: "Busca agente inmobiliario" };
   }
 }
 
@@ -107,7 +107,7 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
           <fieldset>
             <legend className="text-[15px] font-bold" style={{ color: C.ink }}>Pídele permiso al propietario</legend>
             <p className="mt-0.5 max-w-[60ch] text-[13px] leading-relaxed" style={{ color: C.sub }}>
-              Se lo queda el primero que tenga su permiso. Le avisaremos por correo que tú eres su realtor.
+              Se lo queda el primero que tenga su permiso. Le avisaremos por correo que tú eres su agente inmobiliario.
             </p>
             {d.telefono && (
               <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className={`${btn} mt-3 w-full sm:w-auto`} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-llamar">
@@ -155,13 +155,13 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
         )}
 
         {d.mi_estado === "tomado" && (
-          <p className="text-[13.5px] leading-relaxed" style={{ color: C.ink }}>El propietario le dio el permiso a otro realtor. No afecta tu puntaje.</p>
+          <p className="text-[13.5px] leading-relaxed" style={{ color: C.ink }}>El propietario le dio el permiso a otro agente inmobiliario. No afecta tu puntaje.</p>
         )}
 
         {!mio && d.mi_estado !== "tomado" && d.n_otros > 0 && (
           <p className="flex items-center gap-1.5 text-[12.5px]" style={{ color: C.sub }}>
             <Users className="h-4 w-4 shrink-0" />
-            {d.n_otros === 1 ? "Otro realtor también lo está contactando." : `Otros ${d.n_otros} realtors también lo están contactando.`}
+            {d.n_otros === 1 ? "Otro agente inmobiliario también lo está contactando." : `Otros ${d.n_otros} agentes inmobiliarios también lo están contactando.`}
           </p>
         )}
       </div>
@@ -174,7 +174,7 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
         <div className="px-5 py-4" style={{ borderTop: `1px solid ${C.line}` }}>
           {confirmaSoltar ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px]" style={{ color: C.ink }}>
-              <span>Deja de ser tuyo y vuelve a los demás realtors de la zona.</span>
+              <span>Deja de ser tuyo y vuelve a los demás agentes inmobiliarios de la zona.</span>
               <button onClick={() => soltar.mutate(d.id, { onSuccess: onBack })} disabled={soltar.isPending} className="min-h-[44px] font-bold underline underline-offset-2" data-testid="pool-soltar">Sí, soltarlo</button>
               <button onClick={() => setConfirmaSoltar(false)} className="min-h-[44px] font-semibold" style={{ color: C.sub }}>Cancelar</button>
             </div>

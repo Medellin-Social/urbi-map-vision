@@ -28,7 +28,7 @@ const STEPS: TourStep[] = [
     title: { es: "Leads por inmueble", en: "Leads by property" },
     body: {
       // Alineado con api/services/pool_abierto.py.
-      es: "Dueños de tu zona que pidieron realtor. Llama al que te interese y pídele permiso: si te dice que sí, el inmueble queda solo a tu nombre. Si no te interesa, no afecta tu puntaje.",
+      es: "Dueños de tu zona que pidieron un agente inmobiliario. Llama al que te interese y pídele permiso: si te dice que sí, el inmueble queda solo a tu nombre. Si no te interesa, no afecta tu puntaje.",
       en: "Owners in your zone who asked for a realtor. Call the ones you like and ask for permission: if they say yes, the property is under your name only. If you're not interested, it doesn't affect your score.",
     },
     section: "bandeja",

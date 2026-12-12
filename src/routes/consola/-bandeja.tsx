@@ -135,13 +135,13 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
     try {
       const password = await ask(`Aprobar a ${a.nombre} le da acceso pagado a zonas patrocinadas.`);
       await run.mutateAsync({ url: API_ENDPOINTS.adminAgenteAprobar(a.id), body: { password } });
-      refresh("realtors"); qc.invalidateQueries({ queryKey: ["admin", "agentes"] }); toast.success("Realtor aprobado");
+      refresh("realtors"); qc.invalidateQueries({ queryKey: ["admin", "agentes"] }); toast.success("Agente inmobiliario aprobado");
     } catch (e) { if (e) toast.error((e as Error).message || "No se pudo aprobar"); }
   };
   const rechazarRealtor = async (a: AgentePend) => {
     try {
       await run.mutateAsync({ url: API_ENDPOINTS.adminAgenteRechazar(a.id), body: { motivo: "Rechazado desde la bandeja" } });
-      refresh("realtors"); qc.invalidateQueries({ queryKey: ["admin", "agentes"] }); toast.success("Realtor rechazado");
+      refresh("realtors"); qc.invalidateQueries({ queryKey: ["admin", "agentes"] }); toast.success("Agente inmobiliario rechazado");
     } catch { toast.error("No se pudo rechazar"); }
   };
 
@@ -172,7 +172,7 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {([
-                ["realtors", "Realtors", p.counts.realtors],
+                ["realtors", "Agentes inmobiliarios", p.counts.realtors],
                 ["listings", "Listings", p.counts.listings],
                 ["posts", "Publicaciones", p.counts.posts],
                 ["eventos", "Eventos", p.counts.eventos],
@@ -195,8 +195,8 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
       )}
 
       {/* Realtors */}
-      <QueueCard icon={<ShieldCheck className="h-4 w-4" />} label="Realtors por aprobar" count={p.counts.realtors} accent={K.tealDeep} onOpen={() => onGoto("realtors")}>
-        {p.counts.realtors === 0 ? <AllClear label="Sin realtors esperando aprobación." /> : (
+      <QueueCard icon={<ShieldCheck className="h-4 w-4" />} label="Agentes inmobiliarios por aprobar" count={p.counts.realtors} accent={K.tealDeep} onOpen={() => onGoto("realtors")}>
+        {p.counts.realtors === 0 ? <AllClear label="Sin agentes inmobiliarios esperando aprobación." /> : (
           <>
             {p.realtors.data!.slice(0, MAX_INLINE).map((a) => (
               <Row key={a.id}

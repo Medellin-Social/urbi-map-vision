@@ -187,7 +187,7 @@ function RealtorDashboardPage() {
         <div className="max-w-sm text-center">
           <h1 className="text-lg font-semibold text-foreground">Esta cuenta no es un agente</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            El dashboard de realtor solo funciona para cuentas registradas como agente inmobiliario.
+            El dashboard de agentes solo funciona para cuentas registradas como agente inmobiliario.
             Inicia sesión con tu cuenta de agente o solicita el registro.
           </p>
           <Link
@@ -529,7 +529,7 @@ function AlertasHoy() {
   const rechazados = listings?.filter((l) => l.estado === "rechazado").length ?? 0;
 
   const alertas: { icon: string; texto: string }[] = [];
-  if (sinResponder > 0) alertas.push({ icon: "📩", texto: `${sinResponder} ${sinResponder === 1 ? "propietario busca realtor" : "propietarios buscan realtor"} en tu zona. Mira si te interesa` });
+  if (sinResponder > 0) alertas.push({ icon: "📩", texto: `${sinResponder} ${sinResponder === 1 ? "propietario busca un agente inmobiliario" : "propietarios buscan un agente inmobiliario"} en tu zona. Mira si te interesa` });
   if (visitasHoy > 0) alertas.push({ icon: "📅", texto: `${visitasHoy} ${visitasHoy === 1 ? "visita por confirmar/atender" : "visitas por confirmar/atender"}` });
   if (borradores > 0) alertas.push({ icon: "✏️", texto: `${borradores} ${borradores === 1 ? "borrador sin publicar" : "borradores sin publicar"}` });
   if (rechazados > 0) alertas.push({ icon: "⚠️", texto: `${rechazados} ${rechazados === 1 ? "listing rechazado" : "listings rechazados"} — corrígelos y vuelve a publicar` });
@@ -601,7 +601,7 @@ function BandejaSection() {
   // los contadores de las pestañas). Lo más grave primero.
   const urgente: { txt: string; to: BandejaSub; tone: "bad" | "brand" } | null =
     vencidas > 0 ? { txt: `${vencidas} ${vencidas === 1 ? "visita lleva" : "visitas llevan"} mucho sin respuesta`, to: "visitas", tone: "bad" }
-    : nuevos > 0 ? { txt: `${nuevos} ${nuevos === 1 ? "propietario busca" : "propietarios buscan"} realtor en tu zona`, to: "propietarios", tone: "brand" }
+    : nuevos > 0 ? { txt: `${nuevos} ${nuevos === 1 ? "propietario busca" : "propietarios buscan"} un agente inmobiliario en tu zona`, to: "propietarios", tone: "brand" }
     : pendientes.length > 0 ? { txt: `${pendientes.length} ${pendientes.length === 1 ? "visita por confirmar" : "visitas por confirmar"}`, to: "visitas", tone: "brand" }
     : null;
 
@@ -835,7 +835,7 @@ function InboxTab() {
   return (
     <div>
       <p className="mb-4 hidden text-[13px] sm:block" style={{ color: C.sub }}>
-        Propietarios de tu zona que buscan realtor. Llama al que te interese: si te da permiso, el inmueble queda solo a tu nombre.
+        Propietarios de tu zona que buscan un agente inmobiliario. Llama al que te interese: si te da permiso, el inmueble queda solo a tu nombre.
       </p>
       {/* grid-cols-1 + min-w-0: sin esto la columna única crecía al ancho de su
           contenido (filtros/filas sin salto) y la lista se salía de la pantalla. */}
@@ -872,8 +872,8 @@ function InboxTab() {
                 <Inbox className="mx-auto h-5 w-5" style={{ color: C.muted, opacity: 0.5 }} />
                 <p className="mx-auto mt-2 max-w-[240px] text-sm" style={{ color: C.muted }}>
                   {filtro === "pool"
-                    ? "Nadie busca realtor por ahora. Cuando alguien de tu zona pida realtor, aparecerá aquí."
-                    : filtro === "descartados" ? "Aquí quedan los que no te interesan y los que ya lleva otro realtor."
+                    ? "Nadie busca un agente inmobiliario por ahora. Cuando alguien de tu zona pida uno, aparecerá aquí."
+                    : filtro === "descartados" ? "Aquí quedan los que no te interesan y los que ya lleva otro agente inmobiliario."
                     : "Aún no tienes inmuebles de propietarios. Mira los del Pool."}
                 </p>
               </div>
@@ -1115,7 +1115,7 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
           {d.comision_pct != null && (
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12.5px] font-bold"
               style={{ background: "rgba(15,138,79,0.1)", color: C.brand }}
-              title="Comisión que ofrece el propietario al realtor que cierre">
+              title="Comisión que ofrece el propietario al agente inmobiliario que cierre">
               Comisión {d.comision_pct}% {d.operacion === "venta" ? "del precio" : "del canon"}
             </div>
           )}

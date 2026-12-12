@@ -282,7 +282,7 @@ function LeadsServicio() {
   const q = useQuery<LeadServicio[]>({ queryKey: ["admin", "prog-leads"], queryFn: () => apiFetch<LeadServicio[]>(API_ENDPOINTS.adminLeadsServicio) });
   const accion = useAccion(["admin", "prog-leads"]);
   const TIPO: Record<string, string> = {
-    realtor_casa: t("Realtor de la casa", "House realtor"), property_manager: "Property manager",
+    realtor_casa: t("Agente inmobiliario de la casa", "House realtor"), property_manager: "Property manager",
     administracion: t("Administración", "Administration"),
   };
   const ESTADOS: [string, string][] = [["nuevo", t("Nuevo", "New")], ["contactado", t("Contactado", "Contacted")], ["cerrado", t("Cerrado", "Closed")], ["descartado", t("Descartado", "Discarded")]];

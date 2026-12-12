@@ -179,7 +179,7 @@ function EstadosAgentePage() {
 
           <section style={{ ...card, background: K.tealLight, border: "none", textAlign: "center" }}>
             <p style={{ fontWeight: 800, color: K.tealDeep, margin: "0 0 6px" }}>
-              {t("¿Necesitas un realtor de la casa, un property manager o alguien que administre tu inmueble?", "Need a house realtor, a property manager or someone to manage your property?")}
+              {t("¿Necesitas un agente inmobiliario de la casa, un property manager o alguien que administre tu inmueble?", "Need a house realtor, a property manager or someone to manage your property?")}
             </p>
             <Link to="/mas-informacion" style={{ fontSize: 14, fontWeight: 700, color: K.teal }}>{t("Pide más información →", "Get more information →")}</Link>
             <p style={{ fontSize: 13, color: K.muted, margin: "14px 0 0" }}>

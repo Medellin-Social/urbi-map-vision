@@ -124,7 +124,7 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
       cta: t('Buscar agentes', 'Browse agents'), href: '/agentes',
     },
     {
-      n: '03', h: t('¿Sos realtor?', 'Are you a realtor?'),
+      n: '03', h: t('¿Sos agente inmobiliario?', 'Are you a realtor?'),
       p: t('Registrate, mostrá tu perfil junto a tus inmuebles y recibí tus leads directo. Certificate para destacar tu trayectoria.', 'Register, show your profile next to your listings and get your leads directly. Get certified to highlight your track record.'),
       cta: t('Registrarme como agente', 'Become a registered agent'), href: '/agentes/registro',
       extra: { label: t('Ver la guía de estados de agentes →', 'See the agent status guide →'), href: '/agentes/estados' },
@@ -172,14 +172,14 @@ function RealtorsSection({ isMobile }: { isMobile: boolean }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 26 }}>
           <div>
             <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: isMobile ? '1.5rem' : '2rem', margin: 0, letterSpacing: '-.6px' }}>
-              {t('Para realtors', 'For realtors')}
+              {t('Para agentes inmobiliarios', 'For realtors')}
             </h2>
             <p style={{ opacity: .9, fontSize: '1rem', margin: '6px 0 0', maxWidth: 560 }}>
               {t('Hacete el agente preferido de tu zona: aparecés primero cuando buscan ahí.', 'Become your area’s preferred agent: you show up first when people search there.')}
             </p>
           </div>
           <a href="/agentes/registro" style={{ background: '#fff', color: K.ink, padding: '12px 24px', borderRadius: 999, fontWeight: 800, fontSize: '.88rem', textDecoration: 'none', whiteSpace: 'nowrap' }}>
-            {t('Registrate como realtor →', 'Become a realtor →')}
+            {t('Registrate como agente inmobiliario →', 'Become a realtor →')}
           </a>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 28 }}>

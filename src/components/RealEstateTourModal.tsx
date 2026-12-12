@@ -39,7 +39,7 @@ const STEPS: TourStep[] = [
     selector: '[data-tour="re-camino-02"]',
   },
   {
-    title: { es: "¿Sos realtor?", en: "Are you a realtor?" },
+    title: { es: "¿Sos agente inmobiliario?", en: "Are you a realtor?" },
     body: {
       es: "Tercer camino. Registrate gratis: tu perfil aparece junto a tus inmuebles y recibís tus leads directo, sin intermediarios. Certificate (examen + revisión de trayectoria) para destacar tu experiencia, y volvete agente preferente de un barrio o comuna para salir primero en tu zona. Botón «Registrarme como agente»; el enlace de abajo explica cada estado.",
       en: "Third path. Register for free: your profile shows next to your listings and you get your leads directly, no middleman. Get certified (exam + track-record review) to highlight your experience, and become a preferred agent for a neighborhood or commune to show up first in your area. Use «Become a registered agent»; the link below explains each status.",
@@ -47,7 +47,7 @@ const STEPS: TourStep[] = [
     selector: '[data-tour="re-camino-03"]',
   },
   {
-    title: { es: "Para realtors", en: "For realtors" },
+    title: { es: "Para agentes inmobiliarios", en: "For realtors" },
     body: {
       es: "Si sos agente: hay un nivel gratis (tu listing y tu perfil con tus leads) y niveles pagos — Preferente de barrio o de comuna — que te hacen aparecer primero en tu zona, con rotación justa de turnos entre los agentes preferidos.",
       en: "If you're an agent: there's a free tier (your listing and profile with your leads) and paid tiers — Neighborhood or Commune Preferred — that put you first in your area, with fair turn rotation among preferred agents.",

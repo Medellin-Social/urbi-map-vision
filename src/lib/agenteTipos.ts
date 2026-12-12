@@ -15,7 +15,7 @@ export const AGENTE_TIPO_LABEL: Record<AgenteTipo, { es: string; en: string }> =
   preferred: { es: "Agente preferente",  en: "Preferred agent" },
   certified: { es: "Agente certificado", en: "Certified agent" },
   member:    { es: "Agente registrado",  en: "Registered agent" },
-  casa:      { es: "Realtor de la casa", en: "House realtor" },
+  casa:      { es: "Agente inmobiliario de la casa", en: "House realtor" },
 };
 
 /** Descripción corta para el filtro del directorio. */
