@@ -31,24 +31,41 @@ export function PlanStyles() {
   return <style>{css}</style>;
 }
 
+/** Franja tricolor de la marca (amarillo · azul · rojo, 2:1:1), igual que la del menú. */
+export function TriBar({ height = 3 }: { height?: number }) {
+  return (
+    <div aria-hidden style={{ display: "flex", height }}>
+      <i style={{ flex: 2, background: K.amarillo }} />
+      <i style={{ flex: 1, background: K.azul }} />
+      <i style={{ flex: 1, background: K.rojo }} />
+    </div>
+  );
+}
+
 /* ── Masthead ───────────────────────────────────────────── */
-export function PlanHero({ eyebrow, title, lede, children }: {
-  eyebrow: string; title: string; lede: string; children?: ReactNode;
+// verde = agentes inmobiliarios · azul = negocios · negro = general (como el menú)
+const HERO_BG = { green: K.tealDeep, blue: K.azul, ink: K.ink } as const;
+
+export function PlanHero({ eyebrow, title, lede, children, tone = "green" }: {
+  eyebrow: string; title: string; lede: string; children?: ReactNode; tone?: keyof typeof HERO_BG;
 }) {
   return (
-    <header style={{ background: K.tealDeep, borderBottom: `3px solid ${K.amarillo}` }}>
-      <div style={{ maxWidth: PK_MAX, margin: "0 auto", padding: "56px 24px 48px" }}>
-        <p style={{ margin: "0 0 14px", fontSize: 12, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.amarillo }}>
-          {eyebrow}
-        </p>
-        <h1 style={{ margin: 0, fontFamily: K.serif, fontSize: "clamp(2rem, 4.6vw, 3.1rem)", fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.08, color: "#fff", maxWidth: 720 }}>
-          {title}
-        </h1>
-        <p style={{ margin: "16px 0 0", maxWidth: 560, fontSize: 16, lineHeight: 1.6, color: "rgba(255,255,255,0.78)" }}>
-          {lede}
-        </p>
-        {children}
+    <header>
+      <div style={{ background: HERO_BG[tone] }}>
+        <div style={{ maxWidth: PK_MAX, margin: "0 auto", padding: "56px 24px 48px" }}>
+          <p style={{ margin: "0 0 14px", fontSize: 12, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.amarillo }}>
+            {eyebrow}
+          </p>
+          <h1 style={{ margin: 0, fontFamily: K.serif, fontSize: "clamp(2rem, 4.6vw, 3.1rem)", fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.08, color: "#fff", maxWidth: 720 }}>
+            {title}
+          </h1>
+          <p style={{ margin: "16px 0 0", maxWidth: 560, fontSize: 16, lineHeight: 1.6, color: "rgba(255,255,255,0.8)" }}>
+            {lede}
+          </p>
+          {children}
+        </div>
       </div>
+      <TriBar height={4} />
     </header>
   );
 }
@@ -77,7 +94,9 @@ export function PricePanel({ special, regular, unit = "/mo", caption, rows, chil
   children: ReactNode; // the CTA
 }) {
   return (
-    <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderTop: `3px solid ${K.teal}`, borderRadius: R, padding: 24 }}>
+    <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: R, overflow: "hidden" }}>
+     <TriBar />
+     <div style={{ padding: 24 }}>
       {caption && (
         <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: K.muted }}>
           {caption}
@@ -105,6 +124,7 @@ export function PricePanel({ special, regular, unit = "/mo", caption, rows, chil
         </dl>
       )}
       <div style={{ marginTop: 20 }}>{children}</div>
+     </div>
     </div>
   );
 }
@@ -114,7 +134,7 @@ export function SectionTitle({ children, kicker }: { children: ReactNode; kicker
   return (
     <div style={{ margin: "0 0 18px" }}>
       {kicker && (
-        <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.teal }}>{kicker}</p>
+        <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.azul }}>{kicker}</p>
       )}
       <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.45rem", fontWeight: 600, letterSpacing: "-0.01em", color: K.ink }}>{children}</h2>
     </div>
@@ -146,12 +166,12 @@ export function FeatureList({ title, kicker, items, columns = 2, muted = false }
 
 export function Callout({ title, body, href, cta }: { title: string; body: string; href: string; cta: string }) {
   return (
-    <aside style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16, padding: "20px 24px", marginBottom: 48, background: K.surface, borderLeft: `3px solid ${K.teal}`, borderRadius: `0 ${R}px ${R}px 0` }}>
+    <aside style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16, padding: "20px 24px", marginBottom: 48, background: K.surface, borderLeft: `4px solid ${K.amarillo}`, borderRadius: `0 ${R}px ${R}px 0` }}>
       <div style={{ minWidth: 220, flex: 1 }}>
         <p style={{ margin: "0 0 2px", fontSize: 15, fontWeight: 600, color: K.ink }}>{title}</p>
         <p style={{ margin: 0, fontSize: 13.5, color: K.muted, lineHeight: 1.5 }}>{body}</p>
       </div>
-      <a href={href} className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 600, color: K.tealDeep, textDecoration: "none", whiteSpace: "nowrap" }}>
+      <a href={href} className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 600, color: K.azul, textDecoration: "none", whiteSpace: "nowrap" }}>
         {cta} <ArrowRight size={15} aria-hidden />
       </a>
     </aside>
@@ -159,20 +179,22 @@ export function Callout({ title, body, href, cta }: { title: string; body: strin
 }
 
 /* ── Buttons ────────────────────────────────────────────── */
-export function buttonStyle(kind: "primary" | "secondary"): CSSProperties {
+export function buttonStyle(kind: "primary" | "secondary", tone: "green" | "blue" = "green"): CSSProperties {
+  const main = tone === "blue" ? K.azul : K.teal;
+  const deep = tone === "blue" ? K.azul : K.tealDeep;
   const base: CSSProperties = {
     display: "flex", alignItems: "center", justifyContent: "center", gap: 8, width: "100%", boxSizing: "border-box",
     minHeight: 46, padding: "0 20px", borderRadius: R, fontSize: 14.5, fontWeight: 600, fontFamily: "inherit",
     textDecoration: "none", cursor: "pointer",
   };
   return kind === "primary"
-    ? { ...base, background: K.teal, color: "#fff", border: `1px solid ${K.teal}` }
-    : { ...base, background: "#fff", color: K.tealDeep, border: `1px solid ${K.tealDeep}` };
+    ? { ...base, background: main, color: "#fff", border: `1px solid ${main}` }
+    : { ...base, background: "#fff", color: deep, border: `1px solid ${deep}` };
 }
 
-export function LinkButton({ href, children, kind = "primary" }: { href: string; children: ReactNode; kind?: "primary" | "secondary" }) {
+export function LinkButton({ href, children, kind = "primary", tone = "green" }: { href: string; children: ReactNode; kind?: "primary" | "secondary"; tone?: "green" | "blue" }) {
   return (
-    <a href={href} className="pk-btn" style={buttonStyle(kind)}>
+    <a href={href} className="pk-btn" style={buttonStyle(kind, tone)}>
       {children}
       <ArrowRight size={16} aria-hidden />
     </a>
@@ -200,7 +222,7 @@ export function Faq({ items, title = "Frequently asked questions" }: { items: { 
                 style={{ width: "100%", textAlign: "left", background: "none", border: "none", padding: "18px 0", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, fontFamily: "inherit" }}
               >
                 <span style={{ fontWeight: 600, fontSize: 15, color: K.ink }}>{item.q}</span>
-                <Plus size={18} aria-hidden style={{ flexShrink: 0, color: K.muted, transition: "transform .15s", transform: isOpen ? "rotate(45deg)" : "none" }} />
+                <Plus size={18} aria-hidden style={{ flexShrink: 0, color: isOpen ? K.rojo : K.azul, transition: "transform .15s", transform: isOpen ? "rotate(45deg)" : "none" }} />
               </button>
               {isOpen && (
                 <p id={`${uid}-${i}`} style={{ margin: "0 0 18px", maxWidth: 620, fontSize: 14, color: K.muted, lineHeight: 1.7 }}>{item.a}</p>
@@ -211,7 +233,7 @@ export function Faq({ items, title = "Frequently asked questions" }: { items: { 
       </div>
       <p style={{ marginTop: 20, fontSize: 13.5, color: K.muted }}>
         More questions?{" "}
-        <a href="mailto:hola@medellin.social" style={{ color: K.tealDeep, fontWeight: 600 }}>hola@medellin.social</a>
+        <a href="mailto:hola@medellin.social" style={{ color: K.azul, fontWeight: 600 }}>hola@medellin.social</a>
       </p>
     </section>
   );

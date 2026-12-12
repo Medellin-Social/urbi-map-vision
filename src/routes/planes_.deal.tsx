@@ -49,6 +49,7 @@ function DealPage() {
       <div data-i18n-skip>
         <PlanStyles />
         <PlanHero
+          tone="blue"
           eyebrow="For businesses and stores"
           title="Deal"
           lede="Publish a special benefit for the community of buyers and investors searching for properties in your area."
@@ -60,7 +61,7 @@ function DealPage() {
               special="$29"
               rows={[{ label: "Setup fee", value: "None" }, { label: "Commitment", value: "None" }]}
             >
-              <PlanCta plan="deal" planLabel="Deal" label="Publish my Deal" params={email} />
+              <PlanCta plan="deal" planLabel="Deal" label="Publish my Deal" params={email} tone="blue" />
             </PricePanel>
           }
         >

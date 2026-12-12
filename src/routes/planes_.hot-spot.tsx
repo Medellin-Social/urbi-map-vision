@@ -84,6 +84,7 @@ function HotSpotPage() {
       <div data-i18n-skip>
         <PlanStyles />
         <PlanHero
+          tone="blue"
           eyebrow="For Local Businesses"
           title="Hot Spot"
           lede="Complete platform for agencies: affiliates, communities, memberships, forecasting and exclusive map placement."
@@ -96,7 +97,7 @@ function HotSpotPage() {
               regular="$299"
               rows={[{ label: "One-time setup", value: <><s style={{ color: K.tertiary, fontWeight: 400 }}>$99</s> $49</> }, { label: "Billing", value: "Monthly" }]}
             >
-              <PlanCta plan="hot_spot" planLabel="Hot Spot" label="Contact us about Hot Spot" params={email} />
+              <PlanCta plan="hot_spot" planLabel="Hot Spot" label="Contact us about Hot Spot" params={email} tone="blue" />
             </PricePanel>
           }
         >

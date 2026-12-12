@@ -5,7 +5,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { PLAN_PRICES as PP } from "@/config/ghl";
 import { K } from "@/design/tokens";
-import { Faq, LinkButton, PK_MAX, PlanHero, PlanStyles, CheckIcon } from "@/components/planes/PlanKit";
+import { Faq, LinkButton, PK_MAX, PlanHero, PlanStyles, CheckIcon, TriBar } from "@/components/planes/PlanKit";
 
 type Audience = "realtors" | "businesses";
 
@@ -64,6 +64,7 @@ function PlanesPage() {
       <div data-i18n-skip>
         <PlanStyles />
         <PlanHero
+          tone="ink"
           eyebrow="Medellín Social · Plans"
           title="Plans & pricing"
           lede="Products for real estate agents and local businesses in the Aburrá Valley. Pick the one that fits, upgrade any time."
@@ -84,7 +85,7 @@ function PlanesPage() {
                   onClick={() => navigate({ search: o.v ? { audience: o.v } : {}, replace: true })}
                   style={{
                     padding: "16px 0 13px", background: "none", border: "none", whiteSpace: "nowrap",
-                    borderBottom: `3px solid ${active ? K.teal : "transparent"}`,
+                    borderBottom: `3px solid ${active ? K.amarillo : "transparent"}`,
                     color: active ? K.ink : K.muted, fontWeight: active ? 700 : 500,
                     fontSize: 14, cursor: "pointer", fontFamily: "inherit",
                   }}
@@ -140,6 +141,7 @@ function PlanesPage() {
                   setup={<><s style={{ color: K.tertiary }}>$99</s> $49 one-time setup</>}
                   cta="View Hot Spot"
                   href="/planes/hot-spot"
+                  tone="blue"
                 />
                 <ProductCard
                   name="Deal"
@@ -151,6 +153,7 @@ function PlanesPage() {
                   setup="Per active deal · no setup fee"
                   cta="View Deal"
                   href="/planes/deal"
+                  tone="blue"
                 />
               </Group>
             )}
@@ -158,14 +161,14 @@ function PlanesPage() {
             {/* Affiliates */}
             <section style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 20, padding: "24px 0", borderTop: `1px solid ${K.line}`, borderBottom: `1px solid ${K.line}`, marginBottom: 64 }}>
               <div style={{ maxWidth: 560 }}>
-                <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.teal }}>Affiliates & Ambassadors</p>
+                <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.azul }}>Affiliates & Ambassadors</p>
                 <h2 style={{ margin: "0 0 6px", fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 600, color: K.ink }}>Refer and earn commission</h2>
                 <p style={{ margin: 0, fontSize: 14, color: K.muted, lineHeight: 1.6 }}>
                   Know businesses or agents that should be on Medellín Social? Refer them and earn automatic commission on every conversion.
                 </p>
               </div>
               <a href="mailto:hola@medellin.social?subject=I want to be an affiliate" className="pk-btn"
-                style={{ padding: "12px 22px", border: `1px solid ${K.tealDeep}`, borderRadius: 6, color: K.tealDeep, fontWeight: 600, fontSize: 14, textDecoration: "none", whiteSpace: "nowrap" }}>
+                style={{ padding: "12px 22px", border: `1px solid ${K.azul}`, borderRadius: 6, color: K.azul, fontWeight: 600, fontSize: 14, textDecoration: "none", whiteSpace: "nowrap" }}>
                 Contact us
               </a>
             </section>
@@ -192,7 +195,8 @@ function Group({ title, note, children }: { title: string; note: string; childre
   );
 }
 
-function ProductCard({ name, tagline, description, highlights, regularPrice, specialPrice, setup, cta, href, featured = false, badge }: {
+function ProductCard({ name, tagline, description, highlights, regularPrice, specialPrice, setup, cta, href, featured = false, badge, tone = "green" }: {
+  tone?: "green" | "blue";
   name: string;
   tagline: string;
   description: string;
@@ -205,15 +209,19 @@ function ProductCard({ name, tagline, description, highlights, regularPrice, spe
   featured?: boolean;
   badge?: string;
 }) {
+  const accent = tone === "blue" ? K.azul : K.teal;
   return (
     <article
       className="pk-card"
       style={{
-        background: "#fff", border: `1px solid ${featured ? K.tealDeep : K.line}`,
-        borderTop: `3px solid ${featured ? K.teal : K.line}`, borderRadius: 6,
-        padding: 28, display: "flex", flexDirection: "column",
+        position: "relative", overflow: "hidden",
+        background: "#fff", border: `1px solid ${featured ? K.ink : K.line}`, borderRadius: 6,
+        padding: "31px 28px 28px", display: "flex", flexDirection: "column",
       }}
     >
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+        {featured ? <TriBar /> : <div aria-hidden style={{ height: 3, background: accent }} />}
+      </div>
       <header style={{ marginBottom: 18 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <h3 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{name}</h3>
@@ -221,7 +229,7 @@ function ProductCard({ name, tagline, description, highlights, regularPrice, spe
             <span style={{ padding: "3px 8px", borderRadius: 3, background: K.amarillo, color: K.ink, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>{badge}</span>
           )}
         </div>
-        <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 500, color: K.tealDeep }}>{tagline}</p>
+        <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 500, color: tone === "blue" ? K.azul : K.tealDeep }}>{tagline}</p>
       </header>
 
       <div style={{ paddingBottom: 18, marginBottom: 18, borderBottom: `1px solid ${K.line}` }}>
@@ -247,7 +255,7 @@ function ProductCard({ name, tagline, description, highlights, regularPrice, spe
       </ul>
 
       <div style={{ marginTop: "auto" }}>
-        <LinkButton href={href} kind={featured ? "primary" : "secondary"}>{cta}</LinkButton>
+        <LinkButton href={href} kind={featured ? "primary" : "secondary"} tone={tone}>{cta}</LinkButton>
       </div>
     </article>
   );

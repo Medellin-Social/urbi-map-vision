@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowRight, Check, MapPin, Search, X } from "lucide-react";
 import { K } from "@/design/tokens";
 import { useT } from "@/lib/i18n";
+import { TriBar } from "@/components/planes/PlanKit";
 
 export type Nivel = "barrio" | "comuna";
 export type Zona = {
@@ -24,13 +25,13 @@ const css = `
 @media(max-width:479px){.zp-row{padding:13px 14px 13px 12px;gap:4px 10px}}
 .zp-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:14px 18px 14px 16px;border:none;border-bottom:1px solid ${K.line};border-left:3px solid transparent;background:#fff;text-align:left;font-family:inherit;cursor:pointer;transition:background .12s}
 .zp-row:hover:not(:disabled){background:${K.paper}}
-.zp-row[aria-pressed=true]{background:${K.tealLight};border-left-color:${K.teal}}
+.zp-row[aria-pressed=true]{background:${K.azulLight};border-left-color:${K.azul}}
 .zp-row:disabled{cursor:not-allowed}
 .zp-row:focus-visible,.zp-seg button:focus-visible,.zp-in:focus-visible,.zp-cta:focus-visible{outline:2px solid ${K.azul};outline-offset:-2px}
 .zp-seg{display:flex;border:1px solid ${K.line};border-radius:${R}px;overflow:hidden;background:#fff}
 .zp-seg button{flex:1;padding:9px 6px;white-space:nowrap;border:none;background:#fff;font:inherit;font-size:13.5px;font-weight:500;color:${K.muted};cursor:pointer;transition:background .12s,color .12s}
 .zp-seg button+button{border-left:1px solid ${K.line}}
-.zp-seg button[aria-pressed=true]{background:${K.tealDeep};color:#fff;font-weight:600}
+.zp-seg button[aria-pressed=true]{background:${K.azul};color:#fff;font-weight:600}
 .zp-cta{transition:filter .12s}.zp-cta:hover:not(:disabled){filter:brightness(.94)}
 `;
 
@@ -85,7 +86,7 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
     <section id="zona" style={{ scrollMarginTop: 16 }}>
       <style>{css}</style>
       <div style={{ marginBottom: 20 }}>
-        <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.teal }}>
+        <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.rojo }}>
           {t("Cupos limitados", "Limited spots")}
         </p>
         <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.6rem", fontWeight: 600, letterSpacing: "-0.01em", color: K.ink }}>
@@ -181,7 +182,9 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
         </div>
 
         {/* ── Resumen ── */}
-        <div ref={aside} className="zp-aside" style={{ background: "#fff", border: `1px solid ${K.line}`, borderTop: `3px solid ${zona ? K.teal : K.line}`, borderRadius: R, padding: 24 }}>
+        <div ref={aside} className="zp-aside" style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: R, overflow: "hidden" }}>
+         {zona ? <TriBar /> : <div aria-hidden style={{ height: 3, background: K.line }} />}
+         <div style={{ padding: 24 }}>
           {!zona ? (
             <div style={{ textAlign: "center", padding: "20px 4px" }}>
               <MapPin size={28} aria-hidden style={{ color: K.tertiary }} />
@@ -248,6 +251,7 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
               </p>
             </div>
           )}
+         </div>
         </div>
       </div>
     </section>

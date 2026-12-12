@@ -10,7 +10,7 @@ import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 import { ArrowRight } from "lucide-react";
-import { CheckIcon, PK_MAX, PlanHero, PlanStyles } from "@/components/planes/PlanKit";
+import { CheckIcon, PK_MAX, PlanHero, PlanStyles, TriBar } from "@/components/planes/PlanKit";
 import { ZonaPicker, type Nivel, type ZonasOut } from "@/components/planes/ZonaPicker";
 
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
@@ -194,7 +194,7 @@ function RealtorPreferidoPage() {
               <a href="#zona" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, background: K.teal, color: "#fff", fontWeight: 600, padding: "0 22px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>
                 {t("Ver cupos de mi zona", "See spots in my zone")} <ArrowRight size={16} aria-hidden />
               </a>
-              <a href={WA} target="_blank" rel="noopener noreferrer" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#fff", color: K.tealDeep, border: `1px solid ${K.tealDeep}`, fontWeight: 600, padding: "0 22px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>
+              <a href={WA} target="_blank" rel="noopener noreferrer" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#fff", color: K.azul, border: `1px solid ${K.azul}`, fontWeight: 600, padding: "0 22px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>
                 {t("Hablar por WhatsApp", "Chat on WhatsApp")}
               </a>
             </div>
@@ -204,7 +204,8 @@ function RealtorPreferidoPage() {
             <h2 style={h2}>{t("Estados de agente", "Agent statuses")}</h2>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
               {TIERS.map((x) => (
-                <div key={x.n} style={{ ...card, border: x.hi ? `1px solid ${K.tealDeep}` : card.border, borderTop: `3px solid ${x.hi ? K.teal : K.line}` }}>
+                <div key={x.n} style={{ ...card, position: "relative", overflow: "hidden", paddingTop: 27, border: x.hi ? `1px solid ${K.ink}` : card.border }}>
+                  <div style={{ position: "absolute", top: 0, left: 0, right: 0 }}>{x.hi ? <TriBar /> : <div aria-hidden style={{ height: 3, background: K.line }} />}</div>
                   <p style={{ fontFamily: K.serif, fontWeight: 600, fontSize: 19, margin: "0 0 2px", color: K.ink }}>{x.n}</p>
                   <p style={{ fontSize: 12.5, color: K.muted, margin: "0 0 14px", paddingBottom: 14, borderBottom: `1px solid ${K.line}` }}>{x.p}</p>
                   {x.f.map((f) => <p key={f} style={{ display: "flex", gap: 8, fontSize: 13.5, margin: "8px 0", color: K.ink, lineHeight: 1.4 }}><CheckIcon />{f}</p>)}

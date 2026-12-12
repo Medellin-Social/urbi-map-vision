@@ -4,8 +4,8 @@ import { K } from "@/design/tokens";
 import { buttonStyle } from "@/components/planes/PlanKit";
 
 /** Checkout button; renders a disabled "Coming soon" + contact link when no valid GHL URL. */
-export function PlanCta({ plan, label, planLabel, params }: {
-  plan: GhlPlan; label: string; planLabel: string; params?: Record<string, string | number>;
+export function PlanCta({ plan, label, planLabel, params, tone = "green" }: {
+  plan: GhlPlan; label: string; planLabel: string; params?: Record<string, string | number>; tone?: "green" | "blue";
 }) {
   if (!getGhlUrl(plan)) {
     return (
@@ -14,7 +14,7 @@ export function PlanCta({ plan, label, planLabel, params }: {
           style={{ ...buttonStyle("primary"), background: K.faint, color: K.muted, border: `1px solid ${K.line}`, cursor: "not-allowed" }}>
           Coming soon
         </button>
-        <a href={contactMailto(planLabel)} style={{ display: "block", textAlign: "center", color: K.tealDeep, fontSize: 14, fontWeight: 600, padding: "12px 0 0" }}>
+        <a href={contactMailto(planLabel)} style={{ display: "block", textAlign: "center", color: tone === "blue" ? K.azul : K.tealDeep, fontSize: 14, fontWeight: 600, padding: "12px 0 0" }}>
           Contact us
         </a>
       </div>
@@ -22,7 +22,7 @@ export function PlanCta({ plan, label, planLabel, params }: {
   }
   return (
     <button type="button" data-testid={`plan-cta-${plan}`} className="pk-btn" onClick={() => ghlRedirect(plan, params)}
-      style={buttonStyle("primary")}>
+      style={buttonStyle("primary", tone)}>
       {label} <ArrowRight size={16} aria-hidden />
     </button>
   );
