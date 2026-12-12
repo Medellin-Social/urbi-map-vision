@@ -1,3 +1,5 @@
+import { auth } from "@/lib/auth";
+
 const TOKEN_KEY = "medellin-social.token";
 const SESSION_MARKER_KEY = "medellin-social.session";
 
@@ -38,6 +40,23 @@ export function authHeaders(): Record<string, string> {
 }
 export const authCredentials: RequestCredentials | undefined = COOKIE_MODE ? "include" : undefined;
 
+// Sesión vencida (401 con token). Antes: solo borraba el token y hacía
+// `location.href = "/login"` en CADA request que fallara. Con el usuario aún en
+// localStorage, la página (incluso /login) disparaba varias llamadas autenticadas
+// a la vez (/auth/me, campanita, perfil realtor…) → varias recargas seguidas de
+// /login ("carga 3 veces", se borra lo que escribes). Ahora: limpia token Y
+// usuario, redirige UNA sola vez, y nunca si ya estás en /login.
+let _expiring = false;
+function expireSession(): void {
+  clearToken();
+  auth.clear();
+  if (_expiring) return;
+  const path = window.location.pathname;
+  if (path === "/login" || path.startsWith("/login/")) return;
+  _expiring = true;
+  window.location.href = `/login?redirect=${encodeURIComponent(path + window.location.search)}`;
+}
+
 type FetchOptions = RequestInit & { skipAuth?: boolean };
 
 export async function apiFetch<T>(url: string, options: FetchOptions = {}): Promise<T> {
@@ -63,12 +82,9 @@ export async function apiFetch<T>(url: string, options: FetchOptions = {}): Prom
   const res = await fetch(url, { ...init, headers, credentials: creds });
 
   if (res.status === 401) {
-    clearToken();
-    // Only bounce to /login when a session actually expired (a token was sent).
-    // The MLS is public — anonymous users on public pages must not be redirected.
-    if (typeof window !== "undefined" && token) {
-      window.location.href = "/login";
-    }
+    // Only act when a session actually expired (a token was sent). The MLS is
+    // public — anonymous users on public pages must not be redirected.
+    if (typeof window !== "undefined" && token) expireSession();
     throw new Error("Sesión expirada. Por favor inicia sesión nuevamente.");
   }
 
