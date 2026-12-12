@@ -43,12 +43,14 @@ models:
         description: "Percentil 75 del precio de arriendo mensual (COP)"
       - name: ratio_precio_arriendo
         description: >
-          precio_venta_promedio / (precio_arriendo_p50 * 12).
-          Años de arriendo para recuperar el capital. Menor = mejor inversión.
+          100 / yield_bruto. Años de arriendo para recuperar el capital. Menor = mejor inversión.
       - name: yield_bruto
         description: >
-          (precio_arriendo_p50 * 12) / precio_venta_promedio * 100.
+          12 × mediana $/m² arriendo de aptos / mediana $/m² venta de aptos × 100.
           Rentabilidad bruta anual por arriendo tradicional (%). Mayor = mejor.
+          Barrio con < 3 avisos de aptos (venta o arriendo) → valor de su comuna (ver yield_nivel).
+      - name: yield_nivel
+        description: "'barrio' | 'comuna' — de dónde sale yield_bruto"
       - name: airbnb_n_listings
         description: "Listings activos de Airbnb en el radio del barrio (AirROI)"
       - name: ocupacion_airbnb_pct

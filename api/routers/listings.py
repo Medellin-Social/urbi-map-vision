@@ -1208,9 +1208,13 @@ SELECT
              AND (m.arr_mediana - l.precio_cop)::float8 / m.arr_mediana > 0.10 THEN TRUE
         ELSE FALSE
     END AS buena_oferta,
+    -- Ganancia anual si lo arrienda = renta estimada DE ESTE inmueble × 12 / precio.
+    -- Renta: comparables (tipo/hab/baños/área ±20%) o $/m² de arriendo de la zona × área,
+    -- sin amoblados. Antes: canon mediano del barrio, sin ajustar por tamaño.
     CASE
-        WHEN l.tipo_operacion = 'venta' AND l.precio_cop > 0 AND m.arr_mediana > 0
-        THEN round(((m.arr_mediana * 12)::float8 / l.precio_cop * 100)::numeric, 2)::float8
+        WHEN l.tipo_operacion = 'venta' AND l.precio_cop > 0
+             AND COALESCE(ca.q[2], rz.m2) > 0 AND l.area_m2 > 0
+        THEN round((COALESCE(ca.q[2], rz.m2) * l.area_m2 * 12 / l.precio_cop * 100)::numeric, 2)::float8
         ELSE NULL
     END AS yield_estimado,
     COALESCE(lm.descripcion, lf.descripcion, lp.descripcion) AS descripcion,

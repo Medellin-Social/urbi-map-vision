@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from api import parametros
 from api.db import get_pool
 from api.dependencies import get_optional_user, get_current_user, require_agente
+from api.services.avaluo_catastral import predial_estimado_compra
 
 router = APIRouter()
 
@@ -89,6 +90,10 @@ _SQL = """
         bm.adr_noche_cop,
         bm.ocupacion_airbnb_pct,
         bm.precio_renta_media_p50,
+        bm.prima_renta_media_m2,
+        bm.venta_apto_m2,
+        bm.arriendo_apto_m2,
+        sl.estrato_barrio,
         bm.n_venta,
         bm.zona_turistica,
         bm.airbnb_n_listings,
@@ -361,27 +366,46 @@ def calcular(
         score_val = float(data.get("score_corto") or 0)
 
     elif tipo == "renta_larga":
-        arriendo = data.get("arriendo_p50")
-        if not arriendo:
-            raise ValueError("Sin datos de arriendo para este barrio")
-        ingreso_mensual = float(arriendo)
+        ingreso_mensual = _renta_larga_mes(data, alertas)
         score_val = float(data.get("score_largo") or 0)
 
     else:  # renta_media
-        renta_media = data.get("precio_renta_media_p50")
-        arriendo = data.get("arriendo_p50")
-        if renta_media:
-            ingreso_mensual = float(renta_media)
-        elif arriendo:
-            ingreso_mensual = float(arriendo) * 1.4
+        # Nómadas = arriendo tradicional de ESTE tamaño × prima por m² de la renta media
+        # (avisos para nómadas vs arriendo tradicional, nivel ciudad, calculada en dbt).
+        # Antes: canon mediano de renta media tal cual, sin importar los m² comprados.
+        base = _renta_larga_mes(data, alertas, para="renta media")
+        prima_m2 = data.get("prima_renta_media_m2")
+        if prima_m2:
+            prima = min(max(float(prima_m2), 1.0), 2.5)
             alertas.append(
-                "Precio renta media estimado — sin datos directos, se usó arriendo × 1.4"
+                f"Renta media = arriendo tradicional × {prima:.2f} (lo que cobran de más por m² los arriendos para nómadas en la ciudad)"
             )
         else:
-            raise ValueError("Sin datos de renta para este barrio")
+            prima = 1.4
+            alertas.append(
+                "Renta media estimada como arriendo tradicional × 1,4 — sin suficientes datos de nómadas con área"
+            )
+        ingreso_mensual = base * prima
         score_val = float(data.get("score_mediano") or 0)
 
     return ingreso_mensual, score_val
+
+
+def _renta_larga_mes(data: dict, alertas: list[str], para: str = "arriendo") -> float:
+    """Arriendo mensual del inmueble que compra el presupuesto: $/m² de arriendo de
+    aptos del barrio (o su comuna) × m² comprables. Así el yield no depende de si el
+    presupuesto es grande o chico (antes: canon mediano del barrio, fijo)."""
+    a_m2, area = data.get("arriendo_apto_m2"), data.get("_area_m2")
+    if a_m2 and area:
+        return float(a_m2) * float(area)
+    arriendo = data.get("arriendo_p50")
+    if not arriendo:
+        raise ValueError("Sin datos de arriendo para este barrio" if para == "arriendo"
+                         else "Sin datos de renta para este barrio")
+    alertas.append(
+        "Arriendo = canon típico del barrio (sin dato por m²): no se ajusta al tamaño que compra tu presupuesto"
+    )
+    return float(arriendo)
 
 
 # ── Endpoint ──────────────────────────────────────────────────────────────────
@@ -404,7 +428,9 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
     if req.tipo_inversion == "airbnb" and not apto_renta_corta:
         raise HTTPException(status_code=422, detail=_rc_bloqueo)
 
-    precio_m2 = float(data.get("precio_m2_venta_p50") or 0)
+    # $/m² de APARTAMENTOS (mismo tipo que el arriendo con que se calcula la renta);
+    # si el barrio no tiene, el $/m² general.
+    precio_m2 = float(data.get("venta_apto_m2") or data.get("precio_m2_venta_p50") or 0)
     if not precio_m2:
         raise HTTPException(
             status_code=400,
@@ -419,6 +445,10 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
             "Los precios son poco representativos; usa los resultados como referencia aproximada."
         ))
 
+    presupuesto = req.presupuesto_cop
+    area_m2 = round(presupuesto / precio_m2, 1)
+    data["_area_m2"] = area_m2  # la renta se escala con los m² que compra el presupuesto
+
     try:
         ingreso_mensual, score_val = calcular(
             req.presupuesto_cop, req.tipo_inversion, data, alertas
@@ -428,8 +458,6 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
 
     var_anual, fuente_tasa = _resolve_var_anual(data, alertas)
 
-    presupuesto = req.presupuesto_cop
-    area_m2 = round(presupuesto / precio_m2, 1)
     ingreso_mensual = round(ingreso_mensual)
 
     # Financial params from DB (not hardcoded)
@@ -472,7 +500,22 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
         mant = presupuesto * mant_pct / 100 / 12
         seguro_pct = req.seguro_pct if req.seguro_pct is not None else 0.3
         seguro = presupuesto * seguro_pct / 100 / 12
-        predial_anual = req.predial_anual if req.predial_anual is not None else presupuesto * 0.005
+        if req.predial_anual is not None:
+            predial_anual = req.predial_anual
+        else:
+            # Predial con la tabla oficial de Medellín sobre el avalúo catastral estimado
+            # del inmueble que se compra (antes: 0,5% fijo del precio, igual para todo
+            # estrato y valor; la tarifa real va de 5 a 15 por mil según ambos).
+            pe = await predial_estimado_compra(
+                pool, req.barrio_id, area_m2, presupuesto, data.get("estrato_barrio"))
+            predial_anual = float(pe["predial_anual"] or 0)
+            alertas.append(
+                f"Predial estimado: ${predial_anual / 1_000_000:.1f}M/año "
+                f"({pe['predial_milaje']} por mil sobre un avalúo catastral de ~${(pe['avaluo'] or 0) / 1_000_000:.0f}M, "
+                f"estrato {pe['estrato_usado']}"
+                + (", con la relación mercado/catastro de Medellín" if pe["metodo"] == "ciudad" else "")
+                + "). Si tienes la factura, escribe el valor real."
+            )
         predial = predial_anual / 12
 
         ingreso_neto_mes = ingreso_post_vac - fee - retencion - admin - mant - seguro - predial

@@ -201,9 +201,11 @@ async def batch_listings(
                      AND (m.arr_mediana - l.precio_cop)::float8 / m.arr_mediana > 0.10 THEN TRUE
                 ELSE FALSE
             END AS buena_oferta,
+            -- Ganancia anual si lo arrienda: renta estimada de ESTE inmueble (misma
+            -- regla que el detalle: comparables exactos, si no $/m² de la zona × área).
             CASE
-                WHEN l.tipo_operacion = 'venta' AND l.precio_cop > 0 AND m.arr_mediana > 0
-                THEN round(((m.arr_mediana * 12)::float8 / l.precio_cop * 100)::numeric, 2)::float8
+                WHEN l.tipo_operacion = 'venta' AND l.precio_cop > 0 AND rz.m2 > 0 AND l.area_m2 > 0
+                THEN round((rz.m2 * l.area_m2 * 12 / l.precio_cop * 100)::numeric, 2)::float8
                 ELSE NULL
             END AS yield_estimado,
             m.m2_mediana::int AS precio_m2_mediana_barrio,
@@ -359,6 +361,38 @@ async def batch_listings(
               AND ((s.tipo_operacion = 'venta' AND s.precio_cop::float8 / s.area_m2 BETWEEN 500000 AND 50000000)
                 OR (s.tipo_operacion = 'arriendo' AND s.precio_cop BETWEEN 300000 AND 50000000))
         ) cp ON TRUE
+        -- Renta $/m² de este inmueble (solo ventas), sin amoblados: comparables exactos
+        -- (hab/baños, área ±20%) con >=5; si no, zona (área ±35%); barrio y luego comuna.
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(
+                CASE WHEN COUNT(*) FILTER (WHERE x.exacto AND x.mb) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) FILTER (WHERE x.exacto AND x.mb) END,
+                CASE WHEN COUNT(*) FILTER (WHERE x.exacto) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) FILTER (WHERE x.exacto) END,
+                CASE WHEN COUNT(*) FILTER (WHERE x.mb) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) FILTER (WHERE x.mb) END,
+                CASE WHEN COUNT(*) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) END
+            ) AS m2
+            FROM (
+                SELECT s.precio_cop::float8 / s.area_m2 AS m2,
+                       (s.barrio_id = l.barrio_id) AS mb,
+                       (s.area_m2 BETWEEN l.area_m2 * 0.8 AND l.area_m2 * 1.2
+                        AND (l.habitaciones IS NULL OR NULLIF(s.habitaciones, -1) = l.habitaciones)
+                        AND (l.banos IS NULL OR s.banos = l.banos)) AS exacto
+                FROM staging.stg_listings_unificado s
+                WHERE l.tipo_operacion = 'venta' AND l.area_m2 > 0
+                  AND s.barrio_id IN (
+                      SELECT l.barrio_id
+                      UNION
+                      SELECT b2.barrio_id FROM analytics.barrios_cd b2 WHERE b2.cd_comuna = bcd.cd_comuna)
+                  AND s.tipo_operacion = 'arriendo'
+                  AND s.tipo_inmueble IS NOT DISTINCT FROM l.tipo_inmueble
+                  AND s.area_m2 BETWEEN l.area_m2 * 0.65 AND l.area_m2 * 1.35
+                  AND s.precio_cop BETWEEN 300000 AND 50000000
+                  AND NOT COALESCE(s.amoblado, FALSE)
+            ) x
+        ) rz ON TRUE
         """,
         int_ids,
         uuid_ids,

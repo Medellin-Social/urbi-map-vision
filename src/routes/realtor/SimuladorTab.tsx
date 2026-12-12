@@ -30,10 +30,11 @@ const VAC: Record<Modalidad, number> = { airbnb: 25, renta_media: 15, renta_larg
 const MANT: Record<Modalidad, number> = { airbnb: 1.5, renta_media: 1, renta_larga: 1 };
 
 type Costos = {
-  admin: number; vacancia: number | null; mant: number | null; seguro: number; predialPct: number;
+  // predialAnual: null = lo estima el backend con el catastro y la tarifa oficial de Medellín.
+  admin: number; vacancia: number | null; mant: number | null; seguro: number; predialAnual: number | null;
   fee: number; retencion: boolean;
 };
-const COSTOS0: Costos = { admin: 0, vacancia: null, mant: null, seguro: 0.3, predialPct: 0.5, fee: 15, retencion: false };
+const COSTOS0: Costos = { admin: 0, vacancia: null, mant: null, seguro: 0.3, predialAnual: null, fee: 15, retencion: false };
 const SUP0: Omit<Supuestos, "valorizacionPct" | "horizonte"> & { valorizacionPct: number | null } = {
   conCredito: false, cuotaInicialPct: 30, tasaEA: 13, plazoAnos: 15,
   gastosCompraPct: 2.5, comisionVentaPct: 3, alzaArriendoPct: 4, valorizacionPct: null,
@@ -142,7 +143,7 @@ export function SimuladorTab() {
     barrio_id: barrioId, presupuesto_cop: presDeb * 1e6, tipo_inversion: m, horizonte_anos: 5,
     administracion_mes: costosDeb.admin, vacancia_pct: costosDeb.vacancia ?? VAC[m],
     mantenimiento_pct: costosDeb.mant ?? MANT[m], seguro_pct: costosDeb.seguro,
-    predial_anual: presDeb * 1e6 * costosDeb.predialPct / 100,
+    predial_anual: costosDeb.predialAnual,
     fee_plataforma_pct: costosDeb.fee, retencion_fuente: costosDeb.retencion, con_credito: false,
   });
 
@@ -314,7 +315,7 @@ export function SimuladorTab() {
                 <Num label="Vacancia" value={costos.vacancia} placeholder={String(VAC[modalidad])} onChange={(v) => setC({ vacancia: v })} suffix="%" step={1} hint="Tiempo vacío al año." />
                 <Num label="Mantenimiento" value={costos.mant} placeholder={String(MANT[modalidad])} onChange={(v) => setC({ mant: v })} suffix="%/año" hint="Del valor del inmueble." />
                 <Num label="Seguro" value={costos.seguro} onChange={(v) => setC({ seguro: v ?? 0 })} suffix="%/año" />
-                <Num label="Predial" value={costos.predialPct} onChange={(v) => setC({ predialPct: v ?? 0 })} suffix="%/año" />
+                <Num label="Predial" value={costos.predialAnual} placeholder="Automático" onChange={(v) => setC({ predialAnual: v })} suffix="$/año" step={10000} hint="Vacío = lo calculamos con el catastro. Si tienes la factura, pon el valor." />
                 {modalidad === "airbnb" && <Num label="Comisión plataforma" value={costos.fee} onChange={(v) => setC({ fee: v ?? 0 })} suffix="%" step={1} />}
                 <Num label="Gastos de compra" value={sup.gastosCompraPct} onChange={(v) => setS({ gastosCompraPct: v ?? 0 })} suffix="%" hint="Escritura, registro, beneficencia." />
                 <Num label="Comisión al vender" value={sup.comisionVentaPct} onChange={(v) => setS({ comisionVentaPct: v ?? 0 })} suffix="%" />
@@ -536,8 +537,10 @@ export function SimuladorTab() {
               <details className="mt-3 text-[11.5px] leading-relaxed" style={{ color: C.sub }}>
                 <summary className="cursor-pointer font-semibold" style={{ color: C.ink }}>Supuestos del cálculo</summary>
                 <ul className="mt-1.5 list-disc pl-4">
-                  <li>Ingreso: mediana del barrio para {MODS.find((x) => x.v === modalidad)?.label.toLowerCase()} (datos de portales y Airbnb).</li>
-                  <li>Vacancia {costos.vacancia ?? VAC[modalidad]}%, mantenimiento {costos.mant ?? MANT[modalidad]}%/año, seguro {costos.seguro}%, predial {costos.predialPct}%/año{costos.admin ? `, administración ${fmtCOPd(costos.admin)}/mes` : ", sin administración"}.</li>
+                  <li>Ingreso: {modalidad === "airbnb"
+                    ? "mediana de Airbnb del barrio (datos reales de la plataforma)"
+                    : <>arriendo por m² de apartamentos del barrio × los m² que compra tu presupuesto{modalidad === "renta_media" ? ", con la prima de renta para nómadas del barrio" : ""}</>}.</li>
+                  <li>Vacancia {costos.vacancia ?? VAC[modalidad]}%, mantenimiento {costos.mant ?? MANT[modalidad]}%/año, seguro {costos.seguro}%, predial {costos.predialAnual != null ? `${fmtCOPd(costos.predialAnual)}/año` : "según el catastro y la tarifa oficial de Medellín"}{costos.admin ? `, administración ${fmtCOPd(costos.admin)}/mes` : ", sin administración"}.</li>
                   <li>Valorización {pct(s.valorizacionPct)}/año ({sup.valorizacionPct != null ? "tu supuesto" : r.valorizacion.fuente_tasa}); el arriendo sube {s.alzaArriendoPct}%/año.</li>
                   <li>Gastos de compra {s.gastosCompraPct}% y comisión al vender {s.comisionVentaPct}%.</li>
                   {s.conCredito && <li>Crédito: {100 - s.cuotaInicialPct}% del precio a {s.tasaEA}% E.A. y {s.plazoAnos} años, cuota fija de {fmtCOPd(m.cuotaMes)}/mes.</li>}
@@ -554,7 +557,12 @@ export function SimuladorTab() {
             modalidadLabel={MODS.find((x) => x.v === modalidad)?.corto ?? ""}
             costos={{
               admin: costos.admin, vac: costos.vacancia ?? VAC[modalidad], mant: costos.mant ?? MANT[modalidad],
-              seguro: costos.seguro, predialPct: costos.predialPct, fee: costos.fee, retencion: costos.retencion, airbnb: modalidad === "airbnb",
+              // Tasa efectiva del predial de la simulación (backend: catastro + tarifa
+              // oficial, o el valor que puso el realtor) para aplicarla a cada inmueble.
+              seguro: costos.seguro,
+              predialPct: r.flujo_caja_desglose?.predial
+                ? (-r.flujo_caja_desglose.predial * 12) / r.presupuesto_cop * 100 : 0,
+              fee: costos.fee, retencion: costos.retencion, airbnb: modalidad === "airbnb",
             }} />
         </>
       )}
