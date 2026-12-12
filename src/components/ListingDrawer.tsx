@@ -620,16 +620,18 @@ const FACT_SECTIONS: { key: FactCat; es: string; en: string; Icon: typeof Train 
 ];
 const factColor = (r: number) => (r >= 0.66 ? "#0F8A4F" : r >= 0.33 ? "#A07800" : "#CE1126");
 
-/** Fila compacta: emoji + label · valor coloreado por "bondad" (0-1). */
-function FactRow({ icon, label, value, unit, ratio }: EntornoFact) {
+/** Dato dentro de una columna: valor coloreado por "bondad" (0-1) arriba, emoji + label debajo. */
+function FactItem({ icon, label, value, unit, ratio }: EntornoFact) {
   return (
-    <div className="flex items-center gap-1.5 py-[3px]">
-      <span className="w-4 text-center text-[12px] leading-none" data-i18n-skip="true">{icon}</span>
-      {/* label YA traducido vía fl() antes de entrar; no re-traducir */}
-      <span className="min-w-0 flex-1 truncate text-[12px] leading-tight" style={{ color: "#5B5F5C" }}>{label}</span>
-      <span className="shrink-0 text-[12px] font-semibold tabular-nums" style={{ color: factColor(ratio) }}>
+    <div className="min-w-0">
+      <div className="truncate text-[13px] font-semibold leading-tight tabular-nums" style={{ color: factColor(ratio) }}>
         {value}{unit && <span className="ml-0.5 text-[10px] font-normal" style={{ color: "#8A8578" }}>{unit}</span>}
-      </span>
+      </div>
+      {/* label YA traducido vía fl() antes de entrar; no re-traducir */}
+      <div className="mt-0.5 flex items-center gap-1 text-[11px] leading-tight" style={{ color: "#5B5F5C" }}>
+        <span className="shrink-0 text-[11px] leading-none" data-i18n-skip="true">{icon}</span>
+        <span className="truncate">{label}</span>
+      </div>
     </div>
   );
 }
@@ -894,24 +896,23 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
         </div>
       )}
       {isSuscriptor && (facts.length > 0 || obraVisible) && (
-        <div className="divide-y divide-[#E5E0D5] rounded-xl px-3 py-1" style={{ background: "#F3F0E8", border: "0.5px solid #E5E0D5" }}>
-          {FACT_SECTIONS.map(({ key, es, en, Icon }) => {
-            const group = facts.filter((f) => f.cat === key);
-            if (group.length === 0) return null;
-            return (
-              <div key={key} className="py-2" style={{ borderColor: "#E5E0D5" }}>
-                <div className="mb-0.5 flex items-center gap-1.5 text-[11px] font-semibold" style={{ color: "#111418" }}>
-                  <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: "#8A8578" }} />
-                  {lang === "en" ? en : es}
+        <div className="rounded-xl px-3 py-2.5" style={{ background: "#F3F0E8", border: "0.5px solid #E5E0D5" }}>
+          {/* Columnas: una por categoría, lado a lado, separadas por una línea vertical. */}
+          {facts.length > 0 && <div className="grid" style={{ gridTemplateColumns: `repeat(${FACT_SECTIONS.filter(({ key }) => facts.some((f) => f.cat === key)).length}, minmax(0, 1fr))` }}>
+            {FACT_SECTIONS.filter(({ key }) => facts.some((f) => f.cat === key)).map(({ key, es, en, Icon }, i) => (
+              <div key={key} className={`min-w-0 ${i > 0 ? "border-l pl-2.5" : ""} pr-2.5 last:pr-0`} style={{ borderColor: "#E5E0D5" }}>
+                <div className="mb-2 flex flex-col gap-0.5 text-[11px] font-semibold leading-tight" style={{ color: "#111418" }}>
+                  <Icon className="h-4 w-4 shrink-0" style={{ color: "#8A8578" }} />
+                  <span>{lang === "en" ? en : es}</span>
                 </div>
-                <div className="grid gap-x-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))" }}>
-                  {group.map((f) => <FactRow key={f.label} {...f} />)}
+                <div className="space-y-2">
+                  {facts.filter((f) => f.cat === key).map((f) => <FactItem key={f.label} {...f} />)}
                 </div>
               </div>
-            );
-          })}
+            ))}
+          </div>}
           {obraVisible && (
-            <div className="py-2 text-[11px] leading-snug" style={{ color: "#6E726E", borderColor: "#E5E0D5" }} data-i18n-skip="true">
+            <div className="mt-2.5 border-t pt-2 first:mt-0 first:border-t-0 first:pt-0 text-[11px] leading-snug" style={{ color: "#6E726E", borderColor: "#E5E0D5" }} data-i18n-skip="true">
               🏗️ A {obraDist} del proyecto <strong style={{ color: "#111418" }}>{obra}</strong>
               {c?.obra_tipo ? ` · ${c.obra_tipo}` : ""}
               {c?.obra_fecha && !/sin fecha/i.test(c.obra_fecha) ? ` · ${c.obra_fecha}` : ""}
