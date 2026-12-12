@@ -256,6 +256,9 @@ class BarrioResponse(BaseModel):
     barrio_id: int
     nombre: Optional[str] = None
     comuna: Optional[str] = None
+    # Comuna/corregimiento de Medellín (analytics.barrios_cd). El front usa primero
+    # barrios_comunas.json; este valor cubre lo que ese JSON no conoce (veredas 50-90).
+    cd_comuna: Optional[int] = None
     municipio: Optional[str] = None
     estrato: Optional[int] = None
     poblacion_comuna: Optional[int] = None
@@ -320,6 +323,7 @@ _BARRIO_MAP_SQL = """
         b.uso_suelo_dominante,
         b.uso_suelo_score,
         (b.fuente = 'veredas_dane')         AS es_vereda,
+        bcd.cd_comuna,
         op.oportunidad_detectada,
         op.tipo_oportunidad,
         op.descripcion_oportunidad,
@@ -367,6 +371,7 @@ _BARRIO_MAP_SQL = """
     LEFT JOIN analytics.score_largo_plazo         sl  ON b.id = sl.barrio_id
     LEFT JOIN raw.poblacion_comuna     pcom ON pcom.comuna    = b.comuna
     LEFT JOIN raw.poblacion_municipio  pmun ON pmun.municipio = b.municipio
+    LEFT JOIN analytics.barrios_cd     bcd  ON bcd.barrio_id  = b.id
     LEFT JOIN analytics.zona_tiempos_recorrido ztr
            ON ztr.zona_tipo   = CASE WHEN upper(b.municipio) = 'MEDELLIN' THEN 'comuna' ELSE 'municipio' END
           AND ztr.zona_codigo = CASE WHEN upper(b.municipio) = 'MEDELLIN' THEN upper(b.comuna) ELSE upper(b.municipio) END
@@ -466,6 +471,7 @@ _BARRIO_SQL = """
         b.uso_suelo_dominante,
         b.uso_suelo_score,
         (b.fuente = 'veredas_dane')         AS es_vereda,
+        bcd_cat.cd_comuna,
         -- renta corta (POT): True=alta/media mixtura, False=residencial MDE, NULL=sin dato (fuera MDE)
         CASE
           WHEN b.municipio NOT ILIKE 'medellin' THEN NULL
@@ -705,6 +711,7 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
         barrio_id=row["barrio_id"],
         nombre=row.get("nombre"),
         comuna=row.get("comuna"),
+        cd_comuna=_i(row, "cd_comuna"),
         municipio=row.get("municipio"),
         estrato=row.get("estrato"),
         poblacion_comuna=_i(row, "poblacion_comuna"),
