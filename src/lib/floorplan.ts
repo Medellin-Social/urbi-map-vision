@@ -10,6 +10,39 @@ export type RoomType =
   | "study" | "stairs" | "garden" | "void";
 
 export type Side = "l" | "r" | "t" | "b";
+export type Corner = "tl" | "tr" | "bl" | "br";
+
+// ---------------------------------------------------------------------------
+// Datos para el 3D (etapa 2): ventanas guardadas, esquinas en diagonal, altura y norte.
+// Todo opcional: un plano sin estos campos se sigue viendo igual que antes.
+// ---------------------------------------------------------------------------
+
+/** v = ventana normal · p = ventanal de piso a techo · a = ventana alta (baños, cocinas). */
+export type WinKind = "v" | "p" | "a";
+
+/** Ventana sobre un muro de fachada del cuarto. */
+export interface Win {
+  s: Side;          // muro
+  p: number;        // centro a lo largo del muro (0..1, de izquierda a derecha / de arriba a abajo)
+  w: number;        // ancho (m)
+  k?: WinKind;      // sin k = ventana normal
+}
+
+export const WIN_KIND: Record<WinKind, { label: string; ancho: number; antepecho: number; alto: number | null }> = {
+  v: { label: "Ventana", ancho: 1.2, antepecho: 0.9, alto: 1.2 },
+  p: { label: "Ventanal", ancho: 2.0, antepecho: 0, alto: null },     // null = hasta el dintel (altura − 0,3)
+  a: { label: "Alta", ancho: 0.6, antepecho: 1.6, alto: 0.5 },
+};
+
+/** Altura libre piso-techo cuando el realtor no la dio (típica de apartamento en Medellín). */
+export const ALT_DEFAULT = 2.4;
+
+/** Antepecho y alto de una ventana en metros (para levantarla en 3D). */
+export function winHeights(k: WinKind | undefined, alt = ALT_DEFAULT): { antepecho: number; alto: number } {
+  const s = WIN_KIND[k ?? "v"];
+  const alto = s.alto ?? Math.max(1.8, alt - 0.3);
+  return { antepecho: s.antepecho, alto: Math.min(alto, Math.max(0.3, alt - s.antepecho - 0.2)) };
+}
 
 export interface Room {
   t: RoomType;
@@ -23,6 +56,12 @@ export interface Room {
   vano?: boolean;   // abertura sin hoja (vano)
   o?: 1 | 2 | 3;    // giro del mobiliario en cuartos de vuelta (90°, 180°, 270°)
   g?: string;       // grupo: varias piezas rectangulares forman UN espacio (L, T, U…)
+  // Ventanas: sin `win` = automáticas (se derivan de la fachada); con `win` (aunque sea [])
+  // = exactamente las que puso el realtor.
+  win?: Win[];
+  // Esquinas cortadas en diagonal (tamaño del corte en m, sobre cada muro). Solo valen en
+  // esquinas que dan a la fachada: ver chamfersOf.
+  ch?: Partial<Record<Corner, number>>;
 }
 
 /** Índices de las piezas que forman el mismo espacio que la pieza i (incluida). */
@@ -34,18 +73,67 @@ export function groupMembers(rooms: Room[], i: number): number[] {
 
 /** Pieza principal de cada espacio (la más grande) y área total del espacio. */
 export function groupInfo(rooms: Room[]): { primary: boolean; area: number; rank: number; size: number }[] {
+  const areas = rooms.map((_, j) => pieceArea(rooms, j));
   return rooms.map((r, i) => {
     const m = groupMembers(rooms, i);
-    const sorted = [...m].sort((a, b) => rooms[b].w * rooms[b].h - rooms[a].w * rooms[a].h || a - b);
-    return { primary: sorted[0] === i, area: m.reduce((s, j) => s + rooms[j].w * rooms[j].h, 0), rank: sorted.indexOf(i), size: m.length };
+    const sorted = [...m].sort((a, b) => areas[b] - areas[a] || a - b);
+    return { primary: sorted[0] === i, area: m.reduce((s, j) => s + areas[j], 0), rank: sorted.indexOf(i), size: m.length };
   });
 }
 
-/** Campos de puerta/mobiliario que no se heredan al dividir. */
+/** Campos de puerta/mobiliario/ventanas/diagonales que no se heredan al dividir. */
 export const stripExtras = (r: Room): Room => {
-  const { d: _d, dp: _dp, dh: _dh, dout: _do, vano: _v, o: _o, ...base } = r;
+  const { d: _d, dp: _dp, dh: _dh, dout: _do, vano: _v, o: _o, win: _w, ch: _c, ...base } = r;
   return base;
 };
+
+// ---------- esquinas en diagonal ----------
+export const CORNERS: Corner[] = ["tl", "tr", "bl", "br"];
+const CH_MIN = 0.3;          // corte mínimo (m)
+const CH_CLEAR = 0.3;        // franja exterior que debe estar libre junto a la esquina (m)
+
+/** Corte más grande que admite la esquina (deja al menos 40 cm de muro recto). */
+export const maxChamfer = (r: Room) => Math.max(0, Math.min(r.w, r.h) - 0.4);
+
+/** ¿La esquina c del cuarto i da a la fachada? (ningún otro espacio pegado a ella en `size` m). */
+export function cornerFree(rooms: Room[], i: number, c: Corner, size = CH_MIN): boolean {
+  const r = rooms[i];
+  const left = c === "tl" || c === "bl", top = c === "tl" || c === "tr";
+  const x0 = left ? r.x - CH_CLEAR : r.x + r.w - size, x1 = left ? r.x + size : r.x + r.w + CH_CLEAR;
+  const y0 = top ? r.y - CH_CLEAR : r.y + r.h - size, y1 = top ? r.y + size : r.y + r.h + CH_CLEAR;
+  return !rooms.some((b, j) => {
+    if (j === i) return false;
+    const w = Math.min(x1, b.x + b.w) - Math.max(x0, b.x), h = Math.min(y1, b.y + b.h) - Math.max(y0, b.y);
+    return w > 0.01 && h > 0.01;
+  });
+}
+
+/** Diagonales que de verdad aplican al cuarto i: esquina libre y tamaño dentro de límites
+ *  (dos cortes en el mismo muro nunca se cruzan). Lo inválido se ignora, no se borra. */
+export function chamfersOf(rooms: Room[], i: number): { c: Corner; s: number }[] {
+  const r = rooms[i];
+  if (!r?.ch || r.t === "garden") return [];
+  const max = maxChamfer(r);
+  const out = CORNERS.flatMap((c) => {
+    const v = r.ch![c];
+    if (typeof v !== "number" || v < CH_MIN) return [];
+    const s = Math.min(v, max);
+    return s >= CH_MIN && cornerFree(rooms, i, c, s) ? [{ c, s }] : [];
+  });
+  // dos cortes sobre el mismo muro: se reparten el largo
+  const along = (a: Corner, b: Corner, len: number) => {
+    const A = out.find((q) => q.c === a), B = out.find((q) => q.c === b);
+    if (A && B && A.s + B.s > len - 0.2) { const f = (len - 0.2) / (A.s + B.s); A.s *= f; B.s *= f; }
+  };
+  along("tl", "tr", r.w); along("bl", "br", r.w); along("tl", "bl", r.h); along("tr", "br", r.h);
+  return out.filter((q) => q.s >= CH_MIN * 0.5);
+}
+
+/** m² reales de la pieza i (descuenta las esquinas cortadas en diagonal). */
+export function pieceArea(rooms: Room[], i: number): number {
+  const r = rooms[i];
+  return r.w * r.h - chamfersOf(rooms, i).reduce((s, q) => s + (q.s * q.s) / 2, 0);
+}
 
 export interface Level { n: string; rooms: Room[] }
 
@@ -54,6 +142,10 @@ export interface FloorPlan {
   W: number; H: number;   // huella en metros (igual en todos los niveles)
   ext: number;            // fondo de la franja exterior bajo la huella (patio/balcón), 0 = no hay
   levels: Level[];
+  /** Altura libre piso-techo en m (para el 3D). Sin dato = ALT_DEFAULT, pero sin confirmar. */
+  alt?: number;
+  /** Hacia dónde queda el norte, en grados horarios desde "arriba" del plano (0 = arriba). */
+  norte?: number;
   /** Generado automáticamente desde la ficha y aún no revisado por el realtor → se
    *  muestra como "Distribución estimada". Se quita en cuanto el realtor lo edita o confirma. */
   auto?: true;
@@ -91,8 +183,18 @@ export const snap = (v: number, g = GRID) => Math.round(v / g) * g;
 export const isInterior = (r: Room) => r.t !== "garden" && r.t !== "void";
 export const roomArea = (r: Room) => r.w * r.h;
 /** m² construidos: cuartos interiores de todos los niveles (sin patio/balcón ni doble altura). */
-export const totalArea = (p: FloorPlan) =>
-  p.levels.reduce((s, l) => s + l.rooms.filter(isInterior).reduce((a, r) => a + r.w * r.h, 0), 0);
+export const levelArea = (rooms: Room[]) =>
+  rooms.reduce((a, r, i) => a + (isInterior(r) ? pieceArea(rooms, i) : 0), 0);
+export const totalArea = (p: FloorPlan) => p.levels.reduce((s, l) => s + levelArea(l.rooms), 0);
+
+/** Lo que le falta al plano para poder levantarlo en 3D (vacío = listo). */
+export function faltante3D(p: FloorPlan): string[] {
+  const out: string[] = [];
+  if (p.auto) out.push("Revisar el plano (aún es el estimado)");
+  if (p.alt == null) out.push("Altura piso a techo");
+  if (p.norte == null) out.push("Dónde queda el norte");
+  return out;
+}
 
 // Mantiene un cuarto dentro de la huella (o de la franja exterior si es patio) y con lado mínimo.
 export function clampRoom(r: Room, W: number, H: number, ext = 0): Room {
@@ -335,6 +437,20 @@ function seedComercial(A: number, tipo: string): FloorPlan {
 // ---------------------------------------------------------------------------
 // Lectura / validación de lo guardado (unknown → FloorPlan | null). Acepta v1.
 // ---------------------------------------------------------------------------
+function readWins(arr: unknown[]): Win[] {
+  const out: Win[] = [];
+  for (const v of arr.slice(0, 12)) {
+    if (!v || typeof v !== "object") continue;
+    const q = v as Record<string, unknown>;
+    if ((q.s !== "l" && q.s !== "r" && q.s !== "t" && q.s !== "b") || typeof q.p !== "number" || typeof q.w !== "number") continue;
+    if (!(q.w > 0 && q.w < 20)) continue;
+    const win: Win = { s: q.s, p: Math.max(0, Math.min(1, q.p)), w: q.w };
+    if (q.k === "p" || q.k === "a") win.k = q.k;
+    out.push(win);
+  }
+  return out;
+}
+
 function readRooms(arr: unknown): Room[] {
   if (!Array.isArray(arr)) return [];
   const rooms: Room[] = [];
@@ -351,6 +467,12 @@ function readRooms(arr: unknown): Room[] {
       if (q.vano === true) room.vano = true;
       if (q.o === 1 || q.o === 2 || q.o === 3) room.o = q.o;
       if (typeof q.g === "string" && q.g) room.g = q.g.slice(0, 16);
+      if (Array.isArray(q.win)) room.win = readWins(q.win);
+      if (q.ch && typeof q.ch === "object") {
+        const ch: Partial<Record<Corner, number>> = {};
+        for (const c of CORNERS) { const v = (q.ch as Record<string, unknown>)[c]; if (typeof v === "number" && v > 0 && v < 30) ch[c] = v; }
+        if (Object.keys(ch).length) room.ch = ch;
+      }
       rooms.push(room);
     }
   }
@@ -376,7 +498,11 @@ export function readFloorPlan(c: unknown): FloorPlan | null {
     if (rooms.length) levels = [{ n: "Planta", rooms }];
   }
   if (!levels.length) return null;
-  return { v: 2, W: o.W, H: o.H, ext, levels, ...(o.auto === true ? { auto: true as const } : {}) };
+  const plan: FloorPlan = { v: 2, W: o.W, H: o.H, ext, levels };
+  if (typeof o.alt === "number" && o.alt >= 1.8 && o.alt <= 8) plan.alt = o.alt;
+  if (typeof o.norte === "number" && isFinite(o.norte)) plan.norte = ((Math.round(o.norte) % 360) + 360) % 360;
+  if (o.auto === true) plan.auto = true;
+  return plan;
 }
 
 /** Foto del plano que subió el realtor (caracteristicas.plano_url). */
