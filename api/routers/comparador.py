@@ -149,7 +149,8 @@ async def batch_listings(
                    END AS pm2,
                    fotos[1] AS foto_principal,
                    estrato_real,
-                   fecha_scraping
+                   fecha_scraping,
+                   geom, antiguedad, amenidades, amoblado
             FROM staging.stg_listings_unificado
             WHERE ('x'||substr(md5(url),1,8))::bit(32)::int = ANY($1::int[])
                OR url = ANY($2::text[])
@@ -209,7 +210,38 @@ async def batch_listings(
             m.m2_p25::int   AS precio_m2_p25,
             m.m2_p75::int   AS precio_m2_p75,
             m.arr_p25::int  AS arr_p25,
-            m.arr_p75::int  AS arr_p75
+            m.arr_p75::int  AS arr_p75,
+            -- Ficha del inmueble (lo que el cliente pregunta). Propios: columnas de
+            -- public.listing; scrapeados: lo que trae el portal (metrocuadrado raw).
+            COALESCE(pl.parqueaderos::int,
+                     CASE WHEN lm.raw_data->>'nroGarajes' ~ '^\\d+$'
+                          THEN (lm.raw_data->>'nroGarajes')::int END) AS parqueaderos,
+            COALESCE(CASE WHEN pl.caracteristicas->>'piso' ~ '^\\d+$'
+                          THEN (pl.caracteristicas->>'piso')::int END,
+                     CASE WHEN lm.raw_data->>'nroPiso' ~ '^\\d+$'
+                          THEN (lm.raw_data->>'nroPiso')::int END) AS piso,
+            COALESCE(pl.antiguedad_anios::text, NULLIF(l.antiguedad, '')) AS antiguedad,
+            l.amenidades,
+            l.amoblado,
+            -- Metro más cercano al inmueble (no al barrio).
+            (SELECT round((ST_Distance(p.geometry::geography, l.geom::geography) / 1000)::numeric, 2)::float8
+               FROM raw.pois p WHERE p.tipo = 'metro' AND l.geom IS NOT NULL
+               ORDER BY p.geometry <-> l.geom LIMIT 1) AS dist_metro_km,
+            liq.tiempo_estimado_venta,
+            -- Renta corta (POT Medellín): mismo criterio que /barrios (alta/media mixtura).
+            CASE
+              WHEN b.municipio NOT ILIKE 'medellin' THEN NULL
+              WHEN EXISTS (
+                SELECT 1 FROM raw.pot_usos_medellin pot
+                WHERE pot.areagraluso IN ('Áreas y corredores de alta mixtura',
+                                          'Áreas y corredores de media mixtura')
+                  AND ST_Intersects(b.geometry, pot.geometry)
+              ) THEN TRUE
+              ELSE FALSE
+            END AS apto_renta_corta,
+            -- Rebaja acumulada: precio actual vs el más alto que tuvo publicado.
+            ph.precio_max_hist::bigint AS precio_max_hist,
+            ph.ultimo_cambio::text     AS fecha_ultimo_cambio_precio
         FROM lraw l
         JOIN raw.barrios b ON b.id = l.barrio_id
         LEFT JOIN analytics.listings_georef g ON g.url = l.url
@@ -217,6 +249,15 @@ async def batch_listings(
             ON m.barrio_id = l.barrio_id
             AND m.tipo_inmueble IS NOT DISTINCT FROM l.tipo_inmueble
         LEFT JOIN analytics.barrios_contexto ctx ON ctx.barrio_id = l.barrio_id
+        LEFT JOIN analytics.barrios_liquidez liq ON liq.barrio_id = l.barrio_id
+        LEFT JOIN raw.listings_metrocuadrado lm ON lm.url = l.url AND l.fuente = 'metrocuadrado'
+        LEFT JOIN public.listing pl ON pl.id::text = l.url AND l.fuente = 'propio'
+        LEFT JOIN LATERAL (
+            SELECT GREATEST(MAX(precio_anterior), MAX(precio_nuevo)) AS precio_max_hist,
+                   MAX(fecha_cambio)::date AS ultimo_cambio
+            FROM raw.listings_precio_historial
+            WHERE listing_url = l.url
+        ) ph ON TRUE
         """,
         int_ids,
         uuid_ids,

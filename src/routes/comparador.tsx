@@ -477,13 +477,77 @@ export type ComparadorListing = ApiListing & {
   indice_nomada?: number | null;
   precio_m2_p25?: number | null;
   precio_m2_p75?: number | null;
+  // Ficha + contexto que el realtor usa para explicarle al cliente (batch /comparador/listings).
+  parqueaderos?: number | null;
+  piso?: number | null;
+  antiguedad?: string | null;
+  amenidades?: string[] | null;
+  dist_metro_km?: number | null;
+  tiempo_estimado_venta?: string | null;
+  apto_renta_corta?: boolean | null;
+  precio_max_hist?: number | null;
+  fecha_ultimo_cambio_precio?: string | null;
 };
 
-function priceBadgeLabel(pct: number | null | undefined): string {
-  if (pct == null) return "—";
-  if (pct > 10) return "✓ Buena";
-  if (pct >= -10) return "◎ Justo";
-  return "↑ Sobre";
+// Amenidades que deciden una visita (los portales escriben cada una de mil formas).
+const AMENIDADES_CLAVE: { label: string; re: RegExp }[] = [
+  { label: "Ascensor", re: /ascensor/i },
+  { label: "Portería / vigilancia", re: /porter|vigilancia|seguridad 24|recepci/i },
+  { label: "Conjunto cerrado", re: /conjunto cerrado|unidad cerrada/i },
+  { label: "Piscina", re: /piscina/i },
+  { label: "Gimnasio", re: /gimnasio|\bgym\b/i },
+  { label: "Balcón o terraza", re: /balc|terraza/i },
+  { label: "Parqueadero de visitantes", re: /visitantes/i },
+  { label: "Zona de niños", re: /infantil|niños|juegos/i },
+  { label: "Mascotas", re: /mascota/i },
+];
+
+const tieneAmenidad = (l: ComparadorListing, re: RegExp) =>
+  (l.amenidades ?? []).some((a) => re.test(a));
+
+/** "Entre 0 y 5 años" pasa tal cual; "4" (propios/habi) → "4 años". */
+function fmtAntiguedad(a: string | null | undefined): string | null {
+  if (!a) return null;
+  const t = a.trim();
+  if (/^\d+$/.test(t)) return t === "0" ? "Nuevo" : `${t} año${t === "1" ? "" : "s"}`;
+  return t;
+}
+
+/** Rebaja acumulada (%) del precio actual vs el más alto que tuvo publicado. */
+function rebajaPct(l: ComparadorListing): number | null {
+  if (!l.precio_max_hist || !l.precio_cop || l.precio_cop >= l.precio_max_hist) return null;
+  return ((l.precio_max_hist - l.precio_cop) / l.precio_max_hist) * 100;
+}
+
+/** Valor típico del inmueble si costara lo que cuesta el m² mediano del barrio (solo venta). */
+function valorTipico(l: ComparadorListing): number | null {
+  if (l.tipo_operacion !== "venta" || !l.precio_m2_mediana_barrio || !l.area_m2) return null;
+  return l.precio_m2_mediana_barrio * l.area_m2;
+}
+
+const kmTxt = (v: number) => (v < 1 ? `${Math.round(v * 1000)} m` : `${v.toFixed(1)} km`);
+
+/** Ventajas únicas de cada inmueble — el argumento que el realtor le da al cliente. */
+function puntosFuertes(ls: ComparadorListing[]): string[][] {
+  const out: string[][] = ls.map(() => []);
+  const ganar = (label: string, vals: (number | null | undefined)[], menor: boolean) => {
+    const def = vals.filter((v): v is number => v != null);
+    if (def.length < 2 || new Set(def).size < 2) return;
+    const best = menor ? Math.min(...def) : Math.max(...def);
+    const idx = vals.map((v, i) => (v === best ? i : -1)).filter((i) => i >= 0);
+    if (idx.length === 1) out[idx[0]].push(label);
+  };
+  // Venta vs arriendo no se comparan en plata: esas ventajas solo con la misma operación.
+  const mismaOp = new Set(ls.map((l) => l.tipo_operacion)).size === 1;
+  ganar("Mejor precio vs. el barrio", ls.map((l) => l.pct_bajo_mediana), false);
+  if (mismaOp) ganar("Más barato por m²", ls.map((l) => l.precio_m2), true);
+  ganar("Más espacio", ls.map((l) => l.area_m2), false);
+  ganar("Más ganancia si lo arrienda", ls.map((l) => (l.tipo_operacion === "venta" ? l.yield_estimado : null)), false);
+  ganar("Más cerca al metro", ls.map((l) => l.dist_metro_km), true);
+  ganar("Zona más segura", ls.map((l) => l.seguridad_score), false);
+  ganar("Más parqueaderos", ls.map((l) => l.parqueaderos), false);
+  if (mismaOp) ganar("Precio más bajo", ls.map((l) => l.precio_cop), true);
+  return out.map((p) => p.slice(0, 2));
 }
 
 function priceBadgeColor(pct: number | null | undefined): string {
@@ -716,6 +780,12 @@ export function ComparisonTable({ listings, onRemove }: {
   onRemove?: (id: number) => void;
 }) {
   const n = listings.length;
+  const has = (get: (l: ComparadorListing) => unknown) => listings.some((l) => get(l) != null);
+  const mismaOp = new Set(listings.map((l) => l.tipo_operacion)).size === 1;
+  const hayVenta = listings.some((l) => l.tipo_operacion === "venta");
+  const puntos = puntosFuertes(listings);
+  // Solo las amenidades que al menos uno menciona (si ninguno tiene piscina, no hay fila).
+  const amenidadesVisibles = AMENIDADES_CLAVE.filter((a) => listings.some((l) => tieneAmenidad(l, a.re)));
 
   return (
     // Misma tabla en celular y escritorio; en celular (<sm) se compacta: columna fija
@@ -778,83 +848,146 @@ export function ComparisonTable({ listings, onRemove }: {
             </tr>
           </thead>
           <tbody>
-            <SectionHeader label="Información básica" colSpan={n + 1} />
-            <TableRow label="Precio" vals={listings.map((l) => l.precio_cop)} dir="↓" fmt={(v) => formatCOP(v)} />
-            <TableRow label="Precio/m²" vals={listings.map((l) => l.precio_m2)} dir="↓" fmt={(v) => formatCOP(v)} />
-            <TableRow label="Área" vals={listings.map((l) => l.area_m2)} dir="↑" fmt={(v) => `${v}m²`} />
+            {/* Filas sin dato en NINGUNO de los comparados se ocultan (no muros de "—").
+                Lenguaje del realtor: lo que le diría al cliente, no jerga de analista. */}
+            {puntos.some((p) => p.length > 0) && (
+              <TableRow
+                label="Su punto fuerte"
+                vals={listings.map(() => null)}
+                render={(_v, i) => puntos[i].length ? (
+                  <span className="flex flex-col items-start gap-1">
+                    {puntos[i].map((p) => (
+                      <span key={p} className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold leading-tight" style={{ background: "#EAF5EF", color: "#0A5C36" }}>{p}</span>
+                    ))}
+                  </span>
+                ) : <span style={{ color: "#8A8F8B" }}>Sin ventaja clara</span>}
+              />
+            )}
+
+            <SectionHeader label="El inmueble" colSpan={n + 1} />
+            <TableRow label="Precio" vals={listings.map((l) => (mismaOp ? l.precio_cop : null))}
+              dir="↓" render={(_v, i) => { const l = listings[i]; return l.precio_cop ? `${formatCOP(l.precio_cop)}${l.tipo_operacion === "arriendo" ? "/mes" : ""}` : "—"; }} />
+            {has((l) => l.precio_m2) && (
+              <TableRow label="Precio por m²" vals={listings.map((l) => (mismaOp ? l.precio_m2 : null))} dir="↓"
+                render={(_v, i) => (listings[i].precio_m2 ? formatCOP(listings[i].precio_m2!) : "—")} />
+            )}
+            <TableRow label="Área" vals={listings.map((l) => l.area_m2)} dir="↑" fmt={(v) => `${Math.round(v)} m²`} />
             <TableRow label="Habitaciones" vals={listings.map((l) => l.habitaciones)} dir="↑" fmt={(v) => String(v)} />
             <TableRow label="Baños" vals={listings.map((l) => l.banos)} dir="↑" fmt={(v) => String(v)} />
-            <TableRow label="Estrato" vals={listings.map((l) => l.estrato_real)} dir="↑" fmt={(v) => `Est. ${v}`} />
+            {has((l) => l.parqueaderos) && (
+              <TableRow label="Parqueaderos" vals={listings.map((l) => l.parqueaderos)} dir="↑" fmt={(v) => (v === 0 ? "No tiene" : String(v))} />
+            )}
+            {has((l) => l.piso) && (
+              <TableRow label="Piso" vals={listings.map((l) => l.piso)} fmt={(v) => `Piso ${v}`} />
+            )}
+            {has((l) => fmtAntiguedad(l.antiguedad)) && (
+              <TableRow label="Antigüedad" vals={listings.map(() => null)}
+                render={(_v, i) => fmtAntiguedad(listings[i].antiguedad) ?? "—"} />
+            )}
+            {has((l) => l.estrato_real) && (
+              <TableRow label="Estrato" vals={listings.map((l) => l.estrato_real)} fmt={(v) => `Estrato ${v}`} />
+            )}
+            {listings.some((l) => l.tipo_operacion === "arriendo") && has((l) => l.amoblado) && (
+              <TableRow label="Amoblado" vals={listings.map(() => null)}
+                render={(_v, i) => { const a = listings[i].amoblado; return a == null ? "—" : a ? "Sí" : "No"; }} />
+            )}
+
+            <SectionHeader label="¿Está bien de precio?" colSpan={n + 1} />
+            {has((l) => l.pct_bajo_mediana) && (
+              <TableRow
+                label="Frente al barrio"
+                vals={listings.map((l) => l.pct_bajo_mediana)}
+                dir="↑"
+                render={(v) => v == null ? "—" : (
+                  <span style={{ color: priceBadgeColor(v) }}>
+                    {Math.abs(v) < 3 ? "En el promedio" : `${Math.abs(v).toFixed(0)}% ${v > 0 ? "más barato" : "más caro"}`}
+                  </span>
+                )}
+              />
+            )}
+            {has(valorTipico) && (
+              <TableRow label="Valdría en el barrio" vals={listings.map(() => null)}
+                render={(_v, i) => { const vt = valorTipico(listings[i]); return vt ? `≈ ${formatCOP(vt)}` : "—"; }} />
+            )}
+            {has(rebajaPct) && (
+              <TableRow
+                label="Ya bajó de precio"
+                vals={listings.map(rebajaPct)}
+                dir="↑"
+                render={(v) => (v != null ? <span style={{ color: "#0A5C36" }}>−{v.toFixed(0)}%</span> : <span style={{ color: "#8A8F8B" }}>No</span>)}
+              />
+            )}
             <TableRow
-              label="Días en mercado"
+              label="Días publicado"
               vals={listings.map((l) => l.dias_en_mercado)}
-              dir="↓"
-              render={(v, _i) => (
-                <span>
-                  {v != null ? `${v}d` : "—"}
-                  {(v ?? 0) > 90 && <span className="ml-1 text-[10px]">⚠️</span>}
+              render={(v) => v == null ? "—" : (
+                <span className="flex flex-col leading-tight">
+                  <span>{v} días</span>
+                  {v > 90 && <span className="text-[10px] font-semibold" style={{ color: "#8A6A00" }}>Hay margen para negociar</span>}
                 </span>
               )}
             />
 
-            <SectionHeader label="Análisis de precio" colSpan={n + 1} />
-            <TableRow
-              label="Badge precio"
-              vals={listings.map((l) => l.pct_bajo_mediana)}
-              dir="↑"
-              render={(v) => (
-                <span style={{ color: priceBadgeColor(v) }}>{priceBadgeLabel(v)}</span>
-              )}
-            />
-            <TableRow
-              label="% vs mediana"
-              vals={listings.map((l) => l.pct_bajo_mediana)}
-              dir="↑"
-              render={(v) => (v != null ? `${v > 0 ? "-" : "+"}${Math.abs(v).toFixed(0)}%` : "—")}
-            />
+            {hayVenta && (has((l) => l.yield_estimado) || has((l) => l.var_anual_pct)) && (
+              <>
+                <SectionHeader label="Si es para invertir" colSpan={n + 1} />
+                {has((l) => l.yield_estimado) && (
+                  <TableRow label="Ganancia al año si lo arrienda" vals={listings.map((l) => l.yield_estimado)} dir="↑" fmt={(v) => `${v.toFixed(1)}%`} />
+                )}
+                {has((l) => (l.tipo_operacion === "venta" ? l.arriendo_p50_barrio : null)) && (
+                  <TableRow label="Arriendo que podría cobrar" vals={listings.map((l) => (l.tipo_operacion === "venta" ? l.arriendo_p50_barrio : null))}
+                    dir="↑" fmt={(v) => `${formatCOP(v)}/mes`} />
+                )}
+                {has((l) => l.var_anual_pct) && (
+                  <TableRow label="Cuánto sube la zona al año" vals={listings.map((l) => l.var_anual_pct)} dir="↑"
+                    fmt={(v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`} />
+                )}
+                {has((l) => l.apto_renta_corta) && (
+                  <TableRow label="Airbnb / renta corta (POT)" vals={listings.map(() => null)}
+                    render={(_v, i) => { const a = listings[i].apto_renta_corta; return a == null ? "Sin dato"
+                      : a ? <span style={{ color: "#0A5C36" }}>Hay zonas permitidas</span>
+                      : <span style={{ color: "#CE1126" }}>No permitido</span>; }} />
+                )}
+              </>
+            )}
 
-            <SectionHeader label="Inversión" colSpan={n + 1} />
-            <TableRow
-              label="Yield estimado"
-              vals={listings.map((l) => l.yield_estimado)}
-              dir="↑"
-              fmt={(v) => `${v.toFixed(1)}%`}
-            />
-            <TableRow
-              label="Canon estimado"
-              vals={listings.map((l) => l.arriendo_p50_barrio)}
-              dir="↑"
-              fmt={(v) => `${formatCOP(v)}/mes`}
-            />
-            <TableRow
-              label="Valorización anual"
-              vals={listings.map((l) => l.var_anual_pct)}
-              dir="↑"
-              fmt={(v) => `+${v.toFixed(1)}%`}
-            />
-
-            <SectionHeader label="Zona" colSpan={n + 1} />
+            <SectionHeader label="La zona" colSpan={n + 1} />
             <TableRow
               label="Barrio"
               vals={listings.map(() => null)}
               render={(_v, i) => listings[i]?.barrio_nombre ?? "—"}
             />
-            <TableRow
-              label="Seguridad"
-              vals={listings.map((l) => l.seguridad_score)}
-              dir="↑"
-              render={(v) => (
-                <span style={{ color: v == null ? "#6E726E" : v >= 60 ? "#0F8A4F" : v >= 40 ? "#8A6A00" : "#CE1126" }}>
-                  {v == null ? "—" : v >= 60 ? "Segura" : v >= 40 ? "Moderada" : "Baja"}
-                </span>
-              )}
-            />
-            <TableRow
-              label="Demanda"
-              vals={listings.map((l) => l.indice_nomada)}
-              dir="↑"
-              fmt={(v) => v.toFixed(1)}
-            />
+            {has((l) => l.seguridad_score) && (
+              <TableRow
+                label="Seguridad"
+                vals={listings.map((l) => l.seguridad_score)}
+                dir="↑"
+                render={(v) => (
+                  <span style={{ color: v == null ? "#6E726E" : v >= 60 ? "#0F8A4F" : v >= 40 ? "#8A6A00" : "#CE1126" }}>
+                    {v == null ? "—" : v >= 60 ? "Segura" : v >= 40 ? "Moderada" : "Baja"}
+                  </span>
+                )}
+              />
+            )}
+            {has((l) => l.dist_metro_km) && (
+              <TableRow label="Metro más cercano" vals={listings.map((l) => l.dist_metro_km)} dir="↓" fmt={kmTxt} />
+            )}
+            {hayVenta && has((l) => (l.tipo_operacion === "venta" ? l.tiempo_estimado_venta : null)) && (
+              <TableRow label="Se vende en el barrio en" vals={listings.map(() => null)}
+                render={(_v, i) => (listings[i].tipo_operacion === "venta" ? listings[i].tiempo_estimado_venta : null) ?? "—"} />
+            )}
+
+            {amenidadesVisibles.length > 0 && (
+              <>
+                <SectionHeader label="Qué tiene (según el anuncio)" colSpan={n + 1} />
+                {amenidadesVisibles.map((a) => (
+                  <TableRow key={a.label} label={a.label} vals={listings.map(() => null)}
+                    render={(_v, i) => tieneAmenidad(listings[i], a.re)
+                      ? <span style={{ color: "#0A5C36", fontWeight: 700 }}>✓</span>
+                      : <span style={{ color: "#B5B9B5" }}>No dice</span>} />
+                ))}
+              </>
+            )}
           </tbody>
         </table>
       </div>
