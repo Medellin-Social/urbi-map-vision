@@ -20,6 +20,7 @@ export function VistasTabla({ tipo, onOpen, filterModo }: {
   const eliminar = useEliminarVista(tipo);
   const [editId, setEditId] = useState<string | null>(null);
   const [nombre, setNombre] = useState("");
+  const [abierto, setAbierto] = useState(false);
 
   const vistas = filterModo ? all.filter((v) => (v.payload as { modo?: string }).modo === filterModo) : all;
   const guardados = vistas.filter((v) => v.guardado);
@@ -100,19 +101,33 @@ export function VistasTabla({ tipo, onOpen, filterModo }: {
     </div>
   );
 
+  // Siempre arranca plegado (no se recuerda): ocupaba mucho y casi no se consulta.
+  // El encabezado dice cuántas hay para que se sepa qué hay sin abrirlo.
+  const resumen = [
+    guardados.length > 0 && `${guardados.length} ${t(guardados.length === 1 ? "guardada" : "guardadas", "saved")}`,
+    historial.length > 0 && `${historial.length} ${t("en historial", "in history")}`,
+  ].filter(Boolean).join(" · ");
+
   return (
     <div className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${C.line}` }}>
-      <div className="px-3 pt-3 text-[13px] font-bold tracking-tight" style={{ color: C.ink }}>
-        {t("Historial y guardados", "History & saved")}
-      </div>
-      {vistas.length === 0 ? (
-        <p className="px-3 py-4 text-[12.5px]" style={{ color: C.muted }}>
+      <button type="button" onClick={() => setAbierto((a) => !a)} aria-expanded={abierto}
+        className="flex min-h-[48px] w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition hover:opacity-85">
+        <span className="min-w-0">
+          <span className="block text-[13px] font-bold tracking-tight" style={{ color: C.ink }}>{t("Historial y guardados", "History & saved")}</span>
+          {resumen && <span className="block truncate text-[11.5px]" style={{ color: C.muted }} data-i18n-skip>{resumen}</span>}
+        </span>
+        <span className="shrink-0 text-[12px] font-semibold" style={{ color: C.brand }}>
+          {abierto ? t("Ocultar ▴", "Hide ▴") : t("Ver ▾", "Show ▾")}
+        </span>
+      </button>
+      {!abierto ? null : vistas.length === 0 ? (
+        <p className="px-3 pb-4 text-[12.5px]" style={{ color: C.muted }}>
           {tipo === "comparador"
             ? t("Aún no hay comparaciones. Las que hagas aparecerán aquí.", "No comparisons yet. The ones you run will show up here.")
             : t("Aún no hay simulaciones. Las que corras aparecerán aquí.", "No simulations yet. The ones you run will show up here.")}
         </p>
       ) : (
-        <div className="mt-2">
+        <div>
           {guardados.length > 0 && <Seccion titulo={`⭐ ${t("Guardados", "Saved")}`} rows={guardados} />}
           {historial.length > 0 && <Seccion titulo={`🕘 ${t("Historial", "History")}`} rows={historial} />}
         </div>
