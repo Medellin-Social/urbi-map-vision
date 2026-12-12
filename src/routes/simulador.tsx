@@ -146,7 +146,7 @@ function SimuladorPage() {
   // Zone/barrio
   const [comunaKey, setComunaKey] = useState<string | null>(null);
   const [barrioId, setBarrioId] = useState<number>(search.barrio ?? 0);
-  const { data: comunasData } = useBarriosComunas();
+  const { data: comunasData } = useBarriosComunas({ soloMapa: true });
   const { data: barriosDeComunaData, isLoading: isComunaLoading } = useBarriosPorComuna(comunaKey);
 
   // Budget

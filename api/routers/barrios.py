@@ -1090,7 +1090,13 @@ _VALLE_ABURRA_SQL = (
 
 
 @router.get("/comunas", response_model=list[ComunaItem])
-async def list_comunas():
+async def list_comunas(solo_mapa: bool = False):
+    # solo_mapa: oculta municipios sin barrios cargados. Hoy Caldas, Copacabana,
+    # Girardota y Barbosa son UN polígono genérico del municipio (no salen en el
+    # mapa); cuando se carguen sus barrios aparecen solos. Lo usan los selectores
+    # del realtor (comparador/simulador) y el simulador público; vender/estimador no.
+    extra = (" AND b.municipio IN (SELECT municipio FROM raw.barrios"
+             " GROUP BY municipio HAVING COUNT(*) > 1)") if solo_mapa else ""
     pool = get_pool()
     rows = await pool.fetch(f"""
         SELECT
@@ -1099,7 +1105,7 @@ async def list_comunas():
             b.municipio,
             COUNT(*)::int AS n_barrios
         FROM raw.barrios b
-        WHERE b.excluir_inversion = FALSE AND {_VALLE_ABURRA_SQL}
+        WHERE b.excluir_inversion = FALSE AND {_VALLE_ABURRA_SQL}{extra}
         GROUP BY b.comuna, b.municipio
         ORDER BY b.municipio, label
     """)

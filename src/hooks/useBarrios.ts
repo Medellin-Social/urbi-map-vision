@@ -632,10 +632,13 @@ export type BarrioComunaItem = {
   precio_m2_cop: number | null;
 };
 
-export function useBarriosComunas() {
+/** soloMapa: solo comunas/municipios que se ven en el mapa (con barrios cargados).
+ *  Deja fuera Caldas, Copacabana, Girardota y Barbosa mientras sean un único polígono. */
+export function useBarriosComunas(opts?: { soloMapa?: boolean }) {
+  const soloMapa = !!opts?.soloMapa;
   return useQuery({
-    queryKey: ["barrios-comunas"],
-    queryFn: () => apiFetch<ComunaItem[]>(`${API_ENDPOINTS.barrios}/comunas`, { skipAuth: true }),
+    queryKey: ["barrios-comunas", soloMapa],
+    queryFn: () => apiFetch<ComunaItem[]>(`${API_ENDPOINTS.barrios}/comunas${soloMapa ? "?solo_mapa=true" : ""}`, { skipAuth: true }),
     staleTime: 10 * 60 * 1000,
     retry: 1,
   });

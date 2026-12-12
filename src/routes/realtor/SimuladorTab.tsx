@@ -129,7 +129,7 @@ export function SimuladorTab() {
   const [verCostos, setVerCostos] = useState(false);
   const [verTabla, setVerTabla] = useState(false);
 
-  const { data: comunas } = useBarriosComunas();
+  const { data: comunas } = useBarriosComunas({ soloMapa: true });
   const { data: barrios } = useBarriosPorComuna(comuna);
   const crear = useCrearVista();
 

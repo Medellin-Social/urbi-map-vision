@@ -126,7 +126,7 @@ function BarrioCompare() {
   const [comuna, setComuna] = useState<string | null>(null);
   const [sel, setSel] = useState<{ id: number; nombre: string }[]>([]);
   const [q, setQ] = useState("");
-  const { data: comunas } = useBarriosComunas();
+  const { data: comunas } = useBarriosComunas({ soloMapa: true });
   const { data: barrios } = useBarriosPorComuna(comuna);
   const { data: comp } = useComparar(sel.map((s) => s.id));
 
