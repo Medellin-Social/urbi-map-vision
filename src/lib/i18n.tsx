@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { setFormatLang } from "./format";
+import { setStoredCurrency } from "./currency";
 
 export type Lang = "es" | "en";
 const KEY = "medellin-social.lang";
@@ -289,6 +290,9 @@ function subscribeLang(cb: () => void): () => void {
 }
 
 export function persistLang(l: Lang): void {
+  // Cambiar de idioma reinicia la moneda a su default (es→COP, en→USD); si no,
+  // una elección previa del toggle COP/USD dejaba los precios "pegados".
+  if (l !== (currentLang ?? readStoredLang())) setStoredCurrency(null);
   if (typeof window !== "undefined") {
     try {
       window.localStorage.setItem(KEY, l);
