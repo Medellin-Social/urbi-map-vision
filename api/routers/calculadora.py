@@ -818,6 +818,112 @@ async def simulador_alternativas(
     return result
 
 
+# ─── Inmuebles en venta que cumplen la simulación (con quién los tiene) ────────
+# Para que el realtor pase de "esto rinde" a "este inmueble, de este colega". Ventas
+# del barrio (o de su comuna si hay pocas) dentro del presupuesto. La rentabilidad
+# por inmueble la calcula el cliente con la misma simulación (ingreso/m² × área).
+# Contacto: realtor de la plataforma → nombre + teléfono (colaboración entre
+# realtors). Dueño directo → SIN teléfono (regla del pool de propietarios: solo el
+# realtor que lo toma ve el contacto). Portal → nombre del portal + enlace.
+_CUMPLEN_SQL = """
+    WITH comuna AS (
+        SELECT ARRAY(
+                   SELECT bc2.barrio_id FROM analytics.barrios_cd bc2
+                   WHERE bc2.cd_comuna = (SELECT bc.cd_comuna FROM analytics.barrios_cd bc WHERE bc.barrio_id = $1 LIMIT 1))
+               || ARRAY[$1::int] AS ids
+    ),
+    zona AS (
+        SELECT CASE WHEN $4 THEN (SELECT ids FROM comuna) ELSE ARRAY[$1::int] END AS ids
+    ),
+    -- Arriendos de la comuna (una sola pasada) para estimar el canon por comparables.
+    arr AS MATERIALIZED (
+        SELECT a.barrio_id, a.tipo_inmueble, NULLIF(a.habitaciones, -1) AS hab, a.banos,
+               a.area_m2, a.precio_cop::float8 AS canon
+        FROM comuna c
+        JOIN staging.stg_listings_unificado a ON a.barrio_id = ANY(c.ids)
+        WHERE a.tipo_operacion = 'arriendo' AND a.area_m2 > 0
+          AND a.precio_cop BETWEEN 300000 AND 50000000
+    )
+    SELECT
+        ('x'||substr(md5(l.url),1,8))::bit(32)::int AS id,
+        l.fuente, l.tipo_inmueble,
+        l.precio_cop::bigint AS precio,
+        l.area_m2::float8 AS area_m2,
+        NULLIF(l.habitaciones, -1) AS habitaciones,
+        l.banos::float8 AS banos,
+        (l.fotos)[1] AS foto,
+        b.id AS barrio_id, b.nombre AS barrio_nombre,
+        CASE WHEN l.fuente = 'propio' THEN NULL ELSE l.url END AS url,
+        COALESCE((CURRENT_DATE - g.fecha_primera_vez::date)::int,
+                 (CURRENT_DATE - l.fecha_scraping::date)::int) AS dias_en_mercado,
+        m.m2_mediana::int AS precio_m2_mediana_barrio,
+        pl.directo_dueno,
+        ag.nombre   AS agente_nombre,
+        ag.telefono AS agente_telefono,
+        ag.slug     AS agente_slug,
+        ag.foto_url AS agente_foto,
+        -- Canon por comparables: mismo tipo/hab/baños, área ±20%; barrio, o comuna si <5.
+        CASE WHEN rc.n_b >= 5 THEN rc.q_b WHEN rc.n_c >= 5 THEN rc.q_c END::bigint AS renta_comps,
+        CASE WHEN rc.n_b >= 5 THEN rc.n_b WHEN rc.n_c >= 5 THEN rc.n_c END AS renta_comps_n,
+        CASE WHEN rc.n_b >= 5 THEN 'barrio' WHEN rc.n_c >= 5 THEN 'comuna' END AS renta_comps_nivel
+    FROM zona z
+    JOIN staging.stg_listings_unificado l ON l.barrio_id = ANY(z.ids)
+    JOIN raw.barrios b ON b.id = l.barrio_id
+    LEFT JOIN analytics.listings_georef g ON g.url = l.url
+    LEFT JOIN public.listing_link_health llh ON llh.url = l.url
+    LEFT JOIN analytics.barrios_medianas m
+           ON m.barrio_id = l.barrio_id AND m.tipo_inmueble IS NOT DISTINCT FROM l.tipo_inmueble
+    LEFT JOIN public.listing pl ON pl.id::text = l.url AND l.fuente = 'propio'
+    LEFT JOIN public.agent ag ON ag.id = pl.agent_id AND NOT COALESCE(pl.directo_dueno, FALSE)
+    LEFT JOIN LATERAL (
+        SELECT COUNT(*) FILTER (WHERE a.barrio_id = l.barrio_id)::int AS n_b,
+               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a.canon) FILTER (WHERE a.barrio_id = l.barrio_id) AS q_b,
+               COUNT(*)::int AS n_c,
+               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY a.canon) AS q_c
+        FROM arr a
+        WHERE a.tipo_inmueble IS NOT DISTINCT FROM l.tipo_inmueble
+          AND a.area_m2 BETWEEN l.area_m2 * 0.8 AND l.area_m2 * 1.2
+          AND (NULLIF(l.habitaciones, -1) IS NULL OR a.hab = NULLIF(l.habitaciones, -1))
+          AND (l.banos IS NULL OR a.banos = l.banos)
+    ) rc ON TRUE
+    WHERE l.tipo_operacion = 'venta'
+      AND l.tipo_inmueble IN ('apartamento', 'casa', 'apartaestudio')  -- vivienda para arrendar
+      AND l.area_m2 > 15
+      AND l.precio_cop BETWEEN $2 AND $3
+      AND COALESCE(llh.url_status, 'unknown') NOT IN ('gone', 'pending_review', 'error')
+    ORDER BY (ag.id IS NOT NULL) DESC,            -- colegas de la plataforma primero
+             l.precio_cop::float8 / l.area_m2 ASC -- luego los más baratos por m²
+    LIMIT 40
+"""
+
+
+@router.get("/inmuebles-cumplen")
+async def inmuebles_cumplen(
+    barrio_id: int = Query(...),
+    presupuesto_cop: float = Query(..., gt=0),
+    current_user: dict = Depends(require_agente),
+):
+    pool = get_pool()
+    lo, hi = presupuesto_cop * 0.75, presupuesto_cop * 1.10
+    rows = await pool.fetch(_CUMPLEN_SQL, barrio_id, lo, hi, False)
+    alcance = "barrio"
+    if len(rows) < 4:  # pocos en el barrio → ampliar a la comuna
+        rows = await pool.fetch(_CUMPLEN_SQL, barrio_id, lo, hi, True)
+        alcance = "comuna"
+    out, vistos = [], set()
+    for r in rows:
+        d = dict(r)
+        # Mismo inmueble en dos portales (o url repetida): mismo barrio, precio y área.
+        clave = (d["barrio_id"], d["precio"], round(d["area_m2"] or 0))
+        if d["id"] in vistos or clave in vistos:
+            continue
+        vistos.update({d["id"], clave})
+        out.append(d)
+        if len(out) >= 24:
+            break
+    return {"alcance": alcance, "rango": [round(lo), round(hi)], "items": out}
+
+
 # ─── Historial de simulaciones ────────────────────────────────────────────────
 
 class SimulacionHistorialCreate(BaseModel):

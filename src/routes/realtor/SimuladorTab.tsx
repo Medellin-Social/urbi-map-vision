@@ -11,6 +11,7 @@ import { C, fmtCOP, fmtCOPd, Card, Segmented } from "./_kit";
 import { useCrearVista } from "@/hooks/useRealtorDashboard";
 import { VistasTabla } from "./-VistasTabla";
 import { modelar, type Supuestos } from "./-simFinanzas";
+import { InmueblesCumplen } from "./-SimInmuebles";
 
 // Simulador de inversión (realtor). Se recalcula solo al mover cualquier valor: pide
 // las 3 modalidades en paralelo con los MISMOS costos (cambiar de modalidad es
@@ -464,17 +465,34 @@ export function SimuladorTab() {
             {/* ── ¿Y si me equivoco? Sensibilidad de la TIR ── */}
             {sens && (
               <Card title="¿Y si el arriendo o la valorización no dan?">
-                <p className="-mt-1 mb-3 text-[11.5px]" style={{ color: C.muted }}>Rentabilidad anual (TIR) a {horizonte} años. El centro es el escenario de arriba.</p>
+                {/* Matriz de sensibilidad: cada casilla = rentabilidad anual (TIR) si el arriendo
+                    (fila) y la valorización (columna) salen distinto a lo estimado. */}
+                <p className="-mt-1 mb-2 text-[12px] leading-snug" style={{ color: C.sub }}>
+                  Cada casilla es la <strong style={{ color: C.ink }}>rentabilidad anual</strong> de la inversión a {horizonte} años
+                  si el arriendo (filas) y la valorización (columnas) salen distinto a lo estimado. La casilla con borde es el escenario de arriba.
+                </p>
+                {(() => {
+                  const peor = sens.grid[0][0], base = sens.grid[2][2], mejor = sens.grid[4][4];
+                  return peor != null && base != null && mejor != null ? (
+                    <p className="mb-3 rounded-lg px-3 py-2 text-[11.5px] leading-snug" style={{ background: C.soft, color: C.ink }}>
+                      Ejemplo: si el arriendo sale <strong>20% más bajo</strong> y la zona se valoriza <strong>2 puntos menos</strong>
+                      ({(s.valorizacionPct - 2).toFixed(1)}% al año), la rentabilidad pasa de <strong>{base.toFixed(1)}%</strong> a <strong>{peor.toFixed(1)}%</strong>.
+                      En el mejor caso sube a {mejor.toFixed(1)}%. {peor > 0 ? "Incluso en el peor caso no se pierde plata." : "En el peor caso se pierde plata: muéstraselo al cliente."}
+                    </p>
+                  ) : null;
+                })()}
                 <div className="overflow-x-auto">
-                  <table className="w-full text-center text-[11.5px] tabular-nums">
+                  <table className="w-full min-w-[320px] text-center text-[11.5px] tabular-nums">
                     <thead>
-                      <tr><th className="pb-1.5 text-left text-[10.5px] font-semibold" style={{ color: C.muted }}>Arriendo ↓ / Valoriz. →</th>
-                        {sens.dVal.map((d) => <th key={d} className="pb-1.5 font-semibold" style={{ color: C.sub }}>{d > 0 ? "+" : ""}{d} pts</th>)}</tr>
+                      <tr><th />
+                        <th colSpan={5} className="pb-1 text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Valorización por año →</th></tr>
+                      <tr><th className="pb-1.5 text-left text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Arriendo ↓</th>
+                        {sens.dVal.map((d) => <th key={d} className="pb-1.5 font-semibold" style={{ color: d === 0 ? C.ink : C.sub }}>{(s.valorizacionPct + d).toFixed(1)}%</th>)}</tr>
                     </thead>
                     <tbody>
                       {sens.dIng.map((di, i) => (
                         <tr key={di}>
-                          <td className="py-0.5 pr-2 text-left font-semibold" style={{ color: C.sub }}>{di > 0 ? "+" : ""}{di}%</td>
+                          <td className="py-0.5 pr-2 text-left font-semibold whitespace-nowrap" style={{ color: di === 0 ? C.ink : C.sub }}>{di === 0 ? "Estimado" : `${di > 0 ? "+" : "−"}${Math.abs(di)}%`}</td>
                           {sens.grid[i].map((v, j) => {
                             const base = sens.grid[2][2] ?? 0;
                             const d = v == null ? 0 : v - base;
@@ -494,7 +512,7 @@ export function SimuladorTab() {
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-2 text-[11px]" style={{ color: C.muted }}>Azul = mejor que el escenario base · naranja = peor.</p>
+                <p className="mt-2 text-[11px]" style={{ color: C.muted }}>Azul = rinde más que el escenario de arriba · naranja = rinde menos. Entre más intenso, más diferencia.</p>
               </Card>
             )}
 
@@ -528,6 +546,16 @@ export function SimuladorTab() {
               </details>
             </Card>
           </div>
+
+          {/* Al final: inmuebles reales que cumplen esta simulación, y de quién son */}
+          <InmueblesCumplen r={r} barrioId={barrioId} sup={s} tirBase={m.tirPct}
+            factorModalidad={byMod.renta_larga.data && byMod.renta_larga.data.ingresos.mensual_cop > 0
+              ? r.ingresos.mensual_cop / byMod.renta_larga.data.ingresos.mensual_cop : 1}
+            modalidadLabel={MODS.find((x) => x.v === modalidad)?.corto ?? ""}
+            costos={{
+              admin: costos.admin, vac: costos.vacancia ?? VAC[modalidad], mant: costos.mant ?? MANT[modalidad],
+              seguro: costos.seguro, predialPct: costos.predialPct, fee: costos.fee, retencion: costos.retencion, airbnb: modalidad === "airbnb",
+            }} />
         </>
       )}
 
