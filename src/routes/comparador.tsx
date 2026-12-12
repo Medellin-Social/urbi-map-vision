@@ -645,7 +645,7 @@ export function TableRow({
   return (
     <tr style={{ borderBottom: "1px solid #EFEADF" }}>
       <td
-        className="sticky left-0 z-[1] max-w-[104px] py-2.5 pl-3 pr-2 text-[11.5px] font-medium leading-tight sm:max-w-none sm:whitespace-nowrap sm:pl-4 sm:pr-4"
+        className="sticky left-0 z-[1] max-w-[104px] py-2.5 pl-3 pr-2 text-[11.5px] font-medium leading-tight sm:max-w-none sm:pl-4 sm:pr-4"
         style={{ color: "#5B5F5C", background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}
       >
         {label}
@@ -860,10 +860,12 @@ export function ComparisonTable({ listings, onRemove }: {
     // más chicas → caben ~2 inmuebles a la vista en 390px.
     <div className="mt-4 rounded-2xl sm:mt-6" style={{ border: "1px solid #E7E2D6", background: "#FFFFFF", boxShadow: "0 18px 40px -16px rgba(17,20,24,.28), 0 3px 10px rgba(17,20,24,.06)" }}>
       <div className="overflow-x-auto rounded-2xl">
-        <table className="w-full text-sm sm:min-w-[520px]" style={{ background: "#FFFFFF" }}>
+        {/* Escritorio (sm+): table-fixed → la columna de etiquetas tiene ancho fijo y los
+            inmuebles se reparten el resto (con 2 no se estira la de etiquetas). Celular igual. */}
+        <table className="w-full text-sm sm:min-w-[520px] sm:table-fixed" style={{ background: "#FFFFFF" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid #EFEADF" }}>
-              <th className="sticky left-0 z-[2] min-w-[104px] py-3 pl-3 pr-2 text-left align-middle sm:min-w-[150px] sm:pl-4 sm:pr-4" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}>
+              <th className="sticky left-0 z-[2] min-w-[104px] py-3 pl-3 pr-2 text-left align-middle sm:w-[210px] sm:min-w-0 sm:pl-4 sm:pr-4" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}>
                 <div className="text-[13px] font-bold" style={{ color: "#111418" }}>Comparativa</div>
                 <div className="mt-0.5 text-[11px]" style={{ color: "#6E726E" }}>{n} inmueble{n !== 1 ? "s" : ""}</div>
                 <div className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: "#0A5C36" }}>
@@ -871,9 +873,9 @@ export function ComparisonTable({ listings, onRemove }: {
                 </div>
               </th>
               {listings.map((l) => (
-                <th key={l.id} className="w-[136px] px-1 pb-3 pt-3 text-left align-top font-normal sm:w-[176px] sm:px-1.5">
-                  <div className="w-32 rounded-xl p-1.5 sm:w-40 sm:p-2" style={{ background: "#FBFAF6", border: "1px solid #EFEADF", boxShadow: "0 1px 2px rgba(17,20,24,.04)" }}>
-                    <div className="h-20 w-full overflow-hidden rounded-lg sm:h-28" style={{ border: "1px solid #E7E2D6" }}>
+                <th key={l.id} className="w-[136px] px-1 pb-3 pt-3 text-left align-top font-normal sm:w-auto sm:px-2">
+                  <div className="w-32 rounded-xl p-1.5 sm:w-full sm:p-2.5" style={{ background: "#FBFAF6", border: "1px solid #EFEADF", boxShadow: "0 1px 2px rgba(17,20,24,.04)" }}>
+                    <div className="h-20 w-full overflow-hidden rounded-lg sm:h-36" style={{ border: "1px solid #E7E2D6" }}>
                       {l.foto_principal
                         ? <img src={l.foto_principal} alt="" className="h-full w-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                         : <div className="flex h-full w-full items-center justify-center text-2xl text-white" style={{ background: "linear-gradient(135deg,#0F8A4F,#0A5C36)" }}>🏠</div>
