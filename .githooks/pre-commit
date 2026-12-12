@@ -1,0 +1,18 @@
+#!/bin/sh
+# Bloquea commits con secretos (contraseñas de DB, API keys, tokens).
+# Se activa solo con `npm install` (script "prepare" → core.hooksPath=.githooks).
+# Usa gitleaks si está instalado; si no, scripts/check_secrets.py (sin dependencias).
+# Saltarlo (no recomendado): git commit --no-verify
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner -c .gitleaks.toml || {
+    echo "✋ gitleaks encontró un posible secreto en lo que está en stage. Sácalo a una variable de entorno."
+    exit 1
+  }
+fi
+
+PY=$(command -v python3 || command -v python)
+if [ -n "$PY" ]; then
+  "$PY" scripts/check_secrets.py || exit 1
+fi
+exit 0

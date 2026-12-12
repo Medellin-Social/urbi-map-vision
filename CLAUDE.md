@@ -8,6 +8,20 @@ para el realtor (persona objetivo que lo usa): acción antes que métricas,
 mobile-first, lenguaje llano, un tap para responder un lead. No para el admin ni
 para lucir KPIs.
 
+## Secretos: nunca en archivos trackeados
+
+La contraseña de la DB de prod se filtró en `docs/` y `scripts/` (jul–nov 2026) y hubo
+que rotarla. Reglas:
+
+- **Nunca** escribas una URL de conexión, contraseña, token o API key real en un
+  archivo trackeado (código, docs, `.example`, SQL, notas de auditoría). Nombra la
+  variable (`DATABASE_URL` de Railway) en vez de pegar su valor.
+- Credenciales viven solo en Railway (variables) y en `.env` local (gitignored).
+  En Railway, `DATABASE_URL` de Social-api es una **referencia** a
+  `${{postgis.POSTGRES_PASSWORD}}`: para rotar se cambia solo en postgis + `ALTER ROLE`.
+- Gate: `.githooks/pre-commit` (se activa con `npm install`) y el job `secretos` del CI
+  (gitleaks + `scripts/check_secrets.py`). No los saltes con `--no-verify`.
+
 ## Proceso: todo cambio reproducible DEV → PROD
 
 **Regla base:** el código ya se reproduce solo (DEV y PROD corren el mismo commit).

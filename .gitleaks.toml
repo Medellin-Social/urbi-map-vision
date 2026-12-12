@@ -1,0 +1,34 @@
+# Escaneo de secretos (gitleaks). Corre en CI (job `secretos`) y en el pre-commit
+# local (.githooks/pre-commit). Reglas por defecto de gitleaks + reglas propias abajo.
+#
+# Origen: la contraseña de la DB de prod quedó en texto plano en docs/ y scripts/
+# (jul–nov 2026, corregido en 55e4a18) y hubo que rotarla. Nunca escribas una URL de
+# conexión real en un archivo trackeado: referencia la variable (DATABASE_URL en
+# Railway) en su lugar.
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "postgres-uri-con-password"
+description = "URL de Postgres con contraseña embebida"
+regex = '''postgres(?:ql)?(?:\+\w+)?://[^:@/\s"'`]+:([^@/\s"'`]{4,})@[^\s"'`]+'''
+secretGroup = 1
+keywords = ["postgres"]
+
+[rules.allowlist]
+description = "placeholders, referencias y la DB efímera de CI"
+regexTarget = "match"
+regexes = [
+  '''://[^:]+:(\$|\{|<|PASSWORD|password|pass@|ci@localhost|test@localhost|\*\*\*)''',
+  '''://(USER|user|usuario|username|test):''',
+]
+
+[allowlist]
+# Ojo: los .example NO se ignoran — ahí se filtró la llave de AirROI.
+description = "este mismo config y lockfiles"
+paths = [
+  '''\.gitleaks\.toml$''',
+  '''(^|/)node_modules/''',
+  '''package-lock\.json$''',
+]
