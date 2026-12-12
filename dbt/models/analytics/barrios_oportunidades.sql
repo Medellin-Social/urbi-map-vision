@@ -59,13 +59,35 @@ base as (
 
 ),
 
+-- ALTO RENDIMIENTO = yield en el 10% superior del Valle (antes >= 8% fijo y un
+-- "promedio de Medellín (6.8%)" escrito a mano, calibrados sobre el yield viejo).
+-- Con el 20% superior marcaba ~1 de cada 4 barrios como oportunidad: demasiado.
+cortes as (
+
+    select percentile_cont(0.5) within group (order by yield_efectivo) as y_p50,
+           percentile_cont(0.9) within group (order by yield_efectivo) as y_p90
+    from base
+    where yield_efectivo is not null
+
+),
+
+base_c as (
+
+    select b.*, c.y_p50, c.y_p90,
+           -- estado_precio NULL (sin precio justo propio) no debe excluir: solo 'SOBRE'
+           (b.yield_efectivo >= c.y_p90 and coalesce(b.estado_precio, '') <> 'SOBRE') as alto_rendimiento
+    from base b
+    cross join cortes c
+
+),
+
 detectado as (
 
     select
         *,
         case
             when (estado_precio = 'BAJO' and coalesce(score_largo, 0) >= 55)
-              or (coalesce(yield_efectivo, 0) >= 8 and estado_precio != 'SOBRE')
+              or coalesce(alto_rendimiento, false)
               or (coalesce(score_largo, 0) >= 75 and coalesce(liquidez_score, 0) >= 45)
             then true
             else false
@@ -75,25 +97,26 @@ detectado as (
         case
             when estado_precio = 'BAJO' and coalesce(score_largo, 0) >= 55
                 then 'PRECIO BAJO MERCADO'
-            when coalesce(yield_efectivo, 0) >= 8 and estado_precio != 'SOBRE'
+            when coalesce(alto_rendimiento, false)
                 then 'ALTO RENDIMIENTO'
             when coalesce(score_largo, 0) >= 75 and coalesce(liquidez_score, 0) >= 45
                 then 'INVERSIÓN SEGURA'
             else null
         end as tipo_oportunidad,
 
-        -- score_relevante según tipo
+        -- score_relevante según tipo (yield_efectivo es de ARRIENDO tradicional →
+        -- score_largo; antes usaba score_corto, que es de Airbnb)
         case
             when estado_precio = 'BAJO' and coalesce(score_largo, 0) >= 55
                 then score_largo
-            when coalesce(yield_efectivo, 0) >= 8 and estado_precio != 'SOBRE'
-                then score_corto
+            when coalesce(alto_rendimiento, false)
+                then score_largo
             when coalesce(score_largo, 0) >= 75 and coalesce(liquidez_score, 0) >= 45
                 then score_largo
             else coalesce(score_largo, score_corto, score_mediano)
         end as score_relevante
 
-    from base
+    from base_c
 
 )
 
@@ -113,7 +136,8 @@ select
                  '% bajo precio justo según arriendo de la zona'
         when tipo_oportunidad = 'ALTO RENDIMIENTO'
             then 'Yield ' || round(yield_efectivo::numeric, 1) ||
-                 '% — superior al promedio de Medellín (6.8%)'
+                 '% — entre el 10% más alto del Valle (mediana ' ||
+                 round(y_p50::numeric, 1) || '%)'
         when tipo_oportunidad = 'INVERSIÓN SEGURA'
             then 'Score alto + mercado activo. Tiempo estimado de venta: ' ||
                  coalesce(tiempo_estimado_venta, 'N/D')

@@ -76,25 +76,41 @@ base_con_valorizacion as (
 
 ),
 
+-- Cortes AUTOCALIBRADOS del yield (p20/p40/p60/p80 de los barrios con dato), no
+-- números fijos: los umbrales 4/6/8/10% estaban calibrados sobre el yield viejo
+-- (canon / precio promedio, sesgado a la baja); con el corregido (mediana ~7%) casi
+-- todos caían en los tramos altos. Así el puntaje = posición del barrio en el Valle.
+cortes as (
+
+    select percentile_cont(array[0.2, 0.4, 0.6, 0.8])
+               within group (order by yield_bruto_pct) as q
+    from base_con_valorizacion
+    where yield_bruto_pct is not null
+
+),
+
 scored as (
 
     select
-        *,
+        b.*,
 
         -- Componente 1: Estado precio PBN (30 pts — reducido de 35)
+        -- Sin precio justo propio (barrio con datos solo de la comuna) pero con
+        -- mercado → neutro (= NORMAL); sin datos de mercado → 0.
         case
             when estado_precio = 'BAJO'             then 30
             when estado_precio = 'NORMAL'           then 17
             when estado_precio = 'SOBRE'            then 4
+            when yield_bruto_pct is not null        then 17
             else                                         0
         end                                                                    as pbn_largo_score,
 
-        -- Componente 2: Yield largo plazo (25 pts — reducido de 30)
+        -- Componente 2: Yield largo plazo (25 pts) — por quintil del Valle
         case
-            when yield_bruto_pct >= 10              then 25
-            when yield_bruto_pct >= 8               then 20
-            when yield_bruto_pct >= 6               then 15
-            when yield_bruto_pct >= 4               then 8
+            when yield_bruto_pct >= c.q[4]          then 25
+            when yield_bruto_pct >= c.q[3]          then 20
+            when yield_bruto_pct >= c.q[2]          then 15
+            when yield_bruto_pct >= c.q[1]          then 8
             when yield_bruto_pct is not null        then 3
             else                                         0
         end                                                                    as yield_largo_score,
@@ -121,7 +137,8 @@ scored as (
             else                                           5
         end                                                                    as valorizacion_score
 
-    from base_con_valorizacion
+    from base_con_valorizacion b
+    cross join cortes c
 
 ),
 

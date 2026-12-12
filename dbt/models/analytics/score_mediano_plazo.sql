@@ -71,6 +71,7 @@ base as (
         bm.yield_renta_media_pct,
         bm.yield_renta_media_airbnb_pct,
         bm.estado_precio,
+        bm.yield_bruto,
         r.rating_location_avg,
         seg.tendencia,
         p.indice_nomada,
@@ -98,19 +99,30 @@ normalized as (
 
 ),
 
+-- Cortes AUTOCALIBRADOS del yield de nómadas (p20/p40/p60/p80). Los fijos (4–12%)
+-- venían del yield viejo (canon publicado × 12 meses); con el yield real (~4–6%)
+-- casi todos quedaban en los tramos bajos.
+cortes as (
+
+    select percentile_cont(array[0.2, 0.4, 0.6, 0.8])
+               within group (order by yield_nomada) as q
+    from base
+    where yield_nomada is not null
+
+),
+
 scored as (
 
     select
-        *,
+        n.*,
 
-        -- Componente 1: Yield inversor — renta media o Airbnb segmento medio (25 pts)
+        -- Componente 1: Yield inversor — renta media real (25 pts) — por quintil
         case
-            when yield_nomada >= 12             then 25
-            when yield_nomada >= 10             then 20
-            when yield_nomada >= 8              then 15
-            when yield_nomada >= 6              then 10
-            when yield_nomada >= 4              then 5
-            when yield_nomada is not null       then 2
+            when yield_nomada >= c.q[4]         then 25
+            when yield_nomada >= c.q[3]         then 20
+            when yield_nomada >= c.q[2]         then 15
+            when yield_nomada >= c.q[1]         then 10
+            when yield_nomada is not null       then 5
             else                                     0
         end                                                                    as yield_medio_score,
 
@@ -128,6 +140,8 @@ scored as (
             when estado_precio = 'BAJO'         then 18
             when estado_precio = 'NORMAL'       then 11
             when estado_precio = 'SOBRE'        then 3
+            -- sin precio justo propio (datos solo de la comuna) pero con mercado → neutro
+            when yield_bruto is not null        then 11
             else                                     0
         end                                                                    as pbn_score,
 
@@ -149,7 +163,8 @@ scored as (
         -- Componente 6: Score equipamiento Airbnb (5 pts max) — escalado a 5 desde 10
         round(cast(score_equipamiento * 0.5 as numeric))                       as equip_score
 
-    from normalized
+    from normalized n
+    cross join cortes c
 
 ),
 
