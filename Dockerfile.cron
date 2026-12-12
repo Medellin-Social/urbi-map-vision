@@ -91,6 +91,9 @@ RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
 #     09:00 cada 3 días    run_renta_corta.py         (airbnb/vrbo/nomadbarrio/flatio/booking)
 #   comunidad:
 #     cada 6h              run_comunidad.py           (eventos+noticias, ya existía)
+#     cada 3h (:40)        scraping.eventos.verificar_urls (apaga eventos cuyo link ya no existe:
+#                          404/410, «no encontramos esta página», oculto en Cultura Etérea.
+#                          ~250 URLs, <1 min, httpx sin Playwright)
 #   analytics/dbt:
 #     07:00 diario         run_analytics_usuarios.py  (partición + user_interests)
 #     08:00 domingo        run_airbnb_semanal.py      (AirROI + dbt)
@@ -149,6 +152,7 @@ RUN printf '%s\n' \
     "PATH=/usr/local/bin:/usr/bin:/bin" \
     "0 3 * * * app cd /app && python3 scripts/run_job.py refresh python3 scripts/refresh_data.py >> /var/log/urbi/refresh.log 2>&1" \
     "0 */6 * * * app cd /app && python3 scripts/run_job.py comunidad python3 scraping/run_comunidad.py >> /var/log/urbi/comunidad.log 2>&1" \
+    "40 */3 * * * app cd /app && python3 scripts/run_job.py eventos_links python3 -m scraping.eventos.verificar_urls >> /var/log/urbi/eventos_links.log 2>&1" \
     "0 6 * * * app cd /app && python3 scripts/run_job.py link_retire python3 -m scraping.link_checker --retire-only >> /var/log/urbi/link_check.log 2>&1" \
     "30 9 * * * app cd /app && python3 scripts/run_job.py link_check python3 -m scraping.link_checker --limit 200000 >> /var/log/urbi/link_check.log 2>&1" \
     "0 8 * * * app cd /app && python3 scripts/run_job.py listings_m2 python3 scripts/run_listings_metrocuadrado.py >> /var/log/urbi/listings_m2.log 2>&1" \
