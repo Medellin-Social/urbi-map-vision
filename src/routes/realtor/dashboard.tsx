@@ -30,7 +30,7 @@ import { ResumenTab } from "./ResumenTab";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
 import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
-import { AccesoInfo, FichaInmueble } from "@/components/FichaInmueble";
+import { AccesoInfo, FichaInmueble, filasDeclaradas } from "@/components/FichaInmueble";
 import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
 import { formatCOP } from "@/lib/format";
@@ -1148,13 +1148,21 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
         {/* Declarado por el propietario */}
         <section className="rounded-xl p-4" style={{ border: `1px solid ${C.line}` }}>
           <h3 className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>Declarado por el propietario</h3>
-          {asignado ? (
-            <ul className="mt-2 divide-y" style={{ borderColor: C.line }}>
-              <DeclaradoItem label="Escritura" value={asignado.declarado.tiene_escritura} />
-              <DeclaradoItem label="Predial al día" value={asignado.declarado.al_dia_predial} />
-              <DeclaradoItem label="Administración al día" value={asignado.declarado.al_dia_administracion} />
-              <DeclaradoItem label="Sin hipoteca" value={asignado.declarado.tiene_hipoteca == null ? null : !asignado.declarado.tiene_hipoteca} />
-            </ul>
+          {asignado || ficha.data ? (
+            <>
+              <ul className="mt-2 divide-y" style={{ borderColor: C.line }}>
+                {filasDeclaradas(d.operacion, ficha.data?.declaraciones ?? asignado?.declarado).map(([label, v]) => (
+                  typeof v === "string"
+                    ? <li key={label} className="flex items-center justify-between gap-2 py-2 text-[13px]" style={{ borderColor: C.line }}>
+                        <span style={{ color: C.ink }}>{label}</span><span className="font-semibold" style={{ color: C.ink }}>{v}</span>
+                      </li>
+                    : <DeclaradoItem key={label} label={label} value={v} />
+                ))}
+              </ul>
+              {typeof ficha.data?.declaraciones?.notas_owner === "string" && ficha.data.declaraciones.notas_owner.trim() && (
+                <p className="mt-2 break-words text-[12.5px] italic" style={{ color: C.sub }}>“{ficha.data.declaraciones.notas_owner}”</p>
+              )}
+            </>
           ) : (
             <p className="mt-3 flex items-start gap-2 text-[13px]" style={{ color: C.sub }}>
               <Lock className="mt-0.5 h-4 w-4 shrink-0" style={{ color: C.muted }} />

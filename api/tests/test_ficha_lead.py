@@ -17,7 +17,7 @@ def _fila(**over):
         "antiguedad_anios": 10, "administracion": 300000, "amoblado": False, "mascotas": True, "permite_airbnb": None,
         "amenidades": ["Balcón"], "caracteristicas": "{}", "tour_url": None, "video_url": None,
         "matricula_inmobiliaria": "001-1", "cedula_catastral": "x", "nombre_contacto": "Ana", "telefono": "300",
-        "email_contacto": "a@x.com", "horario_contacto": None, "lat": 6.249991, "lon": -75.6, "declaraciones": "{}",
+        "email_contacto": "a@x.com", "horario_contacto": None, "lat": 6.249991, "lon": -75.6, "declaraciones": '{"notas_owner": "a nombre de mi mamá"}',
         "fotos": ["f1"], "tiene_acceso": True, "urbanizacion_cerrada": True, "llaves_porteria": False,
         "contacto_nombre": "Portero", "contacto_telefono": "301", "contacto_relacion": "otro",
         "horario": None, "indicaciones": "Torre 2",
@@ -40,6 +40,7 @@ async def test_asignado_sin_aceptar_ve_todo_menos_contacto():
     assert d["telefono"] is None and d["direccion"] is None and d["matricula_inmobiliaria"] is None
     assert d["acceso"]["contacto_telefono"] is None and d["lat"] == 6.25
     assert d["ubicacion_aproximada"] is True
+    assert "notas_owner" not in d["declaraciones"]
 
 
 @pytest.mark.asyncio
@@ -47,6 +48,7 @@ async def test_aceptado_ve_contacto_y_direccion():
     d = await pa.ficha_lead(_Conn(_fila(intake_estado="aceptado")), str(uuid.uuid4()), YO)
     assert d["telefono"] == "300" and d["direccion"] == "Cra 1 #2-3"
     assert d["acceso"]["contacto_telefono"] == "301" and d["ubicacion_aproximada"] is False
+    assert d["declaraciones"]["notas_owner"] == "a nombre de mi mamá"
 
 
 @pytest.mark.asyncio

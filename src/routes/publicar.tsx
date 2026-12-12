@@ -2083,6 +2083,9 @@ function PublicarPage() {
         vista:              form.vista || undefined,
         closets:            num(form.closets),
         parqueadero_cubierto: form.parqueadero_cubierto || undefined,
+        // Tal cual lo eligió (la columna amoblado es sí/no y pierde "semi"; antiguedad_anios pierde "remodelado").
+        amoblado_tipo:      form.amoblado || undefined,
+        antiguedad_rango:   form.antiguedad || undefined,
         // Arriendo
         deposito_meses:       esArr ? num(form.deposito_meses) : undefined,
         estadia_minima_meses: esArr ? num(form.estadia_minima_meses) : undefined,

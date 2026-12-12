@@ -271,6 +271,7 @@ async def ficha_lead(conn: Any, intake_id: str, agent_id: Any) -> dict:
             acceso[k] = None
         d["lat"] = round(d["lat"], 3) if d["lat"] is not None else None
         d["lon"] = round(d["lon"], 3) if d["lon"] is not None else None
+        d["declaraciones"].pop("notas_owner", None)
     d["acceso"] = acceso if tiene else None
     d["ubicacion_aproximada"] = not mio
     return d

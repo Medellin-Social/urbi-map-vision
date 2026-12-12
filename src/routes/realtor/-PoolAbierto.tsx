@@ -3,7 +3,7 @@
 // quiera contacta al propietario y, si le da permiso, lo marca como suyo. Queda UNO solo.
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bath, Bed, Car, Check, CheckCircle, MapPin, MapPinned, Maximize2, Phone, Users, XCircle } from "@/lib/icons";
-import { FichaInmueble } from "@/components/FichaInmueble";
+import { FichaInmueble, filasDeclaradas } from "@/components/FichaInmueble";
 import { useQuedarmeAbierto, useResponderAbierto, useSoltarAbierto } from "@/hooks/useRealtorDashboard";
 import type { ItemAbierto, PermisoAbierto } from "@/lib/realtorApi";
 import { formatCOP } from "@/lib/format";
@@ -242,17 +242,7 @@ function ResumenPropiedad({ d }: { d: ItemAbierto }) {
 // Tarjeta «Declarado por el propietario» de la versión anterior, según la operación.
 function ResumenDeclarado({ d }: { d: ItemAbierto }) {
   const dec = d.declaraciones ?? {};
-  const b = (k: string) => (typeof dec[k] === "boolean" ? (dec[k] as boolean) : null);
-  const hip = b("tiene_hipoteca");
-  const filas: [string, boolean | null][] = d.operacion === "arriendo"
-    ? [["Servicios al día", b("servicios_al_dia")]]
-    : [
-        ["Escritura", b("tiene_escritura")],
-        ["Predial al día", b("al_dia_predial")],
-        ...(b("en_propiedad_horizontal") !== false ? [["Administración al día", b("al_dia_administracion")] as [string, boolean | null]] : []),
-        ["Sin hipoteca", hip == null ? null : !hip],
-        ["Servicios al día", b("servicios_al_dia")],
-      ];
+  const filas = filasDeclaradas(d.operacion, dec);
   return (
     <section className="rounded-xl p-4" style={{ border: `1px solid ${C.line}` }}>
       <h3 className={cardTitulo} style={{ color: C.muted }}>Declarado por el propietario</h3>
@@ -260,6 +250,7 @@ function ResumenDeclarado({ d }: { d: ItemAbierto }) {
         {filas.map(([label, v]) => (
           <li key={label} className="flex items-center justify-between gap-2 py-2 text-[13px]" style={{ borderColor: C.line }}>
             <span style={{ color: C.ink }}>{label}</span>
+            {typeof v === "string" && <span className="font-semibold" style={{ color: C.ink }}>{v}</span>}
             {v === true && <span className="inline-flex items-center gap-1 font-semibold" style={{ color: TONE.brand.fg }}><CheckCircle className="h-4 w-4" /> Sí</span>}
             {v === false && <span className="inline-flex items-center gap-1 font-semibold" style={{ color: TONE.bad.fg }}><XCircle className="h-4 w-4" /> No</span>}
             {v == null && <span style={{ color: C.muted }}>Sin dato</span>}
