@@ -1,4 +1,7 @@
 """
+REEMPLAZADO por scripts/gen_comunas_medellin.py (dic 2026). No correr: estos bordes (CNMH)
+no calzan con los barrios y dejaban ~12 km² de franjas sin color entre comunas.
+
 Descarga polígonos de comunas desde las mismas fuentes ArcGIS que los barrios.
 
 Fuentes:
