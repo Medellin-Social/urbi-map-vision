@@ -1324,7 +1324,11 @@ SELECT
     _lp_owner.caracteristicas,
     COALESCE(_lp_owner.nombre_edificio, l.nombre_edificio) AS nombre_edificio
 FROM listing l
-JOIN raw.barrios b ON b.id = l.barrio_id
+-- LEFT (no INNER): ~7k listings con coords caen fuera de los polígonos de barrio
+-- (barrio_id NULL: Guatapé, Rionegro rural, oriente…). El viewport los pinta, pero
+-- el INNER los dropeaba → 404 y el detalle no abría. Sin barrio, las métricas de
+-- zona salen NULL (comparables/medianas) y el resto de la ficha se muestra igual.
+LEFT JOIN raw.barrios b ON b.id = l.barrio_id
 -- LEFT (no INNER): 5,326 staging listings (22% de los caros >p90) no están en
 -- listings_georef → el INNER los dropeaba y el detalle salía VACÍO (el mini-popup
 -- del pin sí, porque usa el viewport). Coords salen de staging vía COALESCE arriba.
