@@ -2,7 +2,7 @@ import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useTrm } from "@/hooks/useTrm";
 import { formatMoney } from "@/lib/format";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { API_ENDPOINTS } from "@/config/api";
 import { apiFetch, getToken, authHeaders, authCredentials } from "@/lib/apiClient";
@@ -149,7 +149,23 @@ const INITIAL_FORM: FormData = {
   acepta_realtores: false,
 };
 
-const STEPS = ["Información básica", "Características", "Ubicación y fotos", "Información legal", "Contacto"];
+// El formulario se adapta a quién publica:
+// - Dueño: pasos guiados, lo técnico plegado en "Más detalles", legal con solo lo obligatorio.
+// - Agente: sin paso legal (va opcional y plegado al final), sin explicaciones ⓘ,
+//   contacto precargado de su perfil, sin OTP ni "¿necesitas agente?".
+type StepKey = "basica" | "caracteristicas" | "ubicacion" | "legal" | "contacto";
+const STEPS_DUENO: { key: StepKey; label: string }[] = [
+  { key: "basica", label: "Información básica" }, { key: "caracteristicas", label: "Características" },
+  { key: "ubicacion", label: "Ubicación y fotos" }, { key: "legal", label: "Información legal" },
+  { key: "contacto", label: "Contacto" },
+];
+const STEPS_AGENTE: { key: StepKey; label: string }[] = [
+  { key: "basica", label: "Información básica" }, { key: "caracteristicas", label: "Características" },
+  { key: "ubicacion", label: "Ubicación y fotos" }, { key: "contacto", label: "Publicar" },
+];
+
+/** true si quien publica es agente: los sub-componentes ajustan qué preguntan. */
+const ModoAgente = createContext(false);
 
 // ── Option lists ───────────────────────────────────────────────────────────────
 
@@ -266,6 +282,8 @@ function Field({
 }: {
   label: string; required?: boolean; hint?: string; info?: string; children: React.ReactNode;
 }) {
+  // Al agente no le explicamos por qué pedimos cada dato: ya lo sabe y le estorba.
+  if (useContext(ModoAgente)) info = undefined;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <label style={{ fontSize: 13, color: K.muted, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -347,6 +365,21 @@ function Section({
       </div>
       {children}
     </section>
+  );
+}
+
+// Campos opcionales/técnicos: al dueño se le pliegan para no abrumarlo; el agente
+// los ve directo (los conoce y le sirven, ej. matrícula → sello Verificada).
+function MasDetalles({ title, children }: { title: string; children: React.ReactNode }) {
+  const esAgente = useContext(ModoAgente);
+  if (esAgente) return <>{children}</>;
+  return (
+    <details style={{ border: `1px solid ${K.line}`, borderRadius: 10, padding: "10px 14px" }}>
+      <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: K.teal, minHeight: 28, display: "flex", alignItems: "center" }}>
+        {title}
+      </summary>
+      <div style={{ display: "grid", gap: 14, marginTop: 12 }}>{children}</div>
+    </details>
   );
 }
 
@@ -688,21 +721,12 @@ function Step2({
           <Field label="Área construida m²" info="Es la base del precio por m², la medida con la que comparamos tu inmueble con otros de la zona. Sin ella no se puede estimar bien su valor.">
             <Input inputMode="numeric" value={data.area_m2} onChange={(e) => setData({ area_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
           </Field>
-          {esResidencial ? (
-            <Field label="Área privada m²" hint="(opcional)" info="El área privada (sin muros ni zonas comunes) es lo que figura en la escritura. Da transparencia y evita reclamos.">
-              <Input inputMode="numeric" value={data.area_privada_m2} onChange={(e) => setData({ area_privada_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
-            </Field>
-          ) : showLote ? (
+          {showLote ? (
             <Field label="Área del lote m²" info="En casas y lotes el valor del suelo suele pesar más que lo construido. Clave para tasar bien.">
               <Input inputMode="numeric" value={data.area_lote_m2} onChange={(e) => setData({ area_lote_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
             </Field>
           ) : <div />}
         </div>
-        {esResidencial && showLote && (
-          <Field label="Área del lote m²" info="En casas y lotes el valor del suelo suele pesar más que lo construido. Clave para tasar bien.">
-            <Input inputMode="numeric" value={data.area_lote_m2} onChange={(e) => setData({ area_lote_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
-          </Field>
-        )}
 
         {showHab && (
           <Field label="Habitaciones" info="Uno de los filtros más usados en la búsqueda. Define el tipo de comprador: familia, pareja o inversión.">
@@ -721,16 +745,21 @@ function Step2({
           </Field>
         )}
         {esResidencial && (
-          <div style={{ display: "grid", gridTemplateColumns: showNiveles ? "1fr 1fr" : "1fr", gap: 12 }}>
-            <Field label="Clósets" hint="(opcional)" info="El número de clósets habla del almacenamiento real — un plus para familias.">
-              <Input inputMode="numeric" value={data.closets} onChange={(e) => setData({ closets: e.target.value })} placeholder="Ej: 3" />
-            </Field>
-            {showNiveles && (
-              <Field label="Niveles / pisos del inmueble" hint="(opcional)" info="Casas y dúplex: cuántos niveles tiene la unidad.">
-                <Input inputMode="numeric" value={data.niveles} onChange={(e) => setData({ niveles: e.target.value })} placeholder="Ej: 2" />
+          <MasDetalles title="+ Más medidas (opcional): área privada, clósets, niveles">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <Field label="Área privada m²" hint="(opcional)" info="El área privada (sin muros ni zonas comunes) es lo que figura en la escritura. Da transparencia y evita reclamos.">
+                <Input inputMode="numeric" value={data.area_privada_m2} onChange={(e) => setData({ area_privada_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
               </Field>
-            )}
-          </div>
+              <Field label="Clósets" hint="(opcional)" info="El número de clósets habla del almacenamiento real — un plus para familias.">
+                <Input inputMode="numeric" value={data.closets} onChange={(e) => setData({ closets: e.target.value })} placeholder="Ej: 3" />
+              </Field>
+              {showNiveles && (
+                <Field label="Niveles / pisos del inmueble" hint="(opcional)" info="Casas y dúplex: cuántos niveles tiene la unidad.">
+                  <Input inputMode="numeric" value={data.niveles} onChange={(e) => setData({ niveles: e.target.value })} placeholder="Ej: 2" />
+                </Field>
+              )}
+            </div>
+          </MasDetalles>
         )}
       </Section>
 
@@ -746,17 +775,12 @@ function Step2({
           )}
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          <Field label="Antigüedad" info="El estado y los años inciden en el precio y en la aprobación del crédito hipotecario.">
-            <Select value={data.antiguedad} onChange={(e) => setData({ antiguedad: e.target.value })}>
-              <option value="">Seleccionar</option>
-              {ANTIGUEDAD_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-            </Select>
-          </Field>
-          <Field label="Año de construcción" hint="(opcional)" info="El año exacto da precisión sobre la edad real del inmueble y pesa en el avalúo.">
-            <Input inputMode="numeric" value={data.ano_construccion} onChange={(e) => setData({ ano_construccion: e.target.value })} placeholder="Ej: 2015" maxLength={4} />
-          </Field>
-        </div>
+        <Field label="Antigüedad" info="El estado y los años inciden en el precio y en la aprobación del crédito hipotecario.">
+          <Select value={data.antiguedad} onChange={(e) => setData({ antiguedad: e.target.value })}>
+            <option value="">Seleccionar</option>
+            {ANTIGUEDAD_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+          </Select>
+        </Field>
 
         {esResidencial && (
           <Field label="Estado del inmueble" info="El estado (nuevo, usado, remodelado, sobre planos) ajusta las expectativas del comprador y el precio.">
@@ -764,22 +788,29 @@ function Step2({
           </Field>
         )}
 
-        {esResidencial && (
+        <MasDetalles title={esResidencial ? "+ Más detalles (opcional): año, orientación, vista" : "+ Año de construcción (opcional)"}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <Field label="Orientación" hint="(opcional)" info="La orientación afecta luz y temperatura — un plus que muchos compradores buscan.">
-              <Select value={data.orientacion} onChange={(e) => setData({ orientacion: e.target.value })}>
-                <option value="">Seleccionar</option>
-                {ORIENTACION_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-              </Select>
+            <Field label="Año de construcción" hint="(opcional)" info="El año exacto da precisión sobre la edad real del inmueble y pesa en el avalúo.">
+              <Input inputMode="numeric" value={data.ano_construccion} onChange={(e) => setData({ ano_construccion: e.target.value })} placeholder="Ej: 2015" maxLength={4} />
             </Field>
-            <Field label="Vista" hint="(opcional)" info="Una vista exterior o panorámica sube el valor percibido del inmueble.">
-              <Select value={data.vista} onChange={(e) => setData({ vista: e.target.value })}>
-                <option value="">Seleccionar</option>
-                {VISTA_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-              </Select>
-            </Field>
+            {esResidencial && (
+              <Field label="Orientación" hint="(opcional)" info="La orientación afecta luz y temperatura — un plus que muchos compradores buscan.">
+                <Select value={data.orientacion} onChange={(e) => setData({ orientacion: e.target.value })}>
+                  <option value="">Seleccionar</option>
+                  {ORIENTACION_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                </Select>
+              </Field>
+            )}
+            {esResidencial && (
+              <Field label="Vista" hint="(opcional)" info="Una vista exterior o panorámica sube el valor percibido del inmueble.">
+                <Select value={data.vista} onChange={(e) => setData({ vista: e.target.value })}>
+                  <option value="">Seleccionar</option>
+                  {VISTA_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                </Select>
+              </Field>
+            )}
           </div>
-        )}
+        </MasDetalles>
 
         {showEdificio && (
           <Field label="Nombre del edificio / conjunto" info="Nos deja agrupar y comparar unidades del mismo edificio, y evitar que el mismo inmueble aparezca duplicado desde varias fuentes.">
@@ -976,6 +1007,7 @@ function Step3({
             />
           </Field>
 
+          <MasDetalles title="+ Matrícula y CBML (opcional · da el sello «Verificada»)">
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <Field label="Matrícula inmobiliaria" hint="(opcional · desbloquea sello Verificada)" info="Es la cédula del inmueble en el registro público (ORIP). Opcional: sin ella publicas normal. Si la agregas, tu aviso puede obtener el sello «Verificada» (la cruzamos con catastro) y gana confianza con los compradores.">
               <Input
@@ -992,6 +1024,7 @@ function Step3({
               />
             </Field>
           </div>
+          </MasDetalles>
         </div>
       </div>
 
@@ -1109,31 +1142,36 @@ function StepLegal({
 }: {
   data: FormData; setData: (p: Partial<FormData>) => void;
 }) {
+  const esAgente = useContext(ModoAgente);
   const esVenta = data.tipo_operacion === "venta";
   const esPH = data.en_propiedad_horizontal === "si";
+  // Para el agente todo es opcional (él hace la revisión legal); para el dueño solo
+  // lo obligatorio — estado civil / empresa los pregunta después el agente que lo tome.
+  const req = !esAgente;
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div
-        style={{
-          background: K.surface,
-          border: `1px solid ${K.line}`,
-          borderRadius: 12,
-          padding: "14px 16px",
-        }}
-      >
-        <p style={{ fontSize: 13, color: K.ink, lineHeight: 1.6 }}>
-          Esta información es <strong>obligatoria</strong> y ayuda a que un asesor
-          verifique tu propiedad más rápido. Es un autoreporte: no se publica
-          públicamente, la revisa el asesor asignado.
-        </p>
-      </div>
+      {!esAgente && (
+        <div
+          style={{
+            background: K.surface,
+            border: `1px solid ${K.line}`,
+            borderRadius: 12,
+            padding: "14px 16px",
+          }}
+        >
+          <p style={{ fontSize: 13, color: K.ink, lineHeight: 1.6 }}>
+            Responde sí o no. No se publica: solo la ve el agente inmobiliario
+            que revise tu inmueble, y así lo verifica más rápido.
+          </p>
+        </div>
+      )}
 
       {esVenta ? (
         <>
           <BoolQuestion
             label="¿Es propiedad horizontal (edificio/condominio)?"
-            required
+            required={req}
             info="Define si hay administración y reglamento de copropiedad — afecta trámites y costos de la venta."
             value={data.en_propiedad_horizontal}
             onSelect={(v) => setData({ en_propiedad_horizontal: v })}
@@ -1141,7 +1179,7 @@ function StepLegal({
           {esPH && (
             <BoolQuestion
               label="¿Al día con la administración?"
-              required
+              required={req}
               info="Un comprador no quiere heredar deudas de administración; estar al día agiliza el cierre."
               value={data.al_dia_administracion}
               onSelect={(v) => setData({ al_dia_administracion: v })}
@@ -1149,46 +1187,49 @@ function StepLegal({
           )}
           <BoolQuestion
             label="¿Al día con el impuesto predial?"
-            required
+            required={req}
             info="Las deudas de predial se trasladan con el inmueble; estar al día acelera la venta."
             value={data.al_dia_predial}
             onSelect={(v) => setData({ al_dia_predial: v })}
           />
           <BoolQuestion
             label="¿Tiene hipoteca?"
-            required
+            required={req}
             info="Si hay hipoteca, hay que levantarla en la venta; el asesor lo prepara con tiempo."
             value={data.tiene_hipoteca}
             onSelect={(v) => setData({ tiene_hipoteca: v })}
           />
           <BoolQuestion
             label="¿Tiene escritura pública?"
-            required
+            required={req}
             info="Sin escritura clara no hay venta. Confirma que el título está listo para transferir."
             value={data.tiene_escritura}
             onSelect={(v) => setData({ tiene_escritura: v })}
           />
           <BoolQuestion
             label="¿Servicios al día (agua, luz, gas)?"
-            required
+            required={req}
             info="Servicios al día evitan sorpresas y trámites pendientes en el cierre."
             value={data.servicios_al_dia}
             onSelect={(v) => setData({ servicios_al_dia: v })}
           />
-          <Field label="Estado civil del propietario" info="En Colombia el estado civil define quién debe firmar la venta (sociedad conyugal). Evita trabas al cerrar.">
-            <Select value={data.estado_civil} onChange={(e) => setData({ estado_civil: e.target.value })}>
-              <option value="">Seleccionar</option>
-              {["Soltero/a", "Casado/a", "Unión libre", "Divorciado/a", "Viudo/a"].map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </Select>
-          </Field>
-          <BoolQuestion
-            label="¿Es persona jurídica / empresa?"
-            info="Si el dueño es una empresa, los documentos y el proceso de venta cambian."
-            value={data.es_persona_juridica}
-            onSelect={(v) => setData({ es_persona_juridica: v })}
-          />
+          {esAgente && (
+            <>
+              <Field label="Estado civil del propietario">
+                <Select value={data.estado_civil} onChange={(e) => setData({ estado_civil: e.target.value })}>
+                  <option value="">Seleccionar</option>
+                  {["Soltero/a", "Casado/a", "Unión libre", "Divorciado/a", "Viudo/a"].map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </Select>
+              </Field>
+              <BoolQuestion
+                label="¿El propietario es persona jurídica / empresa?"
+                value={data.es_persona_juridica}
+                onSelect={(v) => setData({ es_persona_juridica: v })}
+              />
+            </>
+          )}
         </>
       ) : (
         <BoolQuestion
@@ -1199,13 +1240,13 @@ function StepLegal({
         />
       )}
 
-      <Field label="Notas adicionales" info="Cualquier detalle que le ahorre tiempo al asesor en la verificación de tu propiedad.">
+      <Field label={esAgente ? "Notas internas" : "Algo más que debamos saber"} hint="(opcional)">
         <textarea
           className={inputCls}
           style={{ ...inputStyle, minHeight: 80, resize: "vertical" }}
           value={data.notas_owner}
           onChange={(e) => setData({ notas_owner: e.target.value })}
-          placeholder="Cualquier detalle relevante para el asesor (opcional)"
+          placeholder={esAgente ? "Pendientes legales, documentos por pedir…" : "Ej: la escritura está a nombre de mi mamá"}
         />
       </Field>
     </div>
@@ -1434,12 +1475,26 @@ function Step4({
           placeholder="correo@ejemplo.com"
         />
       </Field>
-      <Field label="Horario de contacto preferido" info="Evita llamadas en mal momento y mejora la tasa de respuesta a los interesados.">
-        <Select value={data.horario_contacto} onChange={(e) => setData({ horario_contacto: e.target.value })}>
-          <option value="">Seleccionar</option>
-          {HORARIOS.map((h) => <option key={h} value={h}>{h}</option>)}
-        </Select>
-      </Field>
+      {!esAgente && (
+        <Field label="Horario de contacto preferido" info="Evita llamadas en mal momento y mejora la tasa de respuesta a los interesados.">
+          <Select value={data.horario_contacto} onChange={(e) => setData({ horario_contacto: e.target.value })}>
+            <option value="">Seleccionar</option>
+            {HORARIOS.map((h) => <option key={h} value={h}>{h}</option>)}
+          </Select>
+        </Field>
+      )}
+
+      {/* Agente: la parte legal es opcional y va plegada (él hace la revisión). */}
+      {esAgente && (
+        <details style={{ border: `1px solid ${K.line}`, borderRadius: 10, padding: "10px 14px" }}>
+          <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: K.teal, minHeight: 28, display: "flex", alignItems: "center" }}>
+            + Información legal (opcional)
+          </summary>
+          <div style={{ marginTop: 12 }}>
+            <StepLegal data={data} setData={setData} />
+          </div>
+        </details>
+      )}
 
       {!esAgente && <NecesitaRealtor data={data} setData={setData} />}
       {conRealtor && <AccesoVisitas data={data} setData={setData} />}
@@ -1513,7 +1568,9 @@ function Step4({
           },
           {
             key: "acepta_propietario" as const,
-            label: "Confirmo que soy el propietario o tengo autorización para publicar esta propiedad",
+            label: esAgente
+              ? "Tengo autorización del propietario para publicar este inmueble"
+              : "Confirmo que soy el propietario o tengo autorización para publicar esta propiedad",
           },
           ...(conRealtor
             ? [{
@@ -1771,7 +1828,8 @@ function LivePreview({ data, photos }: { data: FormData; photos: PhotoEntry[] })
   );
 }
 
-function StepperBar({ step }: { step: number }) {
+function StepperBar({ step, steps }: { step: number; steps: string[] }) {
+  const STEPS = steps;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 0, marginBottom: 32 }}>
       {STEPS.map((label, i) => {
@@ -1824,22 +1882,23 @@ function StepperBar({ step }: { step: number }) {
 
 // ── Validation ─────────────────────────────────────────────────────────────────
 
-function validateStep(step: number, data: FormData, esAgente: boolean): string | null {
-  if (step === 0) {
+function validateStep(step: StepKey, data: FormData, esAgente: boolean): string | null {
+  if (step === "basica") {
     if (!data.tipo_operacion) return "Selecciona el tipo de operación";
     if (!data.tipo_inmueble) return "Selecciona el tipo de inmueble";
     if (!data.precio_cop) return "Ingresa el precio";
     if (parseCOP(data.precio_cop) < 100000) return "El precio parece muy bajo";
   }
-  if (step === 2) {
+  if (step === "ubicacion") {
     if (!data.direccion.trim()) return "Ingresa la dirección exacta del inmueble";
     // Matrícula (ORIP) OPCIONAL: sin ella el aviso se publica normal; con ella el
     // inmueble puede obtener el sello "Verificada" (cross-check catastro). No bloquea.
     if (!data.lat || !data.lon) return "Marca la ubicación en el mapa";
     if (data.descripcion.length < 50) return "La descripción debe tener al menos 50 caracteres";
   }
-  if (step === 3) {
-    // Declaraciones legales obligatorias (espejo del cuestionario backend).
+  if (step === "legal" && !esAgente) {
+    // Declaraciones legales obligatorias para el dueño (espejo del cuestionario
+    // backend). Al agente no se le exigen: él hace la revisión legal.
     const esVenta = data.tipo_operacion === "venta";
     if (esVenta) {
       if (!data.en_propiedad_horizontal) return "Indica si es propiedad horizontal";
@@ -1851,7 +1910,7 @@ function validateStep(step: number, data: FormData, esAgente: boolean): string |
       if (!data.servicios_al_dia) return "Indica si los servicios están al día";
     }
   }
-  if (step === 4) {
+  if (step === "contacto") {
     if (!data.nombre_contacto.trim()) return "Ingresa tu nombre";
     if (!data.telefono.trim()) return "Ingresa tu teléfono";
     if (!esAgente && !data.necesita_realtor) return "Dinos si necesitas un agente inmobiliario";
@@ -1892,14 +1951,22 @@ function PublicarPage() {
   useEffect(() => {
     if (!user) return;
     if (!getToken()) return;
-    apiFetch<{ es_agente?: boolean; nombre?: string; email?: string }>(API_ENDPOINTS.listingsPropiosMe)
+    apiFetch<{ es_agente?: boolean; nombre?: string; email?: string; telefono?: string | null }>(API_ENDPOINTS.listingsPropiosMe)
       .then((d) => {
         setEsAgente(d.es_agente ?? false);
-        if (d.nombre) setData({ nombre_contacto: d.nombre });
-        if (d.email)  setData({ email_contacto: d.email });
+        // Solo rellena lo vacío: no pisa lo que el usuario ya escribió.
+        setFormRaw((f) => ({
+          ...f,
+          nombre_contacto: f.nombre_contacto || d.nombre || "",
+          email_contacto:  f.email_contacto  || d.email  || "",
+          telefono:        f.telefono        || d.telefono || "",
+        }));
       })
       .catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const STEPS = esAgente ? STEPS_AGENTE : STEPS_DUENO;
+  const stepKey: StepKey = STEPS[Math.min(step, STEPS.length - 1)].key;
 
   if (!user) return <NotLoggedIn />;
   if (done) {
@@ -1909,9 +1976,9 @@ function PublicarPage() {
   }
 
   const next = () => {
-    const err = validateStep(step, form, esAgente);
+    const err = validateStep(stepKey, form, esAgente);
     if (err) { setError(err); return; }
-    if (step === 2 && photos.length === 0) { setError("Agrega al menos una foto de la propiedad"); return; }
+    if (stepKey === "ubicacion" && photos.length === 0) { setError("Agrega al menos una foto de la propiedad"); return; }
     setError(null);
     setStep((s) => Math.min(s + 1, STEPS.length - 1));
   };
@@ -1919,7 +1986,7 @@ function PublicarPage() {
   const prev = () => { setError(null); setStep((s) => Math.max(s - 1, 0)); };
 
   const submit = async () => {
-    const err = validateStep(step, form, esAgente);
+    const err = validateStep(stepKey, form, esAgente);
     if (err) { setError(err); return; }
     setLoading(true);
     setError(null);
@@ -2118,7 +2185,7 @@ function PublicarPage() {
       {/* Form + vista previa en vivo */}
       <div className="mx-auto" style={{ maxWidth: 1040, padding: "32px 24px" }}>
         <div data-tour="publicar-stepper">
-          <StepperBar step={step} />
+          <StepperBar step={step} steps={STEPS.map((s) => s.label)} />
         </div>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-7 lg:items-start">
@@ -2193,7 +2260,7 @@ function PublicarPage() {
               marginBottom: 24,
             }}
           >
-            Paso {step + 1}: {STEPS[step]}
+            Paso {step + 1}: {STEPS[Math.min(step, STEPS.length - 1)].label}
           </h2>
 
           {/* Vista previa para revisar en el último paso (en desktop ya está el rail) */}
@@ -2212,19 +2279,21 @@ function PublicarPage() {
               exit={{ opacity: 0, x: -12 }}
               transition={{ duration: 0.18 }}
             >
-              {step === 0 && <Step1 {...stepProps} />}
-              {step === 1 && <Step2 {...stepProps} />}
-              {step === 2 && (
-                <Step3
-                  {...stepProps}
-                  photos={photos}
-                  setPhotos={setPhotos}
-                />
-              )}
-              {step === 3 && <StepLegal {...stepProps} />}
-              {step === 4 && (
-                <Step4 {...stepProps} esAgente={esAgente} />
-              )}
+              <ModoAgente.Provider value={esAgente}>
+                {stepKey === "basica" && <Step1 {...stepProps} />}
+                {stepKey === "caracteristicas" && <Step2 {...stepProps} />}
+                {stepKey === "ubicacion" && (
+                  <Step3
+                    {...stepProps}
+                    photos={photos}
+                    setPhotos={setPhotos}
+                  />
+                )}
+                {stepKey === "legal" && <StepLegal {...stepProps} />}
+                {stepKey === "contacto" && (
+                  <Step4 {...stepProps} esAgente={esAgente} />
+                )}
+              </ModoAgente.Provider>
             </motion.div>
           </AnimatePresence>
 

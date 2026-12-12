@@ -3257,6 +3257,8 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
 type FeaturedNivelInfo = {
   zona_codigo: string; zona_nombre: string | null; es_preferente: boolean;
   gratis_disponible: boolean; cupo_pago_restante: number; precio_mensual: number;
+  /** ghl_stripe = link real · simulado = DEV · no_disponible = aún no se cobra en línea. */
+  modo_pago?: "ghl_stripe" | "simulado" | "no_disponible";
 };
 type FeaturedOpciones = {
   listing_id: string;
@@ -3290,11 +3292,15 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
   const comprar = useMutation({
     mutationFn: async (nivel: "barrio" | "comuna") => {
       const body = { listing_id: listing.id, nivel, meses: 1 };
-      const r = await apiFetch<{ checkout_url?: string }>(API_ENDPOINTS.featuredCheckout, { method: "POST", body: JSON.stringify(body) });
-      if (r.checkout_url) { window.location.href = r.checkout_url; return; }
+      const r = await apiFetch<{ modo: string; checkout_url?: string }>(API_ENDPOINTS.featuredCheckout, { method: "POST", body: JSON.stringify(body) });
+      if (r.checkout_url) { window.location.href = r.checkout_url; return "redirigido" as const; }
       await apiFetch(API_ENDPOINTS.featuredConfirmarSimulado, { method: "POST", body: JSON.stringify(body) });
+      return "destacado" as const;
     },
-    onSuccess: () => { onDone("¡Inmueble destacado!"); onClose(); },
+    onSuccess: (r) => {
+      if (r === "redirigido") return;  // vuelve del pago; el webhook lo destaca
+      onDone("¡Inmueble destacado!"); onClose();
+    },
     onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo completar la compra"),
   });
 
@@ -3375,7 +3381,11 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
                         <Sparkles className="h-3.5 w-3.5" /> Destacar gratis · {listing.operacion === "arriendo" ? "arriendo" : "venta"}
                       </button>
                     )}
-                    {info.cupo_pago_restante > 0 ? (
+                    {info.cupo_pago_restante > 0 && info.modo_pago === "no_disponible" ? (
+                      <span className="text-[11.5px] leading-snug" style={{ color: C.muted }}>
+                        Pagar en línea aún no está activo · {formatCOP(info.precio_mensual)}/mes
+                      </span>
+                    ) : info.cupo_pago_restante > 0 ? (
                       <button onClick={() => comprar.mutate(nivel)} disabled={busy}
                         className="inline-flex min-h-[36px] items-center rounded-lg px-3 text-[12.5px] font-semibold disabled:opacity-50"
                         style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}>

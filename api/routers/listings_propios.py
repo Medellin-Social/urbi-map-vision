@@ -173,11 +173,17 @@ async def my_tipo(current_user: dict = Depends(get_current_user)):
     """Return whether the current user is a verified agente."""
     pool = get_pool()
     agente_id = await _get_agente_id(pool, current_user["id"])
+    es_agente = await _es_agente_activo(pool, current_user["id"])
+    # Teléfono del perfil de agente → el form lo precarga (no lo vuelve a escribir).
+    telefono = await pool.fetchval(
+        "SELECT telefono FROM agent WHERE usuario_id = $1 AND telefono IS NOT NULL LIMIT 1",
+        current_user["id"]) if es_agente else None
     return {
-        "es_agente": await _es_agente_activo(pool, current_user["id"]),
+        "es_agente": es_agente,
         "agente_id": agente_id,
         "nombre": f"{current_user.get('nombre') or ''} {current_user.get('apellido') or ''}".strip(),
         "email": current_user.get("email", ""),
+        "telefono": telefono,
     }
 
 
@@ -345,10 +351,11 @@ async def crear_listing(
             declaraciones_obj = json.loads(declaraciones)
         except Exception:
             raise HTTPException(400, "Declaraciones legales con formato inválido")
-    _validar_declaraciones(operacion, declaraciones_obj)
-
     agente_id = await _get_agente_id(pool, current_user["id"])
     es_agente = await _es_agente_activo(pool, current_user["id"])
+    # Al dueño se le exigen; el agente las llena si quiere (él hace la revisión legal).
+    if not es_agente:
+        _validar_declaraciones(operacion, declaraciones_obj)
     owner_id = await get_or_create_owner(current_user, pool)
     # "Directo con el dueño": solo para no-agentes. No entra al pool/bridge y el
     # listing mostrará su contacto en vez de un realtor.

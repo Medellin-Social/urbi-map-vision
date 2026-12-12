@@ -11,7 +11,6 @@ el ForwardRef (ver memoria fastapi+slowapi body bug / realtor_preferido.py).
 import os
 import uuid
 from typing import Literal, Optional
-from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
@@ -34,6 +33,34 @@ def _simulacion_habilitada() -> bool:
     return os.getenv("ENABLE_SIMULATED_PAYMENTS", "").lower() in ("1", "true", "yes")
 
 
+def _checkout_vars(nivel: str) -> list[str]:
+    """Env vars del link de pago, por prioridad: la del nivel (barrio y comuna tienen
+    precio distinto → producto GHL distinto) y la genérica como respaldo."""
+    return [f"GHL_FEATURED_CHECKOUT_URL_{nivel.upper()}", "GHL_FEATURED_CHECKOUT_URL"]
+
+
+def _checkout_link(nivel: str, params: dict) -> Optional[str]:
+    for var in _checkout_vars(nivel):
+        url = ghl_client.checkout_link(var, params)
+        if url:
+            return url
+    return None
+
+
+def _link_configurado() -> bool:
+    return any(ghl_client.checkout_link(v, {}) for v in _checkout_vars("barrio") + _checkout_vars("comuna"))
+
+
+def _modo_pago(nivel: str) -> str:
+    """'ghl_stripe' si hay link real para ese nivel, 'simulado' si DEV lo permite,
+    'no_disponible' si no hay forma de cobrar (el UI lo explica en vez de fallar)."""
+    if _checkout_link(nivel, {}):
+        return "ghl_stripe"
+    if not _link_configurado() and _simulacion_habilitada():
+        return "simulado"
+    return "no_disponible"
+
+
 async def _agente_activo(user: dict, pool) -> str:
     async with pool.acquire() as conn:
         row = await conn.fetchrow("SELECT id, estado::text AS estado FROM agent WHERE usuario_id = $1", user.get("id"))
@@ -49,16 +76,20 @@ async def opciones(listing_id: str = Query(max_length=64), user: dict = Depends(
     """Por cada nivel (barrio/comuna del inmueble): preferente, gratis disponible,
     cupo de pago restante y precio. + el destacado actual del listing."""
     agent_id = await _agente_activo(user, pool)
+    try:
+        uuid.UUID(listing_id)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Listing no encontrado")
     async with pool.acquire() as conn:
         try:
-            try:
-                uuid.UUID(listing_id)
-            except ValueError:
-                raise HTTPException(status_code=404, detail="Listing no encontrado")
-            return await svc.opciones(conn, agent_id, listing_id)
+            r = await svc.opciones(conn, agent_id, listing_id)
         except svc.FeaturedError as e:
             raise HTTPException(status_code=422, detail=str(e))
-
+    # Cómo se cobra cada nivel: el UI no ofrece "Comprar" si no hay forma de pagar.
+    for nivel, info in (r.get("niveles") or {}).items():
+        if info:
+            info["modo_pago"] = _modo_pago(nivel)
+    return r
 
 class RedeemIn(BaseModel):
     listing_id: str = Field(max_length=64)
@@ -102,17 +133,25 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), poo
     base = {"listing_id": body.listing_id, "nivel": body.nivel, "zona_codigo": info["zona_codigo"],
             "zona_nombre": info["zona_nombre"], "meses": body.meses,
             "precio_mensual": info["precio_mensual"], "total": info["precio_mensual"] * body.meses}
-    link = os.getenv("GHL_FEATURED_CHECKOUT_URL")
+    # El workflow GHL "Pago aprobado" devuelve estos campos al webhook (object_type
+    # "listing_featured"): agent_id/agent_email, listing_id, nivel, meses + pago_ref.
+    link = _checkout_link(body.nivel, {
+        "email": email, "agent_email": email, "agent_id": agent_id, "listing_id": body.listing_id,
+        "nivel": body.nivel, "zona_codigo": info["zona_codigo"], "meses": body.meses,
+    })
     if link:
-        q = urlencode({"email": email, "listing_id": body.listing_id, "nivel": body.nivel, "meses": body.meses})
-        return {**base, "modo": "ghl_stripe", "checkout_url": f"{link}{'&' if '?' in link else '?'}{q}"}
-    return {**base, "modo": "simulado", "mensaje": "Link de pago no configurado (GHL_FEATURED_CHECKOUT_URL)."}
+        return {**base, "modo": "ghl_stripe", "checkout_url": link}
+    modo = _modo_pago(body.nivel)
+    if modo == "simulado":
+        return {**base, "modo": "simulado", "mensaje": "Pago simulado (entorno de pruebas)."}
+    raise HTTPException(status_code=503, detail="El pago en línea para destacar aún no está activo. "
+                                                "Escríbenos y lo activamos a mano.")
 
 
 @router.post("/confirmar-simulado")
 async def confirmar_simulado(body: CheckoutIn, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     """DEV: simula el pago aprobado. Requiere ENABLE_SIMULATED_PAYMENTS y que NO haya link real."""
-    if os.getenv("GHL_FEATURED_CHECKOUT_URL") or not _simulacion_habilitada():
+    if _link_configurado() or not _simulacion_habilitada():
         raise HTTPException(status_code=403, detail="Confirmación simulada deshabilitada")
     agent_id = await _agente_activo(user, pool)
     try:
