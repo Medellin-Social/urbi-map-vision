@@ -1303,8 +1303,10 @@ LEFT JOIN (
     SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.tour_url, lo.video_url, lo.nombre_edificio,
            lo.caracteristicas, lo.antiguedad_anios
     FROM public.listing lo
-    JOIN public.owner o ON o.id = lo.owner_id
-    JOIN public.usuarios u ON u.id = o.usuario_id
+    -- LEFT: los avisos que crea el realtor no tienen owner_id. Con JOIN se caía la fila
+    -- entera → sin caracteristicas (plano, ficha), tour ni video en el drawer público.
+    LEFT JOIN public.owner o ON o.id = lo.owner_id
+    LEFT JOIN public.usuarios u ON u.id = o.usuario_id
 ) _lp_owner ON _lp_owner.lp_url = l.url AND l.fuente = 'propio'
 /*__AVALUO_JOIN__*/
 CROSS JOIN p_range pr
