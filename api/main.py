@@ -275,13 +275,6 @@ app.include_router(ghl_webhook.router,       prefix="/api/v1/webhook",          
 app.include_router(ghl_leads.router,         prefix="/api/v1/ghl",                  tags=["ghl-leads"])
 app.include_router(notificaciones.router,    prefix="/api/v1/notificaciones",       tags=["notificaciones"])
 
-# Asistente del realtor (LLM open source local vía Ollama). Apagado por defecto:
-# solo se monta con ASISTENTE_HABILITADO=1 (hoy, pruebas en local).
-if os.getenv("ASISTENTE_HABILITADO") == "1":
-    from api.routers import asistente
-    app.include_router(asistente.router, prefix="/api/v1/realtor/asistente", tags=["realtor-asistente"])
-    app.include_router(asistente.admin_router, prefix="/api/v1/admin/asistente", tags=["admin-asistente"])
-
 
 @app.get("/", tags=["meta"])
 async def root():

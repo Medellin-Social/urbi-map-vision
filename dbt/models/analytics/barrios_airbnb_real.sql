@@ -32,6 +32,10 @@ listings as (
             l.ttm_avg_rate * trm.usd_to_cop
         )                                                          as adr_cop,
         l.ttm_revenue                                              as revenue_usd,
+        coalesce(
+            case when l.currency = 'COP' then l.ttm_revenue_native end,
+            l.ttm_revenue * trm.usd_to_cop
+        )                                                          as revenue_cop,
         l.ttm_revpar                                               as revpar_usd,
         l.num_reviews,
         l.rating_overall,
@@ -96,17 +100,19 @@ por_barrio as (
             0
         )                                                            as adr_p50_cop,
 
-        -- Annual revenue estimate per listing (median)
+        -- Ingreso anual REAL (últimos 12 meses) del apartamento completo mediano.
+        -- Antes: ADR mediano × ocupación mediana × 365 de todos los avisos (incl.
+        -- habitaciones privadas), que no es el ingreso de ningún inmueble.
         round(
-            cast(
-                percentile_cont(0.50) within group (order by adr_usd) as numeric
-            )
-            * cast(
-                percentile_cont(0.50) within group (order by ttm_occupancy) as numeric
-            )
-            * 365,
+            cast(percentile_cont(0.50) within group (order by revenue_usd)
+                 filter (where room_type = 'entire_home') as numeric),
             0
         )                                                            as ingresos_anuales_p50_usd,
+        round(
+            cast(percentile_cont(0.50) within group (order by revenue_cop)
+                 filter (where room_type = 'entire_home') as numeric),
+            0
+        )                                                            as ingresos_anuales_p50_cop,
 
         -- Ratings
         round(avg(rating_overall)::numeric, 2)                      as rating_promedio,
@@ -123,11 +129,10 @@ mercado as (
     select
         barrio_id,
         precio_venta_m2_p50,
-        area_promedio_m2
+        area_promedio_m2,
+        yield_airbnb_pct,
+        yield_airbnb_nivel
     from {{ ref('barrios_mercado') }}
-    where precio_venta_m2_p50 is not null
-      and area_promedio_m2    is not null
-      and area_promedio_m2    > 0
 
 )
 
@@ -154,29 +159,12 @@ select
 
     -- Real annual revenue estimate (median listing, USD)
     pb.ingresos_anuales_p50_usd,
-    round(pb.ingresos_anuales_p50_usd * t.usd_to_cop)               as ingresos_anuales_p50_cop,
+    pb.ingresos_anuales_p50_cop,
 
-    -- Real Airbnb yield
-    -- = (ADR_p50 × ocupacion_p50 × 365) / (precio_m2_p50 × area_promedio) × 100
-    case
-        when m.precio_venta_m2_p50 > 0
-         and m.area_promedio_m2    > 0
-         and pb.adr_p50_usd        > 0
-        then round(
-            (
-                pb.adr_p50_usd
-                * (pb.ocupacion_p50_pct / 100.0)
-                * 365.0
-                / (
-                    (m.precio_venta_m2_p50 / t.usd_to_cop::numeric)
-                    * m.area_promedio_m2
-                  )
-                * 100
-            )::numeric,
-            2
-        )
-        else null
-    end                                                              as yield_airbnb_real_pct,
+    -- Yield Airbnb real: el de barrios_mercado (mediana del ingreso real de cada apto
+    -- completo / valor de esa unidad; ver airbnb_yield_listing). Una sola fórmula.
+    m.yield_airbnb_pct                                              as yield_airbnb_real_pct,
+    m.yield_airbnb_nivel                                            as yield_airbnb_real_nivel,
 
     -- Ratings
     pb.rating_promedio,

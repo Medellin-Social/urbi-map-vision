@@ -23,11 +23,7 @@ venta as (
         percentile_cont(0.75) within group (order by precio_m2)       as precio_venta_m2_p75,
         percentile_cont(0.50) within group (
             order by case when area_m2 > 0 then precio_venta_real / area_m2 else null end
-        )                                                              as precio_m2_real_p50,
-        -- Solo APARTAMENTOS, en $/m²: base del yield (mismo tipo que el arriendo).
-        count(*) filter (where tipo_inmueble = 'apartamento' and area_m2 > 0) as n_venta_apto,
-        percentile_cont(0.50) within group (order by precio / area_m2)
-            filter (where tipo_inmueble = 'apartamento' and area_m2 > 0)      as venta_apto_m2_p50
+        )                                                              as precio_m2_real_p50
     from listings
     where tipo_operacion = 'venta'
     group by barrio_id
@@ -42,10 +38,7 @@ arriendo as (
         percentile_cont(0.25) within group (order by precio)          as precio_arriendo_p25,
         percentile_cont(0.50) within group (order by precio)          as precio_arriendo_p50,
         percentile_cont(0.75) within group (order by precio)          as precio_arriendo_p75,
-        percentile_cont(0.50) within group (order by precio_arriendo_real) as arriendo_real_p50,
-        count(*) filter (where area_m2 > 0)                            as n_arriendo_apto,
-        percentile_cont(0.50) within group (order by precio / area_m2)
-            filter (where area_m2 > 0)                                 as arriendo_apto_m2_p50
+        percentile_cont(0.50) within group (order by precio_arriendo_real) as arriendo_real_p50
     from listings
     where tipo_operacion = 'arriendo'
       and tipo_inmueble   = 'apartamento'
@@ -53,46 +46,24 @@ arriendo as (
 
 ),
 
--- YIELD BRUTO = 12 × ($/m² arriendo de aptos) / ($/m² venta de aptos), medianas.
--- Antes: canon mediano de aptos / precio PROMEDIO de todo lo que se vende (casas,
--- inmuebles grandes y outliers caros incluidos) → yield sesgado a la baja
--- (mediana 4,9% vs 7,1% comparando el mismo tipo; controlando por tamaño da igual
--- 7,1%, así que $/m² vs $/m² no introduce sesgo de tamaño).
--- Barrio con < 3 avisos de aptos en venta o arriendo → yield de su comuna.
-yield_comuna as (
+-- YIELD BRUTO = 12 × ($/m² arriendo de aptos) / ($/m² venta de aptos), medianas,
+-- con respaldo de comuna (ver mercado_apto_m2). Antes: canon mediano de aptos /
+-- precio PROMEDIO de todo lo que se vende → sesgado a la baja (4,9% vs 7,1%).
+yield_barrio as (
 
-    select
-        coalesce(b.comuna, b.municipio)                                as zona,
-        percentile_cont(0.50) within group (order by l.precio / l.area_m2)
-                 filter (where l.tipo_operacion = 'venta')            as v_m2,
-        percentile_cont(0.50) within group (order by l.precio / l.area_m2)
-                 filter (where l.tipo_operacion = 'arriendo')         as a_m2,
-        12 * percentile_cont(0.50) within group (order by l.precio / l.area_m2)
-                 filter (where l.tipo_operacion = 'arriendo')
-           / nullif(percentile_cont(0.50) within group (order by l.precio / l.area_m2)
-                 filter (where l.tipo_operacion = 'venta'), 0) * 100  as yield_pct,
-        count(*) filter (where l.tipo_operacion = 'venta')            as nv,
-        count(*) filter (where l.tipo_operacion = 'arriendo')         as na
-    from listings l
-    join {{ source('geo', 'barrios') }} b on b.id = l.barrio_id
-    where l.tipo_inmueble = 'apartamento' and l.area_m2 > 0
-    group by 1
+    select barrio_id, yield_pct, nivel as yield_nivel,
+           venta_apto_m2, arriendo_apto_m2, area_tipica_apto
+    from {{ ref('mercado_apto_m2') }}
 
 ),
 
--- Prima de renta media (nómadas) sobre el arriendo tradicional, POR m², nivel ciudad.
--- Comparar cánones totales la subestima: los avisos para nómadas son aptos más chicos
--- (mediana 54 m² vs 85 m²). Pocos avisos de nómadas traen área → solo da para ciudad.
-prima_renta_media as (
+-- Renta media (nómadas): prima POR m² sobre el arriendo tradicional de aptos.
+-- Comparar cánones totales la subestima (aptos de nómadas: mediana 54 m² vs 85 m²).
+-- Pocos avisos de nómadas traen área: prima del barrio si tiene >= 5 con área;
+-- si no, la de la ciudad (>= 30). Ambas acotadas a [1, 2.5].
+nomadas_m2 as (
 
-    select case when count(*) >= 30 then
-               percentile_cont(0.50) within group (order by rm.precio_mes_cop / rm.area_m2)
-               / nullif((select percentile_cont(0.50) within group (order by precio / area_m2)
-                         from listings
-                         where tipo_operacion = 'arriendo' and tipo_inmueble = 'apartamento'
-                           and area_m2 > 0), 0)
-           end                                                         as prima_m2,
-           count(*)                                                    as n
+    select rm.barrio_id, rm.precio_mes_cop / rm.area_m2 as m2
     from {{ source('renta_media', 'listings_renta_media') }} rm
     where rm.barrio_id is not null
       and rm.precio_mes_cop >= 1500000
@@ -101,33 +72,30 @@ prima_renta_media as (
 
 ),
 
-yield_barrio as (
+prima_ciudad as (
 
-    select
-        b.id                                                           as barrio_id,
-        case
-            when v.n_venta_apto >= 3 and a.n_arriendo_apto >= 3 and v.venta_apto_m2_p50 > 0
-                then 12 * a.arriendo_apto_m2_p50 / v.venta_apto_m2_p50 * 100
-            when yc.nv >= 3 and yc.na >= 3 then yc.yield_pct
-        end                                                            as yield_pct,
-        case
-            when v.n_venta_apto >= 3 and a.n_arriendo_apto >= 3 and v.venta_apto_m2_p50 > 0 then 'barrio'
-            when yc.nv >= 3 and yc.na >= 3 then 'comuna'
-        end                                                            as yield_nivel,
-        -- $/m² de aptos (mismo nivel que el yield): la calculadora escala la renta
-        -- con los m² que compra el presupuesto.
-        case
-            when v.n_venta_apto >= 3 and a.n_arriendo_apto >= 3 and v.venta_apto_m2_p50 > 0 then v.venta_apto_m2_p50
-            when yc.nv >= 3 and yc.na >= 3 then yc.v_m2
-        end                                                            as venta_apto_m2,
-        case
-            when v.n_venta_apto >= 3 and a.n_arriendo_apto >= 3 and v.venta_apto_m2_p50 > 0 then a.arriendo_apto_m2_p50
-            when yc.nv >= 3 and yc.na >= 3 then yc.a_m2
-        end                                                            as arriendo_apto_m2
-    from {{ source('geo', 'barrios') }} b
-    left join venta v    on v.barrio_id = b.id
-    left join arriendo a on a.barrio_id = b.id
-    left join yield_comuna yc on yc.zona = coalesce(b.comuna, b.municipio)
+    select case when count(*) >= 30 then
+               percentile_cont(0.50) within group (order by n.m2)
+               / nullif((select percentile_cont(0.50) within group (order by precio / area_m2)
+                         from listings
+                         where tipo_operacion = 'arriendo' and tipo_inmueble = 'apartamento'
+                           and area_m2 > 0), 0)
+           end as prima
+    from nomadas_m2 n
+
+),
+
+prima_renta_media as (
+
+    select yb.barrio_id,
+           least(greatest(coalesce(
+               case when count(n.m2) >= 5 and yb.arriendo_apto_m2 > 0
+                    then percentile_cont(0.50) within group (order by n.m2) / yb.arriendo_apto_m2 end,
+               (select prima from prima_ciudad)), 1.0), 2.5)          as prima_m2,
+           case when count(n.m2) >= 5 then 'barrio' else 'ciudad' end as prima_nivel
+    from yield_barrio yb
+    left join nomadas_m2 n on n.barrio_id = yb.barrio_id
+    group by yb.barrio_id, yb.arriendo_apto_m2
 
 ),
 
@@ -155,6 +123,77 @@ airbnb as (
       and l.ttm_occupancy > 0
       and l.ttm_avg_rate  > 0
     group by l.barrio_id
+
+),
+
+-- Yield Airbnb = mediana del yield de cada apto completo (ingreso real 12 meses /
+-- valor de esa unidad; ver airbnb_yield_listing). Barrio con >= 5 unidades; si no,
+-- su comuna (>= 5). Se usa en este modelo, barrios_airbnb_real y la calculadora.
+airbnb_y_barrio as (
+
+    select barrio_id, count(*) as n,
+           percentile_cont(0.5) within group (order by yield_pct)          as y,
+           percentile_cont(0.5) within group (order by ingreso_anual_cop)  as ingreso
+    from {{ ref('airbnb_yield_listing') }}
+    group by barrio_id
+
+),
+
+airbnb_y_zona as (
+
+    select zona, count(*) as n,
+           percentile_cont(0.5) within group (order by yield_pct)          as y,
+           percentile_cont(0.5) within group (order by ingreso_anual_cop)  as ingreso
+    from {{ ref('airbnb_yield_listing') }}
+    group by zona
+
+),
+
+airbnb_yield as (
+
+    select b.id as barrio_id,
+           case when yb.n >= 5 then yb.y when yz.n >= 5 then yz.y end            as yield_pct,
+           case when yb.n >= 5 then 'barrio' when yz.n >= 5 then 'comuna' end   as nivel,
+           case when yb.n >= 5 then yb.ingreso when yz.n >= 5 then yz.ingreso end as ingreso_anual_cop,
+           case when yb.n >= 5 then yb.n when yz.n >= 5 then yz.n end            as n_unidades
+    from {{ source('geo', 'barrios') }} b
+    left join airbnb_y_barrio yb on yb.barrio_id = b.id
+    left join airbnb_y_zona   yz on yz.zona = coalesce(b.comuna, b.municipio)
+
+),
+
+-- Respaldo donde no hay datos de barrio ni comuna: yield de arriendo del barrio ×
+-- relación típica de la ciudad (yield de la unidad Airbnb / yield de arriendo de su
+-- mismo barrio). Medido 2026-12: renta corta ≈ 1,4x, estadías medias ≈ 0,56x.
+ratio_ciudad as (
+
+    select
+        count(*)                                                       as n,
+        percentile_cont(0.5) within group (order by yield_pct / arriendo_yield_pct) as r_airbnb,
+        count(*) filter (where tipo_renta = 'renta_media')             as n_rm,
+        percentile_cont(0.5) within group (order by yield_pct / arriendo_yield_pct)
+            filter (where tipo_renta = 'renta_media')                  as r_rm
+    from {{ ref('airbnb_yield_listing') }}
+    where arriendo_yield_pct > 0
+
+),
+
+-- Renta media (nómadas) REAL: yield de aptos completos de Airbnb con estadías de
+-- 7–29 días (ingreso de 12 meses / valor de la unidad). Barrio >= 3, si no comuna
+-- >= 5. Ingreso real = ya descuenta las noches vacías (ocupación real ~25%); por eso
+-- NO se usa la prima de precios publicados × 12 meses (supondría 100% ocupación).
+rm_real as (
+
+    select b.id as barrio_id,
+           case when yb.n >= 3 then yb.y when yz.n >= 5 then yz.y end           as yield_pct,
+           case when yb.n >= 3 then 'barrio' when yz.n >= 5 then 'comuna' end  as nivel
+    from {{ source('geo', 'barrios') }} b
+    left join (select barrio_id, count(*) n, percentile_cont(0.5) within group (order by yield_pct) y
+               from {{ ref('airbnb_yield_listing') }} where tipo_renta = 'renta_media'
+               group by barrio_id) yb on yb.barrio_id = b.id
+    left join (select zona, count(*) n, percentile_cont(0.5) within group (order by yield_pct) y
+               from {{ ref('airbnb_yield_listing') }} where tipo_renta = 'renta_media'
+               group by zona) yz on yz.zona = coalesce(b.comuna, b.municipio)
 
 ),
 
@@ -187,30 +226,25 @@ combined as (
         yb.yield_nivel,
         round(yb.venta_apto_m2::numeric, 0)                            as venta_apto_m2,
         round(yb.arriendo_apto_m2::numeric, 0)                         as arriendo_apto_m2,
+        yb.area_tipica_apto,
 
         -- Airbnb (short-term rental)
         ab.airbnb_n_listings,
         ab.ocupacion_airbnb_pct,
         ab.adr_noche_cop,
 
-        -- yield_airbnb_pct = ADR * ocupación * 365 / valor_inmueble_promedio * 100
-        -- Usa precio_venta_m2_p50 * area_promedio como proxy del valor del inmueble
-        case
-            when v.precio_venta_m2_p50 > 0
-             and v.area_promedio_m2    > 0
-             and ab.adr_noche_cop      > 0
-             and ab.ocupacion_airbnb_pct > 0
-                then round(
-                    (
-                        ab.adr_noche_cop
-                        * (ab.ocupacion_airbnb_pct / 100.0)
-                        * 365.0
-                        / (v.precio_venta_m2_p50 * v.area_promedio_m2)
-                        * 100
-                    )::numeric, 2
-                )
-            else null
-        end                                                            as yield_airbnb_pct,
+        -- yield Airbnb (ver CTE airbnb_yield): ingreso real / valor de la unidad
+        -- sin datos de barrio/comuna: respaldo de ciudad, solo si el barrio tiene
+        -- actividad en Airbnb (>= 1 aviso real)
+        round(coalesce(ay.yield_pct,
+              case when ab.airbnb_n_listings >= 1 and (select n from ratio_ciudad) >= 30
+                   then yb.yield_pct * (select r_airbnb from ratio_ciudad) end)::numeric, 2)
+                                                                       as yield_airbnb_pct,
+        coalesce(ay.nivel,
+              case when ab.airbnb_n_listings >= 1 and (select n from ratio_ciudad) >= 30
+                    and yb.yield_pct is not null then 'ciudad' end)    as yield_airbnb_nivel,
+        round(ay.ingreso_anual_cop::numeric, 0)                        as airbnb_ingreso_anual_cop,
+        ay.n_unidades                                                  as airbnb_n_unidades_yield,
 
         -- Métricas corregidas (descontando comisión inmobiliaria: -3% venta, -10% arriendo)
         v.precio_m2_real_p50,
@@ -222,6 +256,7 @@ combined as (
     full outer join arriendo a  on v.barrio_id = a.barrio_id
     left join yield_barrio yb   on yb.barrio_id = coalesce(v.barrio_id, a.barrio_id)
     left join      airbnb   ab  on coalesce(v.barrio_id, a.barrio_id) = ab.barrio_id
+    left join airbnb_yield  ay  on ay.barrio_id = coalesce(v.barrio_id, a.barrio_id)
 
 ),
 
@@ -246,26 +281,30 @@ estrato_barrio as (
     from {{ source('geo', 'barrios') }} b
 ),
 
+-- Rendimiento mensual % = $/m² arriendo / $/m² venta, APARTAMENTOS (2026-12; antes
+-- canon de aptos / precio promedio de todo, que mezclaba tipos y tamaños). Solo
+-- barrios con dato propio (yield_nivel='barrio') arman el benchmark del estrato.
 estrato_rate as (
     select
         eb.estrato,
         percentile_cont(0.5) within group (
-            order by c.precio_arriendo_p50 * 100.0 / nullif(c.precio_venta_promedio, 0)
+            order by c.arriendo_apto_m2 * 100.0 / nullif(c.venta_apto_m2, 0)
         )::numeric as rate_pct
     from combined c
     join estrato_barrio eb on eb.barrio_id = c.barrio_id
-    where c.precio_arriendo_p50 > 0 and c.precio_venta_promedio > 0
+    where c.yield_nivel = 'barrio' and c.arriendo_apto_m2 > 0 and c.venta_apto_m2 > 0
     group by eb.estrato
+    having count(*) >= 5
 ),
 
 global_rate as (
     -- mediana de mercado global — fallback para barrios sin estrato (satélites:
     -- raw.estratos_manzana es solo Medellín). Mejor que el 0,6 fijo histórico.
     select percentile_cont(0.5) within group (
-               order by c.precio_arriendo_p50 * 100.0 / nullif(c.precio_venta_promedio, 0)
+               order by c.arriendo_apto_m2 * 100.0 / nullif(c.venta_apto_m2, 0)
            )::numeric as rate_pct
     from combined c
-    where c.precio_arriendo_p50 > 0 and c.precio_venta_promedio > 0
+    where c.yield_nivel = 'barrio' and c.arriendo_apto_m2 > 0 and c.venta_apto_m2 > 0
 ),
 
 barrio_rate as (
@@ -297,40 +336,37 @@ select
     c.yield_nivel,
     c.venta_apto_m2,
     c.arriendo_apto_m2,
-    round((select prima_m2 from prima_renta_media)::numeric, 2)        as prima_renta_media_m2,
+    round(pr.prima_m2::numeric, 2)                                     as prima_renta_media_m2,
+    pr.prima_nivel                                                     as prima_renta_media_nivel,
     c.airbnb_n_listings,
     c.ocupacion_airbnb_pct,
     c.adr_noche_cop,
     c.yield_airbnb_pct,
+    c.yield_airbnb_nivel,
+    c.airbnb_ingreso_anual_cop,
+    c.airbnb_n_unidades_yield,
+    c.area_tipica_apto,
 
-    -- PBN / PMN / POI: valor total del inmueble implícito en el arriendo de zona
-    -- PBN = (arriendo_p50 * 100) / rate_pct_del_estrato  (ver CTE barrio_rate; antes 0,6 fijo)
-    ROUND((c.precio_arriendo_p50 * 100.0 / br.rate_pct))                      AS pbn_precio_justo,
-    ROUND((c.precio_arriendo_p50 * 100.0 / br.rate_pct) * 0.97)               AS pmn_neto,
-    ROUND((c.precio_arriendo_p50 * 100.0 / br.rate_pct) * 0.97 * 0.85)        AS poi_precio_oferta,
+    -- PRECIO JUSTO (por m² de apartamento): lo que valdría el m² si rindiera lo
+    -- típico de su estrato. PBN_m2 = $/m² arriendo × 100 / rate del estrato.
+    -- Totales (PBN/PMN/POI) = PBN_m2 × área típica de un apto en venta del barrio.
+    -- Solo con dato propio del barrio (yield_nivel='barrio'): con el de la comuna no
+    -- se puede decir si ESTE barrio está caro o barato → NULL.
+    -- Antes: canon mediano de aptos / tasa vs precio PROMEDIO de todo lo que se vende.
+    ROUND(j.pbn_m2 * c.area_tipica_apto)                               AS pbn_precio_justo,
+    ROUND(j.pbn_m2 * c.area_tipica_apto * 0.97)                        AS pmn_neto,
+    ROUND(j.pbn_m2 * c.area_tipica_apto * 0.97 * 0.85)                 AS poi_precio_oferta,
+    ROUND(j.pbn_m2)                                                    AS pbn_precio_justo_m2,
 
-    -- PBN normalizado a m² para comparar con precio_venta_m2_p50
-    ROUND(
-        (c.precio_arriendo_p50 * 100.0 / br.rate_pct)
-        / NULLIF(c.area_promedio_m2, 0)
-    )                                                                  AS pbn_precio_justo_m2,
-
-    -- Opción A: comparación en totales (precio_venta_promedio vs PBN)
-    -- positivo = mercado caro vs fundamentales; negativo = oportunidad
-    ROUND(
-        ((c.precio_venta_promedio - (c.precio_arriendo_p50 * 100.0 / br.rate_pct))
-        / NULLIF((c.precio_arriendo_p50 * 100.0 / br.rate_pct), 0)) * 100, 1
-    )                                                                  AS diferencia_total_pct,
-
-    -- Opción B: comparación por m² (precio_venta_m2_p50 vs PBN/m²)
-    ROUND(
-        ((c.precio_venta_m2_p50 - (c.precio_arriendo_p50 * 100.0 / br.rate_pct) / NULLIF(c.area_promedio_m2, 0))
-        / NULLIF((c.precio_arriendo_p50 * 100.0 / br.rate_pct) / NULLIF(c.area_promedio_m2, 0), 0)) * 100, 1
-    )                                                                  AS diferencia_m2_pct,
+    -- positivo = caro vs lo que rinde en arriendo; negativo = oportunidad.
+    -- Mismo valor en totales y por m² (el total usa el mismo área típica).
+    ROUND(((c.venta_apto_m2 - j.pbn_m2) / NULLIF(j.pbn_m2, 0) * 100)::numeric, 1) AS diferencia_total_pct,
+    ROUND(((c.venta_apto_m2 - j.pbn_m2) / NULLIF(j.pbn_m2, 0) * 100)::numeric, 1) AS diferencia_m2_pct,
 
     CASE
-        WHEN c.precio_venta_promedio > (c.precio_arriendo_p50 * 100.0 / br.rate_pct) * 1.10 THEN 'SOBRE'
-        WHEN c.precio_venta_promedio < (c.precio_arriendo_p50 * 100.0 / br.rate_pct) * 0.90 THEN 'BAJO'
+        WHEN j.pbn_m2 IS NULL THEN NULL
+        WHEN c.venta_apto_m2 > j.pbn_m2 * 1.10 THEN 'SOBRE'
+        WHEN c.venta_apto_m2 < j.pbn_m2 * 0.90 THEN 'BAJO'
         ELSE 'NORMAL'
     END                                                                AS estado_precio,
 
@@ -346,17 +382,17 @@ select
     rm.precio_renta_media_p50,
     rm.precio_renta_media_usd,
 
-    -- yield_renta_media_pct = (renta_media_p50 * 12) / precio_venta_promedio * 100
-    -- n >= 3 required: p50 from 1-2 listings is statistically unreliable
-    case
-        when c.precio_venta_promedio > 0
-         and rm.precio_renta_media_p50 > 0
-         and rm.n_listings_renta_media >= 3
-            then round(
-                (rm.precio_renta_media_p50 * 12.0 / c.precio_venta_promedio * 100)::numeric, 2
-            )
-        else null
-    end                                                                    as yield_renta_media_pct,
+    -- yield renta media REAL (ver CTE rm_real). Antes: canon mediano de renta media
+    -- publicado × 12 / precio PROMEDIO de todo lo que se vende (tamaños mezclados y
+    -- 100% de ocupación implícita).
+    -- sin dato de barrio/comuna: respaldo de ciudad donde hay mercado de nómadas
+    round(coalesce(rr.yield_pct,
+          case when rm.n_listings_renta_media >= 3 and (select n_rm from ratio_ciudad) >= 20
+               then c.yield_bruto * (select r_rm from ratio_ciudad) end)::numeric, 2)
+                                                                           as yield_renta_media_pct,
+    coalesce(rr.nivel,
+          case when rm.n_listings_renta_media >= 3 and (select n_rm from ratio_ciudad) >= 20
+                and c.yield_bruto is not null then 'ciudad' end)           as yield_renta_media_nivel,
 
     -- yield_renta_media_airbnb_pct: yield real de listings Airbnb segmentados (7-29 días avg stay)
     -- COALESCE: si existe dato real del portal usa ese, sino queda null
@@ -368,16 +404,11 @@ select
     -- n_listings_renta_media: total listings nomad (todas las fuentes) con barrio_id asignado
     rm.n_listings_renta_media,
 
-    -- premium_vs_largo_pct: cuánto más cara es renta media vs arriendo tradicional (upside del inversor)
+    -- premium_vs_largo_pct: cuánto más se cobra por m² a nómadas vs arriendo tradicional
+    -- (antes: canon vs canon, que lo subestimaba por los aptos de nómadas más chicos).
     case
-        when rm.precio_renta_media_p50 > 0
-         and c.precio_arriendo_p50 > 0
-         and rm.n_listings_renta_media >= 3
-            then round(
-                ((rm.precio_renta_media_p50 / c.precio_arriendo_p50) - 1.0) * 100,
-                1
-            )
-        else null
+        when rm.n_listings_renta_media >= 3 and pr.prima_m2 > 0
+            then round(((pr.prima_m2 - 1.0) * 100)::numeric, 1)
     end                                                                    as premium_vs_largo_pct,
 
     -- Corrección inmobiliaria (-3% venta, -10% arriendo)
@@ -389,6 +420,12 @@ select
 
 from combined c
 left join barrio_rate                            br       on c.barrio_id = br.barrio_id
+left join lateral (
+    select case when c.yield_nivel = 'barrio' and br.rate_pct > 0 and c.arriendo_apto_m2 > 0
+                then c.arriendo_apto_m2 * 100.0 / br.rate_pct end as pbn_m2
+) j on true
+left join prima_renta_media                      pr       on c.barrio_id = pr.barrio_id
+left join rm_real                                rr       on c.barrio_id = rr.barrio_id
 left join {{ source('geo', 'barrios') }}         b        on c.barrio_id = b.id
 left join {{ ref('barrios_seguridad') }}         bs       on c.barrio_id = bs.barrio_id
 left join {{ ref('barrios_renta_media') }}       rm       on c.barrio_id = rm.barrio_id

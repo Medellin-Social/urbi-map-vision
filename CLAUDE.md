@@ -22,6 +22,19 @@ que rotarla. Reglas:
 - Gate: `.githooks/pre-commit` (se activa con `npm install`) y el job `secretos` del CI
   (gitleaks + `scripts/check_secrets.py`). No los saltes con `--no-verify`.
 
+## Asistente Soci (bot del realtor): NO va a DEV ni a PROD
+
+El asistente Soci (`api/services/asistente/`, `api/routers/asistente.py`,
+`src/components/asistente/`, `src/routes/consola/-asistente.tsx`) **se prueba solo en
+local**. No se sube a la rama `DEV` ni a `main`, ni se despliega a Railway, aunque esté
+"terminado" — esta regla gana sobre "todo cambio va a DEV".
+
+- Vive en la rama **`soci-asistente`** (respaldo en GitHub; ningún servicio de Railway la
+  despliega). Trabajarlo ahí: `git worktree add ../soci soci-asistente`.
+- Corre con un LLM local (Ollama) y requiere GPU: Railway no tiene. Antes de desplegarlo
+  hay que decidir dónde corre el modelo — decisión del usuario, no de la sesión.
+- Solo pasa a DEV cuando el usuario lo pida explícitamente.
+
 ## Proceso: todo cambio reproducible DEV → PROD
 
 **Regla base:** el código ya se reproduce solo (DEV y PROD corren el mismo commit).
