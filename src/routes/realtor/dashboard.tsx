@@ -31,6 +31,7 @@ import { ResumenTab } from "./ResumenTab";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
 import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
+import { CalendarioVisitas, googleCalendarUrl } from "./-CalendarioVisitas";
 import { AccesoInfo, FichaInmueble, filasDeclaradas } from "@/components/FichaInmueble";
 import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
@@ -2150,6 +2151,10 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
   // Celular (acordeón): etapas desplegadas. null = aún no tocó → abre la que pide acción.
   const [abiertasSel, setAbiertasSel] = useState<EtapaVisita[] | null>(null);
   const isMobile = useIsMobile();
+  // Lista (por etapas) o Calendario (como Google Calendar). Se recuerda.
+  const [vista, setVistaRaw] = useState<"lista" | "calendario">(() =>
+    typeof window !== "undefined" && localStorage.getItem("visitas_vista") === "calendario" ? "calendario" : "lista");
+  const setVista = (v: "lista" | "calendario") => { setVistaRaw(v); try { localStorage.setItem("visitas_vista", v); } catch { /* modo privado */ } };
   const [movida, setMovida] = useState<{ nombre: string; etapa: EtapaVisita } | null>(null);
   const [registrarInit, setRegistrarInit] = useState<RegistrarInit | null>(null);
   const [cerrandoListing, setCerrandoListing] = useState<MiListing | null>(null);
@@ -2330,12 +2335,37 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
     </div>
   );
 
+  const cambioVista = (
+    <div role="group" aria-label="Formato" className="inline-flex rounded-xl p-0.5" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
+      {(["lista", "calendario"] as const).map((k) => (
+        <button key={k} type="button" aria-pressed={vista === k} onClick={() => setVista(k)}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-3 text-[12.5px] font-semibold transition"
+          style={vista === k ? { background: C.card, color: C.ink, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: C.muted }}>
+          {k === "lista" ? <ClipboardList className="h-3.5 w-3.5" /> : <Calendar className="h-3.5 w-3.5" />}
+          {k === "lista" ? "Lista" : "Calendario"}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (vista === "calendario") {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">{cambioVista}{registrarBtn}</div>
+        {avisoMovida}
+        <CalendarioVisitas visitas={visitas} isMobile={isMobile} detalle={(v) => <VisitaCard {...props(v)} first />} />
+        {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
+        {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} onDone={() => goTo("listings")} />}
+      </div>
+    );
+  }
+
   // Celular: acordeón. Cada etapa se despliega o se compacta con un toque; abre
   // desplegada la primera que pide acción. Así no hay que bajar por todas.
   if (isMobile) {
     return (
       <div className="space-y-3">
-        <div className="flex justify-end">{registrarBtn}</div>
+        <div className="flex items-center justify-between gap-2">{cambioVista}{registrarBtn}</div>
         {avisoMovida}
         {ETAPAS_VISITA.map((e) => {
           const abierta = abiertas.includes(e.id);
@@ -2379,6 +2409,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
   return (
     <div className="grid items-start gap-5 md:grid-cols-[230px_minmax(0,1fr)]">
       <aside className="space-y-3 md:sticky md:top-4">
+        <div className="[&>div]:flex [&>div]:w-full [&_button]:flex-1 [&_button]:justify-center">{cambioVista}</div>
         <EtapasVisitaNav value={etapa} onChange={irA} cuenta={cuenta} alerta={alerta} vertical />
         <div className="[&>button]:w-full [&>button]:justify-center">{registrarBtn}</div>
         <p className="px-1 text-[11.5px] leading-snug" style={{ color: C.muted }}>Cada comprador avanza de arriba hacia abajo hasta la oferta.</p>
@@ -2749,6 +2780,12 @@ function VisitaCard({
                 </a>
               )}
             </div>
+          )}
+          {v.estado === "confirmada" && googleCalendarUrl(v) && (
+            <a href={googleCalendarUrl(v)!} target="_blank" rel="noopener noreferrer"
+              className="mt-1.5 inline-flex min-h-[32px] items-center gap-1 text-[12px] font-semibold hover:underline" style={{ color: TONE.info.fg }}>
+              <Calendar className="h-3.5 w-3.5" /> Agregar a Google Calendar
+            </a>
           )}
           {v.acceso && (v.estado === "pendiente" || v.estado === "confirmada") && (
             <div className="mt-2"><AccesoInfo acceso={v.acceso} compacto /></div>

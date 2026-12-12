@@ -10,13 +10,16 @@ import logging
 from datetime import date, datetime, time as _time
 from types import SimpleNamespace
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, UploadFile
+import secrets
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.routers.barrios import BarrioResponse, _BARRIO_SQL, _build_response
 from api.services import pool_abierto as pool_abierto_srv
+from api.services.calendario_ics import construir_ics
 from api.services.asignador_service import AsignadorError, sweep_asignados_vencidos, tomar_del_pool
 from api.services.listing_service import TRANSICIONES_VALIDAS, EstadoError, datos_minimos_completos
 from api.services.moderacion_service import aprobar
@@ -1444,15 +1447,9 @@ _MIS_URLS_CTE = """
 """
 
 
-@router.get("/agenda")
-async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
-    """Panel de agenda: solicitudes de visita + usuarios interesados (favoritos)."""
-    agent = await _agent_del_usuario(user, pool)
-    async with pool.acquire() as conn:
-        # Una visita llega al realtor si (a) es de un listing propio, o (b) es de
-        # un listing scrapeado en una zona (barrio/comuna) que su agencia patrocina.
-        visitas = await conn.fetch(
-            _MIS_URLS_CTE + """
+# Visitas que le llegan al realtor (agenda del dashboard y suscripción .ics).
+# $1 = agent.id, $2 = usuarios.id del realtor (listings_propios legado).
+_AGENDA_VISITAS_SQL = _MIS_URLS_CTE + """
             SELECT v.id::text AS id, v.listing_url,
                    COALESCE(m.titulo,
                             initcap(s.tipo_inmueble::text) || ' en ' || COALESCE(b.nombre, s.barrio_raw, 'la zona'),
@@ -1523,9 +1520,17 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
                      calificado DESC,
                      v.fecha_visita ASC NULLS LAST, v.created_at DESC
             LIMIT 100
-            """,
-            agent.id, user.get("id"),
-        )
+            """
+
+
+@router.get("/agenda")
+async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Panel de agenda: solicitudes de visita + usuarios interesados (favoritos)."""
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        # Una visita llega al realtor si (a) es de un listing propio, o (b) es de
+        # un listing scrapeado en una zona (barrio/comuna) que su agencia patrocina.
+        visitas = await conn.fetch(_AGENDA_VISITAS_SQL, agent.id, user.get("id"))
         interesados = await conn.fetch(
             _MIS_URLS_CTE + """
             -- Guardados de listings viven en raw.favoritos_listings (public.favoritos
@@ -1554,6 +1559,55 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
             for i in interesados
         ],
     }
+
+
+# ── Calendario: suscripción .ics (Google Calendar / Apple / Outlook) ──────────
+# Sin conectar cuenta: el realtor agrega el enlace en su calendario y las visitas
+# aparecen solas (solo app → calendario). El enlace lleva un secreto por agente;
+# quien lo tenga ve las visitas, por eso se puede cambiar.
+
+async def _token_calendario(pool, agent_id, nuevo: bool = False) -> str:
+    async with pool.acquire() as conn:
+        if not nuevo:
+            token = await conn.fetchval("SELECT calendario_token FROM agent WHERE id = $1", agent_id)
+            if token:
+                return token
+        return await conn.fetchval(
+            "UPDATE agent SET calendario_token = $2, updated_at = NOW() WHERE id = $1 RETURNING calendario_token",
+            agent_id, secrets.token_urlsafe(24),
+        )
+
+
+@router.get("/calendario/enlace")
+async def calendario_enlace(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Token del enlace de suscripción (lo crea la primera vez). El front arma la URL."""
+    agent = await _agent_del_usuario(user, pool)
+    return {"token": await _token_calendario(pool, agent.id)}
+
+
+@router.post("/calendario/enlace/nuevo")
+async def calendario_enlace_nuevo(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Cambia el enlace: el anterior deja de mostrar las visitas."""
+    agent = await _agent_del_usuario(user, pool)
+    return {"token": await _token_calendario(pool, agent.id, nuevo=True)}
+
+
+@router.get("/calendario/feed/{token}.ics", include_in_schema=False)
+async def calendario_feed(token: str, pool=Depends(get_pool)):
+    """Público por secreto (Google Calendar lo pide sin sesión). 404 si no existe."""
+    if not (20 <= len(token) <= 64):
+        raise HTTPException(status_code=404)
+    async with pool.acquire() as conn:
+        ag = await conn.fetchrow(
+            "SELECT id, usuario_id, nombre FROM agent WHERE calendario_token = $1 AND estado::text = 'activo'", token)
+        if not ag:
+            raise HTTPException(status_code=404)
+        visitas = await conn.fetch(_AGENDA_VISITAS_SQL, ag["id"], ag["usuario_id"])
+    return Response(
+        content=construir_ics([dict(v) for v in visitas], ag["nombre"] or ""),
+        media_type="text/calendar; charset=utf-8",
+        headers={"Cache-Control": "private, max-age=300", "Content-Disposition": 'inline; filename="visitas.ics"'},
+    )
 
 
 class EstadoVisitaRequest(BaseModel):
