@@ -607,21 +607,60 @@ type FactCat = "mov" | "lugares" | "serv";
 type EntornoFact = { icon: string; label: string; value: string; unit: string; ratio: number; cat: FactCat };
 // Secciones del detalle (orden + títulos). Agrupación pedida: parque/mall/verde en
 // una; policía/hospital/bomberos en otra. El label traduce vía fl(); el header aquí.
-const FACT_SECTIONS: { key: FactCat; es: string; en: string }[] = [
-  { key: "mov",     es: "Movilidad",             en: "Getting around" },
-  { key: "lugares", es: "Parques y entorno",     en: "Parks & surroundings" },
-  { key: "serv",    es: "Servicios y seguridad", en: "Services & safety" },
+const FACT_SECTIONS: { key: FactCat; es: string; en: string; Icon: typeof Train; tint: string; ink: string }[] = [
+  { key: "mov",     es: "Movilidad",             en: "Getting around",       Icon: Train,  tint: "#E6EEF8", ink: "#2F5D8A" },
+  { key: "lugares", es: "Parques y entorno",     en: "Parks & surroundings", Icon: Trees,  tint: "#E7F4EC", ink: "#0A5C36" },
+  { key: "serv",    es: "Servicios y seguridad", en: "Services & safety",    Icon: Shield, tint: "#F6EEDD", ink: "#7A5A00" },
 ];
-function FactRow({ icon, label, value, unit, ratio }: EntornoFact) {
-  const color = ratio >= 0.66 ? "#0F8A4F" : ratio >= 0.33 ? "#8A6A00" : "#CE1126";
+// Paleta por "bondad" 0-1 (mismas bandas que antes: 0.66 / 0.33).
+const factTone = (r: number) => r >= 0.66
+  ? { color: "#0F8A4F", bg: "#E7F4EC", word: "Muy bien" }
+  : r >= 0.33
+    ? { color: "#A07800", bg: "#FBF3DC", word: "Bien" }
+    : { color: "#CE1126", bg: "#FBE7EA", word: "Mejorable" };
+
+/** Mini-tarjeta de un dato del entorno: ícono en burbuja teñida, valor grande,
+ *  label y medidor de 5 segmentos (lectura de un vistazo, sin leer números). */
+function FactTile({ icon, label, value, unit, ratio }: EntornoFact) {
+  const t = factTone(ratio);
+  const filled = Math.max(1, Math.round(Math.max(0, Math.min(1, ratio)) * 5));
   return (
-    <div className="flex items-center gap-1.5 py-1">
-      <span className="text-[13px] leading-none" data-i18n-skip="true">{icon}</span>
-      {/* label YA traducido vía fl() antes de entrar; no re-traducir */}
-      <span className="min-w-0 flex-1 truncate text-[12px] leading-tight" style={{ color: "#5B5F5C" }}>{label}</span>
-      <span className="shrink-0 text-[12px] font-semibold tabular-nums" style={{ color }}>
-        {value}{unit && <span className="ml-0.5 text-[10px] font-normal" style={{ color: "#6E726E" }}>{unit}</span>}
-      </span>
+    <div className="flex items-center gap-2.5 rounded-xl px-2.5 py-2" style={{ background: "#FFFFFF", border: "0.5px solid #EFEADF" }}>
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[17px] leading-none" style={{ background: t.bg }} data-i18n-skip="true">{icon}</span>
+      <div className="min-w-0 flex-1">
+        {/* label YA traducido vía fl() antes de entrar; no re-traducir */}
+        <div className="truncate text-[11px] leading-tight" style={{ color: "#6E726E" }}>{label}</div>
+        <div className="mt-0.5 flex items-baseline gap-0.5 leading-none">
+          <span className="text-[16px] font-bold tabular-nums" style={{ color: "#111418" }}>{value}</span>
+          {unit && <span className="truncate text-[10px]" style={{ color: "#6E726E" }}>{unit}</span>}
+        </div>
+        <div className="mt-1.5 flex gap-0.5" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <span key={i} className="h-1 flex-1 rounded-full" style={{ background: i < filled ? t.color : "#EFEADF" }} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Tarjeta de una categoría (Movilidad / Parques / Servicios): encabezado con
+ *  ícono + veredicto global de la categoría, y grilla de FactTile. */
+function FactSection({ title, Icon, tint, ink, facts }: { title: string; Icon: typeof Train; tint: string; ink: string; facts: EntornoFact[] }) {
+  const avg = facts.reduce((s, f) => s + f.ratio, 0) / facts.length;
+  const t = factTone(avg);
+  return (
+    <div className="rounded-2xl p-3" style={{ background: "#F3F0E8", border: "0.5px solid #E5E0D5" }}>
+      <div className="mb-2.5 flex items-center gap-2">
+        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: tint, color: ink }}>
+          <Icon className="h-4 w-4" />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-tight" style={{ color: "#111418" }}>{title}</span>
+        <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: t.bg, color: t.color }}>{t.word}</span>
+      </div>
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}>
+        {facts.map((f) => <FactTile key={f.label} {...f} />)}
+      </div>
     </div>
   );
 }
@@ -862,18 +901,21 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
 
   return (
     <div className="space-y-2.5">
-      <h3 className="text-sm font-semibold" style={{ color: "#111418" }}>Entorno</h3>
+      <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: "#111418" }}>Entorno</h3>
       <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fit, minmax(130px, 1fr))` }}>
         {tiles.map((t) => (
           <ScoreBar key={t.label} label={t.label} score={t.score} sub={t.sub} />
         ))}
       </div>
       {isSuscriptor && hayTiempos && (
-        <div>
-          <div className="mb-1.5 flex items-center gap-1 text-[11px] font-medium" style={{ color: "#6E726E" }}>
-            <Car className="h-3.5 w-3.5 shrink-0" /> En carro, hora pico
+        <div className="rounded-2xl p-3" style={{ background: "#F3F0E8", border: "0.5px solid #E5E0D5" }}>
+          <div className="mb-2 flex items-center gap-2">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: "#ECE7F6", color: "#5A3F8A" }}>
+              <Car className="h-4 w-4" />
+            </span>
+            <span className="text-[13px] font-semibold tracking-tight" style={{ color: "#111418" }}>En carro, hora pico</span>
           </div>
-          <div className="flex flex-wrap justify-center gap-x-5 gap-y-3 rounded-xl py-3" style={{ background: "#F3F0E8", border: "0.5px solid #E5E0D5" }}>
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-3 rounded-xl py-3" style={{ background: "#FFFFFF", border: "0.5px solid #EFEADF" }}>
             {tPoblado != null && (
               <CommuteDial icon="🏙️" dest="El Poblado" min={tPoblado}
                 ratio={1 - (tPoblado - 5) / 40} />
@@ -886,28 +928,26 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
         </div>
       )}
       {isSuscriptor && facts.length > 0 && (
-        <div className="space-y-2.5 pt-0.5">
-          {FACT_SECTIONS.map(({ key, es, en }) => {
+        <div className="space-y-2 pt-0.5">
+          {FACT_SECTIONS.map(({ key, es, en, Icon, tint, ink }) => {
             const group = facts.filter((f) => f.cat === key);
             if (group.length === 0) return null;
-            return (
-              <div key={key}>
-                <div className="mb-0.5 border-b pb-0.5 text-[10px] font-semibold uppercase tracking-wider" style={{ color: "#8A8578", borderColor: "#EFEADF" }}>
-                  {lang === "en" ? en : es}
-                </div>
-                <div className="grid gap-x-5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))" }}>
-                  {group.map((f) => <FactRow key={f.label} {...f} />)}
-                </div>
-              </div>
-            );
+            return <FactSection key={key} title={lang === "en" ? en : es} Icon={Icon} tint={tint} ink={ink} facts={group} />;
           })}
         </div>
       )}
       {isSuscriptor && obraVisible && (
-        <div className="text-[11px]" style={{ color: "#6E726E" }} data-i18n-skip="true">
-          🏗️ A {obraDist} del proyecto <strong>{obra}</strong>
-          {c?.obra_tipo ? ` · ${c.obra_tipo}` : ""}
-          {c?.obra_fecha && !/sin fecha/i.test(c.obra_fecha) ? ` · ${c.obra_fecha}` : ""}
+        <div className="flex items-start gap-2.5 rounded-2xl p-3" style={{ background: "#FBF3DC", border: "0.5px solid rgba(160,120,0,0.25)" }} data-i18n-skip="true">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[17px] leading-none" style={{ background: "#FFFFFF" }}>🏗️</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "#7A5A00" }}>Obra pública a {obraDist}</div>
+            <div className="mt-0.5 text-[13px] font-semibold leading-snug" style={{ color: "#111418" }}>{obra}</div>
+            {(c?.obra_tipo || (c?.obra_fecha && !/sin fecha/i.test(c.obra_fecha))) && (
+              <div className="mt-0.5 text-[11px]" style={{ color: "#6E726E" }}>
+                {[c?.obra_tipo, c?.obra_fecha && !/sin fecha/i.test(c.obra_fecha) ? c.obra_fecha : null].filter(Boolean).join(" · ")}
+              </div>
+            )}
+          </div>
         </div>
       )}
       {!isSuscriptor && hayDetalle && (
