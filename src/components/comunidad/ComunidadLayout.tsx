@@ -89,7 +89,11 @@ function useScrollReveal(path: string) {
 function Inner({ children, subNav, compact }: { children: ReactNode; subNav?: ReactNode; compact?: boolean }) {
   const { lang } = useLang()
   const path = useRouterState({ select: s => s.location.pathname })
-  const booting = useBooting(path)
+  // El veil se reinicia al cambiar de SECCIÓN (/eventos → /local-business), no al
+  // cambiar de zona dentro de ella (/local-business/envigado → /itagui): ahí la página
+  // se queda montada y actualiza sus datos sin tapar nada.
+  const section = path.split('/').filter(Boolean)[0] ?? ''
+  const booting = useBooting(section)
   useScrollReveal(path)
   return (
     <div style={{

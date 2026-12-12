@@ -2,14 +2,14 @@ import logging
 from typing import Any, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
 from api.utils import ghl_client
 from api.utils.negocios import (
-    CATEGORIAS_TIENDA, CATEGORIAS_VISIBLES, MAX_PENDIENTES_POR_USUARIO, PLANES_NEGOCIO, validar_barrio,
+    CATEGORIAS_VISIBLES, MAX_PENDIENTES_POR_USUARIO, PLANES_NEGOCIO, validar_barrio,
 )
 from api.utils.urls import require_plain_text, require_safe_url
 
@@ -398,9 +398,12 @@ async def get_directorio(
 # ── POST /mi-negocio — publicación de usuario, queda pendiente de aprobación ───
 
 class MiNegocioIn(BaseModel):
-    nombre: str
+    """Lo que el dueño sube en /negocios/crear. Pide justo lo que muestra la tarjeta y el
+    popup de /local-business: categoría visible, barrio real (pin en el mapa y aparece en
+    su zona) y al menos un teléfono o WhatsApp (los botones de contacto)."""
+    nombre: str = Field(min_length=2, max_length=120)
     categoria: str
-    barrio_id: Optional[int] = None
+    barrio_id: int
     descripcion: Optional[str] = None
     direccion: Optional[str] = None
     telefono: Optional[str] = None
@@ -423,10 +426,18 @@ class MiNegocioIn(BaseModel):
     @field_validator("categoria")
     @classmethod
     def _categoria_valida(cls, v):
+        # Solo las categorías que hoy se muestran al público: una oculta se aprobaría
+        # y nunca aparecería (el admin sí puede crear cualquiera desde un lead).
         v = (v or "").strip().lower()
-        if v not in CATEGORIAS_TIENDA:
+        if v not in CATEGORIAS_VISIBLES:
             raise ValueError("categoría no válida")
         return v
+
+    @model_validator(mode="after")
+    def _con_contacto(self):
+        if not (self.telefono or "").strip() and not (self.whatsapp or "").strip():
+            raise ValueError("indica un teléfono o un WhatsApp de contacto")
+        return self
 
 
 class MiNegocioOut(BaseModel):

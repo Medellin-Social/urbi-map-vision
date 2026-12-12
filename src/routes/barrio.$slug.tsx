@@ -8,12 +8,8 @@ import { BARRIOS, comunaRep, type Barrio } from '@/components/comunidad/BarrioCo
 import { EventCardFeatured, EventCardMini } from '@/components/comunidad/EventCard'
 import { Carousel as UiCarousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useDeals } from '@/hooks/useDeals'
 import { observeImpression } from '@/lib/impressions'
-import { useDirectorio } from '@/hooks/useDirectorio'
-import { useNoticias } from '@/hooks/useNoticias'
-import { useEventosZona } from '@/hooks/useEventosZona'
-import { useListings } from '@/hooks/useBarrios'
+import { useDatosBarrio, zonaQS, type Embajador, type Historia, type RealtorCard } from '@/hooks/useDatosBarrio'
 import { usePriceFormat } from '@/hooks/usePriceFormat'
 import { API_BASE_URL } from '@/config/api'
 import { formatDate } from '@/lib/format'
@@ -49,30 +45,7 @@ function BarrioRoot() {
   )
 }
 
-// ── Datos propios de la página (embajador, historias destacadas, realtors) ──
-
-interface Embajador { nombre: string; foto_url: string | null; bio: string | null; video_url: string | null; post_id: number | null }
-interface Historia { id: number; titulo: string; cuerpo: string; imagen_url: string | null; enlace_url: string | null; autor_nombre: string; created_at: string | null; destacado: boolean }
-interface RealtorCard { tier?: string | null; id: string; nombre: string; foto_url: string | null; bio: string | null; agencia_nombre: string | null; rating_promedio: number | null; n_resenas: number }
-interface BarrioPageData { embajador: Embajador | null; historias: Historia[]; realtors: RealtorCard[] }
-
-/** cd_comuna (Medellín) o municipio (resto del Valle): la zona que usan la API y /map. */
-function zonaQS(b: Barrio): string {
-  return b.cd_comuna != null ? `cd_comuna=${b.cd_comuna}` : `municipio=${encodeURIComponent(b.municipio_nombre ?? '')}`
-}
-
-function useBarrioPage(b: Barrio | undefined) {
-  return useQuery<BarrioPageData>({
-    queryKey: ['barrio-page', b?.slug],
-    enabled: !!b,
-    queryFn: async () => {
-      const res = await fetch(`${API_BASE_URL}/comunidad/barrio-page?${zonaQS(b!)}${b!.barrio_id != null ? `&barrio_id=${b!.barrio_id}` : ''}`)
-      if (!res.ok) return { embajador: null, historias: [], realtors: [] }
-      return res.json()
-    },
-    staleTime: 10 * 60 * 1000,
-  })
-}
+// ── Datos de la página: hooks/useDatosBarrio (compartido con la precarga de la home) ──
 
 // ── Piezas de layout ────────────────────────────────────────────────────────
 
@@ -160,13 +133,13 @@ function BarrioPage({ slug }: { slug: string }) {
   const [q, setQ] = useState('')
   const [desde, setDesde] = useState('')
 
-  const { data: page } = useBarrioPage(b)
-  const { data: eventos = [] } = useEventosZona(b?.barrio_id ?? null, muni, { desde })
-  const { data: deals = [] } = useDeals(1, null, muni, cd)
-  const { data: negocios = [] } = useDirectorio(1, null, muni, cd)
-  const { data: noticias = [] } = useNoticias(8, null, muni, cd)
-  const { data: listingsResp } = useListings(null, 12, 0, undefined, false, undefined, cd ?? undefined, muni)
-  const listings = listingsResp?.listings ?? []
+  const datos = useDatosBarrio(b, desde)
+  const page = datos.page.data
+  const eventos = datos.eventos.data ?? []
+  const deals = datos.deals.data ?? []
+  const negocios = datos.negocios.data ?? []
+  const noticias = datos.noticias.data ?? []
+  const listings = datos.listings.data?.listings ?? []
 
   const eventosOrden = useMemo(() => {
     const ql = q.trim().toLowerCase()

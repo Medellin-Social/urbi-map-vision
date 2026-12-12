@@ -227,13 +227,28 @@ def test_mi_negocio_model_rejects_markup_and_bad_urls():
     from pydantic import ValidationError
     from api.routers.business import MiNegocioIn
 
-    ok = MiNegocioIn(nombre="Café & Co", categoria="cafes", website="https://cafe.co")
-    assert ok.nombre == "Café & Co"
+    base = {"nombre": "Plomería & Co", "categoria": "plomeria", "barrio_id": 1, "telefono": "3001234567"}
+    ok = MiNegocioIn(**base, website="https://plomeria.co")
+    assert ok.nombre == "Plomería & Co"
     for field, value in (("nombre", EVIL), ("direccion", "<script>x</script>"),
                          ("website", "javascript:alert(1)"), ("foto_url", "data:image/svg+xml,<svg onload=1>"),
                          ("categoria", "x" * 500)):
         with pytest.raises(ValidationError):
-            MiNegocioIn(**{"nombre": "n", "categoria": "cafes", field: value})
+            MiNegocioIn(**{**base, field: value})
+
+
+def test_mi_negocio_pide_lo_que_muestra_la_pagina():
+    """Categoría visible, barrio y un contacto: sin eso el negocio no se ve o no se puede contactar."""
+    from pydantic import ValidationError
+    from api.routers.business import MiNegocioIn
+
+    base = {"nombre": "Plomería Test", "categoria": "plomeria", "barrio_id": 1, "whatsapp": "3001234567"}
+    assert MiNegocioIn(**base).categoria == "plomeria"
+    for cambio in ({"categoria": "cafes"},                       # oculta hoy → nunca se mostraría
+                   {"barrio_id": None},                          # sin barrio no hay pin ni zona
+                   {"whatsapp": None}, {"whatsapp": "   "}):      # sin teléfono ni WhatsApp
+        with pytest.raises(ValidationError):
+            MiNegocioIn(**{**base, **cambio})
 
 
 def test_require_plain_text():

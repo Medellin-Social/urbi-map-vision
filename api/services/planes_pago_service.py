@@ -10,6 +10,7 @@ Beneficio por plan:
   listing_member → agent.listing_member_hasta (+30 días × meses)
   hot_spot       → suscripción de negocio 'hotspot' + tiendas.plan='hotspot'
   business_pro   → suscripción de negocio 'featured' + tiendas.plan='featured' + badge
+                   + tiendas.destacado en su comuna (sale en "Servicios destacados")
   deal           → suscripción de negocio 'deal' (habilita publicar 1 deal ligado a ella)
 
 featured_realtor NO pasa por aquí: tiene su propio flujo (/realtor-preferido/checkout →
@@ -101,6 +102,15 @@ async def _activar_negocio(conn, producto: str, tienda_id: int, meses: int) -> d
         await conn.execute(
             "UPDATE tiendas SET plan = 'featured', featured_badge = TRUE, "
             "featured_desde = COALESCE(featured_desde, CURRENT_DATE), updated_at = NOW() WHERE id = $1", tienda_id)
+        # Lo que el cliente ve: "Servicios destacados" + primero en la lista de SU comuna
+        # (/local-business filtra por tiendas.destacado + alcance). Sin barrio → toda la ciudad.
+        # No pisa un destacado que el admin ya haya configurado a mano.
+        from api.routers.admin import _resolve_own_zona_codigo
+        zona = await _resolve_own_zona_codigo(conn, "tiendas", tienda_id, "comuna")
+        await conn.execute(
+            "UPDATE tiendas SET destacado = TRUE, destacado_nivel = $2, destacado_zona_codigo = $3 "
+            "WHERE id = $1 AND destacado IS NOT TRUE",
+            tienda_id, "comuna" if zona else "ciudad", zona)
     elif tipo == "hotspot":
         # No bajar a un negocio que ya es featured.
         await conn.execute(
@@ -166,6 +176,11 @@ async def vencer(conn) -> dict:
             "SELECT p.tipo FROM suscripciones_negocio s JOIN planes_negocio p ON p.id = s.plan_id "
             "WHERE s.tienda_id = $1 AND s.estado = 'activo' AND p.tipo IN ('featured','hotspot') "
             "ORDER BY (p.tipo = 'featured') DESC LIMIT 1", tid)
+        if vigente != "featured":
+            # Se acabó Business Pro → deja de salir como destacado.
+            await conn.execute(
+                "UPDATE tiendas SET destacado = FALSE, destacado_nivel = NULL, destacado_zona_codigo = NULL "
+                "WHERE id = $1 AND plan = 'featured'", tid)
         r = await conn.execute(
             "UPDATE tiendas SET plan = $2, featured_badge = ($2 = 'featured'), updated_at = NOW() "
             "WHERE id = $1 AND plan IS DISTINCT FROM $2", tid, vigente or "free")

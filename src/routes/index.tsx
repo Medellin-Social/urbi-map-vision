@@ -5,7 +5,8 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState, useCallback, useEffect } from 'react'
 import { MapView } from '@/components/MapView'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
-import { BARRIOS, comunaRep } from '@/components/comunidad/BarrioContext'
+import { BARRIOS, comunaRep, type Barrio } from '@/components/comunidad/BarrioContext'
+import { PrecargarBarrio } from '@/hooks/useDatosBarrio'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useDeals } from '@/hooks/useDeals'
 import { useDirectorio } from '@/hooks/useDirectorio'
@@ -63,6 +64,27 @@ const BENEFITS: { es: string; en: string; img: number }[] = [
   { es: 'Mostrá tu negocio como destacado', en: 'Showcase your business as featured', img: 0 },
   { es: 'Publicá tus historias y construí tu comunidad', en: 'Publish your stories and build your community', img: 0 },
 ]
+
+/** Botón de "Explora tu barrio". Navega dentro de la app (sin recargar) y precarga:
+ *  el código de la página (preload="intent") y sus datos al pasar el mouse / enfocar /
+ *  tocar — al hacer click la página del barrio ya tiene todo en caché. */
+function BarrioTile({ barrio }: { barrio: Barrio }) {
+  const [precargar, setPrecargar] = useState(false)
+  const on = () => setPrecargar(true)
+  return (
+    <Link to="/barrio/$slug" params={{ slug: barrio.slug }} preload="intent" className="barrio-tile"
+      onMouseEnter={on} onFocus={on} onTouchStart={on}
+      style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+        padding: '12px 14px', borderRadius: 12, background: K.paper, border: `1px solid ${K.line}`,
+        textDecoration: 'none', color: K.ink, fontWeight: 700, fontSize: '.95rem',
+      }}>
+      {precargar && <PrecargarBarrio barrio={barrio} />}
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Name>{barrio.nombre}</Name></span>
+      <span style={{ color: K.rojo }}>→</span>
+    </Link>
+  )
+}
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(false)
@@ -247,15 +269,8 @@ function HomeContent() {
               />
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10, alignContent: 'start' }}>
-              {BARRIOS.filter((b) => b.slug !== 'todos').map((b) => (
-                <a key={b.slug} href={`/barrio/${b.slug}`} className="barrio-tile" style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                  padding: '12px 14px', borderRadius: 12, background: K.paper, border: `1px solid ${K.line}`,
-                  textDecoration: 'none', color: K.ink, fontWeight: 700, fontSize: '.95rem',
-                }}>
-                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Name>{b.nombre}</Name></span>
-                  <span style={{ color: K.rojo }}>→</span>
-                </a>
+              {BARRIOS.filter((b) => b.slug !== 'todos' && !b.oculto).map((b) => (
+                <BarrioTile key={b.slug} barrio={b} />
               ))}
             </div>
           </div>

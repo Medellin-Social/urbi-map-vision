@@ -399,6 +399,14 @@ export function ServiceCard({ tienda, active, selected, onHover, onSelect }: {
 // pie fijo con las acciones. Solo React (texto escapado): nombre/dirección/web los
 // edita el dueño del negocio.
 
+/** "@mi.negocio", "mi.negocio" o la URL del perfil → { handle, url } seguro; si no, null. */
+function instagramDe(raw?: string | null): { handle: string; url: string } | null {
+  const v = (raw ?? '').trim()
+  if (!v) return null
+  const m = v.match(/^(?:https?:\/\/)?(?:www\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?/i) ?? v.match(/^@?([A-Za-z0-9._]{1,30})$/)
+  return m ? { handle: m[1], url: `https://instagram.com/${m[1]}` } : null
+}
+
 export function ServicePopup({ tienda, onClose, style }: {
   tienda: TiendaData
   onClose: () => void
@@ -411,6 +419,7 @@ export function ServicePopup({ tienda, onClose, style }: {
   const label = svc ? (lang === 'en' ? svc.labelEn : svc.label) : (tienda.categoria ?? '')
   const { wa, tel, maps } = contactLinks(tienda)
   const web = safeHref(tienda.website)
+  const ig = instagramDe(tienda.instagram)
   const [fotoRota, setFotoRota] = useState(false)
   const rating = tienda.rating_google
   const btn = 'flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition active:scale-[0.98]'
@@ -473,7 +482,13 @@ export function ServicePopup({ tienda, onClose, style }: {
         {tienda.direccion && (
           <p className="line-clamp-2 text-[11.5px] leading-snug" style={{ color: K.muted }}>{tienda.direccion}</p>
         )}
-        {(tienda.telefono || web) && (
+        {/* Descripción que escribe el dueño en el formulario (los de Google no traen). */}
+        {tienda.descripcion && (
+          <p className="line-clamp-3 border-t pt-1.5 text-[12px] leading-snug" style={{ color: K.ink, borderColor: K.line }}>
+            {tienda.descripcion}
+          </p>
+        )}
+        {(tienda.telefono || web || ig) && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 text-[11.5px]" style={{ color: K.muted }}>
             {tienda.telefono && (
               <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3 shrink-0" />{tienda.telefono}</span>
@@ -482,6 +497,12 @@ export function ServicePopup({ tienda, onClose, style }: {
               <a href={web} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'web')}
                 className="inline-flex items-center gap-1 underline-offset-2 hover:underline" style={{ color: K.tealDeep }}>
                 <Globe2 className="h-3 w-3 shrink-0" />{lang === 'en' ? 'Website' : 'Sitio web'}
+              </a>
+            )}
+            {ig && (
+              <a href={ig.url} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'web')}
+                className="inline-flex items-center gap-1 underline-offset-2 hover:underline" style={{ color: K.tealDeep }}>
+                @{ig.handle}
               </a>
             )}
           </div>

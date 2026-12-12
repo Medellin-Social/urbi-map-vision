@@ -63,8 +63,12 @@ async def test_mi_negocio_422_409_y_mis_negocios(client):
     pool, u = await _setup()
     h = _h(u[OWNER])
     barrio = await _barrio(pool)
-    body = {"nombre": NOMBRE, "categoria": "cafes", "barrio_id": barrio}
+    body = {"nombre": NOMBRE, "categoria": "plomeria", "barrio_id": barrio, "telefono": "3001234567"}
     assert (await client.post("/api/v1/business/mi-negocio", json={**body, "categoria": "zzz"}, headers=h)).status_code == 422
+    assert (await client.post("/api/v1/business/mi-negocio", json={**body, "categoria": "cafes"}, headers=h)).status_code == 422
+    assert (await client.post("/api/v1/business/mi-negocio", json={**body, "telefono": None}, headers=h)).status_code == 422
+    sin_barrio = {k: v for k, v in body.items() if k != "barrio_id"}
+    assert (await client.post("/api/v1/business/mi-negocio", json=sin_barrio, headers=h)).status_code == 422
     assert (await client.post("/api/v1/business/mi-negocio", json={**body, "barrio_id": 99999999}, headers=h)).status_code == 422
     r = await client.post("/api/v1/business/mi-negocio", json=body, headers=h)
     assert r.status_code == 201, r.text
@@ -77,7 +81,7 @@ async def test_aprobar_geocodifica_y_entra_al_directorio(client):
     pool, u = await _setup()
     barrio = await _barrio(pool)
     # Categoría visible (CATEGORIAS_VISIBLES): el directorio solo muestra servicios para propietarios.
-    r = await client.post("/api/v1/business/mi-negocio", json={"nombre": NOMBRE, "categoria": "plomeria", "barrio_id": barrio},
+    r = await client.post("/api/v1/business/mi-negocio", json={"nombre": NOMBRE, "categoria": "plomeria", "barrio_id": barrio, "whatsapp": "3001234567"},
                           headers=_h(u[OWNER]))
     tid = r.json()["id"]
     ap =await client.post(f"/api/v1/admin/tiendas/{tid}/aprobar", headers=_h(u[ADMIN]))

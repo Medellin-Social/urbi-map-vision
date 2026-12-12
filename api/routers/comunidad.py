@@ -336,6 +336,18 @@ GRUPOS: dict[str, list[str]] = {
 }
 
 
+def _filtro_categorias(grupo: Optional[str], categoria: Optional[str]) -> tuple[Optional[list[str]], Optional[str]]:
+    """`categoria` acepta varias separadas por coma (filtro múltiple de /local-business:
+    ?categoria=plomeria,electricistas). Se combinan con el grupo y van por el filtro
+    ANY($n::text[]) que ya existe → sin tocar el SQL. Devuelve (lista, categoria_única)."""
+    cats = GRUPOS.get(grupo) if grupo else None
+    if categoria and "," in categoria:
+        pedidas = [c.strip() for c in categoria.split(",") if c.strip()]
+        cats = [c for c in pedidas if cats is None or c in cats] or ["__ninguna__"]
+        return cats, None
+    return cats, categoria
+
+
 class TiendaOut(BaseModel):
     id: int
     google_place_id: Optional[str]
@@ -347,6 +359,7 @@ class TiendaOut(BaseModel):
     direccion: Optional[str]
     telefono: Optional[str]
     whatsapp: Optional[str]
+    instagram: Optional[str] = None
     website: Optional[str]
     foto_url: Optional[str]
     lat: Optional[float]
@@ -404,6 +417,7 @@ SELECT
     t.direccion,
     t.telefono,
     t.whatsapp,
+    t.instagram,
     t.website,
     t.foto_url,
     t.lat,
@@ -467,7 +481,7 @@ _TODOS_TIENDAS_QUERY = f"""
 SELECT
     t.id, t.google_place_id, t.nombre, t.descripcion, t.categoria,
     t.barrio_id, b.nombre AS barrio_nombre,
-    t.direccion, t.telefono, t.whatsapp, t.website,
+    t.direccion, t.telefono, t.whatsapp, t.instagram, t.website,
     t.foto_url, t.lat, t.lon,
     t.rating_google, t.precio_rango, t.horario,
     {_DESTACADO_CIUDAD_TIENDA} AS destacado, t.verificado
@@ -508,7 +522,7 @@ async def get_tiendas_todos(
     offset: int = Query(0, ge=0),
     pool=Depends(get_pool),
 ):
-    grupo_cats: Optional[list[str]] = GRUPOS.get(grupo) if grupo else None
+    grupo_cats, categoria = _filtro_categorias(grupo, categoria)
     args = (grupo_cats, categoria, precio_rango, rating_min, con_whatsapp, destacado)
     try:
         rows, total_row = await pool.fetch(
@@ -523,7 +537,7 @@ async def get_tiendas_todos(
             id=r["id"], google_place_id=r["google_place_id"], nombre=r["nombre"],
             descripcion=r["descripcion"], categoria=r["categoria"],
             barrio_id=r["barrio_id"], barrio_nombre=r["barrio_nombre"],
-            direccion=r["direccion"], telefono=r["telefono"], whatsapp=r["whatsapp"],
+            direccion=r["direccion"], telefono=r["telefono"], whatsapp=r["whatsapp"], instagram=r["instagram"],
             website=r["website"], foto_url=r["foto_url"], lat=r["lat"], lon=r["lon"],
             rating_google=r["rating_google"], precio_rango=r["precio_rango"],
             horario=r["horario"], destacado=r["destacado"], verificado=r["verificado"],
@@ -546,7 +560,7 @@ async def get_tiendas_barrio(
     offset: int = Query(0, ge=0),
     pool=Depends(get_pool),
 ):
-    grupo_cats: Optional[list[str]] = GRUPOS.get(grupo) if grupo else None
+    grupo_cats, categoria = _filtro_categorias(grupo, categoria)
     args = (barrio_id, grupo_cats, categoria, precio_rango, rating_min, con_whatsapp, destacado)
 
     try:
@@ -570,7 +584,7 @@ async def get_tiendas_barrio(
             barrio_nombre=r["barrio_nombre"],
             direccion=r["direccion"],
             telefono=r["telefono"],
-            whatsapp=r["whatsapp"],
+            whatsapp=r["whatsapp"], instagram=r["instagram"],
             website=r["website"],
             foto_url=r["foto_url"],
             lat=r["lat"],
@@ -736,6 +750,7 @@ SELECT
     t.direccion,
     t.telefono,
     t.whatsapp,
+    t.instagram,
     t.website,
     t.foto_url,
     t.lat,
@@ -787,7 +802,7 @@ async def get_tiendas_municipio(
     offset: int = Query(0, ge=0),
     pool=Depends(get_pool),
 ):
-    grupo_cats: Optional[list[str]] = GRUPOS.get(grupo) if grupo else None
+    grupo_cats, categoria = _filtro_categorias(grupo, categoria)
     args = (municipio, grupo_cats, categoria, precio_rango, rating_min, con_whatsapp, destacado)
 
     try:
@@ -811,7 +826,7 @@ async def get_tiendas_municipio(
             barrio_nombre=r["barrio_nombre"],
             direccion=r["direccion"],
             telefono=r["telefono"],
-            whatsapp=r["whatsapp"],
+            whatsapp=r["whatsapp"], instagram=r["instagram"],
             website=r["website"],
             foto_url=r["foto_url"],
             lat=r["lat"],
