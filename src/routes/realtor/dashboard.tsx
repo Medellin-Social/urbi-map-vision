@@ -40,7 +40,6 @@ import { formatCOP } from "@/lib/format";
 import { Name } from "@/lib/i18n";
 import { auth } from "@/lib/auth";
 import { CuentaTab, FavoritosTab } from "@/components/perfil/account-tabs";
-import { SociChat, SOCI_HABILITADO } from "@/components/asistente/SociChat";
 import {
   datosMinimosCompletos,
   realtorApi,
@@ -237,8 +236,6 @@ function RealtorDashboardPage() {
         {section === "herramientas" && <HerramientasSection />}
         {section === "cuenta"       && <CuentaSection />}
       </main>
-      {/* Soci: asistente (LLM local). Solo con VITE_ASISTENTE_HABILITADO=true. */}
-      {SOCI_HABILITADO && <SociChat />}
     </div>
     </GoToSection.Provider>
     </BarrioProvider>
