@@ -1726,6 +1726,42 @@ async def sitemap_ids(request: Request):
     return out
 
 
+# Rango real de precios por operación para el slider del filtro de precio: el máximo
+# REAL de la base (antes el slider tenía techo fijo 2.000M venta / 50M arriendo y
+# >10% de la venta quedaba por encima) + 101 cuantiles (p0..p100) con los que el
+# front dibuja el histograma real. Cambia poco → cache 1 h en memoria.
+_PRECIO_RANGO_TTL_S = 3600
+_precio_rango_cache: dict = {"t": 0.0, "data": None}
+
+
+@router.get("/precio-rango")
+@limiter.limit("60/minute")
+async def precio_rango(request: Request, response: Response):
+    now = time.monotonic()
+    data = _precio_rango_cache["data"]
+    if data is None or now - _precio_rango_cache["t"] >= _PRECIO_RANGO_TTL_S:
+        sql = f"""
+            SELECT tipo_operacion,
+                   MAX(precio_cop)::float8 AS max,
+                   percentile_disc((SELECT array_agg(g / 100.0) FROM generate_series(0, 100) g))
+                     WITHIN GROUP (ORDER BY precio_cop) AS q
+            FROM staging.stg_listings_unificado
+            WHERE tipo_operacion IN ('venta', 'arriendo')
+              AND lat IS NOT NULL AND lat != 0 AND lon IS NOT NULL AND lon != 0
+              AND (precio_cop >= 500000 OR (tipo_operacion = 'arriendo' AND precio_cop >= 150000))
+              AND {_LINK_ALIVE_STG}
+            GROUP BY tipo_operacion
+        """
+        rows = await get_pool().fetch(sql)
+        data = {
+            r["tipo_operacion"]: {"max": round(r["max"]), "q": [round(float(v)) for v in r["q"]]}
+            for r in rows
+        }
+        _precio_rango_cache.update(t=now, data=data)
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return data
+
+
 @router.get("/viewport", response_model=ViewportResponse)
 @limiter.limit("120/minute")
 async def get_listings_viewport(
