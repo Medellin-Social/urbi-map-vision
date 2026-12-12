@@ -19,7 +19,8 @@ el unique es (nombre, municipio)) con fuente='veredas_dane'; la API expone
 es_vereda para que el mapa las pinte de otro color.
 
 Luego asigna barrio a los listings sin barrio cuyas coordenadas caen dentro.
-Idempotente: ON CONFLICT actualiza la geometría; el backfill solo toca NULLs.
+Idempotente: si la vereda ya existe se actualiza su geometría (sin ON CONFLICT:
+DEV/PROD no tienen el unique (nombre, municipio)); el backfill solo toca NULLs.
 """
 import json
 from pathlib import Path
@@ -69,16 +70,26 @@ limpio AS (
     SELECT ST_Multi(ST_Union(g)) AS g
       FROM partes
      WHERE ST_Area(g::geography) >= 5000
+),
+-- Upsert sin ON CONFLICT: el unique (nombre, municipio) existe en local pero no
+-- en DEV/PROD, y ON CONFLICT sin constraint que calce aborta la migración.
+upd AS (
+    UPDATE raw.barrios b
+       SET geometry  = limpio.g,
+           raw_props = CAST(:props AS jsonb),
+           codigo    = :codigo
+      FROM limpio
+     WHERE b.nombre = :nombre AND b.municipio = :municipio AND b.fuente = :fuente
+       AND limpio.g IS NOT NULL
+ RETURNING b.id
 )
 INSERT INTO raw.barrios (nombre, municipio, fuente, raw_props, geometry, ciudad_id, codigo)
 SELECT :nombre, :municipio, :fuente, CAST(:props AS jsonb), limpio.g, 1, :codigo
   FROM limpio
  WHERE limpio.g IS NOT NULL
-ON CONFLICT (nombre, municipio) DO UPDATE
-   SET geometry  = EXCLUDED.geometry,
-       fuente    = EXCLUDED.fuente,
-       raw_props = EXCLUDED.raw_props,
-       codigo    = EXCLUDED.codigo
+   AND NOT EXISTS (SELECT 1 FROM upd)
+   AND NOT EXISTS (SELECT 1 FROM raw.barrios x
+                    WHERE x.nombre = :nombre AND x.municipio = :municipio AND x.fuente = :fuente)
 """)
 
 
