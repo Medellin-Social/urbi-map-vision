@@ -9,7 +9,7 @@ import { K } from "@/design/tokens";
  */
 
 const R = 6;
-export const PK_MAX = 1080;
+export const PK_MAX = 1200;
 
 const css = `
 .pk-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:32px;align-items:start}

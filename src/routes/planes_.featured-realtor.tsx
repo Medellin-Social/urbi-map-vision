@@ -10,7 +10,7 @@ import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 import { ArrowRight } from "lucide-react";
-import { CheckIcon, PlanHero, PlanStyles } from "@/components/planes/PlanKit";
+import { CheckIcon, PK_MAX, PlanHero, PlanStyles } from "@/components/planes/PlanKit";
 import { ZonaPicker, type Nivel, type ZonasOut } from "@/components/planes/ZonaPicker";
 
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
@@ -128,24 +128,32 @@ function RealtorPreferidoPage() {
       </PlanHero>
 
       <div style={{ background: K.paper }}>
-        <div style={{ maxWidth: 980, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 48 }}>
+        <style>{`
+          .rp-wrap{max-width:${PK_MAX}px;margin:0 auto;padding:40px 16px 72px;display:grid;grid-template-columns:minmax(0,1fr);gap:48px}
+          .rp-intro{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}
+          @media(min-width:640px){.rp-wrap{padding:48px 24px 88px;gap:64px}}
+          @media(min-width:900px){.rp-intro{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px}}
+        `}</style>
+        <div className="rp-wrap">
 
-          {/* Video */}
-          <div style={{ ...card, maxWidth: 760, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
-            <span style={{ fontSize: 14, opacity: 0.85 }}>▶ {t("Video: cómo funciona (próximamente)", "Video: how it works (coming soon)")}</span>
-          </div>
-
-          <section style={{ maxWidth: 760 }}>
-            <h2 style={h2}>{t("Qué recibes", "What you get")}</h2>
-            <div style={card}>
-              {BULLETS.map((b, i) => (
-                <div key={i} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: i < BULLETS.length - 1 ? `1px solid ${K.line}` : "none" }}>
-                  <CheckIcon />
-                  <span style={{ fontSize: 14.5, color: K.ink, lineHeight: 1.45 }}>{b}</span>
-                </div>
-              ))}
+          <div className="rp-intro">
+            {/* Video */}
+            <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
+              <span style={{ fontSize: 14, opacity: 0.85, padding: 12 }}>▶ {t("Video: cómo funciona (próximamente)", "Video: how it works (coming soon)")}</span>
             </div>
-          </section>
+
+            <section>
+              <h2 style={h2}>{t("Qué recibes", "What you get")}</h2>
+              <div style={{ ...card, padding: "8px 20px" }}>
+                {BULLETS.map((b, i) => (
+                  <div key={i} style={{ display: "flex", gap: 12, padding: "12px 0", borderBottom: i < BULLETS.length - 1 ? `1px solid ${K.line}` : "none" }}>
+                    <CheckIcon />
+                    <span style={{ fontSize: 14.5, color: K.ink, lineHeight: 1.45 }}>{b}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
 
           <section>
             <h2 style={h2}>{t("Frente a un portal de avisos", "Versus a listings portal")}</h2>
@@ -215,7 +223,7 @@ function RealtorPreferidoPage() {
             referral={<ReferralCodeField />}
           />
 
-          <section style={{ maxWidth: 760 }}>
+          <section style={{ width: "100%", maxWidth: 760, margin: "0 auto" }}>
             <h2 style={h2}>{t("Preguntas frecuentes", "FAQ")}</h2>
             {FAQ.map(([a, b]) => (
               <details key={a} style={{ borderBottom: `1px solid ${K.line}`, padding: "12px 0" }}>

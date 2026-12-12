@@ -61,7 +61,7 @@ export function ReferralCodeField({ titulo = "¿Tienes un código de referido?" 
           onChange={(e) => { setCodigo(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")); setStatus(null); }}
           placeholder="código del afiliado (opcional)"
           maxLength={30}
-          style={{ flex: "1 1 200px", padding: "10px 12px", border: `1px solid ${K.line}`, borderRadius: 8, fontSize: ".9rem", color: K.ink, background: "#fff", outline: "none", boxSizing: "border-box" }}
+          style={{ flex: "1 1 140px", minWidth: 0, padding: "10px 12px", border: `1px solid ${K.line}`, borderRadius: 8, fontSize: ".9rem", color: K.ink, background: "#fff", outline: "none", boxSizing: "border-box" }}
         />
         <button
           type="button" onClick={aplicar} disabled={loading || codigo.trim().length < 3}

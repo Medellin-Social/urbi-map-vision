@@ -20,14 +20,15 @@ type Sort = "default" | "name" | "spots";
 
 const css = `
 .zp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
-@media(min-width:900px){.zp-grid{grid-template-columns:minmax(0,1fr) 360px;gap:28px}.zp-aside{position:sticky;top:24px}}
+@media(min-width:900px){.zp-grid{grid-template-columns:minmax(0,1fr) 400px;gap:32px}.zp-aside{position:sticky;top:24px}}
+@media(max-width:479px){.zp-row{padding:13px 14px 13px 12px;gap:4px 10px}}
 .zp-row{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:14px 18px 14px 16px;border:none;border-bottom:1px solid ${K.line};border-left:3px solid transparent;background:#fff;text-align:left;font-family:inherit;cursor:pointer;transition:background .12s}
 .zp-row:hover:not(:disabled){background:${K.paper}}
 .zp-row[aria-pressed=true]{background:${K.tealLight};border-left-color:${K.teal}}
 .zp-row:disabled{cursor:not-allowed}
 .zp-row:focus-visible,.zp-seg button:focus-visible,.zp-in:focus-visible,.zp-cta:focus-visible{outline:2px solid ${K.azul};outline-offset:-2px}
 .zp-seg{display:flex;border:1px solid ${K.line};border-radius:${R}px;overflow:hidden;background:#fff}
-.zp-seg button{flex:1;padding:9px 12px;border:none;background:#fff;font:inherit;font-size:13.5px;font-weight:500;color:${K.muted};cursor:pointer;transition:background .12s,color .12s}
+.zp-seg button{flex:1;padding:9px 6px;white-space:nowrap;border:none;background:#fff;font:inherit;font-size:13.5px;font-weight:500;color:${K.muted};cursor:pointer;transition:background .12s,color .12s}
 .zp-seg button+button{border-left:1px solid ${K.line}}
 .zp-seg button[aria-pressed=true]{background:${K.tealDeep};color:#fff;font-weight:600}
 .zp-cta{transition:filter .12s}.zp-cta:hover:not(:disabled){filter:brightness(.94)}
