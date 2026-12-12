@@ -13,6 +13,7 @@ import { RealtorTourModal } from "@/components/RealtorTourModal";
 import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
 import { RealtorBandejaTourModal } from "@/components/RealtorBandejaTourModal";
 import { RealtorListingsTourModal } from "@/components/RealtorListingsTourModal";
+import { RealtorResultadosTourModal } from "@/components/RealtorResultadosTourModal";
 import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
 import { FloorplanSvg } from "@/components/FloorplanSvg";
@@ -511,6 +512,10 @@ function SubNav<T extends string>({ value, onChange, items, label }: {
 function InicioSection() {
   return (
     <div className="flex flex-col gap-6">
+      <RealtorResultadosTourModal />
+      <div className="-mb-2 flex justify-end">
+        <TourReplayButton event="replay-resultados" tourId="resultados-tour-replay" />
+      </div>
       <AlertasHoy />
       <ResumenTab />
     </div>
@@ -719,7 +724,8 @@ function HerramientasSection() {
             ]}
           />
         </div>
-        <TourReplayButton event="replay-tools" tourId="tools-tour-replay" />
+        {/* Un «Cómo funciona» por herramienta: abre la guía de la pestaña abierta. */}
+        <TourReplayButton event={sub === "simulador" ? "replay-simulador" : "replay-comparador"} tourId="tools-tour-replay" />
       </div>
       <p className="mb-4 hidden text-[13px] sm:mb-5 sm:block" style={{ color: C.sub }}>
         {sub === "simulador" && "Proyecta la rentabilidad de una inversión en cualquier barrio para mostrársela a tu cliente."}

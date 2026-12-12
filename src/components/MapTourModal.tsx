@@ -20,6 +20,9 @@ type TourStep = {
   // para seguir; sin «Siguiente» y los toques fuera se ignoran. Si el objetivo no
   // aparece, vuelve «Siguiente».
   tocar?: string;
+  // Paso "HAZLO TÚ": no bloquea toques; el tour avanza solo cuando listo() da true
+  // (p. ej. la leyenda quedó abierta). `tocar` es la instrucción.
+  listo?: () => boolean;
 };
 
 const palette = SCORE_PALETTES.urbi;
@@ -73,10 +76,11 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
       onEnter: onSelectLaureles,
     },
     {
+      // Paso LIBRE (sin `tocar`): el menú tiene dos elecciones (Comprar/Arrendar y
+      // Residencial/Comercial), así que se deja usar con calma y se sigue con «Siguiente».
       title: "Comprar o arrendar",
-      body: "Lo primero: ¿buscas para comprar o para arrendar? El mapa y la lista cambian según lo que elijas.",
+      body: "Lo primero: toca este botón y elige si buscas para comprar o para arrendar, y si es residencial (vivienda) o comercial (locales, oficinas, bodegas). El mapa y la lista cambian según lo que elijas. Cuando termines, toca «Siguiente».",
       selector: '[data-tour="tabs-comprar-arrendar"]',
-      tocar: "Toca «Comprar» o «Arrendar»",
     },
     {
       title: "Filtra tu búsqueda",
@@ -131,9 +135,16 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
     },
     {
       title: "Colores por tipo de inmueble",
-      body: "Este recuadro muestra qué representa cada color.",
+      body: "Cada color del mapa es un tipo de inmueble. Ábrelo para ver cuál es cuál.",
       selector: '[data-tour="legend"]',
-      tocar: "Toca el recuadro para ver el detalle",
+      tocar: "Toca «Tipos»",
+      // Avanza cuando el panel quedó abierto (la píldora es <button>, el panel es <div>).
+      listo: () => !!document.querySelector('div[data-tour="legend"]'),
+    },
+    {
+      title: "Qué significa cada color",
+      body: "Verde apartamento, rojo casa, y los comerciales (lote, local, oficina, bodega) en sus propios colores. Solo salen los tipos de lo que elegiste (residencial o comercial). Los dorados son «Premium»: destacados por su agente inmobiliario. Ciérralo con la ✕ cuando quieras.",
+      selector: 'div[data-tour="legend"]',
     },
     {
       title: "Abre un inmueble",
@@ -277,7 +288,7 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
   useEffect(() => {
     if (!show) return;
     const st = STEPS[step];
-    if (!st?.tocar || !st.selector) return;
+    if (!st?.tocar || !st.selector || st.listo) return; // los pasos `listo` no bloquean
     const sel = st.selector;
     const onTap = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -299,9 +310,28 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, step]);
 
+  // Paso "hazlo tú": revisa cada 300 ms si ya quedó hecho y avanza solo.
+  useEffect(() => {
+    if (!show) return;
+    const st = STEPS[step];
+    if (!st?.listo) return;
+    const id = window.setInterval(() => {
+      let ok = false;
+      try { ok = st.listo!(); } catch { /* DOM a medio montar */ }
+      if (!ok) return;
+      window.clearInterval(id);
+      window.setTimeout(() => {
+        if (step === STEPS.length - 1) finish();
+        else setStep((n) => (n === step ? n + 1 : n));
+      }, 450);
+    }, 300);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, step]);
+
   const s = STEPS[step];
   const isLast = step === STEPS.length - 1;
-  const esperaToque = !!s?.tocar && !!rect; // con objetivo visible → solo se avanza tocándolo
+  const esperaToque = !!s?.tocar && !!rect; // con objetivo visible → se avanza haciéndolo
 
   // Wrapper positions the tooltip (plain div, no transform) so Framer Motion's
   // own scale/opacity transform on the card never collides with a centering one.
@@ -354,6 +384,13 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
                 className="rounded-lg px-3 py-1.5 text-sm font-medium text-[#5B5F5C] transition hover:bg-[#E5E0D5]"
               >
                 Atrás
+              </button>
+            )}
+            {esperaToque && !isLast && (
+              // Salida por si no puede hacerlo (p. ej. sin inmuebles en la zona).
+              <button onClick={() => setStep((n) => n + 1)}
+                className="rounded-lg px-2 py-1.5 text-xs font-medium text-[#5B5F5C] underline-offset-2 transition hover:text-[#111418] hover:underline">
+                Saltar este paso
               </button>
             )}
             {!esperaToque && (

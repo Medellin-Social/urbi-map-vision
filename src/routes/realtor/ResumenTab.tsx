@@ -25,6 +25,7 @@ function ScoreInfo() {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        data-tour="res-como-se-calcula"
         className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold transition hover:bg-black/[0.03]"
         style={{ borderColor: C.line, color: C.sub }}
       >
@@ -144,7 +145,7 @@ export function ResumenTab() {
   return (
     <div className="flex flex-col gap-6">
       {/* ⓪ Lo accionable primero: qué va bien y qué mejorar, con botón a donde se arregla */}
-      {r && <QueHacer r={r} />}
+      {r && <div data-tour="res-que-hacer"><QueHacer r={r} /></div>}
 
       {/* ① Cómo te está yendo */}
       <div>
@@ -152,7 +153,7 @@ export function ResumenTab() {
           <span className="text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>Cómo te está yendo</span>
           <ScoreInfo />
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" data-tour="res-indicadores">
           <Gauge value={st?.puntaje ?? null} label="Standing" sub={st?.ranking ? `#${st.ranking.posicion} de ${st.ranking.total}` : "Puntaje 0–100"} />
           <Gauge value={pctN(d.tasa_aceptacion)} label="Aceptación" suffix="%" sub={`llegaron ${d.asignados_90d}, aceptaste ${d.aceptados_90d}`} />
           <Stat label="Respuesta" value={d.mediana_horas_aceptar != null ? `${d.mediana_horas_aceptar.toFixed(1)}h` : "—"}
@@ -168,7 +169,7 @@ export function ResumenTab() {
       {r && m.length > 0 && (
         <div>
           <div className="mb-2 text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>Tu mes a mes</div>
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2" data-tour="res-mes">
             <MesBars titulo="Clientes que te llegaron y los que tomaste" data={m}
               series={[{ key: "leads", label: "Te llegaron", color: C.cat[0] }, { key: "tomados", label: "Tomaste", color: C.cat[1] }]}
               pie={sum("leads") > 0 ? <>En 6 meses tomaste <strong>{sum("tomados")}</strong> de <strong>{sum("leads")}</strong> ({Math.round((100 * sum("tomados")) / sum("leads"))}%).</> : undefined} />
@@ -188,17 +189,17 @@ export function ResumenTab() {
 
       {/* Cómo te comparas y de dónde sale el puntaje */}
       {r && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2" data-tour="res-comparas">
           <VsPromedio r={r} />
           <PuntajePartes r={r} />
         </div>
       )}
 
-      {r && <TusInmuebles items={r.listings} />}
+      {r && <div data-tour="res-inmuebles"><TusInmuebles items={r.listings} /></div>}
 
       {/* ② Resultados en tu zona pagada */}
       {z.length > 0 && (
-        <div>
+        <div data-tour="res-zona">
           <div className="mb-2 text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>Resultados en tu zona pagada</div>
           <div className="flex flex-col gap-4">
             {z.map((zona) => (
@@ -228,12 +229,12 @@ export function ResumenTab() {
 
       {/* Embudo de demanda (era "idea", ya es real): interés real por tus inmuebles */}
       {hayDemanda ? (
-        <Card title="📈 Interés real en tus zonas (30 días)">
+        <Card title="📈 Interés real en tus zonas (30 días)" tour="res-interes">
           <Funnel stages={demanda}
             nota="Quién ve el pin, abre el detalle, lo guarda como favorito y pide visita. El % es la conversión de una etapa a la siguiente." />
         </Card>
       ) : (
-        <div className="rounded-2xl p-5 text-[12px]" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.muted }}>
+        <div className="rounded-2xl p-5 text-[12px]" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.muted }} data-tour="res-interes">
           📈 <strong style={{ color: C.ink }}>Interés real</strong> — aún sin actividad en tus zonas (30 días). Se llena con el tráfico del mapa.
         </div>
       )}

@@ -92,13 +92,15 @@ function BarrioComparisonTable({ sel, comp }: {
   );
 }
 
-function Pills<T extends string>({ value, onChange, items }: {
+function Pills<T extends string>({ value, onChange, items, tour }: {
   value: T; onChange: (v: T) => void; items: readonly (readonly [T, string])[];
+  /** data-tour: el grupo = `tour`, cada botón = `tour-<id>` (tutoriales). */
+  tour?: string;
 }) {
   return (
-    <div className="flex w-full gap-1 rounded-xl p-1 sm:inline-flex sm:w-auto sm:self-start" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
+    <div data-tour={tour} className="flex w-full gap-1 rounded-xl p-1 sm:inline-flex sm:w-auto sm:self-start" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
       {items.map(([id, label]) => (
-        <button key={id} onClick={() => onChange(id)}
+        <button key={id} onClick={() => onChange(id)} data-tour={tour ? `${tour}-${id}` : undefined}
           className="min-h-[40px] flex-1 rounded-lg px-3 py-2 text-[13px] font-semibold transition sm:flex-none sm:px-6"
           style={value === id ? { background: C.brand, color: "#fff", boxShadow: "0 3px 10px -2px rgba(15,138,79,.35)" } : { color: C.sub }}>
           {label}
@@ -114,7 +116,7 @@ export function ComparadorTab() {
   const [modo, setModo] = useState<"barrio" | "listing">(fromMap ? "listing" : "barrio");
   return (
     <div className="flex flex-col gap-5">
-      <Pills value={modo} onChange={setModo} items={[["barrio", "Por barrio"], ["listing", "Por listing"]] as const} />
+      <Pills value={modo} onChange={setModo} items={[["barrio", "Por barrio"], ["listing", "Por listing"]] as const} tour="comp-modo" />
       {modo === "barrio" ? <BarrioCompare /> : <ListingCompare />}
     </div>
   );
@@ -164,6 +166,7 @@ function BarrioCompare() {
           <label className="flex flex-col gap-1">
             <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Comuna</span>
             <select className="w-full rounded-xl border bg-white px-3 py-2.5 text-[13px] sm:w-80" style={{ borderColor: C.line, color: C.ink }}
+              data-tour="comp-comuna"
               value={comuna ?? ""} onChange={(e) => { setComuna(e.target.value || null); setQ(""); }}>
               <option value="">Elige comuna…</option>
               {(comunas ?? []).map((c) => <option key={c.key} value={c.key}>{c.label} · {c.municipio}</option>)}
@@ -180,7 +183,7 @@ function BarrioCompare() {
                   className="w-full rounded-lg border bg-white px-3 py-2 text-[13px] sm:w-72"
                   style={{ borderColor: C.line, color: C.ink }} />
               )}
-              <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto">
+              <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto" data-tour="comp-barrios" data-seleccionados={sel.length}>
                 {shown.map((b) => {
                   const i = sel.findIndex((s) => s.id === b.id);
                   const on = i >= 0;
@@ -235,17 +238,19 @@ function BarrioCompare() {
           {/* Misma tabla que "Por listing" (ComparisonTable): columna de métrica fija,
               una columna por barrio, "mejor valor" resaltado. Las métricas son las de
               barrio (yield/seguridad/verde…), no las de inmueble. */}
-          <BarrioComparisonTable sel={sel} comp={comp} />
+          <div data-tour="comp-tabla-barrios"><BarrioComparisonTable sel={sel} comp={comp} /></div>
         </div>
       ) : (
         <div className="py-10 text-center text-[13px]" style={{ color: C.muted }}>Cargando comparación…</div>
       )}
 
+      <div data-tour="comp-historial">
       <VistasTabla tipo="comparador" filterModo="barrio" onOpen={(v) => {
         const b = (v.payload as { barrios?: { id: number; nombre: string }[] }).barrios ?? [];
         lastSig.current = [...b.map((x) => x.id)].sort((a, z) => a - z).join(",");
         setSel(b);
       }} />
+      </div>
     </div>
   );
 }
@@ -261,7 +266,7 @@ function RentaCortaPotCard({ sel, comp }: {
     : apto === false ? { txt: "✗ No permitido", col: C.bad }
     : { txt: "— Sin dato POT", col: C.muted };
   return (
-    <Card title="⚖️ Renta corta / Airbnb — nuevo POT">
+    <Card title="⚖️ Renta corta / Airbnb — nuevo POT" tour="comp-pot">
       <div className="flex flex-col gap-1.5">
         {sel.map((s, i) => {
           const n = comp.find((x) => x.id === s.id);
@@ -292,7 +297,7 @@ function ListingCompare() {
     <div className="flex flex-col gap-5">
       <div>
         <p className="mb-2 text-[13px]" style={{ color: C.sub }}>¿Qué listings quieres comparar?</p>
-        <Pills value={fuente} onChange={setFuente}
+        <Pills value={fuente} onChange={setFuente} tour="comp-fuente"
           items={[["mios", "Mis listings"], ["cualquiera", "Cualquier listing"]] as const} />
       </div>
       {fuente === "mios" ? <MisListingsCompare /> : <CualquierListingCompare />}
@@ -335,7 +340,7 @@ function CualquierListingCompare() {
           style={{ background: C.card, color: C.brand, border: `1px solid ${C.line}` }}>
           + Agregar más inmuebles
         </button>
-        <TabInmuebles />
+        <div data-tour="comp-tabla-listings"><TabInmuebles /></div>
       </div>
     );
   }
@@ -347,6 +352,7 @@ function CualquierListingCompare() {
         to="/map"
         search={{ comparar: 1 } as never}
         data-testid="comp-ir-mapa"
+        data-tour="comp-ir-mapa"
         onClick={() => track("comparar_ir_mapa", { metadata: { seleccionados: sel.length } })}
         className="flex items-center gap-3 rounded-2xl p-4 text-left transition active:scale-[0.99]"
         style={{ background: C.brand, color: "#fff", boxShadow: "0 10px 24px -12px rgba(15,138,79,.7)" }}
@@ -361,7 +367,7 @@ function CualquierListingCompare() {
 
       {/* Alternativa: buscar en una lista aquí mismo. */}
       {!verLista && !barrio ? (
-        <button type="button" onClick={() => setVerLista(true)} data-testid="comp-ver-lista"
+        <button type="button" onClick={() => setVerLista(true)} data-testid="comp-ver-lista" data-tour="comp-ver-lista"
           className="flex min-h-[52px] items-center justify-between rounded-2xl px-4 text-left"
           style={{ background: C.card, border: `1px solid ${C.line}`, color: C.ink }}>
           <span>
@@ -371,7 +377,7 @@ function CualquierListingCompare() {
           <span className="text-[16px]" style={{ color: C.muted }} aria-hidden>⌄</span>
         </button>
       ) : (
-      <Card title="1. ¿En qué barrio buscas?">
+      <Card title="1. ¿En qué barrio buscas?" tour="comp-buscar">
         <div className="flex flex-col gap-3">
           {barrio ? (
             <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
@@ -423,7 +429,7 @@ function CualquierListingCompare() {
               No hay inmuebles en {op} en {barrio.nombre}. Prueba {op === "venta" ? "Arriendo" : "Venta"} u otro barrio.
             </div>
           )}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" data-tour="comp-resultados">
             {resultados.map((l) => (
               <PickCard key={l.id} l={l} on={isSelected(l.id)} lleno={!canAdd} onToggle={() => toggle(l)} />
             ))}
@@ -436,6 +442,8 @@ function CualquierListingCompare() {
       {sel.length > 0 && (
         <div
           data-testid="comp-bandeja"
+          data-tour="comp-bandeja"
+          data-seleccionados={sel.length}
           className="fixed inset-x-3 z-30 rounded-2xl p-2.5 shadow-2xl sm:sticky sm:inset-x-auto sm:bottom-4"
           style={{ bottom: "calc(74px + env(safe-area-inset-bottom))", background: "#111418" }}
         >
@@ -451,7 +459,7 @@ function CualquierListingCompare() {
                 </button>
               ))}
             </div>
-            <button type="button" disabled={sel.length < 2} onClick={() => setVista("comparar")} data-testid="comp-comparar"
+            <button type="button" disabled={sel.length < 2} onClick={() => setVista("comparar")} data-testid="comp-comparar" data-tour="comp-comparar"
               className="min-h-[44px] shrink-0 rounded-xl px-4 text-[14px] font-bold text-white transition disabled:opacity-60"
               style={{ background: C.brand }}>
               {sel.length < 2 ? `Agrega ${2 - sel.length} más` : `Comparar (${sel.length})`}

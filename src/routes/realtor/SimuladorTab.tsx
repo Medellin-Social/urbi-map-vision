@@ -102,7 +102,7 @@ function FlujoCaja({ f, cuota, flujo }: { f: FlujoCajaDesglose; cuota: number; f
     </div>
   );
   return (
-    <Card title="A dónde va la plata cada mes">
+    <Card title="A dónde va la plata cada mes" tour="sim-flujo">
       <div className="flex flex-col gap-1.5">
         <Row label="Ingreso bruto" amount={f.ingreso_bruto} kind="in" />
         {outs.filter(([, v]) => v != null && v !== 0).map(([l, v]) => <Row key={l} label={l} amount={v as number} kind="out" />)}
@@ -213,7 +213,7 @@ export function SimuladorTab() {
   return (
     <div className="flex flex-col gap-5">
       {/* ── Parámetros: todo se recalcula solo ── */}
-      <Card>
+      <Card tour="sim-parametros">
         <div className="mb-3 flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>Parámetros</span>
           <span className="text-[11.5px]" style={{ color: C.muted }}>{cargando ? "Actualizando…" : barrioId == null ? "Elige un barrio para empezar" : "Se actualiza solo"}</span>
@@ -222,7 +222,7 @@ export function SimuladorTab() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1">
               <span className={lbl} style={{ color: C.muted }}>Comuna</span>
-              <select className={sel} style={{ borderColor: C.line, color: C.ink }} value={comuna ?? ""}
+              <select className={sel} style={{ borderColor: C.line, color: C.ink }} data-tour="sim-comuna" value={comuna ?? ""}
                 onChange={(e) => { setComuna(e.target.value || null); setBarrioId(null); }}>
                 <option value="">Elige comuna…</option>
                 {(comunas ?? []).map((c) => <option key={c.key} value={c.key}>{c.label} · {c.municipio}</option>)}
@@ -230,7 +230,7 @@ export function SimuladorTab() {
             </label>
             <label className="flex flex-col gap-1">
               <span className={lbl} style={{ color: C.muted }}>Barrio</span>
-              <select className={sel} style={{ borderColor: C.line, color: C.ink }} disabled={!comuna} value={barrioId ?? ""}
+              <select className={sel} style={{ borderColor: C.line, color: C.ink }} data-tour="sim-barrio" disabled={!comuna} value={barrioId ?? ""}
                 onChange={(e) => setBarrioId(e.target.value ? Number(e.target.value) : null)}>
                 <option value="">Elige barrio…</option>
                 {(barrios ?? []).map((b) => <option key={b.id} value={b.id}>{b.nombre}</option>)}
@@ -240,7 +240,7 @@ export function SimuladorTab() {
 
           <div className="flex flex-col gap-1.5">
             <span className={lbl} style={{ color: C.muted }}>Presupuesto (precio del inmueble)</span>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" data-tour="sim-presupuesto">
               <span className="flex items-center rounded-xl border bg-white px-3" style={{ borderColor: C.line }}>
                 <span className="text-[14px]" style={{ color: C.muted }}>$</span>
                 <input inputMode="numeric" value={presTxt} onChange={(e) => setPresTxt(e.target.value.replace(/[^\d]/g, "").slice(0, 5))}
@@ -261,7 +261,7 @@ export function SimuladorTab() {
 
           <div className="flex flex-col gap-1.5">
             <span className={lbl} style={{ color: C.muted }}>Modalidad</span>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" data-tour="sim-modalidad">
               {MODS.map((mm) => {
                 const bloq = mm.v === "airbnb" && airbnbBloqueado;
                 const on = modalidad === mm.v;
@@ -277,7 +277,7 @@ export function SimuladorTab() {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2" data-tour="sim-pago">
             <div className="flex flex-col gap-1.5">
               <span className={lbl} style={{ color: C.muted }}>Cómo lo paga</span>
               <Segmented value={sup.conCredito ? "credito" : "contado"} onChange={(v) => setS({ conCredito: v === "credito" })}
@@ -304,7 +304,7 @@ export function SimuladorTab() {
           )}
 
           <div>
-            <button type="button" onClick={() => setVerCostos((v) => !v)} aria-expanded={verCostos}
+            <button type="button" onClick={() => setVerCostos((v) => !v)} aria-expanded={verCostos} data-tour="sim-costos"
               className="min-h-[40px] text-[12.5px] font-semibold" style={{ color: C.brand }}>
               {verCostos ? "▾" : "▸"} Costos y supuestos {verCostos ? "" : "(administración, vacancia, gastos de compra, valorización…)"}
             </button>
@@ -350,7 +350,7 @@ export function SimuladorTab() {
           )}
 
           {/* ── Lo que el cliente pregunta primero ── */}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-tour="sim-kpis">
             <Kpi label="Te queda al mes" value={cop(m.flujoMes)} tone={m.flujoMes >= 0 ? "good" : "bad"}
               sub={s.conCredito ? `neto ${fmtCOPd(m.ingresoNetoMes)} − cuota ${fmtCOPd(m.cuotaMes)}` : `de ${fmtCOPd(r.ingresos.mensual_cop)} brutos`} />
             <Kpi label="Plata que necesitas" value={fmtCOP(m.capitalPropio)}
@@ -367,7 +367,7 @@ export function SimuladorTab() {
 
           <div className="grid gap-5 lg:grid-cols-2">
             {/* ── Las 3 modalidades lado a lado (toca para cambiar) ── */}
-            <Card title="Airbnb vs renta media vs renta larga">
+            <Card title="Airbnb vs renta media vs renta larga" tour="sim-modalidades">
               <p className="-mt-1 mb-3 text-[11.5px]" style={{ color: C.muted }}>Mismo inmueble y mismos costos. Toca una para verla en detalle.</p>
               {(() => {
                 const max = Math.max(1, ...porMod.map((x) => x.mdl?.ingresoNetoMes ?? 0));
@@ -407,7 +407,7 @@ export function SimuladorTab() {
           </div>
 
           {/* ── Proyección: cómo crece la plata año a año ── */}
-          <Card>
+          <Card tour="sim-proyeccion">
             <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
               <div>
                 <div className="text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>Cómo crece tu plata en {horizonte} años</div>
@@ -464,7 +464,7 @@ export function SimuladorTab() {
           <div className="grid gap-5 lg:grid-cols-2">
             {/* ── ¿Y si me equivoco? Sensibilidad de la TIR ── */}
             {sens && (
-              <Card title="¿Y si el arriendo o la valorización no dan?">
+              <Card title="¿Y si el arriendo o la valorización no dan?" tour="sim-sensibilidad">
                 {/* Matriz de sensibilidad: cada casilla = rentabilidad anual (TIR) si el arriendo
                     (fila) y la valorización (columna) salen distinto a lo estimado. */}
                 <p className="-mt-1 mb-2 text-[12px] leading-snug" style={{ color: C.sub }}>
@@ -517,7 +517,7 @@ export function SimuladorTab() {
             )}
 
             {/* ── La zona y de dónde salen los datos ── */}
-            <Card title={`La zona: ${r.barrio}`}>
+            <Card title={`La zona: ${r.barrio}`} tour="sim-zona">
               <div className="grid grid-cols-2 gap-3 text-[12px]">
                 {([
                   ["Rentabilidad del barrio", r.rating_oportunidad ? r.rating_oportunidad.toLowerCase() : "—"],
@@ -559,6 +559,7 @@ export function SimuladorTab() {
         </>
       )}
 
+      <div data-tour="sim-historial">
       <VistasTabla tipo="simulador" onOpen={(v) => {
         const p = v.payload as { comuna?: string | null; barrio_id?: number; presupuesto?: number; modalidad?: Modalidad; horizonte?: number; costos?: Costos; sup?: typeof SUP0 };
         setComuna(p.comuna ?? null);
@@ -569,6 +570,7 @@ export function SimuladorTab() {
         if (p.costos) setCostos({ ...COSTOS0, ...p.costos });
         if (p.sup) setSup({ ...SUP0, ...p.sup });
       }} />
+      </div>
     </div>
   );
 }

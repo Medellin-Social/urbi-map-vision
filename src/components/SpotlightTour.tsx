@@ -34,7 +34,10 @@ export type LocStr = { es: string; en: string };
 //                 (no hay "Siguiente"; los toques fuera de lo iluminado se ignoran).
 //                 El texto es la instrucción ("Toca «Leads por visita»"). Si el
 //                 objetivo no aparece (p. ej. sin datos), vuelve el botón Siguiente.
-export type TourStep = { title: LocStr; body: LocStr; selector?: string; icon?: string; section?: string; clickSelector?: string; tocar?: LocStr };
+// listo         = paso de "HAZLO TÚ" (con `tocar` como instrucción): el usuario usa la
+//                 pantalla libremente (elegir en una lista, tocar varios botones, escribir)
+//                 y el tour avanza solo cuando listo() da true. No bloquea toques.
+export type TourStep = { title: LocStr; body: LocStr; selector?: string; icon?: string; section?: string; clickSelector?: string; tocar?: LocStr; listo?: () => boolean };
 
 export function SpotlightTour({
   steps,
@@ -129,7 +132,7 @@ export function SpotlightTour({
   useEffect(() => {
     if (!show) return;
     const st = steps[step];
-    if (!st?.tocar || !st.selector) return;
+    if (!st?.tocar || !st.selector || st.listo) return; // los pasos `listo` no bloquean
     const sel = st.selector;
     const onTap = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -152,9 +155,28 @@ export function SpotlightTour({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show, step]);
 
+  // Paso "hazlo tú": revisa cada 300 ms si ya lo hizo y entonces avanza solo.
+  useEffect(() => {
+    if (!show) return;
+    const st = steps[step];
+    if (!st?.listo) return;
+    const id = window.setInterval(() => {
+      let ok = false;
+      try { ok = st.listo!(); } catch { /* DOM a medio montar */ }
+      if (!ok) return;
+      window.clearInterval(id);
+      window.setTimeout(() => {
+        if (step === steps.length - 1) finish();
+        else setStep((n) => (n === step ? n + 1 : n));
+      }, 450);
+    }, 300);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, step]);
+
   const s = steps[step];
   const isLast = step === steps.length - 1;
-  const esperaToque = !!s?.tocar && !!rect; // con objetivo visible → solo se avanza tocándolo
+  const esperaToque = (!!s?.tocar || !!s?.listo) && !!rect; // con objetivo visible → se avanza haciéndolo
 
   const wrapperStyle = useTourTooltipStyle(rect, tooltipRef, step);
 
@@ -205,6 +227,13 @@ export function SpotlightTour({
                 className="rounded-lg px-3 py-1.5 text-sm font-medium text-[#5B5F5C] transition hover:bg-[#E5E0D5]"
               >
                 {tt("Atrás", "Back")}
+              </button>
+            )}
+            {esperaToque && !isLast && (
+              // Salida por si no puede hacerlo (p. ej. el barrio no tiene inmuebles).
+              <button onClick={() => setStep((n) => n + 1)}
+                className="rounded-lg px-2 py-1.5 text-xs font-medium text-[#5B5F5C] underline-offset-2 transition hover:text-[#111418] hover:underline">
+                {tt("Saltar este paso", "Skip this step")}
               </button>
             )}
             {!esperaToque && (
