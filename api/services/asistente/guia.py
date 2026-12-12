@@ -71,7 +71,7 @@ GUIAS: tuple[Guia, ...] = (
             "En **Cómo lo paga**, toca **Con crédito**.",
             "Llena **Cuota inicial** (%), **Tasa del crédito** (% E.A., la que te cotice el banco) "
             "y **Plazo** (de 5 a 30 años).",
-            "Elige el **Horizonte** (de 3 a 20 años).",
+            "Elige el **Horizonte (años)**: 3, 5, 10, 15 o 20.",
         ),
         "Se calcula solo, sin botón. En **«A dónde va la plata cada mes»** ves la **Cuota del crédito** y "
         "lo que **Te queda** después de pagarla; arriba, la **Plata que necesitas** (cuota inicial + gastos) "
@@ -85,7 +85,7 @@ GUIAS: tuple[Guia, ...] = (
         _SIMULADOR_INICIO + (
             "En **Cómo lo paga**, elige **De contado** o **Con crédito** (si es con crédito, llena cuota inicial, "
             "tasa y plazo).",
-            "Elige el **Horizonte** (de 3 a 20 años).",
+            "Elige el **Horizonte (años)**: 3, 5, 10, 15 o 20.",
         ),
         "Se calcula solo. Verás **Te queda al mes**, **Plata que necesitas**, la **Ganancia** en los años que "
         "elegiste y la **Rentabilidad anual**. Más abajo, **«Airbnb vs renta media vs renta larga»** te dice "
