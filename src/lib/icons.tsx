@@ -159,3 +159,10 @@ export const Road            = fill("RoadHorizon");
 export const Sun             = fill("Sun");
 export const Binoculars      = fill("Binoculars");
 export const ArrowUp         = fill("ArrowUp");
+// Servicios para propietarios (/local-business)
+export const Wrench          = fill("Wrench");
+export const Lightning       = fill("Lightning");
+export const Hammer          = fill("Hammer");
+export const Truck           = fill("Truck");
+export const Plant           = fill("Plant");
+export const WhatsappLogo    = fill("WhatsappLogo");

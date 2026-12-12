@@ -105,4 +105,10 @@ export const ICON_NAMES = [
   "Leaf",
   "Info",
   "Phone",
+  "Wrench",
+  "Lightning",
+  "Hammer",
+  "Truck",
+  "Plant",
+  "WhatsappLogo",
 ] as const;

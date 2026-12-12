@@ -76,10 +76,11 @@ async def test_mi_negocio_422_409_y_mis_negocios(client):
 async def test_aprobar_geocodifica_y_entra_al_directorio(client):
     pool, u = await _setup()
     barrio = await _barrio(pool)
-    r = await client.post("/api/v1/business/mi-negocio", json={"nombre": NOMBRE, "categoria": "cafes", "barrio_id": barrio},
+    # Categoría visible (CATEGORIAS_VISIBLES): el directorio solo muestra servicios para propietarios.
+    r = await client.post("/api/v1/business/mi-negocio", json={"nombre": NOMBRE, "categoria": "plomeria", "barrio_id": barrio},
                           headers=_h(u[OWNER]))
     tid = r.json()["id"]
-    ap = await client.post(f"/api/v1/admin/tiendas/{tid}/aprobar", headers=_h(u[ADMIN]))
+    ap =await client.post(f"/api/v1/admin/tiendas/{tid}/aprobar", headers=_h(u[ADMIN]))
     assert ap.status_code == 200, ap.text
     row = await pool.fetchrow("SELECT lat, lon, activo FROM tiendas WHERE id=$1", tid)
     assert row["activo"] and row["lat"] is not None and row["lon"] is not None

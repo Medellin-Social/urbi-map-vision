@@ -11,6 +11,21 @@ CATEGORIAS_TIENDA = frozenset({
     "cerrajeria", "jardineria", "bancos", "mascotas", "parqueaderos", "segunda_mano",
     "agente_inmobiliario", "otro",
 })
+
+# Foco actual: solo servicios que necesita un propietario con un inmueble
+# (reparaciones, mudanzas, cerrajería...). El resto de categorías sigue en la DB
+# pero no se muestra al público hasta que lo retomemos. Para volver a mostrar
+# una categoría, agrégala aquí y en CATEGORIAS_VISIBLES (src/lib/categorias_comunidad.ts).
+# El orden importa: es la prioridad del listado (oficios primero; "remodelaciones"
+# de Google trae ferreterías/mueblerías, por eso va al final con viveros).
+CATEGORIAS_VISIBLES: tuple[str, ...] = (
+    "plomeria", "electricistas", "cerrajeria", "mudanzas", "remodelaciones", "jardineria",
+)
+# Fragmentos SQL constantes (sin input de usuario) para lecturas públicas de tiendas.
+_CATS_SQL = ", ".join(f"'{c}'" for c in CATEGORIAS_VISIBLES)
+SQL_CATEGORIA_VISIBLE = f"t.categoria IN ({_CATS_SQL})"
+SQL_ORDEN_CATEGORIA = f"array_position(ARRAY[{_CATS_SQL}]::text[], t.categoria)"
+
 PLANES_NEGOCIO = ("free", "hotspot", "featured")
 MAX_PENDIENTES_POR_USUARIO = 5
 

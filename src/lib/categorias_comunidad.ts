@@ -1,3 +1,6 @@
+import type { ComponentType, CSSProperties } from "react"
+import { Hammer, KeyRound, Lightning, Plant, Truck, Wrench } from "@/lib/icons"
+
 export interface CategoriaTienda {
   key: string
   label: string
@@ -90,6 +93,46 @@ export const GRUPOS_TIENDAS: GrupoTiendas[] = [
     ],
   },
 ]
+
+// Foco actual: solo servicios para propietarios (reparaciones, mudanzas, cerrajería...).
+// Debe coincidir con CATEGORIAS_VISIBLES en api/utils/negocios.py (la API ya filtra).
+export const CATEGORIAS_VISIBLES = new Set([
+  "plomeria", "electricistas", "cerrajeria", "mudanzas", "remodelaciones", "jardineria",
+])
+
+/**
+ * Servicios para propietarios — catálogo de /local-business (ícono, color de pin,
+ * texto llano de qué resuelven). Orden = orden de los filtros.
+ * Nota: "remodelaciones" hoy son ferreterías/depósitos (Google `home_improvement_store`)
+ * y "jardineria" son viveros (`garden_center`); el label lo dice para no prometer contratistas.
+ */
+export interface ServicioPropietario {
+  key: string
+  label: string
+  labelEn: string
+  desc: string
+  descEn: string
+  icon: ComponentType<{ className?: string; style?: CSSProperties }>
+  color: string
+}
+
+export const SERVICIOS_PROPIETARIO: ServicioPropietario[] = [
+  { key: "plomeria",       label: "Plomería",              labelEn: "Plumbing",            desc: "Fugas, tuberías, calentadores", descEn: "Leaks, pipes, water heaters", icon: Wrench,    color: "#1F5BC6" },
+  { key: "electricistas",  label: "Electricistas",         labelEn: "Electricians",        desc: "Cableado, tomas, breakers",     descEn: "Wiring, outlets, breakers",   icon: Lightning, color: "#B07D00" },
+  { key: "cerrajeria",     label: "Cerrajería",            labelEn: "Locksmiths",          desc: "Cambio de guardas y chapas",    descEn: "Lock changes, rekeying",      icon: KeyRound,  color: "#111418" },
+  { key: "mudanzas",       label: "Mudanzas",              labelEn: "Movers",              desc: "Trasteos y acarreos",           descEn: "Moves and hauling",           icon: Truck,     color: "#0A5C36" },
+  { key: "remodelaciones", label: "Ferretería y remodelación", labelEn: "Hardware & renovation", desc: "Materiales y arreglos",  descEn: "Materials and repairs",       icon: Hammer,    color: "#CE1126" },
+  { key: "jardineria",     label: "Jardinería y viveros",  labelEn: "Garden & nurseries",  desc: "Plantas, zonas verdes",         descEn: "Plants, green areas",         icon: Plant,     color: "#4E7F2A" },
+]
+
+export const SERVICIOS_PROPIETARIO_MAP = Object.fromEntries(
+  SERVICIOS_PROPIETARIO.map((s) => [s.key, s])
+) as Record<string, ServicioPropietario>
+
+/** Grupos/categorías que se muestran al público (filtros de /local-business). */
+export const GRUPOS_TIENDAS_VISIBLES: GrupoTiendas[] = GRUPOS_TIENDAS
+  .map((g) => ({ ...g, categorias: g.categorias.filter((c) => CATEGORIAS_VISIBLES.has(c.key)) }))
+  .filter((g) => g.categorias.length > 0)
 
 export const CATEGORIAS_TIENDAS: CategoriaTienda[] = GRUPOS_TIENDAS.flatMap((g) => g.categorias)
 

@@ -13,6 +13,7 @@ from api.dependencies import get_current_user
 from api.limiter import limiter
 from api.utils import ghl_client
 from api.utils.event_import import ImportError_, import_event
+from api.utils.negocios import SQL_CATEGORIA_VISIBLE, SQL_ORDEN_CATEGORIA
 from api.utils.urls import require_plain_text, require_safe_url
 
 logger = logging.getLogger(__name__)
@@ -414,7 +415,7 @@ SELECT
     t.verificado
 FROM public.tiendas t
 LEFT JOIN raw.barrios b ON t.barrio_id = b.id
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND (
     t.barrio_id = $1
     OR t.barrio_id IN (
@@ -433,14 +434,14 @@ WHERE t.activo = TRUE
   AND ($5::float IS NULL OR t.rating_google >= $5::float)
   AND (NOT $6::bool OR t.whatsapp IS NOT NULL OR t.telefono IS NOT NULL)
   AND ($7::bool IS NULL OR {_DESTACADO_AQUI_TIENDA} = $7::bool)
-ORDER BY destacado DESC, t.rating_google DESC NULLS LAST
+ORDER BY destacado DESC, {SQL_ORDEN_CATEGORIA}, t.rating_google DESC NULLS LAST
 LIMIT $8 OFFSET $9
 """
 
 _TIENDAS_COUNT_QUERY = f"""
 SELECT COUNT(*)
 FROM public.tiendas t
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND (
     t.barrio_id = $1
     OR t.barrio_id IN (
@@ -472,20 +473,20 @@ SELECT
     {_DESTACADO_CIUDAD_TIENDA} AS destacado, t.verificado
 FROM public.tiendas t
 LEFT JOIN raw.barrios b ON t.barrio_id = b.id
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND ($1::text[] IS NULL OR t.categoria = ANY($1::text[]))
   AND ($2::text IS NULL OR t.categoria   = $2)
   AND ($3::text IS NULL OR t.precio_rango = $3)
   AND ($4::float IS NULL OR t.rating_google >= $4::float)
   AND (NOT $5::bool OR t.whatsapp IS NOT NULL OR t.telefono IS NOT NULL)
   AND ($6::bool IS NULL OR {_DESTACADO_CIUDAD_TIENDA} = $6::bool)
-ORDER BY destacado DESC, t.rating_google DESC NULLS LAST
+ORDER BY destacado DESC, {SQL_ORDEN_CATEGORIA}, t.rating_google DESC NULLS LAST
 LIMIT $7 OFFSET $8
 """
 
 _TODOS_TIENDAS_COUNT_QUERY = f"""
 SELECT COUNT(*) FROM public.tiendas t
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND ($1::text[] IS NULL OR t.categoria = ANY($1::text[]))
   AND ($2::text IS NULL OR t.categoria   = $2)
   AND ($3::text IS NULL OR t.precio_rango = $3)
@@ -594,7 +595,7 @@ _GRUPOS_MAP: dict[str, list[str]] = {
     "mas_servicios":   ["bancos","mascotas","parqueaderos","segunda_mano","agente_inmobiliario","otro"],
 }
 
-_COUNTS_QUERY = """
+_COUNTS_QUERY = f"""
 SELECT
     CASE
         WHEN t.categoria = ANY($2::text[]) THEN 'gastronomia'
@@ -606,7 +607,7 @@ SELECT
     COUNT(*) AS n
 FROM public.tiendas t
 LEFT JOIN raw.barrios b ON t.barrio_id = b.id
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND (
     t.barrio_id = $1
     OR t.barrio_id IN (
@@ -621,7 +622,7 @@ WHERE t.activo = TRUE
 GROUP BY grupo
 """
 
-_MUNICIPIO_COUNTS_QUERY = """
+_MUNICIPIO_COUNTS_QUERY = f"""
 SELECT
     CASE
         WHEN t.categoria = ANY($2::text[]) THEN 'gastronomia'
@@ -633,7 +634,7 @@ SELECT
     COUNT(*) AS n
 FROM public.tiendas t
 LEFT JOIN raw.barrios b ON t.barrio_id = b.id
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND UPPER(b.municipio) = UPPER($1)
 GROUP BY grupo
 """
@@ -677,16 +678,16 @@ async def get_municipio_tiendas_counts(municipio: str, pool=Depends(get_pool)):
 # cd_comuna 1-16 = comunas de Medellín, 101-109 = municipios del Valle de Aburrá
 # (mismo esquema que api/routers/comunas.py::get_comunas_geojson).
 
-_COMUNA_TOTAL_COUNTS_QUERY = """
+_COMUNA_TOTAL_COUNTS_QUERY = f"""
 SELECT bc.cd_comuna, COUNT(*)::int AS total
 FROM public.tiendas t
 JOIN raw.barrios b            ON t.barrio_id = b.id
 JOIN analytics.barrios_cd bc  ON bc.barrio_id = b.id
-WHERE t.activo = TRUE AND b.municipio = 'MEDELLIN'
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE} AND b.municipio = 'MEDELLIN'
 GROUP BY bc.cd_comuna
 """
 
-_MUNICIPIO_TOTAL_COUNTS_QUERY = """
+_MUNICIPIO_TOTAL_COUNTS_QUERY = f"""
 SELECT
     CASE b.municipio
         WHEN 'BELLO'       THEN 101
@@ -702,7 +703,7 @@ SELECT
     COUNT(*)::int AS total
 FROM public.tiendas t
 JOIN raw.barrios b ON t.barrio_id = b.id
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND b.municipio IN ('BELLO', 'ENVIGADO', 'ITAGUI', 'SABANETA', 'LA ESTRELLA', 'CALDAS', 'COPACABANA', 'GIRARDOTA', 'BARBOSA')
 GROUP BY b.municipio
 """
@@ -746,7 +747,7 @@ SELECT
     t.verificado
 FROM public.tiendas t
 LEFT JOIN raw.barrios b ON t.barrio_id = b.id
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND UPPER(b.municipio) = UPPER($1)
   AND ($2::text[] IS NULL OR t.categoria = ANY($2::text[]))
   AND ($3::text IS NULL OR t.categoria    = $3)
@@ -754,7 +755,7 @@ WHERE t.activo = TRUE
   AND ($5::float IS NULL OR t.rating_google >= $5::float)
   AND (NOT $6::bool OR t.whatsapp IS NOT NULL OR t.telefono IS NOT NULL)
   AND ($7::bool IS NULL OR {_DESTACADO_MUNICIPIO_TIENDA} = $7::bool)
-ORDER BY destacado DESC, t.rating_google DESC NULLS LAST
+ORDER BY destacado DESC, {SQL_ORDEN_CATEGORIA}, t.rating_google DESC NULLS LAST
 LIMIT $8 OFFSET $9
 """
 
@@ -762,7 +763,7 @@ _MUNICIPIO_TIENDAS_COUNT_QUERY = f"""
 SELECT COUNT(*)
 FROM public.tiendas t
 LEFT JOIN raw.barrios b ON t.barrio_id = b.id
-WHERE t.activo = TRUE
+WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND UPPER(b.municipio) = UPPER($1)
   AND ($2::text[] IS NULL OR t.categoria = ANY($2::text[]))
   AND ($3::text IS NULL OR t.categoria    = $3)

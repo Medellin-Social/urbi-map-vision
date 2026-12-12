@@ -9,7 +9,7 @@ from api.dependencies import get_current_user
 from api.limiter import limiter
 from api.utils import ghl_client
 from api.utils.negocios import (
-    CATEGORIAS_TIENDA, MAX_PENDIENTES_POR_USUARIO, PLANES_NEGOCIO, validar_barrio,
+    CATEGORIAS_TIENDA, CATEGORIAS_VISIBLES, MAX_PENDIENTES_POR_USUARIO, PLANES_NEGOCIO, validar_barrio,
 )
 from api.utils.urls import require_plain_text, require_safe_url
 
@@ -325,10 +325,7 @@ class DirectorioResponse(BaseModel):
     negocios: list[DirectorioOut]
 
 
-_DIRECTORIO_CATEGORIAS = [
-    "brunch", "cena", "gimnasios", "masajes_spa", "medicos",
-    "cafes", "bares", "yoga", "dentistas", "peluquerias",
-]
+_DIRECTORIO_CATEGORIAS = list(CATEGORIAS_VISIBLES)
 
 _DIRECTORIO_QUERY = """
 WITH ranked AS (
@@ -338,9 +335,12 @@ WITH ranked AS (
         t.foto_url, t.direccion, t.whatsapp, t.website,
         t.lat, t.lon,
         b.nombre AS barrio_nombre,
+        (t.subido_por IS NOT NULL) AS registrado,
+        -- Un negocio que se registró solo gana al scrapeado de su categoría
+        -- (aunque aún no tenga rating de Google): es el cliente real.
         ROW_NUMBER() OVER (
             PARTITION BY t.categoria
-            ORDER BY t.destacado DESC, t.rating_google DESC NULLS LAST, t.nombre ASC
+            ORDER BY t.destacado DESC, (t.subido_por IS NOT NULL) DESC, t.rating_google DESC NULLS LAST, t.nombre ASC
         ) AS rn
     FROM public.tiendas t
     LEFT JOIN raw.barrios b ON t.barrio_id = b.id
@@ -365,7 +365,7 @@ WITH ranked AS (
         OR ($5::int IS NULL AND $2::int IS NULL AND $4::text IS NULL AND t.ciudad_id = $1)
       )
 )
-SELECT * FROM ranked WHERE rn = 1 ORDER BY rating_google DESC NULLS LAST, nombre ASC LIMIT 4
+SELECT * FROM ranked WHERE rn = 1 ORDER BY registrado DESC, rating_google DESC NULLS LAST, nombre ASC LIMIT 4
 """
 
 

@@ -1,7 +1,9 @@
 export type { TiendaData } from '@/hooks/useTiendas'
-import { Name } from "@/lib/i18n";
+import { Name, useLang } from "@/lib/i18n";
 import type { TiendaData } from '@/hooks/useTiendas'
-import { CATEGORIA_LABELS, CATEGORIA_COLORS, CATEGORIA_EMOJI } from '@/lib/categorias_comunidad'
+import { CATEGORIA_LABELS, CATEGORIA_COLORS, CATEGORIA_EMOJI, SERVICIOS_PROPIETARIO_MAP } from '@/lib/categorias_comunidad'
+import { useState } from 'react'
+import { MapPin, Phone, Star, Store, WhatsappLogo } from '@/lib/icons'
 import { safeHref } from '@/lib/utils'
 import { track } from '@/lib/tracking'
 import { useImpression } from '@/lib/impressions'
@@ -32,7 +34,7 @@ function negocioImpression(tienda: TiendaData) {
 
 // Intención (capa 3): click a WhatsApp / Maps / Web = el negocio recibe un lead.
 // La señal de conversión que convierte "vistas" en funnel con tasas.
-function trackNegocioAction(tienda: TiendaData, action: 'wa' | 'maps' | 'web') {
+function trackNegocioAction(tienda: TiendaData, action: 'wa' | 'tel' | 'maps' | 'web') {
   track(`negocio_${action}_click`, {
     entity_type: 'negocio',
     entity_id: String(tienda.id),
@@ -253,6 +255,110 @@ export function BusinessCardDirectory({ tienda }: { tienda: TiendaData }) {
         </div>
       </div>
     </div>
+  )
+}
+
+// ── Tarjeta de servicio para propietarios (/local-business) ──────────────────
+// Mismo lenguaje que las tarjetas de /agentes: borde suave, radio 2xl, serif en el
+// nombre, íconos Phosphor (sin emojis) y la acción principal a un tap (WhatsApp).
+
+function contactLinks(tienda: TiendaData) {
+  const digits = (s: string) => s.replace(/\D/g, '')
+  const wa = tienda.whatsapp
+    ? `https://wa.me/${digits(tienda.whatsapp)}`
+    : tienda.telefono ? `https://wa.me/57${digits(tienda.telefono)}` : null
+  const tel = tienda.telefono ? `tel:${digits(tienda.telefono)}` : null
+  const maps = tienda.google_place_id
+    ? `https://www.google.com/maps/place/?q=place_id:${tienda.google_place_id}`
+    : tienda.lat && tienda.lon
+      ? `https://www.google.com/maps/search/?api=1&query=${tienda.lat},${tienda.lon}`
+      : null
+  return { wa, tel, maps }
+}
+
+export function ServiceCard({ tienda, active, onHover }: {
+  tienda: TiendaData
+  active?: boolean
+  onHover?: (id: number | null) => void
+}) {
+  const lang = useLang().lang
+  const svc = tienda.categoria ? SERVICIOS_PROPIETARIO_MAP[tienda.categoria] : undefined
+  const Icon = svc?.icon ?? Store
+  const color = svc?.color ?? K.tealDeep
+  const label = svc ? (lang === 'en' ? svc.labelEn : svc.label) : (tienda.categoria ?? '')
+  const { wa, tel, maps } = contactLinks(tienda)
+  const impRef = useImpression(negocioImpression(tienda))
+  const [fotoRota, setFotoRota] = useState(false)
+  const btn ='inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-semibold transition hover:opacity-90'
+
+  return (
+    <article
+      ref={impRef}
+      onClick={() => trackNegocioView(tienda)}
+      onMouseEnter={() => onHover?.(tienda.id)}
+      onMouseLeave={() => onHover?.(null)}
+      className="neg-card flex gap-4 rounded-2xl p-4"
+      style={{ background: '#FFFFFF', border: `1px solid ${active ? color : K.line}` }}
+    >
+      <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl grid place-items-center"
+        style={{ background: `${color}14` }}>
+        {tienda.foto_url && !fotoRota ? (
+          <img src={tienda.foto_url} alt="" loading="lazy" className="h-full w-full object-cover"
+            onError={() => setFotoRota(true)} />
+        ) : (
+          <Icon className="h-7 w-7" style={{ color }} />
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1">
+        {/* Sin sello "verificado": el scraper marca verificado=TRUE a todo lo de Google,
+            así que hoy no distingue nada. Volver a mostrarlo cuando signifique algo. */}
+        <h3 className="line-clamp-2 text-[15px] font-bold leading-snug" style={{ fontFamily: K.serif, color: K.ink }}>
+          <Name>{tienda.nombre}</Name>
+        </h3>
+
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" style={{ color: K.muted }}>
+          <span className="font-semibold" style={{ color }}>{label}</span>
+          {tienda.rating_google ? (
+            <span className="inline-flex items-center gap-0.5">
+              <Star className="h-3.5 w-3.5" style={{ color: '#E0A800' }} />
+              <span className="font-semibold" style={{ color: K.ink }}>{tienda.rating_google.toFixed(1)}</span>
+            </span>
+          ) : null}
+          {tienda.barrio_nombre && <span className="truncate"><Name>{tienda.barrio_nombre}</Name></span>}
+        </div>
+
+        {tienda.direccion && (
+          <p className="mt-1 flex items-center gap-1 truncate text-xs" style={{ color: K.tertiary }}>
+            <MapPin className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{tienda.direccion}</span>
+          </p>
+        )}
+
+        {(wa || tel || maps) && (
+          <div className="mt-3 flex flex-wrap gap-2" onClick={e => e.stopPropagation()}>
+            {wa && (
+              <a href={wa} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'wa')}
+                className={`${btn} text-white`} style={{ background: K.green }}>
+                <WhatsappLogo className="h-4 w-4" /> WhatsApp
+              </a>
+            )}
+            {tel && (
+              <a href={tel} onClick={() => trackNegocioAction(tienda, 'tel')}
+                className={btn} style={{ border: `1px solid ${K.line}`, color: K.ink }}>
+                <Phone className="h-4 w-4" /> {lang === 'en' ? 'Call' : 'Llamar'}
+              </a>
+            )}
+            {maps && (
+              <a href={maps} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'maps')}
+                aria-label={lang === 'en' ? 'Directions' : 'Cómo llegar'}
+                className={btn} style={{ border: `1px solid ${K.line}`, color: K.ink }}>
+                <MapPin className="h-4 w-4" /> <span className="hidden sm:inline">{lang === 'en' ? 'Directions' : 'Cómo llegar'}</span>
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
   )
 }
 

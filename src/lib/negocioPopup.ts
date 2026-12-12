@@ -46,9 +46,10 @@ export function buildNegocioPopupContent(
     root.appendChild(img);
   }
   root.appendChild(el("strong", `font-size:.82rem;line-height:1.25;color:${K.ink}`, String(p.nombre ?? "")));
-  if (p.categoria) {
+  const cat = p.categoria_label || p.categoria;
+  if (cat) {
     root.appendChild(
-      el("div", `font-size:.62rem;color:${K.tealDeep};font-weight:700;text-transform:uppercase;margin:2px 0`, String(p.categoria)),
+      el("div", `font-size:.62rem;color:${K.tealDeep};font-weight:700;text-transform:uppercase;margin:2px 0`, String(cat)),
     );
   }
   if (p.rating_google && Number.isFinite(Number(p.rating_google))) {

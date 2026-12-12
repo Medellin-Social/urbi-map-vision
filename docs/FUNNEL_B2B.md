@@ -82,7 +82,7 @@ nunca loguean → siempre anónimos). `session_id` es por pestaña. Los números
 | `negocio_view` | `BusinessCard` (click) | Interés — `metadata: {categoria}` |
 | `impression` | `lib/impressions.ts` (viewable) — comunidad + **listings (`MLSPanel`)** + **deals (`index`/`barrio`)** | **Alcance — capa 1** |
 | `search_no_results` | backend `listings.py` (búsqueda localizada+filtros → 0) | **Demanda insatisfecha** — `metadata: {filtros}` |
-| `negocio_wa_click` / `negocio_maps_click` / `negocio_web_click` | `BusinessCard` (botones) | **Intención — capa 3** — `metadata: {categoria}` |
+| `negocio_wa_click` / `negocio_tel_click` / `negocio_maps_click` / `negocio_web_click` | `BusinessCard` (botones) | **Intención — capa 3** — `metadata: {categoria}` |
 | `listing_save` | `ListingDrawer` (favorito) | **Intención — capa 3** — `metadata: {tipo_inmueble, operacion}` |
 | `visit_request` | backend `visitas.py` (POST /visitas) | **Lead — capa 4** — `metadata: {intencion}` |
 | `listing_contact_wa` | `ListingDrawer` (botón Contactar) | **Lead — capa 4** — `metadata: {tipo_inmueble, operacion}` |
@@ -162,7 +162,7 @@ instrumentó comunidad). Hasta entonces el funnel de listings tiene Interés sin
 La señal que convierte "vistas" en funnel con tasas: el usuario **actúa**.
 Convención: eventos que terminan en `_click` o `_save`.
 
-- **Negocio:** `negocio_wa_click`, `negocio_maps_click`, `negocio_web_click`
+- **Negocio:** `negocio_wa_click`, `negocio_tel_click`, `negocio_maps_click`, `negocio_web_click`
   (`BusinessCard`, botones WhatsApp/Maps/Web). Click a WhatsApp = el negocio recibe
   un lead — la señal más vendible del Funnel 1.
 - **Listing:** `listing_save` (`ListingDrawer`, favorito; solo al marcar, no al quitar).
