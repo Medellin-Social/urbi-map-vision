@@ -9,6 +9,9 @@ import {
   Flame, Clock, Phone, Mail, Check, KeyRound, Sun, ShieldCheck, TrainFront, BarChart2, Sparkles, Briefcase, User, AlertTriangle,
   ChevronDown,
 } from "@/lib/icons";
+// Barra inferior móvil: Phosphor directo (no el alias de @/lib/icons, que es solo
+// peso "fill") para alternar trazo fino ↔ relleno según la sección activa.
+import { Tray, HouseLine, Toolbox, ChartLineUp, UserCircle, type Icon as PhIcon } from "@phosphor-icons/react";
 import { RealtorTourModal } from "@/components/RealtorTourModal";
 import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
 import { RealtorBandejaTourModal } from "@/components/RealtorBandejaTourModal";
@@ -131,21 +134,25 @@ const SECTIONS: { id: Section; label: string }[] = [
 ];
 
 // Barra inferior del celular: ícono + nombre corto (cabe en 1/5 de 390px).
-const SECTION_ICON: Record<Section, typeof Inbox> = {
-  bandeja: Inbox, listings: Home, herramientas: Briefcase, inicio: BarChart2, cuenta: User, mercado: TrendingUp,
+// Íconos Phosphor: trazo fino ("regular") en reposo, relleno ("fill") en el activo
+// — el cambio de peso marca la sección sin depender solo del color.
+const SECTION_ICON: Record<Section, PhIcon> = {
+  bandeja: Tray, listings: HouseLine, herramientas: Toolbox, inicio: ChartLineUp, cuenta: UserCircle, mercado: ChartLineUp,
 };
 const SECTION_SHORT: Record<Section, string> = {
   bandeja: "Bandeja", listings: "Listings", herramientas: "Herramientas", inicio: "Resultados", cuenta: "Cuenta", mercado: "Mercado",
 };
-// Paleta de la barra inferior: neutros fríos + un solo acento verde (marca). Todos
-// los textos pasan AA sobre blanco (idle #5F6661 = 5.9:1; activo #0B5132 = 9.6:1).
+// Paleta de la barra inferior: sobria — grafito neutro en reposo y una tinta verde
+// muy oscura (marca, poco saturada) en el activo. AA sobre blanco: idle #5B6470 =
+// 6.0:1; activo #0E3B2E = 12.6:1. Píldora casi neutra para no "gritar".
 const MNAV = {
-  hairline: "rgba(17,20,24,0.08)",
-  pill: "#E3F1E8",
-  active: "#0B6B3D",
-  activeText: "#0B5132",
-  idle: "#5F6661",
-  badge: "#E5484D",
+  bg: "rgba(255,255,255,0.94)",
+  hairline: "rgba(15,23,42,0.07)",
+  pill: "#EAF1ED",
+  active: "#0E3B2E",
+  activeText: "#0E3B2E",
+  idle: "#5B6470",
+  badge: "#D6404A",
 } as const;
 
 // Deep-link: ids viejos de ?tab= → sección nueva (no romper enlaces del navbar/listing).
@@ -276,10 +283,12 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
         data-tour="realtor-sections"
         className="fixed inset-x-0 bottom-0 z-40"
         style={{
-          background: "#FFFFFF",
+          background: MNAV.bg,
+          backdropFilter: "saturate(180%) blur(14px)",
+          WebkitBackdropFilter: "saturate(180%) blur(14px)",
           borderTop: `1px solid ${MNAV.hairline}`,
           paddingBottom: "env(safe-area-inset-bottom)",
-          boxShadow: "0 -1px 12px rgba(17,20,24,.04)",
+          boxShadow: "0 -4px 16px rgba(15,23,42,.04)",
         }}
       >
         <div className="mx-auto grid h-16 max-w-lg grid-cols-5 px-1">
@@ -311,8 +320,9 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
                     />
                   )}
                   <Icon
-                    className="relative h-[21px] w-[21px] transition-colors"
-                    strokeWidth={active ? 2.3 : 1.9}
+                    size={22}
+                    weight={active ? "fill" : "regular"}
+                    className="relative transition-colors"
                     style={{ color: active ? MNAV.active : MNAV.idle }}
                     aria-hidden
                   />
@@ -327,8 +337,8 @@ function RealtorNav({ section, onSection }: { section: Section; onSection: (s: S
                   )}
                 </span>
                 <span
-                  className="max-w-full truncate text-[11px] leading-none tracking-[-0.01em] transition-colors"
-                  style={{ color: active ? MNAV.activeText : MNAV.idle, fontWeight: active ? 650 : 500 }}
+                  className="max-w-full truncate text-[11px] leading-none tracking-[0.005em] transition-colors"
+                  style={{ color: active ? MNAV.activeText : MNAV.idle, fontWeight: active ? 600 : 500 }}
                 >
                   {SECTION_SHORT[id]}
                 </span>
