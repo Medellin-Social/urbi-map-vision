@@ -549,6 +549,12 @@ async def _upsert_visita_from_ghl(payload: dict) -> None:
         row["fecha_visita"] = fecha
 
     if row:
+        try:
+            previa = await pool.fetchrow(
+                "SELECT estado, fecha_visita, agent_id FROM public.visita_solicitud WHERE id = $1::uuid",
+                internal_id)
+        except Exception:
+            previa = None
         sets = [f"{col} = ${i + 1}" for i, col in enumerate(row)]
         params = list(row.values()) + [internal_id]
         updated = await pool.fetchval(
@@ -558,7 +564,26 @@ async def _upsert_visita_from_ghl(payload: dict) -> None:
         )
         if updated is None:
             raise ValueError(f"visita {internal_id} no existe")
+        await _campanita_visita_ghl(pool, internal_id, previa, row)
     await _link_mapping(pool, "visita", internal_id, event_id)
+
+
+async def _campanita_visita_ghl(pool, visita_id: str, previa, cambio: dict) -> None:
+    """El comprador canceló o movió la visita desde GHL → aviso al realtor."""
+    if not previa or not previa["agent_id"]:
+        return
+    from api.services import notificaciones_service as notif
+    if cambio.get("estado") == "cancelada" and previa["estado"] != "cancelada":
+        await notif.notificar_agente(pool, previa["agent_id"], "visita_cancelada",
+                                     "Te cancelaron una visita", "El comprador canceló. Ese espacio queda libre.",
+                                     notif.URL_AGENDA, f"visita_cancelada:{visita_id}")
+    elif (cambio.get("fecha_visita") and previa["fecha_visita"]
+          and cambio["fecha_visita"] != previa["fecha_visita"] and cambio.get("estado") != "cancelada"):
+        await notif.notificar_agente(pool, previa["agent_id"], "visita_movida",
+                                     "Te movieron una visita",
+                                     f"Nueva fecha: {notif.fmt_bogota(cambio['fecha_visita'])}.",
+                                     notif.URL_AGENDA,
+                                     f"visita_movida:{visita_id}:{cambio['fecha_visita'].isoformat()}")
 
 
 async def _registrar_pago_huerfano(conn, pago_ref, agent_id, email, zona_nivel, zona_codigo, meses, motivo) -> None:
@@ -570,6 +595,13 @@ async def _registrar_pago_huerfano(conn, pago_ref, agent_id, email, zona_nivel, 
             pago_ref, agent_id, email or None, zona_nivel, zona_codigo, meses, motivo)
     except Exception:
         logger.exception("no se pudo registrar pago huérfano pago_ref=%s", pago_ref)
+
+
+async def _campanita_pago(agent_id, pago_ref: str, cuerpo: str) -> None:
+    """Campanita del realtor: su pago quedó aplicado. Una vez por pago (dedupe pago_ref)."""
+    from api.services import notificaciones_service as notif
+    await notif.notificar_agente(get_pool(), agent_id, "pago", "Pago aprobado", cuerpo,
+                                 notif.URL_CUENTA, f"pago:{pago_ref}")
 
 
 def _pago_ref_invalido(pago_ref: str) -> bool:
@@ -629,6 +661,7 @@ async def _activar_slot_realtor_preferido(payload: dict) -> None:
         raise HTTPException(status_code=409, detail=str(e))
     if r.get("accion") == "duplicado":
         return  # reenvío del mismo pago: ya procesado, nada que sincronizar
+    await _campanita_pago(agent_id, pago_ref, "Tu cupo de Realtor Preferido quedó activo.")
     from api.utils import ghl_client
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
     # Calendario propio del realtor (idempotente; best-effort, no frena el pago).
@@ -663,6 +696,8 @@ async def _pago_agent_program(payload: dict) -> None:
     try:
         r = await procesar_pago(pool, str(agent_id), producto, pago_ref, listing_url, props)
         logger.info("agent_program pago %s %s → %s", producto, pago_ref, r.get("accion"))
+        if r.get("accion") != "duplicado":
+            await _campanita_pago(agent_id, pago_ref, "Recibimos tu pago del programa de agentes.")
     except ProgramError as e:
         logger.error("agent_program PAGO NO APLICADO pago_ref=%s agent=%s producto=%s: %s",
                      pago_ref, agent_id, producto, e)
@@ -706,6 +741,7 @@ async def _pago_sponsorship(payload: dict) -> None:
         logger.error("sponsorship PAGO ZONA OCUPADA pago_ref=%s agent=%s zona=%s/%s: %s",
                      pago_ref, agent_id, zona_nivel, zona_codigo, e)
         raise HTTPException(status_code=409, detail=str(e))
+    await _campanita_pago(agent_id, pago_ref, "Tu zona patrocinada quedó activa. Los leads de la zona te llegan a ti.")
     from api.utils import ghl_client
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
 
@@ -752,6 +788,9 @@ async def _pago_listing_featured(payload: dict) -> None:
         logger.error("listing_featured PAGO SIN DESTACAR pago_ref=%s agent=%s listing=%s: %s",
                      pago_ref, agent_id, listing_id, e)
         raise HTTPException(status_code=409, detail=str(e))
+    if r.get("accion") != "duplicado":
+        hasta = f" hasta el {r['fecha_fin']}" if r.get("fecha_fin") else ""
+        await _campanita_pago(agent_id, pago_ref, f"Tu inmueble quedó destacado{hasta}.")
 
 
 async def _pago_plan(payload: dict) -> None:
@@ -798,6 +837,8 @@ async def _pago_plan(payload: dict) -> None:
                   + ("<p>Falta publicar el deal ligado a la suscripción "
                      f"#{esc(str(r.get('suscripcion_id')))}.</p>" if producto == "deal" else ""))))
         if r.get("agent_id"):
+            hasta = f" hasta el {r['fecha_fin']}" if r.get("fecha_fin") else ""
+            await _campanita_pago(r["agent_id"], pago_ref, f"Tu plan quedó activo{hasta}.")
             ghl_client.spawn(ghl_client.sync_agent_safe(r["agent_id"]))
 
 

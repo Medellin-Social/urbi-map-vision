@@ -32,6 +32,27 @@ async def _owner_email_y_direccion(pool: Any, listing_id: str):
     return (row["email"], row["direccion"]) if row and row["email"] else (None, None)
 
 
+async def _campanita_publicado(pool: Any, listing_id: Any, moderador_id: str) -> None:
+    """Campanita: al propietario siempre; al realtor del listing solo si no lo publicó él
+    mismo (aprobación del equipo). Best-effort (notificar nunca lanza)."""
+    from api.services import notificaciones_service as notif
+    lid = str(listing_id)
+    await notif.notificar_dueno_listing(pool, lid, "dueno_publicado", "Tu inmueble ya está publicado",
+                                        "Ya lo ven los compradores en el mapa.", notif.URL_MIS_PROPIEDADES,
+                                        f"listing_publicado:{lid}")
+    try:
+        fila = await pool.fetchrow(
+            "SELECT agent_id, COALESCE(titulo, 'Tu inmueble') AS titulo FROM listing WHERE id = $1::uuid", lid)
+    except Exception:
+        logger.exception("aprobar: no se pudo leer el realtor de %s", lid)
+        return
+    if fila and fila["agent_id"] and str(fila["agent_id"]) != str(moderador_id):
+        await notif.notificar_agente(pool, fila["agent_id"], "listing_publicado",
+                                     f"«{fila['titulo']}» ya está publicado",
+                                     "El equipo lo aprobó y ya sale en el mapa.", notif.URL_MIS_LISTINGS,
+                                     f"listing_publicado:{lid}")
+
+
 async def aprobar(listing: Any, moderador_id: str, pool: Any, verificar: bool = True) -> None:
     """en_revision → publicado + bitácora. transition setea published_at 1ª vez.
 
@@ -64,6 +85,7 @@ async def aprobar(listing: Any, moderador_id: str, pool: Any, verificar: bool = 
     except Exception:
         logger.exception("aprobar: insert_listing_into_cache falló para %s", listing.id)
     ghl_client.spawn(ghl_client.sync_listing(listing.id))
+    await _campanita_publicado(pool, listing.id, moderador_id)
     email, direccion = await _owner_email_y_direccion(pool, listing.id)
     if email:
         ghl_client.spawn(notify_owner_listing_aprobado(

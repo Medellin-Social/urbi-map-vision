@@ -35,6 +35,14 @@ def _parse_fecha(raw: str) -> datetime:
     return d.replace(second=0, microsecond=0)
 
 
+def _es_uuid(s: Optional[str]) -> bool:
+    try:
+        uuid.UUID(str(s))
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
 def _fmt_bogota(d: datetime) -> str:
     """Hora de Bogotá para emails (asyncpg devuelve timestamptz en UTC)."""
     return d.astimezone(_BOGOTA).strftime("%Y-%m-%d %H:%M")
@@ -131,10 +139,23 @@ async def notificar_visita_al_realtor(agent_id: str, visita_id: str, pool) -> No
                 """,
                 agent_id, visita_id,
             )
-        if not row or not row["email"]:
+        if not row:
+            return
+        cuando = _fmt_bogota(row["fecha_visita"]) if row["fecha_visita"] else "sin fecha propuesta"
+        from api.services import notificaciones_service as notif
+        es_contacto = str(row["listing_url"] or "").startswith("agente:")
+        await notif.notificar_agente(
+            pool, agent_id, "visita_nueva",
+            (f"{row['comprador'] or 'Alguien'} te escribió" if es_contacto
+             else f"{row['comprador'] or 'Un comprador'} quiere ver un inmueble"),
+            ("Respóndele pronto: el primero que contesta se queda el cliente." if es_contacto
+             else (f"Para el {notif.fmt_bogota(row['fecha_visita'])}. Confírmala o propón otra hora."
+                   if row["fecha_visita"] else "Sin fecha propuesta. Llámalo para cuadrar la hora.")),
+            notif.URL_AGENDA, f"visita_nueva:{visita_id}:{agent_id}",
+        )
+        if not row["email"]:
             return
         app_url = os.getenv("APP_URL", "https://medellin.social")
-        cuando = _fmt_bogota(row["fecha_visita"]) if row["fecha_visita"] else "sin fecha propuesta"
         calif = " · ".join(filter(None, [row["intencion"], row["presupuesto"]]))
         await send_email(
             row["email"],
@@ -288,6 +309,14 @@ async def crear_visita(
     # dashboard si refrescaba; ahora recibe el aviso.
     if agent_id:
         ghl_client.spawn(notificar_visita_al_realtor(str(agent_id), str(row["id"]), pool))
+    # Propietario (inmueble publicado en la plataforma): alguien quiere ver su inmueble.
+    if _es_uuid(req.listing_url):
+        from api.services import notificaciones_service as notif
+        await notif.notificar_dueno_listing(
+            pool, req.listing_url, "dueno_visita", "Alguien quiere visitar tu inmueble",
+            "Una persona pidió una visita. Míralo en Mis propiedades.",
+            notif.URL_MIS_PROPIEDADES, f"dueno_visita:{row['id']}",
+        )
     # Sin agente de zona → notificar al buzón interno (hilo aparte; best-effort).
     # sin_agente lo decide el servidor: solo si no hay agente resuelto (no se confía en el cliente).
     if req.sin_agente and agent_id is None:

@@ -74,7 +74,26 @@ async def add_fav_listing(request: Request, req: FavListingRequest, current_user
         """,
         current_user["id"], req.url, req.barrio_id,
     )
+    await _campanita_interesado(pool, req.url)
     return {"ok": True}
+
+
+async def _campanita_interesado(pool, url: str) -> None:
+    """Inmueble publicado en la plataforma (url = listing.id) → avisa al propietario que
+    alguien lo guardó. Máximo un aviso por inmueble al día. Best-effort."""
+    import uuid
+    from datetime import date
+
+    try:
+        uuid.UUID(str(url))
+    except ValueError:
+        return  # inmueble de portal: no tiene propietario en la plataforma
+    from api.services import notificaciones_service as notif
+    await notif.notificar_dueno_listing(
+        pool, url, "dueno_interesado", "A alguien le interesa tu inmueble",
+        "Lo guardó en favoritos. Buena señal.", notif.URL_MIS_PROPIEDADES,
+        f"dueno_interesado:{url}:{date.today().isoformat()}",
+    )
 
 
 @router.delete("/listings", status_code=204)

@@ -391,7 +391,16 @@ async def avisar_zona(pool: Any, listing_id: str, barrio_id: Any) -> None:
                 "SELECT tipo_inmueble::text AS tipo, operacion::text AS op, precio, "
                 "COALESCE(barrio, 'tu zona') AS barrio FROM listing WHERE id = $1", listing_id)
         app_url = os.getenv("APP_URL", "https://medellin.social")
+        from api.services import notificaciones_service as notif
         for a in agentes:
+            # Campanita: también los que no tienen correo. Una vez por inmueble y realtor.
+            await notif.notificar_agente(
+                pool, a["id"], "lead_pool",
+                f"Un propietario de {l['barrio']} busca realtor",
+                f"{(l['tipo'] or 'Inmueble').capitalize()} en {l['op'] or 'venta'}. "
+                "Llámalo; se lo queda el realtor al que le dé permiso.",
+                notif.URL_BANDEJA, f"pool_abierto:{listing_id}",
+            )
             if not a["email"]:
                 continue
             try:

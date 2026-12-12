@@ -274,6 +274,13 @@ async def aceptar_intake_endpoint(
             SimpleNamespace(id=intake_id, declaraciones=decl, operacion=str(row["operacion"])), pool
         )
 
+    # Campanita del propietario: ya tiene realtor (una vez por inmueble).
+    from api.services import notificaciones_service as notif
+    await notif.notificar_owner(
+        pool, row["owner_id"], "dueno_con_realtor", "Un realtor tomó tu inmueble",
+        "Ya tienes realtor. Él coordina las visitas y los compradores.",
+        notif.URL_MIS_PROPIEDADES, f"dueno_con_realtor:{listing_id}",
+    )
     ghl_client.spawn(ghl_client.sync_owner_intake(intake_id))
     return {"intake_id": intake_id, "listing_id": listing_id,
             "estado": "aceptado", "dd_items": dd_items}

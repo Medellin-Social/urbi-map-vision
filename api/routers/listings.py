@@ -2366,6 +2366,13 @@ async def contactar_agente(
         body.nombre.strip(), email, telefono, (body.mensaje or "").strip() or None,
         body.interes,
     )
+    # Campanita del agente: le escribieron (best-effort, nunca tumba el contacto).
+    from api.services import notificaciones_service as notif
+    await notif.notificar_agente(
+        pool, real_id, "contacto", f"{body.nombre.strip()} te escribió",
+        f"Quiere {body.interes}. Respóndele pronto: el primero que contesta se queda el cliente.",
+        notif.URL_AGENDA, f"contacto:{vid}",
+    )
     return {"ok": True, "id": str(vid)}
 
 

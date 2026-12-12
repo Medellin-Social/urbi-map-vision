@@ -583,6 +583,13 @@ async def procesar_evento_ghl(props: dict) -> dict:
             accion = "activada"
         await pool.execute("UPDATE public.ghl_pago SET resultado = $2::jsonb WHERE pago_ref = $1",
                            pago_ref, json.dumps({"accion": accion, "plan": plan}))
+        if usuario_id:
+            from api.services import notificaciones_service as notif
+            await notif.notificar(
+                pool, usuario_id, "pago", "Pago aprobado",
+                "Tu plan se renovó." if accion == "renovada" else "Tu plan ya está activo.",
+                notif.URL_PERFIL, f"pago:{pago_ref}",
+            )
         return {"accion": accion}
     except BaseException:
         # No aplicado → liberar el pago_ref para que el reenvío de GHL lo reintente.
