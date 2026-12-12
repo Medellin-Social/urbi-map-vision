@@ -901,9 +901,12 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
           {facts.length > 0 && <div className="grid" style={{ gridTemplateColumns: `repeat(${FACT_SECTIONS.filter(({ key }) => facts.some((f) => f.cat === key)).length}, minmax(0, 1fr))` }}>
             {FACT_SECTIONS.filter(({ key }) => facts.some((f) => f.cat === key)).map(({ key, es, en, Icon }, i) => (
               <div key={key} className={`min-w-0 ${i > 0 ? "border-l pl-2.5" : ""} pr-2.5 last:pr-0`} style={{ borderColor: "#E5E0D5" }}>
-                <div className="mb-2 flex flex-col gap-0.5 text-[11px] font-semibold leading-tight" style={{ color: "#111418" }}>
-                  <Icon className="h-4 w-4 shrink-0" style={{ color: "#8A8578" }} />
-                  <span>{lang === "en" ? en : es}</span>
+                {/* Título de columna en Fraunces cursiva (serif de marca, ital cargada en __root). */}
+                <div className="mb-2.5 flex flex-col gap-1 leading-tight" style={{ color: "#111418" }}>
+                  <Icon className="h-4 w-4 shrink-0" style={{ color: "#0F8A4F" }} />
+                  <span className="text-[14.5px] font-semibold italic" style={{ fontFamily: "'Fraunces', Georgia, serif", letterSpacing: "-0.01em" }}>
+                    {lang === "en" ? en : es}
+                  </span>
                 </div>
                 <div className="space-y-2">
                   {facts.filter((f) => f.cat === key).map((f) => <FactItem key={f.label} {...f} />)}
