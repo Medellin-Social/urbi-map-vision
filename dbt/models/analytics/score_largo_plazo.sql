@@ -160,19 +160,23 @@ select
 
     score_largo,
 
+    -- Cortes subidos (2026-12) tras recalibrar los componentes: con 80/60/40/20,
+    -- "Bueno" era el 45% de los barrios. Con 85/70/50/35: Excelente ~7%, Bueno ~19%,
+    -- Moderado ~53%, Bajo ~18%, Muy bajo ~3% (medido en local, 590 barrios).
+    -- Mismos cortes que el mapa (src/config/mapColors.ts, riesgo moderado).
     case
-        when score_largo >= 80  then 'EXCELENTE'
-        when score_largo >= 60  then 'BUENO'
-        when score_largo >= 40  then 'MODERADO'
-        when score_largo >= 20  then 'BAJO'
+        when score_largo >= 85  then 'EXCELENTE'
+        when score_largo >= 70  then 'BUENO'
+        when score_largo >= 50  then 'MODERADO'
+        when score_largo >= 35  then 'BAJO'
         else                         'MUY BAJO'
     end                                                                        as categoria_largo,
 
     case
-        when score_largo >= 80  then '#10b981'
-        when score_largo >= 60  then '#00d4ff'
-        when score_largo >= 40  then '#f59e0b'
-        when score_largo >= 20  then '#ef4444'
+        when score_largo >= 85  then '#10b981'
+        when score_largo >= 70  then '#00d4ff'
+        when score_largo >= 50  then '#f59e0b'
+        when score_largo >= 35  then '#ef4444'
         else                         '#6b7280'
     end                                                                        as color_largo,
 

@@ -87,12 +87,15 @@ const RISK_DEFAULT_PALETTE: Record<string, ScorePaletteId> = {
 };
 
 // Explicit per-risk thresholds [alto, medio, bajo] — replaces offset approach.
+// 2026-12: subidos al recalibrar los puntajes (yields corregidos subieron el puntaje
+// típico). "moderado" = mismos cortes que categoria_largo en dbt (85/70/50), para que
+// el mapa y la ficha digan lo mismo; conservador más estricto, agresivo más laxo.
 const RISK_THRESHOLDS: Record<string, [number, number, number]> = {
-  conservador: [75, 55, 35],
-  moderado:    [70, 50, 30],
-  agresivo:    [60, 42, 25],
+  conservador: [90, 75, 55],
+  moderado:    [85, 70, 50],
+  agresivo:    [75, 60, 40],
 };
-const _defaultRiskThreshold: [number, number, number] = [70, 50, 30];
+const _defaultRiskThreshold: [number, number, number] = [85, 70, 50];
 
 export function getActivePaletteId(risk?: string): ScorePaletteId {
   if (typeof window === "undefined") {
