@@ -115,19 +115,44 @@ async function agente(page, who, nombre) {
   return st;
 }
 
-/** /planes/featured-realtor: elige el barrio y pulsa comprar. No paga: corta antes de ir a GHL. */
-async function iniciarCompra(page, who) {
+/** /planes/featured-realtor: elige el barrio y pulsa comprar. No paga: corta antes de ir a GHL.
+ *  En un navegador limpio donde el realtor inicia sesión (en el contexto que ya pasó por todo el
+ *  recorrido, la lista de zonas del harness se queda cargando; a mano/por sondas carga bien). */
+async function iniciarCompra(_prev, who) {
+  const page = await newPage();
+  await login(page, who);
   await page.route(/leadconnectorhq|msgsndr|gohighlevel|stripe\.com|link\.medellin/i, (r) => r.abort());
   // Como una persona: buscar el barrio por nombre, tocarlo y pulsar "Pagar y activar".
   const zonas = await (await fetch(`${API}/realtor-preferido/zonas`, { headers: { "User-Agent": UA, Origin: BASE } })).json();
   const nombre = zonas.barrios.find((z) => z.zona_codigo === String(BARRIO))?.nombre;
-  await page.goto(`${BASE}/planes/featured-realtor`, { waitUntil: "networkidle" });
-  await page.waitForTimeout(1200); await dismiss(page);
-  const buscar = page.locator('input[type="search"], input[type="text"]').first();
+  const errs = [];
+  page.on("pageerror", (e) => errs.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error") errs.push(`console: ${m.text().slice(0, 140)}`); });
+  page.on("requestfailed", (r) => { if (r.url().includes("realtor-preferido")) errs.push(`reqfailed: ${r.url()} ${r.failure()?.errorText}`); });
+  const [rz] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/realtor-preferido/zonas"), { timeout: 30000 }).catch(() => null),
+    page.goto(`${BASE}/planes/featured-realtor`, { waitUntil: "networkidle" }),
+  ]);
+  console.log(`   zonas → ${rz?.status() ?? "sin respuesta"} ${errs.join(" | ")}`);
+  // la lista está lista cuando la pestaña "Barrio" muestra su conteo (p. ej. "Barrio672")
+  await page.locator(".zp-seg button", { hasText: /Barrio\s*\d+/ }).first().waitFor({ timeout: 30000 }).catch(() => {});
+  const buscar = page.getByLabel(/Buscar zona/).first();
   await buscar.scrollIntoViewIfNeeded().catch(() => {});
   await buscar.fill(nombre);
   await page.waitForTimeout(500);
-  await page.getByRole("button", { name: new RegExp(`^${nombre.replace(/[.*+?^${}()|[\]\\#]/g, "\\$&")}\\b`) }).first().click();
+  const fila = page.locator("button.zp-row", { hasText: nombre }).first();
+  await fila.waitFor({ state: "visible", timeout: 30000 }).catch(() => {}); // la lista carga después (skeleton)
+  if (!(await fila.count())) {
+    await shot(page, `compra_${who}_sinfila`);
+    console.log("   errores de la página:", JSON.stringify(errs));
+    const btns = await page.locator("button").evaluateAll((els) => els.map((e) => `${e.className}|${e.innerText.trim().slice(0, 30)}`));
+    console.log("   botones:", JSON.stringify(btns.slice(0, 25)), "input:", await buscar.inputValue().catch(() => "?"));
+    const ls = await page.evaluate(() => Object.fromEntries(Object.keys(localStorage).map((k) => [k, (localStorage.getItem(k) || "").slice(0, 120)])));
+    console.log("   localStorage:", JSON.stringify(ls));
+    console.log("   cookies:", JSON.stringify((await page.context().cookies()).map((c) => `${c.name}=${c.value.slice(0, 20)}`)));
+    throw new Error(`no aparece la fila "${nombre}" tras buscar; filas: ${await page.locator("button.zp-row").count()}`);
+  }
+  await fila.click();
   const btn = page.getByRole("button", { name: /Pagar y activar/ }).first();
   await btn.scrollIntoViewIfNeeded().catch(() => {});
   await shot(page, `compra_${who}`);
@@ -183,7 +208,9 @@ try {
         `option disabled=${disabled !== null} · "${await X.locator(`form select option[value="${BARRIO}"]`).innerText()}"`);
   const rDup = await fetch(`${API}/embajadores/aplicar`, {
     method: "POST", headers: { "Content-Type": "application/json", "User-Agent": UA, Origin: BASE },
-    body: JSON.stringify({ habeas_data: true, nombre: "Dup QA", email: mail("x"), barrio_id: 22, codigo: CODIGO, motivacion: "qa" }),
+    // Otro barrio libre (≠ el de A) para que lo que choque sea el código, no el barrio.
+    body: JSON.stringify({ habeas_data: true, nombre: "Dup QA", email: mail("x"), barrio_id: Number(BARRIO) === 45 ? 82 : 45,
+                           codigo: CODIGO, motivacion: "qa" }),
   });
   check("2b. código repetido se rechaza", rDup.status === 409, `→ ${rDup.status} ${(await rDup.json().catch(() => ({}))).detail ?? ""}`);
 
