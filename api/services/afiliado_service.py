@@ -16,6 +16,7 @@ import asyncpg
 import bcrypt
 
 from api.db import get_pool
+from api.services import referido_detalle
 
 logger = logging.getLogger(__name__)
 
@@ -203,28 +204,38 @@ async def panel_afiliado(conn, usuario_id: int) -> Optional[dict]:
     if not af:
         return None
     refs = await conn.fetch(
-        "SELECT r.estado, r.producto_tipo, r.created_at, r.es_atribucion, r.referido_usuario_id, "
-        "u.nombre, u.email "
+        "SELECT r.estado, r.producto_tipo, r.producto_ref, r.created_at, r.es_atribucion, "
+        "r.referido_usuario_id, u.nombre, u.email, u.created_at AS usuario_desde "
         "FROM public.afiliado_referido r JOIN usuarios u ON u.id = r.referido_usuario_id "
         "WHERE r.afiliado_id = $1 ORDER BY r.created_at DESC LIMIT 200",
         af["id"],
     )
+    detalle = await referido_detalle.detalle_referidos(conn, [
+        {"usuario_id": r["referido_usuario_id"], "producto_tipo": r["producto_tipo"],
+         "producto_ref": r["producto_ref"], "usuario_desde": r["usuario_desde"]} for r in refs])
+    total = sum(1 for r in refs if r["es_atribucion"])
+    pagados = len({r["referido_usuario_id"] for r in refs if r["estado"] == "pagado"})
     # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas).
     return {
         "codigo": af["codigo_referido"],
         "comision_pct": float(af["comision_pct"] or 0),
         "activo": af["activo"],
-        "total": sum(1 for r in refs if r["es_atribucion"]),
+        "afiliado_desde": af["created_at"].isoformat() if af["created_at"] else None,
+        "total": total,
         "pendientes": sum(1 for r in refs if r["es_atribucion"] and r["estado"] == "pendiente"),
-        "pagados": len({r["referido_usuario_id"] for r in refs if r["estado"] == "pagado"}),
+        "pagados": pagados,
         "pagos": sum(1 for r in refs if r["estado"] == "pagado"),
+        "conversion_pct": round(100 * pagados / total) if total else None,
+        "por_mes": referido_detalle.serie_mensual((r["created_at"], r["estado"], r["es_atribucion"]) for r in refs),
         "referidos": [
             {
                 "nombre": r["nombre"] or _mask_email(r["email"] or ""),
                 "estado": r["estado"],
                 "producto": r["producto_tipo"],
                 "fecha": r["created_at"].isoformat() if r["created_at"] else None,
+                "es_atribucion": bool(r["es_atribucion"]),
+                **d,
             }
-            for r in refs
+            for r, d in zip(refs, detalle)
         ],
     }

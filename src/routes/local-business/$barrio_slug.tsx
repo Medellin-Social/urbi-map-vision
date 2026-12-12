@@ -16,6 +16,11 @@ import { ArrowRight, List, Map as MapIcon, Store } from "@/lib/icons"
 import { K } from "@/design/tokens";
 
 export const Route = createFileRoute('/local-business/$barrio_slug')({
+  // ?negocio=<id>: abre directamente ese negocio (lo usan los paneles de afiliado/embajador).
+  validateSearch: (s: Record<string, unknown>): { negocio?: number } => {
+    const n = Number(s.negocio)
+    return Number.isInteger(n) && n > 0 ? { negocio: n } : {}
+  },
   component: LocalBusinessRoot,
   head: ({ params }) => ({
     meta: [{ title: params.barrio_slug === 'todos'
@@ -515,6 +520,16 @@ function ServiciosPage() {
   const selected = selectedId == null ? null
     : (mapData?.tiendas.find(x => x.id === selectedId) ?? tiendas.find(x => x.id === selectedId) ?? featured.find(x => x.id === selectedId) ?? null)
   const selectedEnPagina = selectedId != null && tiendas.some(x => x.id === selectedId)
+
+  // Deep-link ?negocio=<id>: una sola vez, cuando el negocio ya llegó en alguna de las listas.
+  const { negocio: negocioParam } = Route.useSearch()
+  const negocioAplicado = useRef(false)
+  useEffect(() => {
+    if (!negocioParam || negocioAplicado.current) return
+    const hit = mapData?.tiendas.find(x => x.id === negocioParam) ?? tiendas.find(x => x.id === negocioParam)
+      ?? featured.find(x => x.id === negocioParam)
+    if (hit) { negocioAplicado.current = true; selFromMapRef.current = true; setSelectedId(hit.id) }
+  }, [negocioParam, mapData, tiendas, featured])
   const selectFromList = (id: number) => { selFromMapRef.current = false; setSelectedId(prev => (prev === id ? null : id)) }
   const selectFromMap  = (id: number | null) => {
     selFromMapRef.current = true

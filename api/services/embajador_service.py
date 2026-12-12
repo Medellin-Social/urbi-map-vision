@@ -14,6 +14,7 @@ from typing import Optional
 import asyncpg
 
 from api.db import get_pool
+from api.services import referido_detalle
 from api.services.afiliado_service import _random_hash  # cuenta passwordless (mismo patrón)
 
 logger = logging.getLogger(__name__)
@@ -222,20 +223,29 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
     if not emb:
         return None
     directos = await conn.fetch(
-        "SELECT c.estado, c.producto_tipo, c.created_at, c.es_atribucion, c.referido_usuario_id, u.nombre, u.email "
+        "SELECT c.estado, c.producto_tipo, c.producto_ref, c.created_at, c.es_atribucion, c.referido_usuario_id, "
+        "u.nombre, u.email, u.created_at AS usuario_desde "
         "FROM public.embajador_comision c LEFT JOIN usuarios u ON u.id = c.referido_usuario_id "
         "WHERE c.embajador_id = $1 AND c.origen = 'directo' ORDER BY c.created_at DESC LIMIT 200",
         emb["id"])
+    det_directos = await referido_detalle.detalle_referidos(conn, [
+        {"usuario_id": r["referido_usuario_id"], "producto_tipo": r["producto_tipo"],
+         "producto_ref": r["producto_ref"], "usuario_desde": r["usuario_desde"]} for r in directos])
     overrides = await conn.fetch(
         "SELECT producto_tipo, producto_ref, created_at FROM public.embajador_comision "
         "WHERE embajador_id = $1 AND origen = 'override' ORDER BY created_at DESC LIMIT 200",
         emb["id"])
+    det_override = await referido_detalle.detalle_referidos(conn, [
+        {"usuario_id": None, "producto_tipo": r["producto_tipo"], "producto_ref": r["producto_ref"]}
+        for r in overrides])
     barrio_nombre = None
     if emb["barrio_id"] is not None:
         try:
             barrio_nombre = await conn.fetchval("SELECT nombre FROM raw.barrios WHERE id = $1", emb["barrio_id"])
         except Exception:
             pass
+    total = sum(1 for r in directos if r["es_atribucion"])
+    pagados = len({r["referido_usuario_id"] for r in directos if r["estado"] == "pagado"})
     return {
         "codigo": emb["codigo"],
         "barrio_id": emb["barrio_id"],
@@ -244,23 +254,28 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
         "activo": emb["activo"],
         "directos": {
             # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas).
-            "total": sum(1 for r in directos if r["es_atribucion"]),
+            "total": total,
             "pendientes": sum(1 for r in directos if r["es_atribucion"] and r["estado"] == "pendiente"),
-            "pagados": len({r["referido_usuario_id"] for r in directos if r["estado"] == "pagado"}),
+            "pagados": pagados,
             "pagos": sum(1 for r in directos if r["estado"] == "pagado"),
+            "conversion_pct": round(100 * pagados / total) if total else None,
+            "por_mes": referido_detalle.serie_mensual(
+                (r["created_at"], r["estado"], r["es_atribucion"]) for r in directos),
             "lista": [
                 {"nombre": r["nombre"] or _mask_email(r["email"] or ""),
                  "estado": r["estado"], "producto": r["producto_tipo"],
-                 "fecha": r["created_at"].isoformat() if r["created_at"] else None}
-                for r in directos
+                 "fecha": r["created_at"].isoformat() if r["created_at"] else None,
+                 "es_atribucion": bool(r["es_atribucion"]), **d}
+                for r, d in zip(directos, det_directos)
             ],
         },
         "override": {
             "total": len(overrides),
+            "por_mes": referido_detalle.serie_mensual((r["created_at"], "pagado", False) for r in overrides),
             "lista": [
                 {"producto": r["producto_tipo"], "ref": r["producto_ref"],
-                 "fecha": r["created_at"].isoformat() if r["created_at"] else None}
-                for r in overrides
+                 "fecha": r["created_at"].isoformat() if r["created_at"] else None, **d}
+                for r, d in zip(overrides, det_override)
             ],
         },
     }
