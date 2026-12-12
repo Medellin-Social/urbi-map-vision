@@ -1,8 +1,9 @@
 import { useState } from "react";
 import {
-  useDesempeno, useEmbudo, type Embudo,
+  useDesempeno, useEmbudo, useResultados, type Embudo,
 } from "@/hooks/useRealtorDashboard";
 import { C, fmt, fmtCOP, Card, Gauge, Stat } from "./_kit";
+import { MesBars, PuntajePartes, QueHacer, RespuestaMes, TusInmuebles, VsPromedio } from "./-ResultadosCharts";
 import { Info, ChevronDown } from "@/lib/icons";
 
 const pctN = (v: number | null | undefined) => (v == null ? null : v * 100);
@@ -116,6 +117,7 @@ function ResumenSkeleton() {
 export function ResumenTab() {
   const { data: d, isLoading } = useDesempeno();
   const { data: emb } = useEmbudo() as { data: Embudo | undefined };
+  const { data: r } = useResultados();
 
   if (isLoading) return <ResumenSkeleton />;
   if (!d) return <div className="py-16 text-center text-[13px]" style={{ color: C.muted }}>Sin datos de desempeño aún.</div>;
@@ -136,8 +138,14 @@ export function ResumenTab() {
   ];
   const hayDemanda = demanda.some((s) => s.value > 0);
 
+  const m = r?.por_mes ?? [];
+  const sum = (k: "leads" | "tomados" | "visitas_pedidas" | "ofertas") => m.reduce((s, x) => s + x[k], 0);
+
   return (
     <div className="flex flex-col gap-6">
+      {/* ⓪ Lo accionable primero: qué va bien y qué mejorar, con botón a donde se arregla */}
+      {r && <QueHacer r={r} />}
+
       {/* ① Cómo te está yendo */}
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -155,6 +163,38 @@ export function ResumenTab() {
           <Stat label="Perdidas" value={fmt(perdidas)} sub="no tomados + plantones" accent={perdidas > 0 ? C.bad : undefined} />
         </div>
       </div>
+
+      {/* Mes a mes (6 meses) — ¿voy mejorando o empeorando? */}
+      {r && m.length > 0 && (
+        <div>
+          <div className="mb-2 text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>Tu mes a mes</div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <MesBars titulo="Clientes que te llegaron y los que tomaste" data={m}
+              series={[{ key: "leads", label: "Te llegaron", color: C.cat[0] }, { key: "tomados", label: "Tomaste", color: C.cat[1] }]}
+              pie={sum("leads") > 0 ? <>En 6 meses tomaste <strong>{sum("tomados")}</strong> de <strong>{sum("leads")}</strong> ({Math.round((100 * sum("tomados")) / sum("leads"))}%).</> : undefined} />
+            <MesBars titulo="Visitas: pedidas, hechas y ofertas" data={m}
+              series={[
+                { key: "visitas_pedidas", label: "Pedidas", color: C.cat[0] },
+                { key: "visitas_realizadas", label: "Hechas", color: C.cat[1] },
+                { key: "ofertas", label: "Ofertas", color: C.cat[2] },
+              ]}
+              pie={sum("visitas_pedidas") > 0 ? <>De cada 10 visitas pedidas salen <strong>{((10 * sum("ofertas")) / sum("visitas_pedidas")).toFixed(1)}</strong> ofertas.</> : undefined} />
+            <RespuestaMes data={m} />
+            <MesBars titulo="Personas que vieron tus inmuebles" sub="Aperturas del detalle de tus inmuebles publicados." data={m}
+              series={[{ key: "vistas", label: "Vistas", color: C.cat[0] }]} />
+          </div>
+        </div>
+      )}
+
+      {/* Cómo te comparas y de dónde sale el puntaje */}
+      {r && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <VsPromedio r={r} />
+          <PuntajePartes r={r} />
+        </div>
+      )}
+
+      {r && <TusInmuebles items={r.listings} />}
 
       {/* ② Resultados en tu zona pagada */}
       {z.length > 0 && (
