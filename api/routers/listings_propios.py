@@ -711,8 +711,9 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
                  WHERE e.event_type = 'listing_view'
                    AND e.entity_id IN (l.id::text, l.slug)
                    AND e.created_at > NOW() - INTERVAL '30 days') AS vistas_30d,
-               (SELECT COUNT(*) FROM public.favoritos f
-                 WHERE f.listing_uid IN (l.id::text, l.slug)) AS favoritos,
+               -- Guardados: raw.favoritos_listings (public.favoritos es de barrios).
+               (SELECT COUNT(*) FROM raw.favoritos_listings f
+                 WHERE f.url IN (l.id::text, l.slug)) AS favoritos,
                (SELECT COUNT(*) FROM visita_solicitud v
                  WHERE v.listing_url IN (l.id::text, l.slug)) AS visitas_total,
                (SELECT COUNT(*) FROM visita_solicitud v

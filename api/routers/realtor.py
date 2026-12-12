@@ -1496,9 +1496,11 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
         )
         interesados = await conn.fetch(
             _MIS_URLS_CTE + """
+            -- Guardados de listings viven en raw.favoritos_listings (public.favoritos
+            -- es de BARRIOS; su listing_uid no lo escribe nadie → lista siempre vacía).
             SELECT u.nombre, u.email, f.created_at, m.titulo AS listing_titulo
-            FROM public.favoritos f
-            JOIN mis_urls m ON m.url = f.listing_uid
+            FROM raw.favoritos_listings f
+            JOIN mis_urls m ON m.url = f.url
             JOIN public.usuarios u ON u.id = f.usuario_id
             ORDER BY f.created_at DESC
             LIMIT 50
