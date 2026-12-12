@@ -291,6 +291,16 @@ class ListingDetail(ListingFull):
     descripcion_trad: Optional[str] = None
     descripcion_src_lang: Optional[str] = None
     arriendo_p50_barrio: Optional[int] = None
+    # Estimado por comparables (mismo tipo/hab/baños, área ±20%; barrio o comuna).
+    # null si hay <5 comparables → el front cae a la mediana del barrio × área.
+    valor_comps: Optional[int] = None
+    valor_comps_p25: Optional[int] = None
+    valor_comps_p75: Optional[int] = None
+    n_comps_venta: Optional[int] = None
+    comps_nivel_venta: Optional[str] = None
+    renta_comps: Optional[int] = None
+    n_comps_arriendo: Optional[int] = None
+    comps_nivel_arriendo: Optional[str] = None
     yield_estimado: Optional[float] = None
     vistas: Optional[int] = None
     tour_url: Optional[str] = None   # tour 3D / 360 (Matterport, Kuula, …)
@@ -652,6 +662,8 @@ _ESTIMADO_FIELDS = (
     "precio_m2_mediana_barrio", "precio_m2_p25", "precio_m2_p75",
     "arriendo_p50_barrio", "arr_p25", "arr_p75",
     "avaluo_m2_catastro",
+    "valor_comps", "valor_comps_p25", "valor_comps_p75", "n_comps_venta", "comps_nivel_venta",
+    "renta_comps", "n_comps_arriendo", "comps_nivel_arriendo",
 )
 _REGISTERED_FIELDS = ("yield_estimado", "yield_bruto_pct") + _ESTIMADO_FIELDS
 # To-do §2: seguridad pasó de realtor-only a PÚBLICA (gratis para todos) — ya no
@@ -1043,6 +1055,54 @@ p_range AS (
     WHERE barrio_id  = (SELECT barrio_id FROM listing)
       AND tipo_inmueble IS NOT DISTINCT FROM (SELECT tipo_inmueble FROM listing)
       AND precio_cop > 0
+),
+-- Valor/renta estimados por COMPARABLES (no mediana del barrio × área): mismo tipo,
+-- mismas habitaciones y baños, área ±20%. Primero el barrio; si hay <5, la comuna.
+-- $/m² de los comparables × área del inmueble (corrige el ±20% de tamaño).
+comps_zona AS MATERIALIZED (
+    SELECT ARRAY(
+        SELECT (SELECT barrio_id FROM listing)
+        UNION
+        SELECT bc2.barrio_id FROM analytics.barrios_cd bc2
+        WHERE bc2.cd_comuna = (SELECT bc3.cd_comuna FROM analytics.barrios_cd bc3
+                               WHERE bc3.barrio_id = (SELECT barrio_id FROM listing) LIMIT 1)
+    ) AS ids
+),
+comps_base AS (
+    SELECT s.tipo_operacion,
+           s.precio_cop::float8 / s.area_m2 AS pm2c,
+           (s.barrio_id = l0.barrio_id)     AS mismo_barrio
+    FROM listing l0
+    CROSS JOIN comps_zona z
+    JOIN staging.stg_listings_unificado s
+      ON s.barrio_id = ANY(z.ids)
+     AND s.tipo_inmueble IS NOT DISTINCT FROM l0.tipo_inmueble
+     AND s.url <> l0.url
+     AND s.area_m2 BETWEEN l0.area_m2 * 0.8 AND l0.area_m2 * 1.2
+     AND (l0.habitaciones IS NULL OR NULLIF(s.habitaciones, -1) = l0.habitaciones)
+     AND (l0.banos IS NULL OR s.banos = l0.banos)
+    WHERE l0.area_m2 > 0
+      AND (
+          (s.tipo_operacion = 'venta'
+           AND s.precio_cop::float8 / s.area_m2 BETWEEN 500000 AND 50000000)
+       OR (s.tipo_operacion = 'arriendo' AND s.precio_cop BETWEEN 300000 AND 50000000)
+      )
+),
+comps AS (
+    SELECT op,
+           CASE WHEN n_b >= 5 THEN 'barrio' WHEN n_c >= 5 THEN 'comuna' END AS nivel,
+           CASE WHEN n_b >= 5 THEN n_b      WHEN n_c >= 5 THEN n_c      END AS n,
+           CASE WHEN n_b >= 5 THEN q_b      WHEN n_c >= 5 THEN q_c      END AS q
+    FROM (
+        SELECT tipo_operacion AS op,
+               COUNT(*) FILTER (WHERE mismo_barrio)::int AS n_b,
+               PERCENTILE_CONT(ARRAY[0.25, 0.5, 0.75]) WITHIN GROUP (ORDER BY pm2c)
+                   FILTER (WHERE mismo_barrio) AS q_b,
+               COUNT(*)::int AS n_c,
+               PERCENTILE_CONT(ARRAY[0.25, 0.5, 0.75]) WITHIN GROUP (ORDER BY pm2c) AS q_c
+        FROM comps_base
+        GROUP BY tipo_operacion
+    ) agg
 )
 SELECT
     l.id,
@@ -1136,6 +1196,14 @@ SELECT
     pr.m2_p75::int  AS precio_m2_p75,
     pr.arr_p25::int AS arr_p25,
     pr.arr_p75::int AS arr_p75,
+    round(cv.q[2] * l.area_m2)::bigint AS valor_comps,
+    round(cv.q[1] * l.area_m2)::bigint AS valor_comps_p25,
+    round(cv.q[3] * l.area_m2)::bigint AS valor_comps_p75,
+    cv.n                               AS n_comps_venta,
+    cv.nivel                           AS comps_nivel_venta,
+    round(ca.q[2] * l.area_m2)::bigint AS renta_comps,
+    ca.n                               AS n_comps_arriendo,
+    ca.nivel                           AS comps_nivel_arriendo,
     l.amoblado,
     l.verificado,
     l.fecha_scraping::date::text       AS fecha_scraping,
@@ -1207,6 +1275,8 @@ LEFT JOIN (
     JOIN public.usuarios u ON u.id = o.usuario_id
 ) _lp_owner ON _lp_owner.lp_url = l.url AND l.fuente = 'propio'
 CROSS JOIN p_range pr
+LEFT JOIN comps cv ON cv.op = 'venta'    AND cv.nivel IS NOT NULL
+LEFT JOIN comps ca ON ca.op = 'arriendo' AND ca.nivel IS NOT NULL
 LIMIT 1
 """
 

@@ -2468,6 +2468,10 @@ export const PHRASES: Array<[string, string]> = [
   ["Valor estimado", "Estimated value"],
   ["Valor de mercado", "Market value"],
   ["Renta típica del barrio", "Typical rent in the area"],
+  // Valor estimado por comparables ("Según 12 similares en Laureles")
+  ["Según", "Based on"],
+  ["similares en la comuna de", "similar homes in the district of"],
+  ["similares en", "similar homes in"],
   ["Estimado con precios publicados, no de cierre", "Estimated from listed prices, not closings"],
   ["Avalúo catastral", "Cadastral value"],
   // ── Drawer: entorno (detalle), valor estimado, temperatura del mercado ──
