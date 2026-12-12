@@ -216,13 +216,12 @@ async def main() -> None:
                 email = f"{DEMO_PREFIX}{nom.split()[0].lower()}.{ape.lower().replace('é', 'e')}@{DEMO_DOMAIN}"
                 compradores.append((await _usuario(c, email, nom, ape, otro_pw), f"{nom} {ape}", email))
 
-            # Favoritos: conteo por listing (raw.favoritos_listings) + "Interesados" (public.favoritos).
+            # Favoritos: una sola fuente, raw.favoritos_listings (conteo por listing + "Interesados"),
+            # igual que la app real. No escribir public.favoritos.listing_uid: escondía que la app no lo lee.
             for i, (cid, _, _) in enumerate(compradores):
                 for lid in ([l_pob, l_lau] if i < 4 else [l_pob]) + ([l_casa] if i % 3 == 0 else []):
                     await c.execute("INSERT INTO raw.favoritos_listings (usuario_id, url, barrio_id, created_at) VALUES ($1,$2,$3,$4)",
                                     cid, lid, BARRIO_POBLADO, NOW - timedelta(days=i * 2 + 1))
-                    await c.execute("INSERT INTO favoritos (usuario_id, listing_uid, tipo, created_at) VALUES ($1,$2,'listing',$3)",
-                                    cid, lid, NOW - timedelta(days=i * 2 + 1))
 
             hoy = NOW.astimezone().replace(minute=0, second=0, microsecond=0)
             visitas = [
