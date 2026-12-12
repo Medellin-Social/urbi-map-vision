@@ -1344,6 +1344,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     if (f.size > 10 * 1024 * 1024) { setErr("La foto del plano pesa más de 10 MB."); return; }
     setErr(null);
     setPlanoFile(f);
+    setMostrarPlano(true);   // subió su propio plano → se publica (puede desmarcarlo)
   };
   const quitarFotoPlano = () => {
     setPlanoFile(null);
@@ -1675,7 +1676,9 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
       <FloorplanEditorModal
         initial={plano}
         area={Number(area) || listing.area_m2}
-        onSave={(p) => setPlano(confirmPlan(p))}   // editado por el realtor → deja de ser estimado
+        // Editado por el realtor → deja de ser estimado y queda marcado "Mostrar" (antes
+        // quedaba oculto si no marcaba la casilla aparte y el plano no salía en el aviso).
+        onSave={(p) => { setPlano(confirmPlan(p)); setMostrarPlano(true); }}
         onClose={() => setEditarPlano(false)}
       />
     )}
