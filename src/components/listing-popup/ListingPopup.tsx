@@ -1,6 +1,6 @@
 import { tipoInmuebleLabel } from "@/lib/tipoInmueble";
 import { Name } from "@/lib/i18n";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bath, Bed, Building2, Calculator, Check, Heart, MapPin, Maximize2, Plus, Share2 } from "@/lib/icons";
 import { useNavigate } from "@tanstack/react-router";
@@ -44,6 +44,14 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
   // Guard de galería: distingue tap (abre detalle) de swipe/flecha (solo navega).
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const wasDrag = useRef(false);
+  // Móvil: deslizar el sheet hacia abajo lo cierra (antes la "rayita" prometía
+  // arrastre pero el gesto movía la página de fondo).
+  const scrollBodyRef = useRef<HTMLDivElement>(null);
+  const [sheetY, setSheetY] = useState(0);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const suppressClick = useRef(false);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const { formatPrice, formatSecondary, formatPricePerArea, unit, lang } = usePriceFormat();
   const { isFav, toggle } = useFavoritosListings();
   const favK = favKey(listing);
@@ -106,6 +114,73 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
   // Desktop: tarjeta flotante centrada sobre el mapa visible. Móvil: bottom
   // sheet anclado abajo (más intuitivo, refiere claro al pin tocado).
   const isMobile = useIsMobile();
+
+  // Swipe-down-to-close (solo móvil). Listeners nativos con passive:false para
+  // poder preventDefault → el gesto ya no arrastra la página/mapa de fondo.
+  // Horizontal = galería (no se toca). Vertical hacia abajo arrastra el sheet salvo
+  // que el cuerpo tenga scroll y no esté arriba del todo (ahí scrollea normal).
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!isMobile || !el) return;
+    let start: { x: number; y: number; t: number; inBody: boolean } | null = null;
+    let axis: "x" | "y" | null = null;
+    let dragging = false;
+    let dy = 0;
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) { start = null; return; }
+      const t = e.touches[0];
+      const body = scrollBodyRef.current;
+      start = { x: t.clientX, y: t.clientY, t: performance.now(), inBody: !!body && body.contains(e.target as Node) };
+      axis = null; dragging = false; dy = 0;
+      suppressClick.current = false; // un arrastre previo sin click no debe tragarse este tap
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!start) return;
+      const t = e.touches[0];
+      const dx = t.clientX - start.x;
+      dy = t.clientY - start.y;
+      if (!axis) {
+        if (Math.hypot(dx, dy) < 8) return;
+        axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
+      }
+      if (axis !== "y") return;
+      const body = scrollBodyRef.current;
+      const bodyScrollable = !!body && body.scrollHeight > body.clientHeight + 1;
+      if (start.inBody && bodyScrollable && !dragging) {
+        // Cuerpo con scroll: solo arrastra el sheet si está arriba y el gesto es hacia abajo.
+        if (dy <= 0 || body!.scrollTop > 0) return;
+      }
+      e.preventDefault(); // nunca mover la página de fondo
+      if (!dragging) { dragging = true; setSheetDragging(true); }
+      setSheetY(Math.max(0, dy));
+    };
+    const onEnd = () => {
+      if (!start) return;
+      const v = dy / Math.max(1, performance.now() - start.t); // px/ms
+      if (dragging) {
+        suppressClick.current = true;
+        setSheetDragging(false);
+        if (dy > 90 || (dy > 30 && v > 0.5)) {
+          setSheetY(window.innerHeight);
+          window.setTimeout(() => onCloseRef.current(), 180);
+        } else {
+          setSheetY(0);
+        }
+      }
+      start = null; axis = null; dragging = false;
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd);
+    el.addEventListener("touchcancel", onEnd);
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [isMobile]);
+
   // Split: el mapa es el 60% derecho, desde (header + filterbar 48px) hasta abajo.
   // El popup se centra arriba de ESA región y acota su alto → nunca sale del mapa.
   const headerH = (typeof window !== "undefined"
@@ -172,7 +247,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
         onClick={onClose}
         style={splitLayout && !isMobile
           ? { left: "45%", right: 0, top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px))", bottom: 0 }
-          : { inset: 0 }}
+          : { inset: 0, ...(isMobile ? { touchAction: "none", opacity: 1 - Math.min(1, sheetY / 300) } : {}) }}
       />
 
       <div
@@ -188,13 +263,22 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
           background: "#FAF8F3",
           border: "0.5px solid #E5E0D5",
           boxShadow: "0 2px 6px rgba(26,18,8,0.10), 0 24px 48px -20px rgba(26,18,8,0.45)",
+          ...(isMobile ? {
+            transform: `translateY(${sheetY}px)`,
+            transition: sheetDragging ? "none" : "transform 180ms ease-out",
+          } : {}),
         }}
         // Un click en el popup abre el detalle completo (share/fav/cerrar hacen stopPropagation).
-        onClick={(e) => { e.stopPropagation(); onViewMore(listing.id); }}
+        // Tras un arrastre del sheet no se abre el detalle.
+        onClick={(e) => {
+          e.stopPropagation();
+          if (suppressClick.current) { suppressClick.current = false; return; }
+          onViewMore(listing.id);
+        }}
       >
         {isMobile && (
-          <div className="flex shrink-0 justify-center pt-2 pb-1">
-            <div className="h-1 w-9 rounded-full" style={{ background: "#C9C4B8" }} />
+          <div className="flex shrink-0 justify-center pt-2.5 pb-1.5" style={{ touchAction: "none", cursor: "grab" }}>
+            <div className="h-1 w-10 rounded-full" style={{ background: "#C9C4B8" }} />
           </div>
         )}
         {/* 1. Gallery — pin photo instantly, fotos[] from the detail when loaded.
@@ -272,7 +356,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
         </div>
 
         {/* Scrollable body */}
-        <div className="min-h-0 space-y-3 overflow-y-auto p-3">
+        <div ref={scrollBodyRef} className="min-h-0 space-y-3 overflow-y-auto p-3" style={{ overscrollBehavior: "contain" }}>
           {/* 2. Price */}
           <div>
             <div className="flex items-baseline gap-2">
