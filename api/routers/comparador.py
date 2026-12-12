@@ -10,10 +10,20 @@ from pydantic import BaseModel
 from api.db import get_pool
 from api.dependencies import get_current_user, get_optional_user, require_agente
 from api.routers.listings import _gate_market_fields
+from api.services.avaluo_catastral import (
+    avaluo_lateral_sql, avaluo_select_sql, completar_avaluo_predial,
+)
 
 router = APIRouter()
 
 _USD = 4200  # fallback rate — real rate loaded from parametros at startup
+
+# Avalúo catastral: misma fórmula que el detalle del listing.
+_AVALUO_SELECT = avaluo_select_sql("l.area_m2")
+_AVALUO_JOIN = avaluo_lateral_sql(
+    tipo="l.tipo_inmueble", area="l.area_m2", barrio_id="l.barrio_id",
+    antig="COALESCE(pl.antiguedad_anios::text, NULLIF(l.antiguedad, ''))",
+)
 
 
 class ComparacionCreate(BaseModel):
@@ -263,13 +273,9 @@ async def batch_listings(
             CASE WHEN cp.n_b >= 5 THEN round(cp.q_b[3] * l.area_m2) WHEN cp.n_c >= 5 THEN round(cp.q_c[3] * l.area_m2) END::bigint AS valor_comps_p75,
             CASE WHEN cp.n_b >= 5 THEN cp.n_b WHEN cp.n_c >= 5 THEN cp.n_c END AS n_comps,
             CASE WHEN cp.n_b >= 5 THEN 'barrio' WHEN cp.n_c >= 5 THEN 'comuna' END AS comps_nivel,
-            -- Avalúo catastral efectivo (Medellín; misma fórmula que el detalle).
-            CASE
-                WHEN l.tipo_inmueble = 'casa' AND cat.n_casa >= 20 AND l.area_m2 > 0
-                    THEN round((cat.avaluo_m2_casa_constru + cat.avaluo_lote_casa / l.area_m2)::numeric)
-                WHEN l.tipo_inmueble = 'apartamento' AND cat.n_apto >= 20
-                    THEN round(cat.avaluo_m2_apto::numeric)
-            END::bigint AS avaluo_m2_catastro,
+            -- Avalúo catastral estimado (Medellín; misma fórmula que el detalle:
+            -- api/services/avaluo_catastral.py).
+            {_AVALUO_SELECT},
             -- Interés en la plataforma.
             (SELECT COUNT(*)::int FROM raw.favoritos_listings f WHERE f.url = l.url) AS favoritos_count,
             (SELECT COUNT(*)::int FROM public.user_events ue
@@ -326,15 +332,7 @@ async def batch_listings(
         LEFT JOIN public.listing_link_health llh ON llh.url = l.url
         LEFT JOIN public.agent ag ON ag.id = pl.agent_id AND NOT COALESCE(pl.directo_dueno, FALSE)
         LEFT JOIN analytics.barrios_cd bcd ON bcd.barrio_id = l.barrio_id
-        LEFT JOIN (
-            SELECT cd_comuna,
-                   MAX(n_apto) AS n_apto, MAX(avaluo_m2_apto) AS avaluo_m2_apto,
-                   MAX(n_casa) AS n_casa, MAX(avaluo_m2_casa_constru) AS avaluo_m2_casa_constru,
-                   MAX(avaluo_lote_casa) AS avaluo_lote_casa
-            FROM analytics.listings_vs_catastro
-            WHERE cd_comuna IS NOT NULL
-            GROUP BY cd_comuna
-        ) cat ON cat.cd_comuna = bcd.cd_comuna
+        {_AVALUO_JOIN}
         LEFT JOIN analytics.barrios_trafico_perfil tp  ON tp.barrio_id = l.barrio_id
         LEFT JOIN analytics.barrios_verde          vd  ON vd.barrio_id = l.barrio_id
         LEFT JOIN analytics.barrios_airbnb_real    ab  ON ab.barrio_id = l.barrio_id
@@ -375,5 +373,6 @@ async def batch_listings(
                     d[k] = json.loads(d[k])
                 except ValueError:
                     d[k] = None
+        completar_avaluo_predial(d)
         out.append(_gate_market_fields(d, current_user))
     return out

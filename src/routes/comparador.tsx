@@ -502,6 +502,8 @@ export type ComparadorListing = ApiListing & {
   n_comps?: number | null;
   comps_nivel?: "barrio" | "comuna" | null;
   avaluo_m2_catastro?: number | null;
+  avaluo_catastral?: number | null;
+  predial_anual?: number | null;
   favoritos_count?: number | null;
   vistas?: number | null;
   dist_colegio_km?: number | null;
@@ -1018,10 +1020,15 @@ export function ComparisonTable({ listings, onRemove }: {
                   ) : "—";
                 }} />
             )}
-            {has((l) => (l.tipo_operacion === "venta" && l.avaluo_m2_catastro && l.area_m2 ? 1 : null)) && (
+            {has((l) => (l.tipo_operacion === "venta" && l.avaluo_catastral ? 1 : null)) && (
               <TableRow label="Avalúo catastral (aprox.)" vals={listings.map(() => null)}
-                render={(_v, i) => { const l = listings[i]; return l.tipo_operacion === "venta" && l.avaluo_m2_catastro && l.area_m2
-                  ? `≈ ${formatCOP(l.avaluo_m2_catastro * l.area_m2)}` : "—"; }} />
+                render={(_v, i) => { const l = listings[i]; return l.tipo_operacion === "venta" && l.avaluo_catastral
+                  ? `≈ ${formatCOP(l.avaluo_catastral)}` : "—"; }} />
+            )}
+            {has((l) => (l.tipo_operacion === "venta" && l.predial_anual ? 1 : null)) && (
+              <TableRow label="Predial (aprox./año)" vals={listings.map(() => null)}
+                render={(_v, i) => { const l = listings[i]; return l.tipo_operacion === "venta" && l.predial_anual
+                  ? `≈ ${formatCOP(l.predial_anual)}` : "—"; }} />
             )}
             {has(rebajaPct) && (
               <TableRow

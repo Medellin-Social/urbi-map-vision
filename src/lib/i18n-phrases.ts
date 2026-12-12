@@ -1,6 +1,29 @@
 /* Spanish -> English dictionary. Loaded lazily (dynamic import) only when the UI language is EN.
  * Order matters: longer phrases first to avoid partial replacements. */
 export const PHRASES: Array<[string, string]> = [
+  // ── Termómetro del mercado (TermometroMercado) ──
+  ["Ventas reales registradas (SNR) frente a avisos publicados, a nivel municipio.", "Recorded sales (SNR) vs. active listings, at municipality level."],
+  ["Se vende rápido: hay más compradores que oferta.", "Homes sell fast: more buyers than supply."],
+  ["Sostén el precio de salida; no hace falta rebajar.", "Hold the asking price; no need to cut it."],
+  ["Que decida rápido y ofrezca cerca del precio pedido.", "Decide fast and offer close to the asking price."],
+  ["Ritmo normal: oferta y compradores parejos.", "Normal pace: supply and buyers are balanced."],
+  ["Con un precio en línea con la zona, se vende en tiempo normal.", "Priced in line with the area, it sells in normal time."],
+  ["Hay algo de margen para negociar, sin exagerar.", "There's some room to negotiate, within reason."],
+  ["Hay más oferta que compradores: se vende lento.", "More supply than buyers: homes sell slowly."],
+  ["Precio competitivo desde el inicio o tardará en venderse.", "Price it competitively from day one or it will sit."],
+  ["Tiene margen para negociar el precio.", "They have room to negotiate the price."],
+  ["Al ritmo actual, lo publicado en ", "At the current pace, what's listed in "],
+  [" se vendería en ", " would sell in "],
+  [", un inmueble tarda ", ", a property takes "],
+  [" en venderse.", " to sell."],
+  [" ventas registradas en ", " recorded sales in "],
+  [" · valor típico de escritura ", " · typical deed value "],
+  ["Al comprador:", "To the buyer:"],
+  ["Al dueño:", "To the owner:"],
+  ["Caliente", "Hot"],
+  ["Tibio", "Warm"],
+  ["Frío", "Cold"],
+  ["Predial (aprox./año)", "Property tax (approx./yr)"],
   // ── Puntaje: asistencia no penaliza ──
   ["La asistencia a visitas se muestra como referencia pero ", "Visit attendance is shown for reference but "],
   ["no baja tu puntaje", "doesn't lower your score"],

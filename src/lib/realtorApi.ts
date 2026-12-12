@@ -866,7 +866,7 @@ const mockApi: RealtorDashboardApi = {
     await _d(400);
     return {
       estado: "consistente", comuna: "El Poblado",
-      avaluo_m2_catastro: 895428, ratio_precio_catastro: 6.7, problemas: [],
+      avaluo_m2_catastro: 3800000, ratio_precio_catastro: 2.4, problemas: [],
     } satisfies Plausibilidad;
   },
 

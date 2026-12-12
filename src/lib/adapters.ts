@@ -404,7 +404,20 @@ export type ApiListingDetail = ApiListing & {
   precio_min_cluster?: number | null;
   precio_max_cluster?: number | null;
   tiempo_estimado_venta?: string | null; // barrio intel — gated server-side
-  avaluo_m2_catastro?: number | null;    // avalúo catastral/m² (comuna) — gated
+  // Avalúo catastral estimado (comuna × tipología × tamaño × barrio) + predial con la
+  // tabla oficial de Medellín. Calculado en el backend (api/services/avaluo_catastral.py) — gated.
+  avaluo_m2_catastro?: number | null;
+  avaluo_catastral?: number | null;
+  avaluo_catastral_p25?: number | null;
+  avaluo_catastral_p75?: number | null;
+  avaluo_tipologia?: "apto_nuevo" | "apto_usado" | "apto" | "casa" | null;
+  avaluo_n_predios?: number | null;
+  predial_anual?: number | null;
+  predial_milaje?: number | null;
+  // Respaldo de renta: $/m² de arriendo de la zona × área (sin amoblados).
+  renta_zona?: number | null;
+  n_renta_zona?: number | null;
+  renta_zona_nivel?: string | null;
   caracteristicas?: ListingCaracteristicas | null; // ficha rica del realtor (solo propios)
 };
 

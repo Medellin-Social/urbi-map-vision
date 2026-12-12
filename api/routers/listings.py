@@ -14,6 +14,9 @@ from pydantic import BaseModel, Field
 from api.db import get_pool
 from api.dependencies import get_current_user, get_optional_user, is_agente
 from api.limiter import _client_ip, entity_flood_throttle, limiter, view_throttle
+from api.services.avaluo_catastral import (
+    avaluo_lateral_sql, avaluo_select_sql, completar_avaluo_predial,
+)
 from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.like_escape import escape_like
@@ -301,6 +304,10 @@ class ListingDetail(ListingFull):
     renta_comps: Optional[int] = None
     n_comps_arriendo: Optional[int] = None
     comps_nivel_arriendo: Optional[str] = None
+    # Respaldo: $/m² de arriendo de la zona (tipo, área ±35%, sin amoblados) × área.
+    renta_zona: Optional[int] = None
+    n_renta_zona: Optional[int] = None
+    renta_zona_nivel: Optional[str] = None
     yield_estimado: Optional[float] = None
     vistas: Optional[int] = None
     tour_url: Optional[str] = None   # tour 3D / 360 (Matterport, Kuula, …)
@@ -337,7 +344,16 @@ class ListingDetail(ListingFull):
     precio_min_cluster: Optional[int] = None
     precio_max_cluster: Optional[int] = None
     tiempo_estimado_venta: Optional[str] = None  # barrio intel — gated
-    avaluo_m2_catastro: Optional[int] = None     # avalúo catastral/m² (comuna) — gated
+    # Avalúo catastral estimado (comuna × tipología × tamaño × barrio) y predial con
+    # la tabla oficial (Acuerdo 093/2023). Ver api/services/avaluo_catastral.py — gated.
+    avaluo_m2_catastro: Optional[int] = None
+    avaluo_catastral: Optional[int] = None
+    avaluo_catastral_p25: Optional[int] = None
+    avaluo_catastral_p75: Optional[int] = None
+    avaluo_tipologia: Optional[str] = None
+    avaluo_n_predios: Optional[int] = None
+    predial_anual: Optional[int] = None
+    predial_milaje: Optional[float] = None
 
 
 class ListingsAllResponse(BaseModel):
@@ -661,9 +677,11 @@ _BARRIO_CTX_KEYS = (
 _ESTIMADO_FIELDS = (
     "precio_m2_mediana_barrio", "precio_m2_p25", "precio_m2_p75",
     "arriendo_p50_barrio", "arr_p25", "arr_p75",
-    "avaluo_m2_catastro",
+    "avaluo_m2_catastro", "avaluo_catastral", "avaluo_catastral_p25", "avaluo_catastral_p75",
+    "avaluo_tipologia", "avaluo_n_predios", "predial_anual", "predial_milaje",
     "valor_comps", "valor_comps_p25", "valor_comps_p75", "n_comps_venta", "comps_nivel_venta",
     "renta_comps", "n_comps_arriendo", "comps_nivel_arriendo",
+    "renta_zona", "n_renta_zona", "renta_zona_nivel",
 )
 _REGISTERED_FIELDS = ("yield_estimado", "yield_bruto_pct") + _ESTIMADO_FIELDS
 # To-do §2: seguridad pasó de realtor-only a PÚBLICA (gratis para todos) — ya no
@@ -1085,8 +1103,37 @@ comps_base AS (
       AND (
           (s.tipo_operacion = 'venta'
            AND s.precio_cop::float8 / s.area_m2 BETWEEN 500000 AND 50000000)
-       OR (s.tipo_operacion = 'arriendo' AND s.precio_cop BETWEEN 300000 AND 50000000)
+       OR (s.tipo_operacion = 'arriendo' AND s.precio_cop BETWEEN 300000 AND 50000000
+           -- amoblado (nómadas) es otro mercado: 1,5–2x el canon tradicional.
+           -- Renta típica = arriendo tradicional, salvo que el aviso sea un arriendo amoblado.
+           AND COALESCE(s.amoblado, FALSE) = (l0.tipo_operacion = 'arriendo' AND COALESCE(l0.amoblado, FALSE)))
       )
+),
+-- Respaldo de renta cuando no hay >=5 comparables exactos: $/m² de arriendo de la
+-- zona (mismo tipo, área ±35%, sin exigir hab/baños; barrio o comuna) × área.
+-- Reemplaza al canon mediano del barrio, que no se ajustaba al tamaño del inmueble.
+renta_zona AS (
+    SELECT CASE WHEN n_b >= 5 THEN 'barrio' WHEN n_c >= 5 THEN 'comuna' END AS nivel,
+           CASE WHEN n_b >= 5 THEN n_b ELSE n_c END AS n,
+           CASE WHEN n_b >= 5 THEN m_b WHEN n_c >= 5 THEN m_c END AS m2
+    FROM (
+        SELECT COUNT(*) FILTER (WHERE s.barrio_id = l0.barrio_id)::int AS n_b,
+               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY s.precio_cop::float8 / s.area_m2)
+                   FILTER (WHERE s.barrio_id = l0.barrio_id) AS m_b,
+               COUNT(*)::int AS n_c,
+               PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY s.precio_cop::float8 / s.area_m2) AS m_c
+        FROM listing l0
+        CROSS JOIN comps_zona z
+        JOIN staging.stg_listings_unificado s
+          ON s.barrio_id = ANY(z.ids)
+         AND s.tipo_operacion = 'arriendo'
+         AND s.tipo_inmueble IS NOT DISTINCT FROM l0.tipo_inmueble
+         AND s.url <> l0.url
+         AND s.area_m2 BETWEEN l0.area_m2 * 0.65 AND l0.area_m2 * 1.35
+         AND s.precio_cop BETWEEN 300000 AND 50000000
+         AND COALESCE(s.amoblado, FALSE) = (l0.tipo_operacion = 'arriendo' AND COALESCE(l0.amoblado, FALSE))
+        WHERE l0.area_m2 > 0
+    ) a
 ),
 comps AS (
     SELECT op,
@@ -1204,6 +1251,9 @@ SELECT
     round(ca.q[2] * l.area_m2)::bigint AS renta_comps,
     ca.n                               AS n_comps_arriendo,
     ca.nivel                           AS comps_nivel_arriendo,
+    round(rz.m2 * l.area_m2)::bigint   AS renta_zona,
+    rz.n                               AS n_renta_zona,
+    rz.nivel                           AS renta_zona_nivel,
     l.amoblado,
     l.verificado,
     l.fecha_scraping::date::text       AS fecha_scraping,
@@ -1212,14 +1262,9 @@ SELECT
     l.precio_min_cluster::bigint       AS precio_min_cluster,
     l.precio_max_cluster::bigint       AS precio_max_cluster,
     liq.tiempo_estimado_venta,
-    -- $/m² catastral EFECTIVO según tipo (ver dbt listings_vs_catastro.sql):
-    --   apto → construcción/m²;  casa → construcción/m² + lote fijo repartido sobre el área.
-    CASE
-        WHEN l.tipo_inmueble = 'casa' AND cat.n_casa >= 20 AND l.area_m2 > 0
-            THEN round((cat.avaluo_m2_casa_constru + cat.avaluo_lote_casa / l.area_m2)::numeric)
-        WHEN l.tipo_inmueble = 'apartamento' AND cat.n_apto >= 20
-            THEN round(cat.avaluo_m2_apto::numeric)
-    END::bigint                        AS avaluo_m2_catastro,
+    -- Avalúo catastral estimado (Medellín): comuna × tipología × tamaño × barrio.
+    -- Fórmula única en api/services/avaluo_catastral.py.
+    /*__AVALUO_SELECT__*/,
     _lp_owner.tour_url,
     _lp_owner.video_url,
     _lp_owner.caracteristicas,
@@ -1237,19 +1282,6 @@ LEFT JOIN analytics.barrios_medianas m
 LEFT JOIN analytics.barrios_cd bc ON bc.barrio_id = l.barrio_id
 LEFT JOIN analytics.barrios_contexto ctx ON ctx.barrio_id = l.barrio_id
 LEFT JOIN analytics.barrios_liquidez liq ON liq.barrio_id = l.barrio_id
--- Avalúo catastral (Medellín) — componentes por comuna y tipo en listings_vs_catastro.
--- El $/m² efectivo se arma arriba con el área real del listing (casa reparte el lote fijo).
-LEFT JOIN (
-    SELECT cd_comuna,
-           MAX(n_apto)                 AS n_apto,
-           MAX(avaluo_m2_apto)         AS avaluo_m2_apto,
-           MAX(n_casa)                 AS n_casa,
-           MAX(avaluo_m2_casa_constru) AS avaluo_m2_casa_constru,
-           MAX(avaluo_lote_casa)       AS avaluo_lote_casa
-    FROM analytics.listings_vs_catastro
-    WHERE cd_comuna IS NOT NULL
-    GROUP BY cd_comuna
-) cat ON cat.cd_comuna = bc.cd_comuna
 LEFT JOIN raw.listings_metrocuadrado lm ON lm.url = l.url AND l.fuente = 'metrocuadrado'
 LEFT JOIN raw.listings_fincaraiz lf ON lf.url = l.url AND l.fuente = 'fincaraiz'
 LEFT JOIN raw.listings_premium lp ON lp.url = l.url
@@ -1269,16 +1301,30 @@ LEFT JOIN LATERAL (
 ) _vistas ON TRUE
 LEFT JOIN (
     SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.tour_url, lo.video_url, lo.nombre_edificio,
-           lo.caracteristicas
+           lo.caracteristicas, lo.antiguedad_anios
     FROM public.listing lo
     JOIN public.owner o ON o.id = lo.owner_id
     JOIN public.usuarios u ON u.id = o.usuario_id
 ) _lp_owner ON _lp_owner.lp_url = l.url AND l.fuente = 'propio'
+/*__AVALUO_JOIN__*/
 CROSS JOIN p_range pr
 LEFT JOIN comps cv ON cv.op = 'venta'    AND cv.nivel IS NOT NULL
 LEFT JOIN comps ca ON ca.op = 'arriendo' AND ca.nivel IS NOT NULL
+LEFT JOIN renta_zona rz ON rz.nivel IS NOT NULL
 LIMIT 1
 """
+_LISTING_BY_ID_SQL = _LISTING_BY_ID_SQL.replace(
+    "/*__AVALUO_SELECT__*/", avaluo_select_sql("l.area_m2")
+).replace(
+    "/*__AVALUO_JOIN__*/",
+    avaluo_lateral_sql(
+        tipo="l.tipo_inmueble", area="l.area_m2", barrio_id="l.barrio_id",
+        antig="COALESCE(_lp_owner.antiguedad_anios::text, "
+              "_lp_owner.caracteristicas->>'antiguedad_rango', "
+              "lm.raw_data->>'tiempoConstruido')",
+    ),
+)
+assert "__AVALUO_" not in _LISTING_BY_ID_SQL
 
 
 _PRECIO_HISTORIA_SQL = """
@@ -2446,6 +2492,7 @@ async def get_listing_by_id(
             row_d["caracteristicas"] = None
     row_d["caracteristicas"] = sin_plano_oculto(row_d.get("caracteristicas"))
     historia = await pool.fetch(_PRECIO_HISTORIA_SQL, row_d.get("url") or "")  # before url is nulled for 'propio'
+    completar_avaluo_predial(row_d)
     _finalize_row(row_d, await get_usd_rate())
     row_d["precio_historia"] = [dict(h) for h in historia] if historia else []
     # Inteligencia de mercado/barrio — solo agentes; el front solo decide UI.

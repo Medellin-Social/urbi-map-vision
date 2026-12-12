@@ -763,3 +763,46 @@ models:
         description: "Timestamp de la última ejecución"
         tests:
           - not_null
+
+  - name: avaluo_catastral_ref
+    description: >
+      Avalúo catastral de referencia por m² (Medellín): comuna × tipología catastral
+      (apto_nuevo / apto_usado / apto / casa) × banda de área (banda -1 = todas).
+      Usa el área REAL de la unidad (area_desenglobe), Hoja1+Hoja2 deduplicadas.
+      Lo consume api/services/avaluo_catastral.py (detalle, comparador, plausibilidad).
+    columns:
+      - name: cd_comuna
+        tests:
+          - not_null
+      - name: tipo_cat
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['apto_nuevo', 'apto_usado', 'apto', 'casa']
+      - name: avaluo_m2_p50
+        tests:
+          - not_null
+
+  - name: avaluo_catastral_factor_barrio
+    description: >
+      Ajuste de ubicación dentro de la comuna: (mediana $/m² barrio / comuna)^0.8,
+      acotado a [0.75, 1.35]; 1 si el barrio tiene < 8 avisos. Validado: reduce la
+      dispersión de precio/avalúo (aptos 0,342 → 0,327).
+    columns:
+      - name: barrio_id
+        tests:
+          - not_null
+      - name: factor_barrio
+        tests:
+          - not_null
+
+  - name: catastro_comuna_resumen
+    description: >
+      Resumen catastral por comuna para la ficha de barrio (reemplaza
+      analytics.catastro_comunas_stats del script manual). ratio_ciudad = mediana
+      $/m² de mercado / mediana avalúo $/m² (aptos, Medellín).
+    columns:
+      - name: cd_comuna
+        tests:
+          - not_null
+          - unique

@@ -46,6 +46,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { AgenteOnly, useIsAgente } from "@/components/LockedField";
 import { useLang, AutoTranslate } from "@/lib/i18n";
 import { usePriceFormat } from "@/hooks/usePriceFormat";
+import { TermometroMercado } from "@/components/TermometroMercado";
 import { useListings, useCiudadStats, useBarrios, useBarriosRaw, useBarrio, useBarrioMercadoSerie } from "@/hooks/useBarrios";
 import { useFavoritos, useToggleFavorito } from "@/hooks/useUser";
 import type { ApiListing } from "@/lib/adapters";
@@ -1514,7 +1515,7 @@ function SaludFinancieraSection({ n }: { n: Neighborhood }) {
 
 /* ------------- Catastro ------------- */
 
-// Thresholds sobre ratio_vs_ciudad (ratio barrio / mediana Medellín = 58.8x)
+// Thresholds sobre ratio_vs_ciudad (ratio barrio / mediana de Medellín, calculada en dbt)
 const RATIO_VS_CIUDAD_BADGE: Array<{ min: number; label: string; color: string }> = [
   { min: 3.0, label: "BRECHA MUY ALTA",  color: "#CE1126" },
   { min: 1.5, label: "BRECHA ALTA",      color: "#F2B807" },
@@ -1594,46 +1595,24 @@ function MercadoRealSection({ n }: { n: Neighborhood }) {
   const cagr = serieData?.cagr_pct ?? null;
   const mr = detalle?.mercado_real ?? n.mercado_real;
   if (!isAgente || !mr || mr.anio_dato == null) return null;
-
   const color = mr.clasificacion_mercado ? MERCADO_REAL_COLORS[mr.clasificacion_mercado] ?? "#5B5F5C" : "#5B5F5C";
-  const clasifLabel = mr.clasificacion_mercado === "vendedor" ? "Mercado de vendedor"
-    : mr.clasificacion_mercado === "comprador" ? "Mercado de comprador"
-    : mr.clasificacion_mercado === "balanceado" ? "Mercado balanceado"
-    : null;
 
   return (
-    <Section title={`🏛️ Mercado real · ${n.municipio}`}>
-      <div className="rounded-xl border border-border bg-white/60 p-3 space-y-2.5">
-        <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Ventas cerradas {mr.anio_dato}</div>
-            <div className="mt-0.5 font-semibold">{mr.n_transacciones_anual != null ? formatNumber(mr.n_transacciones_anual) : "—"}</div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Valor mediana cierre</div>
-            <div className="mt-0.5 font-semibold">
-              {mr.valor_mediana_anual != null ? formatCOP(mr.valor_mediana_anual) : "—"}
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Variación anual</div>
-            <div className="mt-0.5 font-semibold">
-              {mr.var_anual_pct != null ? `${mr.var_anual_pct > 0 ? "+" : ""}${mr.var_anual_pct}%` : "—"}
-            </div>
-          </div>
-          <div>
-            <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Meses de inventario</div>
-            <div className="mt-0.5 font-semibold">{mr.meses_inventario != null ? `${mr.meses_inventario} meses` : "—"}</div>
-          </div>
-        </div>
-        {clasifLabel && (
-          <div className="border-t border-border pt-2 flex items-center justify-between">
-            <span
-              className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider"
-              style={{ background: `${color}22`, color }}
-            >
-              {clasifLabel}
-            </span>
+    <Section title={`🌡️ Temperatura del mercado · ${n.municipio}`}>
+      <div className="space-y-2.5">
+        <TermometroMercado
+          clasificacion={mr.clasificacion_mercado}
+          mesesInventario={mr.meses_inventario}
+          varAnualPct={mr.var_anual_pct}
+          anioDato={mr.anio_dato}
+          zona={n.municipio}
+          barrio={n.nombre}
+          tiempoVentaBarrio={detalle?.liquidez_api?.tiempo_estimado_venta ?? n.liquidez_api?.tiempo_estimado_venta ?? null}
+        />
+        {mr.n_transacciones_anual != null && (
+          <div className="text-[11px] text-muted-foreground">
+            {formatNumber(mr.n_transacciones_anual)}<span> ventas registradas en </span>{mr.anio_dato}
+            {mr.valor_mediana_anual != null && <><span> · valor típico de escritura </span>{formatCOP(mr.valor_mediana_anual)}</>}
           </div>
         )}
         {serie.length >= 2 && (
