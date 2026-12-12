@@ -5,13 +5,12 @@ import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useBarrio, type Barrio } from '@/components/comunidad/BarrioContext'
-import { ServiceCard } from '@/components/comunidad/BusinessCard'
+import { SELECTED_COLOR, ServiceCard, ServicePopup } from '@/components/comunidad/BusinessCard'
 import { useTiendas, type TiendaData } from '@/hooks/useTiendas'
 import { SERVICIOS_PROPIETARIO, SERVICIOS_PROPIETARIO_MAP } from '@/lib/categorias_comunidad'
 import { FilterToggle } from '@/components/comunidad/FilterDropdown'
 import { ComunaSelect } from '@/components/comunidad/ComunaSelect'
 import { MAPBOX_TOKEN } from '@/lib/mapboxToken'
-import { buildNegocioPopupContent } from '@/lib/negocioPopup'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { ArrowRight, List, Map as MapIcon, Store } from "@/lib/icons"
 import { K } from "@/design/tokens";
@@ -80,18 +79,27 @@ const PIN_COLOR = [
   K.teal,
 ] as unknown as mapboxgl.Expression
 
-function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible }: {
+function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected, onSelect, visible }: {
   tiendas: TiendaData[]
   barrio: Barrio
   barrios: Barrio[]
   activeId: number | null
   onPinHover: (id: number | null) => void
+  /** Servicio seleccionado (pin magenta + popup), compartido con la lista. */
+  selected: TiendaData | null
+  onSelect: (id: number | null) => void
   visible: boolean
 }) {
   const containerRef  = useRef<HTMLDivElement>(null)
   const mapRef        = useRef<mapboxgl.Map | null>(null)
   const prevActiveRef = useRef<number | null>(null)
+  // Los handlers de Mapbox se registran una sola vez → leen callbacks vía ref.
+  const onSelectRef   = useRef(onSelect)
+  const onHoverRef    = useRef(onPinHover)
+  onSelectRef.current = onSelect
+  onHoverRef.current  = onPinHover
   const [ready, setReady] = useState(false)
+  const [popupPos, setPopupPos] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
   const { lang } = useLang()
   const isMobile = useIsMobile()
 
@@ -213,6 +221,18 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
           'circle-opacity': 0.9,
         },
       })
+      // Seleccionado: fuente propia SIN cluster (nunca queda escondido en una burbuja),
+      // magenta + halo que late — mismo tratamiento que el inmueble seleccionado en /map.
+      map.addSource('servicios-sel', { type: 'geojson', data: EMPTY_FC })
+      map.addLayer({
+        id: 'servicios-sel-halo', type: 'circle', source: 'servicios-sel',
+        paint: { 'circle-radius': 14, 'circle-color': SELECTED_COLOR, 'circle-opacity': 0.35, 'circle-stroke-width': 0 },
+      })
+      map.addLayer({
+        id: 'servicios-sel-pin', type: 'circle', source: 'servicios-sel',
+        paint: { 'circle-radius': 11, 'circle-color': SELECTED_COLOR, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' },
+      })
+
       // Nombre de la zona elegida: grande, rojo, encima de todo (= comuna-selected-label).
       map.addLayer({
         id: 'comuna-selected-label', type: 'symbol', source: 'comunas-labels',
@@ -241,25 +261,26 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
       })
       map.on('mousemove', 'servicios-pin', (e) => {
         const id = e.features?.[0]?.id
-        if (id != null) onPinHover(Number(id))
+        if (id != null) onHoverRef.current(Number(id))
         map.getCanvas().style.cursor = 'pointer'
       })
-      map.on('mouseleave', 'servicios-pin', () => { onPinHover(null); map.getCanvas().style.cursor = '' })
+      map.on('mouseleave', 'servicios-pin', () => { onHoverRef.current(null); map.getCanvas().style.cursor = '' })
       map.on('mouseenter', 'servicios-cluster', () => { map.getCanvas().style.cursor = 'pointer' })
       map.on('mouseleave', 'servicios-cluster', () => { map.getCanvas().style.cursor = '' })
+      // Click en pin → queda seleccionado (lista + mapa + popup).
       map.on('click', 'servicios-pin', (e) => {
-        const p = e.features?.[0]?.properties
-        if (!p) return
-        // Popup armado con DOM: nombre/dirección/website son editables por el dueño.
-        new mapboxgl.Popup({ offset: 12, closeButton: true, maxWidth: 'min(240px, 78vw)' })
-          .setLngLat(e.lngLat)
-          .setDOMContent(buildNegocioPopupContent(p, K))
-          .addTo(map)
+        const id = e.features?.[0]?.id
+        if (id != null) onSelectRef.current(Number(id))
+      })
+      // Click en el vacío (ni pin, ni cluster, ni el seleccionado) → deselecciona.
+      map.on('click', (e) => {
+        const hit = map.queryRenderedFeatures(e.point, { layers: ['servicios-pin', 'servicios-cluster', 'servicios-sel-pin'] })
+        if (!hit.length) onSelectRef.current(null)
       })
 
       // Interacción — zonas: hover resalta, click navega a esa zona.
       const sobreServicio = (pt: mapboxgl.Point) =>
-        map.queryRenderedFeatures(pt, { layers: ['servicios-pin', 'servicios-cluster'] }).length > 0
+        map.queryRenderedFeatures(pt, { layers: ['servicios-pin', 'servicios-cluster', 'servicios-sel-pin'] }).length > 0
       let hoverZona: number | string | undefined
       map.on('mousemove', 'comunas-fill', (e) => {
         if (sobreServicio(e.point)) return
@@ -331,6 +352,47 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
     prevActiveRef.current = activeId
   }, [activeId, ready])
 
+  // Seleccionado → pin magenta, centra el mapa en él (zoom suficiente para que no
+  // quede dentro de un cluster) y ancla el popup al pin mientras el mapa se mueve.
+  const selLon = selected?.lon ?? null
+  const selLat = selected?.lat ?? null
+  const selId  = selected?.id ?? null
+  useEffect(() => {
+    const map = mapRef.current
+    const src = map?.getSource('servicios-sel') as mapboxgl.GeoJSONSource | undefined
+    if (!map || !src) return
+    if (selId == null || selLon == null || selLat == null) {
+      src.setData(EMPTY_FC)
+      setPopupPos(null)
+      return
+    }
+    src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', id: selId, geometry: { type: 'Point', coordinates: [selLon, selLat] }, properties: {} }] })
+    const place = () => {
+      const p = map.project([selLon, selLat])
+      const c = map.getContainer()
+      setPopupPos({ x: p.x, y: p.y, w: c.clientWidth, h: c.clientHeight })
+    }
+    place()
+    map.on('move', place)
+    // Móvil: el popup es una hoja abajo → el pin se centra en el tercio de arriba.
+    const offsetY = isMobile ? -Math.round(map.getContainer().clientHeight * 0.3) : 0
+    map.easeTo({ center: [selLon, selLat], zoom: Math.max(map.getZoom(), 15), offset: [0, offsetY], duration: 500 })
+
+    // Halo que late (rAF, igual que /map).
+    let raf = 0
+    const t0 = performance.now()
+    const pulse = (now: number) => {
+      const t = ((now - t0) % 1600) / 1600
+      if (map.getLayer('servicios-sel-halo')) {
+        map.setPaintProperty('servicios-sel-halo', 'circle-radius', 12 + 22 * t)
+        map.setPaintProperty('servicios-sel-halo', 'circle-opacity', 0.55 * (1 - t))
+      }
+      raf = requestAnimationFrame(pulse)
+    }
+    raf = requestAnimationFrame(pulse)
+    return () => { map.off('move', place); cancelAnimationFrame(raf) }
+  }, [selId, selLon, selLat, ready, isMobile, visible])
+
   // El contenedor puede montarse oculto (toggle Lista/Mapa en móvil) → re-medir al mostrarse.
   useEffect(() => {
     if (!visible) return
@@ -338,7 +400,31 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
     return () => cancelAnimationFrame(raf)
   }, [visible, isMobile])
 
-  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+  // Posición del popup: móvil = hoja abajo; escritorio = encima del pin (o debajo si
+  // el pin está en la mitad de arriba), siempre dentro del mapa.
+  let popupStyle: React.CSSProperties | null = null
+  if (selected && popupPos) {
+    if (isMobile) {
+      // bottom 68: deja libre el botón flotante "Lista" (fixed, abajo al centro).
+      popupStyle = { position: 'absolute', left: 8, right: 8, bottom: 68, zIndex: 5 }
+    } else {
+      const w = Math.min(290, popupPos.w - 16)
+      const left = Math.max(8, Math.min(popupPos.x - w / 2, popupPos.w - w - 8))
+      const below = popupPos.y < popupPos.h / 2
+      popupStyle = below
+        ? { position: 'absolute', left, top: popupPos.y + 22, width: w, zIndex: 5 }
+        : { position: 'absolute', left, bottom: popupPos.h - popupPos.y + 22, width: w, zIndex: 5 }
+    }
+  }
+
+  return (
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+      {selected && popupStyle && (
+        <ServicePopup tienda={selected} onClose={() => onSelect(null)} style={popupStyle} />
+      )}
+    </div>
+  )
 }
 
 // ── Filtros — misma pastilla que /eventos ────────────────────────────────────
@@ -384,8 +470,11 @@ function ServiciosPage() {
   const [conWhatsapp, setConWhatsapp] = useState(false)
   const [page,        setPage]        = useState(0)
   const [activeId,    setActiveId]    = useState<number | null>(null)
+  const [selectedId,  setSelectedId]  = useState<number | null>(null)
+  // Origen de la última selección: desde el mapa hay que llevar la lista a la tarjeta.
+  const selFromMapRef = useRef(false)
 
-  useEffect(() => { setPage(0) }, [barrio.slug])
+  useEffect(() => { setPage(0); setSelectedId(null) }, [barrio.slug])
 
   const reset = () => setPage(0)
   const anyFilterActive = !!categoria || soloTop || conWhatsapp
@@ -412,6 +501,48 @@ function ServiciosPage() {
   const hasta    = Math.min(total, (page + 1) * PAGE_SIZE)
   const goPage   = (p: number) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const nServicios = (n: number) => `${n.toLocaleString()} ${n === 1 ? t('servicio', 'service') : t('servicios', 'services')}`
+
+  // ── Selección compartida lista ⟷ mapa ──
+  const selected = selectedId == null ? null
+    : (mapData?.tiendas.find(x => x.id === selectedId) ?? tiendas.find(x => x.id === selectedId) ?? featured.find(x => x.id === selectedId) ?? null)
+  const selectedEnPagina = selectedId != null && tiendas.some(x => x.id === selectedId)
+  const selectFromList = (id: number) => { selFromMapRef.current = false; setSelectedId(prev => (prev === id ? null : id)) }
+  const selectFromMap  = (id: number | null) => {
+    selFromMapRef.current = true
+    setSelectedId(id)
+    if (id != null && isMobile) setMobileView('map')
+  }
+
+  // Desde el mapa → la lista baja hasta la tarjeta (en escritorio; el mapa es sticky).
+  useEffect(() => {
+    if (selectedId == null || !selFromMapRef.current || isMobile) return
+    const raf = requestAnimationFrame(() => {
+      document.querySelector(`[data-lista-servicios] [data-tienda-id="${selectedId}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [selectedId, isMobile])
+
+  // Móvil: al pasar a "Mapa" la página baja hasta el mapa (si no, queda bajo los filtros).
+  const mapWrapRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!isMobile || mobileView !== 'map') return
+    const raf = requestAnimationFrame(() => mapWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }))
+    return () => cancelAnimationFrame(raf)
+  }, [isMobile, mobileView])
+
+  // Esc cierra la selección.
+  useEffect(() => {
+    if (selectedId == null) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSelectedId(null) }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selectedId])
+
+  // Si un filtro deja fuera al seleccionado, se suelta.
+  useEffect(() => {
+    if (selectedId != null && mapData && !selected) setSelectedId(null)
+  }, [mapData, selected, selectedId])
 
   return (
     <>
@@ -457,7 +588,8 @@ function ServiciosPage() {
             </div>
             <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
               {featured.slice(0, 3).map(neg => (
-                <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} onHover={setActiveId} />
+                <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} selected={selectedId === neg.id}
+                  onHover={setActiveId} onSelect={selectFromList} />
               ))}
             </div>
           </div>
@@ -511,7 +643,16 @@ function ServiciosPage() {
 
         {/* ── Lista (angosta) + mapa (ancho) ── */}
         <div className="grid gap-5 lg:grid-cols-[440px_minmax(0,1fr)]">
-          <div className={isMobile && mobileView === 'map' ? 'hidden' : 'flex min-w-0 flex-col gap-3'} aria-busy={isLoading}>
+          <div data-lista-servicios className={isMobile && mobileView === 'map' ? 'hidden' : 'flex min-w-0 flex-col gap-3'} aria-busy={isLoading}>
+            {/* Seleccionado en el mapa pero en otra página de la lista → fijo arriba */}
+            {selected && !selectedEnPagina && !isLoading && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wide" style={{ color: SELECTED_COLOR }}>
+                  {t('Seleccionado en el mapa', 'Selected on the map')}
+                </span>
+                <ServiceCard tienda={selected} selected onHover={setActiveId} onSelect={selectFromList} />
+              </div>
+            )}
             {isLoading && [0, 1, 2, 3].map(i => <CardSkeleton key={i} />)}
 
             {isError && !isLoading && (
@@ -543,7 +684,8 @@ function ServiciosPage() {
             )}
 
             {!isLoading && tiendas.map(neg => (
-              <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} onHover={setActiveId} />
+              <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} selected={selectedId === neg.id}
+                onHover={setActiveId} onSelect={selectFromList} />
             ))}
 
             {pages > 1 && (
@@ -563,7 +705,7 @@ function ServiciosPage() {
           </div>
 
           <div className={isMobile && mobileView === 'list' ? 'hidden' : 'block min-w-0'}>
-            <div className="overflow-hidden rounded-2xl lg:sticky lg:top-20"
+            <div ref={mapWrapRef} className="overflow-hidden rounded-2xl lg:sticky lg:top-20"
               style={{ border: `1px solid ${K.line}`, height: isMobile ? '70vh' : 'calc(100vh - 7rem)', background: K.surface }}>
               <ServiciosMap
                 key={barrio.slug}
@@ -572,6 +714,8 @@ function ServiciosPage() {
                 barrios={barrios}
                 activeId={activeId}
                 onPinHover={setActiveId}
+                selected={selected}
+                onSelect={selectFromMap}
                 visible={!isMobile || mobileView === 'map'}
               />
             </div>
