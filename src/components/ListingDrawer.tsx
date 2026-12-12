@@ -620,17 +620,23 @@ const FACT_SECTIONS: { key: FactCat; es: string; en: string; Icon: typeof Train 
 ];
 const factColor = (r: number) => (r >= 0.66 ? "#0F8A4F" : r >= 0.33 ? "#A07800" : "#CE1126");
 
-/** Dato dentro de una columna: valor coloreado por "bondad" (0-1) arriba, emoji + label debajo. */
+/** Dato dentro de una columna: el NOMBRE manda (emoji + label, oscuro) y debajo una
+ *  frase legible con el valor y su unidad al mismo tamaño ("a 350 m", "4 en 1 km"),
+ *  coloreada por "bondad" (0-1). Antes el número iba solo y grande y la unidad casi
+ *  no se veía → "350" no decía si eran metros, ni de qué. */
 function FactItem({ icon, label, value, unit, ratio }: EntornoFact) {
+  const { lang } = useLang();
+  const pre = unit === "m" || unit === "km" ? (lang === "en" ? "" : "a ") : "";
+  const post = unit === "m" || unit === "km" ? (lang === "en" ? " away" : "") : "";
   return (
     <div className="min-w-0">
-      <div className="truncate text-[13px] font-semibold leading-tight tabular-nums" style={{ color: factColor(ratio) }}>
-        {value}{unit && <span className="ml-0.5 text-[10px] font-normal" style={{ color: "#8A8578" }}>{unit}</span>}
-      </div>
       {/* label YA traducido vía fl() antes de entrar; no re-traducir */}
-      <div className="mt-0.5 flex items-center gap-1 text-[11px] leading-tight" style={{ color: "#5B5F5C" }}>
-        <span className="shrink-0 text-[11px] leading-none" data-i18n-skip="true">{icon}</span>
+      <div className="flex items-center gap-1 text-[12px] font-semibold leading-tight" style={{ color: "#111418" }}>
+        <span className="shrink-0 text-[12px] leading-none" data-i18n-skip="true">{icon}</span>
         <span className="truncate">{label}</span>
+      </div>
+      <div className="mt-0.5 truncate pl-[18px] text-[11.5px] font-medium leading-tight tabular-nums" style={{ color: factColor(ratio) }}>
+        {pre}{value}{unit ? ` ${unit}` : ""}{post}
       </div>
     </div>
   );
