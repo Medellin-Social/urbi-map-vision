@@ -113,11 +113,15 @@ function RealtorPreferidoPage() {
   ];
 
   const COMP: [string, string, string][] = [
-    [t("Dónde te ven", "Where you're seen"), t("Avisos individuales entre miles", "Single listings among thousands"), t("Página de tu barrio y comuna, en la cima", "Your neighborhood and commune page, on top")],
+    [t("Leads de tu zona", "Leads from your zone"), t("El contacto pasa primero por el portal", "Contacts go through the portal first"), t("Compradores y vendedores de tu barrio o comuna llegan a ti", "Buyers and sellers from your neighborhood or commune come to you")],
+    [t("Propietarios que piden realtor", "Owners asking for a realtor"), t("No incluido", "Not included"), t("Te aparecen los de tu zona; pides permiso y quedas como su único realtor", "Owners in your zone show up for you; you ask permission and become their only realtor")],
+    [t("¿Tu zona rinde?", "Is your zone paying off?"), t("Vistas y clics del aviso", "Listing views and clicks"), t("Leads y resultados de la zona que pagas, sin inflar", "Leads and results for the zone you pay for, no padding")],
+    [t("Herramientas para cerrar", "Tools to close"), t("Precios de oferta", "Asking prices"), t("Comparador de barrios y simulador de inversión (Airbnb, renta larga, compra) para mostrarle números a tu cliente", "Neighborhood comparison and investment simulator (Airbnb, long-term rental, purchase) to show your client the numbers")],
+    [t("Dónde te ven", "Where you're seen"), t("Avisos individuales entre miles", "Single listings among thousands"), t("Página de tu barrio y comuna, en la cima, junto a eventos, negocios e historias", "Your neighborhood and commune page, on top, next to events, businesses and stories")],
     [t("Competencia en tu zona", "Competition in your zone"), t("Ilimitada", "Unlimited"), t("Máximo 4 por barrio / 8 por comuna", "At most 4 per neighborhood / 8 per commune")],
-    [t("Datos del barrio", "Neighborhood data"), t("Precios de oferta", "Asking prices"), t("Precios, mapa y comunidad del barrio", "Prices, map and neighborhood community")],
     [t("Exposición", "Exposure"), t("Sin posicionamiento destacado", "No featured placement"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
   ];
+  const WA = `https://wa.me/573122502394?text=${encodeURIComponent(t("Hola, quiero ser Realtor Preferido de mi zona.", "Hi, I want to be the Preferred Realtor of my zone."))}`;
 
   const FAQ = [
     [t("¿Cómo funciona la rotación?", "How does the rotation work?"), t("Los preferidos de tu zona se muestran en orden fijo y repetitivo. Nadie tiene prioridad sobre otro.", "Preferred realtors in your zone are shown in a fixed, repeating order. Nobody gets priority over another.")],
@@ -162,25 +166,46 @@ function RealtorPreferidoPage() {
 
           <section>
             <h2 style={h2}>{t("Frente a un portal de avisos", "Versus a listings portal")}</h2>
-            <div style={{ ...card, padding: 0, overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 520 }}>
+            <style>{`
+              .cmp{width:100%;border-collapse:collapse;font-size:14px}
+              .cmp th,.cmp td{padding:14px 16px;text-align:left;vertical-align:top;line-height:1.45}
+              @media(max-width:639px){
+                .cmp thead{display:none}
+                .cmp tr{display:block;padding:14px 16px;border-top:1px solid ${K.line}}
+                .cmp tr:first-child{border-top:none}
+                .cmp td,.cmp th{display:block;padding:3px 0}
+                .cmp td::before{content:attr(data-label);display:block;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:${K.tertiary}}
+                .cmp td.ms{background:${K.tealLight};padding:8px 10px;margin-top:6px;border-radius:4px}
+                .cmp td.ms::before{color:${K.tealDeep}}
+              }
+            `}</style>
+            <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+              <table className="cmp">
                 <thead>
-                  <tr style={{ background: K.faint, textAlign: "left" }}>
-                    <th style={{ padding: 12 }}></th>
-                    <th style={{ padding: 12, color: K.muted }}>{t("Portal de avisos", "Listings portal")}</th>
-                    <th style={{ padding: 12, color: K.teal }}>Medellín Social</th>
+                  <tr style={{ borderBottom: `1px solid ${K.line}` }}>
+                    <th scope="col" style={{ width: "24%" }}><span style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{t("Aspecto", "Aspect")}</span></th>
+                    <th scope="col" style={{ width: "30%", fontSize: 12, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: K.muted }}>{t("Portal de avisos", "Listings portal")}</th>
+                    <th scope="col" style={{ background: K.tealDeep, fontSize: 12, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#fff" }}>Medellín Social</th>
                   </tr>
                 </thead>
                 <tbody>
                   {COMP.map(([a, b, c]) => (
                     <tr key={a} style={{ borderTop: `1px solid ${K.line}` }}>
-                      <td style={{ padding: 12, fontWeight: 700, color: K.ink }}>{a}</td>
-                      <td style={{ padding: 12, color: K.muted }}>{b}</td>
-                      <td style={{ padding: 12, color: K.ink, fontWeight: 600 }}>{c}</td>
+                      <th scope="row" style={{ fontWeight: 700, color: K.ink }}>{a}</th>
+                      <td data-label={t("Portal de avisos", "Listings portal")} style={{ color: K.muted }}>{b}</td>
+                      <td className="ms" data-label="Medellín Social" style={{ color: K.ink, fontWeight: 600, background: K.tealLight }}>{c}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 16 }}>
+              <a href="#zona" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, background: K.teal, color: "#fff", fontWeight: 600, padding: "0 22px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>
+                {t("Ver cupos de mi zona", "See spots in my zone")} <ArrowRight size={16} aria-hidden />
+              </a>
+              <a href={WA} target="_blank" rel="noopener noreferrer" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "#fff", color: K.tealDeep, border: `1px solid ${K.tealDeep}`, fontWeight: 600, padding: "0 22px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>
+                {t("Hablar por WhatsApp", "Chat on WhatsApp")}
+              </a>
             </div>
           </section>
 
