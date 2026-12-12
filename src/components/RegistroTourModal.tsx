@@ -1,40 +1,59 @@
 import { SpotlightTour, type TourStep } from "./SpotlightTour";
 
-// Recorrido guiado de /agentes/registro. Pensado para el REALTOR que se inscribe:
-// explica que registrarse es gratis, qué va en su perfil público y que queda
-// activo al instante. El formulario está "paso-gated" (0/1/2; solo el paso actual
-// está montado), así que el tour se queda panorámico: resalta la barra de pasos,
-// la tarjeta del paso actual y el botón de avanzar. Anclas en agentes_.registro.tsx.
+// Recorrido guiado de /agentes/registro — INTERACTIVO: en los pasos con `tocar` el
+// agente inmobiliario toca él mismo lo iluminado para seguir (aprende haciendo).
+// El formulario está "paso-gated" (Perfil / Agencia / Confirmar; solo el paso actual
+// está montado): los `tocar` apuntan a los chips de idiomas y especialidades del paso
+// Perfil (data-tour en agentes_.registro.tsx). Si el tour se repite en otro paso y no
+// están, el motor devuelve «Siguiente» solo. Nunca se pide tocar «Crear mi perfil».
 const STEPS: TourStep[] = [
   {
     title: { es: "Registrarte es gratis", en: "Registering is free" },
     body: {
-      es: "Te muestro en un minuto cómo inscribirte como agente. Al terminar quedas activo de inmediato y puedes vincular tus anuncios, sin límite ni costo.",
-      en: "In a minute I'll show you how to register as an agent. When you finish you go live right away and can link your listings — no limit, no cost.",
+      es: "Te muestro rápido cómo inscribirte como agente inmobiliario. Al terminar quedas activo de inmediato y puedes vincular tus anuncios, sin límite ni costo. En los pasos con 👆 tocas tú la parte iluminada.",
+      en: "A quick look at how to sign up as a realtor. When you finish you go live right away and can link your listings — no limit, no cost. On steps with 👆 you tap the highlighted part.",
     },
     icon: "🧑‍💼",
   },
   {
     title: { es: "Son 3 pasos", en: "It's 3 steps" },
     body: {
-      es: "Tu perfil, Agencia y Confirmar. La barra te marca en cuál vas; completás uno y tocás «Continuar».",
-      en: "Your profile, Agency and Confirm. The bar marks where you are; fill one and tap «Continue».",
+      es: "Perfil, Agencia y Confirmar. La barra te marca en cuál vas.",
+      en: "Profile, Agency and Confirm. The bar marks where you are.",
     },
     selector: '[data-tour="registro-pasos"]',
   },
   {
-    title: { es: "Tu perfil público", en: "Your public profile" },
+    title: { es: "Tu cuenta y tu perfil", en: "Your account and profile" },
     body: {
-      es: "Aquí va lo que verá el cliente: tu correo y contraseña (la cuenta se crea aquí mismo), nombre, WhatsApp, las zonas donde trabajas, idiomas y especialidades. Entre más completo, más confianza transmitís y más leads recibís.",
-      en: "Here's what the client will see: your email and password (your account is created right here), name, WhatsApp, the areas you work, languages and specialties. The more complete it is, the more trust you convey and the more leads you get.",
+      es: "No necesitas registrarte antes: tu cuenta (correo y contraseña) se crea aquí mismo. Solo nombre y WhatsApp son obligatorios; foto, experiencia, zonas y una breve presentación le dan confianza al cliente y te traen más leads.",
+      en: "No need to sign up first: your account (email and password) is created right here. Only name and WhatsApp are required; photo, experience, areas and a short bio build client trust and bring you more leads.",
     },
     selector: '[data-tour="registro-form"]',
   },
   {
-    title: { es: "Creá tu perfil", en: "Create your profile" },
+    title: { es: "¿Qué idiomas hablas?", en: "Which languages do you speak?" },
     body: {
-      es: "Con este botón avanzás entre pasos; en el último, «Crear mi perfil de agente» te deja activo al instante. La certificación es opcional — es el único cobro del programa y sirve para destacar tu trayectoria.",
-      en: "This button moves you between steps; on the last one, «Create my agent profile» sets you live instantly. Certification is optional — it's the program's only fee and helps highlight your track record.",
+      es: "En el directorio los clientes filtran por idioma; los extranjeros buscan agentes que hablen inglés o portugués. Puedes marcar varios.",
+      en: "In the directory clients filter by language; foreigners look for agents who speak English or Portuguese. You can pick several.",
+    },
+    selector: '[data-tour="registro-idiomas"]',
+    tocar: { es: "Toca un idioma que hables", en: "Tap a language you speak" },
+  },
+  {
+    title: { es: "Tus especialidades", en: "Your specialties" },
+    body: {
+      es: "Compra, venta, arriendo, inversión, compradores extranjeros, Airbnb… Son los mismos filtros del directorio: marca en lo que eres fuerte para que te encuentren.",
+      en: "Buying, selling, renting, investment, foreign buyers, Airbnb… They're the same filters as the directory: pick what you're strong at so clients find you.",
+    },
+    selector: '[data-tour="registro-especialidades"]',
+    tocar: { es: "Toca una especialidad", en: "Tap a specialty" },
+  },
+  {
+    title: { es: "Agencia y confirmar", en: "Agency and confirm" },
+    body: {
+      es: "Con «Continuar» avanzas. En Agencia dices si eres independiente o de una agencia (el equipo la verifica). En Confirmar revisas tus datos, puedes poner un código de referido y con «Crear mi perfil de agente» quedas activo al instante. La certificación es opcional: es el único cobro del programa.",
+      en: "«Continue» moves you forward. In Agency you say whether you're independent or with an agency (our team verifies it). In Confirm you review your details, can add a referral code, and «Create my agent profile» puts you live instantly. Certification is optional: it's the program's only fee.",
     },
     selector: '[data-testid="registro-siguiente"]',
   },

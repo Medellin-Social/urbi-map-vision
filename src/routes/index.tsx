@@ -152,7 +152,7 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
             ))}
           </ul>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            <a href="#explorar" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
+            <a href="#explorar" data-tour="home-cta-explorar" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
               {t('Explorá el mapa', 'Explore the map')}
             </a>
             <Link to="/register" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>

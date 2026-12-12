@@ -156,7 +156,7 @@ function DirectorioPage() {
               placeholder="Buscar por agente, inmobiliaria o zona" aria-label="Buscar agente"
               className="w-full rounded-xl py-2.5 pl-10 pr-3 text-sm outline-none focus:ring-2" style={selStyle} />
           </div>
-          <div role="tablist" aria-label="Intención" className="inline-flex rounded-xl p-1" style={{ background: K.surface }}>
+          <div data-tour="agentes-intencion" role="tablist" aria-label="Intención" className="inline-flex rounded-xl p-1" style={{ background: K.surface }}>
             {INTENCIONES.map((i) => {
               const on = sp.intencion === i.v;
               return (
@@ -184,7 +184,7 @@ function DirectorioPage() {
 
         {/* Chips activos */}
         {chips.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div data-tour="agentes-chips" className="mt-3 flex flex-wrap items-center gap-2">
             {chips.map((c) => (
               <button key={c.k} onClick={() => setFilter({ [c.k]: undefined } as Partial<DirSearch>)} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background: K.tealLight, color: K.tealDeep }}>
                 {c.label} <X className="h-3 w-3" />
