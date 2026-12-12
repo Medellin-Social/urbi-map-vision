@@ -362,7 +362,12 @@ select
     antiguedad,
     amenidades,
     verificado,
-    administracion
+    administracion,
+    -- La API (api/cache.py) lee estas dos columnas y las llena en su refresh horario.
+    -- Si dbt recrea la tabla sin ellas, /listings responde 500 hasta ese refresh
+    -- (pasó en DEV 2026-12-12 tras un full-refresh: mapa con puntos y lista vacía).
+    null::text                                  as nombre_edificio,
+    false                                       as geo_aproximada
 from con_geo
 where _rn = 1
 
@@ -398,6 +403,8 @@ select
     antiguedad,
     amenidades,
     verificado,
-    administracion
+    administracion,
+    null::text                                  as nombre_edificio,
+    false                                       as geo_aproximada
 from sin_geo
 where _rn = 1
