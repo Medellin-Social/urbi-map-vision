@@ -55,10 +55,10 @@ function BarrioComparisonTable({ sel, comp }: {
   return (
     <div className="rounded-2xl" style={{ border: "1px solid #E7E2D6", background: "#FFFFFF", boxShadow: "0 18px 40px -16px rgba(17,20,24,.28), 0 3px 10px rgba(17,20,24,.06)" }}>
       <div className="overflow-x-auto rounded-2xl">
-        <table className="w-full text-sm sm:min-w-[520px]" style={{ background: "#FFFFFF" }}>
+        <table className="w-full text-sm sm:min-w-[520px] sm:table-fixed" style={{ background: "#FFFFFF" }}>
           <thead>
             <tr style={{ borderBottom: "1px solid #EFEADF" }}>
-              <th className="sticky left-0 z-[2] min-w-[104px] py-3 pl-3 pr-2 text-left align-middle sm:min-w-[150px] sm:pl-4 sm:pr-4" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}>
+              <th className="sticky left-0 z-[2] min-w-[104px] py-3 pl-3 pr-2 text-left align-middle sm:w-[210px] sm:min-w-0 sm:pl-4 sm:pr-4" style={{ background: "#FBFAF6", boxShadow: "1px 0 0 0 #EFEADF" }}>
                 <div className="text-[13px] font-bold" style={{ color: "#111418" }}>Comparativa</div>
                 <div className="mt-0.5 text-[11px]" style={{ color: "#6E726E" }}>{n} barrio{n !== 1 ? "s" : ""}</div>
                 <div className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold" style={{ color: "#0A5C36" }}>
@@ -66,7 +66,7 @@ function BarrioComparisonTable({ sel, comp }: {
                 </div>
               </th>
               {sel.map((s, i) => (
-                <th key={s.id} className="w-[120px] px-2 pb-3 pt-3 text-left align-top font-normal sm:w-[160px] sm:px-3">
+                <th key={s.id} className="w-[120px] px-2 pb-3 pt-3 text-left align-top font-normal sm:w-auto sm:px-3">
                   <div className="flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: C.cat[i % C.cat.length] }} />
                     <span className="truncate text-[12.5px] font-bold" style={{ color: "#111418" }} title={s.nombre}>{s.nombre}</span>

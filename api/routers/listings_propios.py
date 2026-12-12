@@ -12,6 +12,7 @@ import logging
 import os
 import secrets
 import uuid
+from datetime import date
 from types import SimpleNamespace
 from typing import List, Optional
 
@@ -605,7 +606,7 @@ async def crear_listing(
                     json.dumps(declaraciones_obj),
                 )
             await generar_checklist(
-                SimpleNamespace(id=intake_id, declaraciones=declaraciones_obj), pool
+                SimpleNamespace(id=intake_id, declaraciones=declaraciones_obj, operacion=operacion), pool
             )
         except Exception:
             # El listing ya está publicado; el checklist DD no puede tumbar el flujo.
@@ -800,7 +801,8 @@ async def actualizar_listing(
     pool = get_pool()
     await _owner_de_listing(pool, listing_id, current_user["id"])
     actual = await pool.fetchrow(
-        "SELECT estado::text AS estado, verificado, agent_id FROM listing WHERE id = $1", listing_id,
+        "SELECT estado::text AS estado, verificado, agent_id, precio, "
+        "COALESCE(titulo, 'Un inmueble') AS titulo FROM listing WHERE id = $1", listing_id,
     )
 
     if precio_cop is not None and not (PRECIO_MIN_COP <= precio_cop <= PRECIO_MAX_COP):
@@ -851,7 +853,47 @@ async def actualizar_listing(
     except Exception:
         logger.exception("actualizar_listing: cache falló para %s", listing_id)
     ghl_client.spawn(ghl_client.sync_listing(listing_id))
+    try:
+        await _campanita_cambio_listing(pool, listing_id, dict(actual), precio_cop,
+                                        estado if not remoderar else None)
+    except Exception:
+        logger.exception("actualizar_listing: campanita falló para %s", listing_id)
     return {"ok": True}
+
+
+async def _campanita_cambio_listing(pool, listing_id: str, actual, precio_nuevo, estado_nuevo) -> None:
+    """Campanita: el propietario pausó → avisa a su realtor; bajó el precio → avisa a
+    quienes lo tienen en favoritos. Best-effort (notificar nunca lanza)."""
+    from api.services import notificaciones_service as notif
+    if estado_nuevo == "pausado" and actual["estado"] != "pausado" and actual.get("agent_id"):
+        await notif.notificar_agente(
+            pool, actual["agent_id"], "listing_pausado",
+            f"El propietario pausó «{actual.get('titulo') or 'tu inmueble'}»",
+            "Ya no sale en el mapa. Llámalo para saber qué pasó.", notif.URL_MIS_LISTINGS,
+            f"listing_pausado:{listing_id}:{date.today().isoformat()}",
+        )
+    antes = float(actual.get("precio") or 0)
+    if precio_nuevo is not None and antes > 0 and float(precio_nuevo) < antes:
+        try:
+            favs = await pool.fetch(
+                "SELECT usuario_id FROM raw.favoritos_listings WHERE url = $1", str(listing_id))
+        except Exception:
+            logger.exception("campanita: favoritos de %s", listing_id)
+            return
+        pct = round((antes - float(precio_nuevo)) / antes * 100)
+        for f in favs:
+            await notif.notificar(
+                pool, f["usuario_id"], "favorito_baja", f"Bajó de precio: {actual.get('titulo') or 'tu favorito'}",
+                f"Ahora cuesta ${float(precio_nuevo):,.0f} ({pct}% menos).".replace(",", "."),
+                f"/map?listing={_map_id(listing_id)}", f"favorito_baja:{listing_id}:{int(float(precio_nuevo))}",
+            )
+
+
+def _map_id(url: str) -> int:
+    """Id numérico del mapa: ('x'||substr(md5(url),1,8))::bit(32)::int en SQL."""
+    import hashlib
+    v = int(hashlib.md5(str(url).encode()).hexdigest()[:8], 16)
+    return v - (1 << 32) if v >= (1 << 31) else v
 
 
 # ── DELETE /{listing_id} ───────────────────────────────────────────────────────

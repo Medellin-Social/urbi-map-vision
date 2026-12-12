@@ -132,5 +132,17 @@ Regla completa en `api/services/pool_abierto.py`. Si el propietario pide realtor
 - Barra inferior: blanca, píldora verde suave en el activo (`MNAV` en dashboard.tsx),
   pestañas internas como control segmentado en celular.
 
+### Campanita (dic 2026)
+
+- Campana con contador rojo junto al nombre, en el navbar global (también en el modo
+  `compact` del dashboard en celular). Evita que el realtor tenga que revisar todo para
+  saber qué hay nuevo. Componente `NotificacionesBell`, tabla `notificacion` (0169).
+- Avisos del realtor: propietario de su zona busca realtor, inmueble asignado, le
+  escribieron / pidieron visita, visita cancelada o movida, visitas de hoy, su inmueble
+  publicado / verificado / pausado por el dueño, pago aprobado, y destacado / zona / cupo /
+  plan por vencer. Tocar un aviso lleva a la sección donde se resuelve (un toque).
+- Se escriben con `api/services/notificaciones_service.notificar*` (best-effort, nunca
+  tumba el flujo) y los de calendario con el cron `scripts/notificaciones_tiempo.py`.
+
 > Cuando cambie el orden o la info de valor, actualizar este bloque — es el
 > estado de la discusión, no sólo principios abstractos.

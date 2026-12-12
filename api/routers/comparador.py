@@ -149,7 +149,9 @@ async def batch_listings(
                    END AS pm2,
                    fotos[1] AS foto_principal,
                    estrato_real,
-                   fecha_scraping
+                   fecha_scraping,
+                   geom, antiguedad, amenidades, amoblado,
+                   n_duplicados, precio_variable, precio_min_cluster, precio_max_cluster
             FROM staging.stg_listings_unificado
             WHERE ('x'||substr(md5(url),1,8))::bit(32)::int = ANY($1::int[])
                OR url = ANY($2::text[])
@@ -209,7 +211,101 @@ async def batch_listings(
             m.m2_p25::int   AS precio_m2_p25,
             m.m2_p75::int   AS precio_m2_p75,
             m.arr_p25::int  AS arr_p25,
-            m.arr_p75::int  AS arr_p75
+            m.arr_p75::int  AS arr_p75,
+            -- Ficha del inmueble (lo que el cliente pregunta). Propios: columnas de
+            -- public.listing; scrapeados: lo que trae el portal (metrocuadrado raw).
+            COALESCE(pl.parqueaderos::int,
+                     CASE WHEN lm.raw_data->>'nroGarajes' ~ '^\\d+$'
+                          THEN (lm.raw_data->>'nroGarajes')::int END) AS parqueaderos,
+            COALESCE(CASE WHEN pl.caracteristicas->>'piso' ~ '^\\d+$'
+                          THEN (pl.caracteristicas->>'piso')::int END,
+                     CASE WHEN lm.raw_data->>'nroPiso' ~ '^\\d+$'
+                          THEN (lm.raw_data->>'nroPiso')::int END) AS piso,
+            COALESCE(pl.antiguedad_anios::text, NULLIF(l.antiguedad, '')) AS antiguedad,
+            l.amenidades,
+            l.amoblado,
+            -- Metro más cercano al inmueble (no al barrio).
+            (SELECT round((ST_Distance(p.geometry::geography, l.geom::geography) / 1000)::numeric, 2)::float8
+               FROM raw.pois p WHERE p.tipo = 'metro' AND l.geom IS NOT NULL
+               ORDER BY p.geometry <-> l.geom LIMIT 1) AS dist_metro_km,
+            liq.tiempo_estimado_venta,
+            -- Renta corta (POT Medellín): mismo criterio que /barrios (alta/media mixtura).
+            CASE
+              WHEN b.municipio NOT ILIKE 'medellin' THEN NULL
+              WHEN EXISTS (
+                SELECT 1 FROM raw.pot_usos_medellin pot
+                WHERE pot.areagraluso IN ('Áreas y corredores de alta mixtura',
+                                          'Áreas y corredores de media mixtura')
+                  AND ST_Intersects(b.geometry, pot.geometry)
+              ) THEN TRUE
+              ELSE FALSE
+            END AS apto_renta_corta,
+            -- Rebaja acumulada: precio actual vs el más alto que tuvo publicado.
+            ph.precio_max_hist::bigint AS precio_max_hist,
+            ph.ultimo_cambio::text     AS fecha_ultimo_cambio_precio,
+            ph.n_rebajas,
+            -- ¿Sigue publicado? Chequeo real del link del portal (url_activa no discrimina).
+            CASE WHEN l.fuente = 'propio' THEN 'ok'
+                 WHEN llh.url_status IS NULL OR llh.url_status = 'blocked' THEN 'unknown'
+                 ELSE llh.url_status END AS link_status,
+            -- Mismo inmueble en varios portales (dedup) con precios distintos.
+            l.n_duplicados::int AS n_duplicados,
+            l.precio_variable,
+            l.precio_min_cluster::bigint AS precio_min_cluster,
+            l.precio_max_cluster::bigint AS precio_max_cluster,
+            -- Quién lo tiene: dueño directo / agente registrado / portal.
+            pl.directo_dueno,
+            ag.nombre   AS agente_nombre,
+            ag.telefono AS agente_telefono,
+            -- Valor por comparables (mismo tipo/hab/baños, área ±20%; barrio, o comuna si <5).
+            CASE WHEN cp.n_b >= 5 THEN round(cp.q_b[1] * l.area_m2) WHEN cp.n_c >= 5 THEN round(cp.q_c[1] * l.area_m2) END::bigint AS valor_comps_p25,
+            CASE WHEN cp.n_b >= 5 THEN round(cp.q_b[2] * l.area_m2) WHEN cp.n_c >= 5 THEN round(cp.q_c[2] * l.area_m2) END::bigint AS valor_comps,
+            CASE WHEN cp.n_b >= 5 THEN round(cp.q_b[3] * l.area_m2) WHEN cp.n_c >= 5 THEN round(cp.q_c[3] * l.area_m2) END::bigint AS valor_comps_p75,
+            CASE WHEN cp.n_b >= 5 THEN cp.n_b WHEN cp.n_c >= 5 THEN cp.n_c END AS n_comps,
+            CASE WHEN cp.n_b >= 5 THEN 'barrio' WHEN cp.n_c >= 5 THEN 'comuna' END AS comps_nivel,
+            -- Avalúo catastral efectivo (Medellín; misma fórmula que el detalle).
+            CASE
+                WHEN l.tipo_inmueble = 'casa' AND cat.n_casa >= 20 AND l.area_m2 > 0
+                    THEN round((cat.avaluo_m2_casa_constru + cat.avaluo_lote_casa / l.area_m2)::numeric)
+                WHEN l.tipo_inmueble = 'apartamento' AND cat.n_apto >= 20
+                    THEN round(cat.avaluo_m2_apto::numeric)
+            END::bigint AS avaluo_m2_catastro,
+            -- Interés en la plataforma.
+            (SELECT COUNT(*)::int FROM raw.favoritos_listings f WHERE f.url = l.url) AS favoritos_count,
+            (SELECT COUNT(*)::int FROM public.user_events ue
+               WHERE ue.event_type = 'listing_view' AND ue.entity_type = 'listing'
+                 AND ue.entity_id = l.url) AS vistas,
+            -- Cerca del inmueble (km).
+            (SELECT round((ST_Distance(p.geometry::geography, l.geom::geography) / 1000)::numeric, 2)::float8
+               FROM raw.pois p WHERE p.tipo = 'colegio' AND l.geom IS NOT NULL
+               ORDER BY p.geometry <-> l.geom LIMIT 1) AS dist_colegio_km,
+            (SELECT round((ST_Distance(p.geometry::geography, l.geom::geography) / 1000)::numeric, 2)::float8
+               FROM raw.pois p WHERE p.tipo = 'parque' AND l.geom IS NOT NULL
+               ORDER BY p.geometry <-> l.geom LIMIT 1) AS dist_parque_km,
+            (SELECT round((ST_Distance(p.geometry::geography, l.geom::geography) / 1000)::numeric, 2)::float8
+               FROM raw.pois p WHERE p.tipo = 'supermercado' AND l.geom IS NOT NULL
+               ORDER BY p.geometry <-> l.geom LIMIT 1) AS dist_super_km,
+            (SELECT round((ST_Distance(p.geometry::geography, l.geom::geography) / 1000)::numeric, 2)::float8
+               FROM raw.pois p WHERE p.tipo = 'mall' AND l.geom IS NOT NULL
+               ORDER BY p.geometry <-> l.geom LIMIT 1) AS dist_mall_km,
+            -- Zona: tráfico, verde, Airbnb real del barrio.
+            tp.nivel_trafico,
+            vd.categoria_verde,
+            ab.ocupacion_p25_pct  AS airbnb_ocupacion_p25,
+            ab.ocupacion_p75_pct  AS airbnb_ocupacion_p75,
+            ab.ingresos_anuales_p50_cop AS airbnb_ingresos_anuales,
+            bmk.ocupacion_airbnb_pct    AS airbnb_ocupacion_pct,
+            -- Condiciones (solo propios: ficha del dueño/realtor).
+            pl.caracteristicas->'requisitos'           AS requisitos,
+            pl.caracteristicas->'servicios_incluidos'  AS servicios_incluidos,
+            pl.caracteristicas->>'disponible_desde'    AS disponible_desde,
+            (pl.caracteristicas->>'deposito_meses')::numeric AS deposito_meses,
+            (pl.caracteristicas->>'precio_negociable')::boolean AS precio_negociable,
+            (pl.caracteristicas->>'acepta_credito')::boolean    AS acepta_credito,
+            (pl.caracteristicas->>'acepta_permuta')::boolean    AS acepta_permuta,
+            (pl.caracteristicas->>'comision_pct')::numeric      AS comision_pct,
+            pl.mascotas,
+            pl.administracion::bigint AS administracion
         FROM lraw l
         JOIN raw.barrios b ON b.id = l.barrio_id
         LEFT JOIN analytics.listings_georef g ON g.url = l.url
@@ -217,9 +313,67 @@ async def batch_listings(
             ON m.barrio_id = l.barrio_id
             AND m.tipo_inmueble IS NOT DISTINCT FROM l.tipo_inmueble
         LEFT JOIN analytics.barrios_contexto ctx ON ctx.barrio_id = l.barrio_id
+        LEFT JOIN analytics.barrios_liquidez liq ON liq.barrio_id = l.barrio_id
+        LEFT JOIN raw.listings_metrocuadrado lm ON lm.url = l.url AND l.fuente = 'metrocuadrado'
+        LEFT JOIN public.listing pl ON pl.id::text = l.url AND l.fuente = 'propio'
+        LEFT JOIN LATERAL (
+            SELECT GREATEST(MAX(precio_anterior), MAX(precio_nuevo)) AS precio_max_hist,
+                   MAX(fecha_cambio)::date AS ultimo_cambio,
+                   COUNT(*) FILTER (WHERE precio_nuevo < precio_anterior)::int AS n_rebajas
+            FROM raw.listings_precio_historial
+            WHERE listing_url = l.url
+        ) ph ON TRUE
+        LEFT JOIN public.listing_link_health llh ON llh.url = l.url
+        LEFT JOIN public.agent ag ON ag.id = pl.agent_id AND NOT COALESCE(pl.directo_dueno, FALSE)
+        LEFT JOIN analytics.barrios_cd bcd ON bcd.barrio_id = l.barrio_id
+        LEFT JOIN (
+            SELECT cd_comuna,
+                   MAX(n_apto) AS n_apto, MAX(avaluo_m2_apto) AS avaluo_m2_apto,
+                   MAX(n_casa) AS n_casa, MAX(avaluo_m2_casa_constru) AS avaluo_m2_casa_constru,
+                   MAX(avaluo_lote_casa) AS avaluo_lote_casa
+            FROM analytics.listings_vs_catastro
+            WHERE cd_comuna IS NOT NULL
+            GROUP BY cd_comuna
+        ) cat ON cat.cd_comuna = bcd.cd_comuna
+        LEFT JOIN analytics.barrios_trafico_perfil tp  ON tp.barrio_id = l.barrio_id
+        LEFT JOIN analytics.barrios_verde          vd  ON vd.barrio_id = l.barrio_id
+        LEFT JOIN analytics.barrios_airbnb_real    ab  ON ab.barrio_id = l.barrio_id
+        LEFT JOIN analytics.barrios_mercado        bmk ON bmk.barrio_id = l.barrio_id
+        -- Comparables por inmueble (misma regla que el detalle del listing).
+        LEFT JOIN LATERAL (
+            SELECT COUNT(*) FILTER (WHERE s.barrio_id = l.barrio_id)::int AS n_b,
+                   PERCENTILE_CONT(ARRAY[0.25, 0.5, 0.75]) WITHIN GROUP (ORDER BY s.precio_cop::float8 / s.area_m2)
+                       FILTER (WHERE s.barrio_id = l.barrio_id) AS q_b,
+                   COUNT(*)::int AS n_c,
+                   PERCENTILE_CONT(ARRAY[0.25, 0.5, 0.75]) WITHIN GROUP (ORDER BY s.precio_cop::float8 / s.area_m2) AS q_c
+            FROM staging.stg_listings_unificado s
+            WHERE l.area_m2 > 0
+              AND s.barrio_id IN (
+                  SELECT l.barrio_id
+                  UNION
+                  SELECT b2.barrio_id FROM analytics.barrios_cd b2 WHERE b2.cd_comuna = bcd.cd_comuna)
+              AND s.tipo_operacion = l.tipo_operacion
+              AND s.tipo_inmueble IS NOT DISTINCT FROM l.tipo_inmueble
+              AND s.url <> l.url
+              AND s.area_m2 BETWEEN l.area_m2 * 0.8 AND l.area_m2 * 1.2
+              AND (l.habitaciones IS NULL OR NULLIF(s.habitaciones, -1) = l.habitaciones)
+              AND (l.banos IS NULL OR s.banos = l.banos)
+              AND ((s.tipo_operacion = 'venta' AND s.precio_cop::float8 / s.area_m2 BETWEEN 500000 AND 50000000)
+                OR (s.tipo_operacion = 'arriendo' AND s.precio_cop BETWEEN 300000 AND 50000000))
+        ) cp ON TRUE
         """,
         int_ids,
         uuid_ids,
     )
     # KPIs inversor (buena_oferta, pct_bajo_mediana, scores, yields) = realtor-only.
-    return [_gate_market_fields(dict(r), current_user) for r in rows]
+    out = []
+    for r in rows:
+        d = dict(r)
+        for k in ("requisitos", "servicios_incluidos"):  # jsonb → lista
+            if isinstance(d.get(k), str):
+                try:
+                    d[k] = json.loads(d[k])
+                except ValueError:
+                    d[k] = None
+        out.append(_gate_market_fields(d, current_user))
+    return out

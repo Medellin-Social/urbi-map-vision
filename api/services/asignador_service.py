@@ -145,7 +145,20 @@ async def _notificar_lead_asignado(agent_id: str, intake_id: str, pool: Any, rec
                 """,
                 agent_id, intake_id,
             )
-        if not row or not row["email"]:
+        if not row:
+            return
+        # Campanita (también sin correo). Recordatorio y asignación son avisos distintos.
+        from api.services import notificaciones_service as notif
+        await notif.notificar_agente(
+            pool, agent_id, "lead_asignado",
+            (f"Te quedan {ASIGNADO_TIMEOUT_HORAS - RECORDATORIO_HORAS} h para aceptar el inmueble de {row['barrio']}"
+             if recordatorio else f"Te asignaron un inmueble en {row['barrio']}"),
+            f"{(row['tipo'] or 'Inmueble').capitalize()} en {row['operacion'] or 'venta'}. "
+            f"Acéptalo antes de {ASIGNADO_TIMEOUT_HORAS} h o vuelve al pool.",
+            notif.URL_BANDEJA,
+            f"lead_asignado:{intake_id}:{agent_id}:{'recordatorio' if recordatorio else 'nuevo'}",
+        )
+        if not row["email"]:
             return
         app_url = os.getenv("APP_URL", "https://medellin.social")
         precio = f"${float(row['precio_esperado'] or 0):,.0f} COP"

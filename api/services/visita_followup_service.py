@@ -22,8 +22,12 @@ REASIGNAR_HORAS = int(os.getenv("VISITA_REASIGNAR_HORAS", "24"))
 ESCALAR_A = os.getenv("RENTAL_INQUIRIES_TO", "rentalinquiries@medellinsocial.com")
 
 
-async def _avisar(conn: Any, visita_id: Any, agent_id: Any, asunto: str, intro: str) -> None:
-    """Email best-effort al agente con los datos del comprador. Nunca lanza."""
+async def _avisar(conn: Any, visita_id: Any, agent_id: Any, asunto: str, intro: str, clave: str = "aviso") -> None:
+    """Email best-effort al agente con los datos del comprador. Nunca lanza.
+    También deja el aviso en su campanita (una vez por visita, agente y tipo)."""
+    from api.services import notificaciones_service as notif
+    await notif.notificar_agente(conn, agent_id, f"visita_{clave}", asunto, (intro[:1].upper() + intro[1:]).rstrip(":") + ".",
+                                 notif.URL_AGENDA, f"visita_{clave}:{visita_id}:{agent_id}")
     try:
         from api.utils.email import esc, send_email
 
@@ -57,7 +61,8 @@ async def recordar_pendientes(pool: Any) -> int:
         for r in rows:
             await _avisar(conn, r["id"], r["agent_id"],
                           "Recordatorio: un comprador espera tu respuesta",
-                          "tienes una visita sin responder. Confírmala o cancélala; si no, pasará a tu agencia:")
+                          "tienes una visita sin responder. Confírmala o cancélala; si no, pasará a tu agencia:",
+                          clave="recordatorio")
     return len(rows)
 
 
@@ -89,7 +94,8 @@ async def reasignar_vencidas(pool: Any) -> Dict[str, int]:
                 if row:
                     reasignadas += 1
                     await _avisar(conn, v["id"], owner, "Visita reasignada a ti",
-                                  "una visita de tu agencia llevaba 24 h sin respuesta y ahora es tuya:")
+                                  "una visita de tu agencia llevaba 24 h sin respuesta y ahora es tuya:",
+                                  clave="reasignada")
             else:
                 row = await conn.fetchrow(
                     "UPDATE visita_solicitud SET escalada_at = NOW() "

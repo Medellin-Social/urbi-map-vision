@@ -236,7 +236,7 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
                    COUNT(*) FILTER (WHERE estado = 'pendiente') AS pendientes,
                    COALESCE(ARRAY_AGG(clave) FILTER (WHERE estado = 'pendiente'), '{}') AS faltantes
             FROM due_diligence_item
-            WHERE intake_id = ANY($1::uuid[])
+            WHERE intake_id = ANY($1::uuid[]) AND obligatorio
             GROUP BY intake_id
             """,
             [r["id"] for r in rows],
@@ -288,6 +288,18 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
             "created_at": r["created_at"].isoformat(),
         })
     return out
+
+
+@router.get("/asignados/{intake_id}/ficha")
+async def ficha_asignado(intake_id: str, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Ficha COMPLETA del inmueble (descripción, fotos, características, acceso…)
+    para decidir si interesa. Contacto y dirección exacta, solo cuando ya es suyo."""
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        try:
+            return await pool_abierto_srv.ficha_lead(conn, intake_id, agent.id)
+        except pool_abierto_srv.PoolError as e:
+            raise HTTPException(status_code=e.status, detail=str(e))
 
 
 @router.get("/pool")
@@ -928,11 +940,43 @@ _OWNER_EVENTO = {
     "verificado": ("Tu inmueble obtuvo el sello «Verificada»", "pasó la verificación de documentos y ahora muestra el <strong>sello «Verificada»</strong>, que genera más confianza en los compradores."),
 }
 
+# Campanita del propietario (mismos eventos que el correo). La clave de "publicado" es la
+# misma que usa moderacion_service.aprobar → el aviso sale una sola vez.
+_OWNER_CAMPANITA = {
+    "publicado":   ("Tu inmueble ya está publicado", "Ya lo ven los compradores en el mapa.", "listing_publicado"),
+    "con_realtor": ("Un realtor tomó tu inmueble", "Lo lleva {realtor}. Coordina las visitas y los compradores.", "dueno_con_realtor"),
+    "verificado":  ("Tu inmueble tiene el sello «Verificada»", "Los compradores confían más en los inmuebles verificados.", "listing_verificado"),
+}
+
+
 async def _notify_owner_listing(pool, listing_id: str, evento: str) -> None:
     titulo_msg = _OWNER_EVENTO.get(evento)
     if not titulo_msg:
         return
     titulo, detalle = titulo_msg
+    from api.services import notificaciones_service as notif
+    c_titulo, c_cuerpo, c_clave = _OWNER_CAMPANITA[evento]
+    if "{realtor}" in c_cuerpo:
+        try:
+            realtor = await pool.fetchval(
+                "SELECT a.nombre FROM listing l JOIN agent a ON a.id = l.agent_id WHERE l.id = $1::uuid", listing_id)
+        except Exception:
+            realtor = None
+        c_cuerpo = c_cuerpo.replace("{realtor}", realtor or "un realtor")
+    await notif.notificar_dueno_listing(pool, listing_id, f"dueno_{evento}", c_titulo, c_cuerpo,
+                                        notif.URL_MIS_PROPIEDADES, f"{c_clave}:{listing_id}")
+    if evento == "verificado":
+        # El realtor también lo ve en su campanita: su inmueble ganó el sello.
+        try:
+            fila = await pool.fetchrow(
+                "SELECT agent_id, COALESCE(titulo, 'tu inmueble') AS titulo FROM listing WHERE id = $1::uuid", listing_id)
+        except Exception:
+            fila = None
+        if fila and fila["agent_id"]:
+            await notif.notificar_agente(pool, fila["agent_id"], "listing_verificado",
+                                         f"«{fila['titulo']}» ganó el sello «Verificada»",
+                                         "Ya sale con el sello en el mapa.", notif.URL_MIS_LISTINGS,
+                                         f"listing_verificado:{listing_id}")
     try:
         async with pool.acquire() as conn:
             row = await conn.fetchrow(
@@ -1542,6 +1586,12 @@ async def actualizar_visita(
     nota = (req.nota or "").strip() or None
     agent = await _agent_del_usuario(user, pool)
     async with pool.acquire() as conn:
+        # Estado previo: para avisarle al comprador solo si algo cambió de verdad.
+        try:
+            previa = await conn.fetchrow(
+                "SELECT estado, fecha_visita, usuario_id FROM visita_solicitud WHERE id = $1::uuid", visita_id)
+        except Exception:
+            previa = None
         row = await conn.fetchrow(
             _MIS_URLS_CTE + """
             UPDATE visita_solicitud v SET estado = $3, resultado = COALESCE($5, v.resultado),
@@ -1573,6 +1623,13 @@ async def actualizar_visita(
         )
     if not row:
         raise HTTPException(status_code=404, detail="Visita no encontrada o no es tuya")
+    # Campanita del comprador (si pidió la visita con sesión): confirmada, nueva hora o cancelada.
+    from api.services import notificaciones_service as notif
+    aviso = notif.aviso_visita_comprador(previa, req.estado, fecha_dt)
+    if aviso:
+        titulo, cuerpo, clave = aviso
+        await notif.notificar(pool, previa["usuario_id"], "mi_visita", titulo, cuerpo,
+                              notif.URL_PERFIL, f"mi_visita:{visita_id}:{clave}")
     # Cambio de estado/hora → actualiza el appointment en GHL (UPSERT idempotente
     # por mapping, no duplica). Best-effort, inerte sin creds/calendario.
     ghl_client.spawn(ghl_client.sync_visita(visita_id))

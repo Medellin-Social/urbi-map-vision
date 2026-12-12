@@ -79,6 +79,19 @@ def _build_email(nombre: str, barrio: str, tipo_op: str, listings: list[dict], s
     return _wrap(body)
 
 
+def _campanita_alerta(alerta_id: int, barrio: str, tipo_op: str, listings: list[dict]) -> tuple:
+    """(tipo, titulo, cuerpo, url, dedupe_key) del aviso in-app de una alerta con matches.
+    Con un solo inmueble lleva directo a él en el mapa; con varios, al perfil (alertas)."""
+    from datetime import date
+    n = len(listings)
+    titulo = (f"Hay un inmueble nuevo en {barrio}" if n == 1
+              else f"Hay {n} inmuebles nuevos en {barrio}")
+    mas_barato = min((l["precio_cop"] for l in listings if l.get("precio_cop")), default=None)
+    cuerpo = f"Para {tipo_op}, dentro de tu alerta." + (f" Desde {_fmt_cop(mas_barato)}." if mas_barato else "")
+    url = f"/map?listing={listings[0]['listing_id']}" if n == 1 else "/perfil"
+    return ("alerta_match", titulo, cuerpo, url, f"alerta:{alerta_id}:{date.today().isoformat()}")
+
+
 async def run(dry_run: bool = False) -> int:
     import asyncpg
     site_url = os.getenv("SITE_URL") or os.getenv("VITE_SITE_URL") or "https://www.medellinsocial.com"
@@ -93,6 +106,7 @@ async def run(dry_run: bool = False) -> int:
         print(f"{len(por_alerta)} alertas con matches nuevos ({len(rows)} listings)")
         if not dry_run:
             from api.utils.email import send_email
+            from api.services.notificaciones_service import notificar
         enviados = 0
         for alerta_id, d in por_alerta.items():
             m = d["meta"]
@@ -101,6 +115,9 @@ async def run(dry_run: bool = False) -> int:
             if dry_run:
                 print(f"  [DRY] alerta {alerta_id} -> {m['email']}: {len(d['listings'])} listings | {subject}")
             else:
+                # Campanita (in-app): mismo match que el correo; una por alerta y día.
+                await notificar(conn, m["usuario_id"], *_campanita_alerta(
+                    alerta_id, m["barrio_nombre"], m["tipo_operacion"], d["listings"]))
                 await send_email(m["email"], subject, html)
                 await conn.execute("UPDATE public.alertas_precio SET ultima_notificacion = now() WHERE id = $1", alerta_id)
                 enviados += 1
@@ -119,6 +136,10 @@ def self_check() -> None:
     )
     assert "El Poblado" in html and "$450.000.000" in html and "/map?listing=-123" in html, "template mal armado"
     assert "72 m²" in html and "3 hab" in html, "specs mal"
+    tipo, titulo, cuerpo, url, clave = _campanita_alerta(
+        7, "El Poblado", "venta", [{"listing_id": -123, "precio_cop": 450000000}])
+    assert tipo == "alerta_match" and "El Poblado" in titulo and url == "/map?listing=-123"
+    assert "$450.000.000" in cuerpo and clave.startswith("alerta:7:"), "campanita mal armada"
     print("self-check OK")
 
 

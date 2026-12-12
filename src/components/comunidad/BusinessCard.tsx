@@ -3,7 +3,7 @@ import { Name, useLang } from "@/lib/i18n";
 import type { TiendaData } from '@/hooks/useTiendas'
 import { CATEGORIA_LABELS, CATEGORIA_COLORS, CATEGORIA_EMOJI, SERVICIOS_PROPIETARIO_MAP } from '@/lib/categorias_comunidad'
 import { useState } from 'react'
-import { MapPin, Phone, Star, Store, WhatsappLogo } from '@/lib/icons'
+import { Globe2, MapPin, Phone, Star, Store, WhatsappLogo } from '@/lib/icons'
 import { safeHref } from '@/lib/utils'
 import { track } from '@/lib/tracking'
 import { useImpression } from '@/lib/impressions'
@@ -258,6 +258,9 @@ export function BusinessCardDirectory({ tienda }: { tienda: TiendaData }) {
   )
 }
 
+/** Color del ítem seleccionado — el mismo magenta del inmueble seleccionado en /map (MapView). */
+export const SELECTED_COLOR = '#E0218A'
+
 // ── Tarjeta de servicio para propietarios (/local-business) ──────────────────
 // Mismo lenguaje que las tarjetas de /agentes: borde suave, radio 2xl, serif en el
 // nombre, íconos Phosphor (sin emojis) y la acción principal a un tap (WhatsApp).
@@ -276,10 +279,14 @@ function contactLinks(tienda: TiendaData) {
   return { wa, tel, maps }
 }
 
-export function ServiceCard({ tienda, active, onHover }: {
+export function ServiceCard({ tienda, active, selected, onHover, onSelect }: {
   tienda: TiendaData
+  /** hover (tarjeta o pin) — resalte suave */
   active?: boolean
+  /** seleccionado (click en tarjeta o pin) — resalte fijo, sincronizado con el mapa */
+  selected?: boolean
   onHover?: (id: number | null) => void
+  onSelect?: (id: number) => void
 }) {
   const lang = useLang().lang
   const svc = tienda.categoria ? SERVICIOS_PROPIETARIO_MAP[tienda.categoria] : undefined
@@ -294,11 +301,15 @@ export function ServiceCard({ tienda, active, onHover }: {
   return (
     <article
       ref={impRef}
-      onClick={() => trackNegocioView(tienda)}
+      data-tienda-id={tienda.id}
+      aria-current={selected ? 'true' : undefined}
+      onClick={() => { trackNegocioView(tienda); onSelect?.(tienda.id) }}
       onMouseEnter={() => onHover?.(tienda.id)}
       onMouseLeave={() => onHover?.(null)}
-      className="neg-card flex gap-4 rounded-2xl p-4"
-      style={{ background: '#FFFFFF', border: `1px solid ${active ? color : K.line}` }}
+      className={`neg-card flex gap-4 rounded-2xl p-4${onSelect ? ' cursor-pointer' : ''}`}
+      style={selected
+        ? { background: '#FFFFFF', border: `1.5px solid ${SELECTED_COLOR}`, boxShadow: `0 0 0 3px ${SELECTED_COLOR}26` }
+        : { background: '#FFFFFF', border: `1px solid ${active ? color : K.line}` }}
     >
       <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl grid place-items-center"
         style={{ background: `${color}14` }}>
@@ -313,9 +324,17 @@ export function ServiceCard({ tienda, active, onHover }: {
       <div className="min-w-0 flex-1">
         {/* Sin sello "verificado": el scraper marca verificado=TRUE a todo lo de Google,
             así que hoy no distingue nada. Volver a mostrarlo cuando signifique algo. */}
-        <h3 className="line-clamp-2 text-[15px] font-bold leading-snug" style={{ fontFamily: K.serif, color: K.ink }}>
-          <Name>{tienda.nombre}</Name>
-        </h3>
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="line-clamp-2 text-[15px] font-bold leading-snug" style={{ fontFamily: K.serif, color: K.ink }}>
+            <Name>{tienda.nombre}</Name>
+          </h3>
+          {selected && (
+            <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white"
+              style={{ background: SELECTED_COLOR }}>
+              <MapPin className="h-3 w-3" /> {lang === 'en' ? 'On map' : 'En el mapa'}
+            </span>
+          )}
+        </div>
 
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" style={{ color: K.muted }}>
           <span className="font-semibold" style={{ color }}>{label}</span>
@@ -359,6 +378,129 @@ export function ServiceCard({ tienda, active, onHover }: {
         )}
       </div>
     </article>
+  )
+}
+
+// ── Popup del mapa de servicios ───────────────────────────────────────────────
+// Mismo lenguaje que el primer popup de /map (ListingPopup): tarjeta papel con
+// borde fino y sombra larga, banda superior (foto o ícono del servicio) con la
+// etiqueta arriba-izquierda y el botón redondo arriba-derecha, cuerpo compacto y
+// pie fijo con las acciones. Solo React (texto escapado): nombre/dirección/web los
+// edita el dueño del negocio.
+
+export function ServicePopup({ tienda, onClose, style }: {
+  tienda: TiendaData
+  onClose: () => void
+  style?: React.CSSProperties
+}) {
+  const lang = useLang().lang
+  const svc = tienda.categoria ? SERVICIOS_PROPIETARIO_MAP[tienda.categoria] : undefined
+  const Icon = svc?.icon ?? Store
+  const color = svc?.color ?? K.tealDeep
+  const label = svc ? (lang === 'en' ? svc.labelEn : svc.label) : (tienda.categoria ?? '')
+  const { wa, tel, maps } = contactLinks(tienda)
+  const web = safeHref(tienda.website)
+  const [fotoRota, setFotoRota] = useState(false)
+  const rating = tienda.rating_google
+  const btn = 'flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl text-[13px] font-bold transition active:scale-[0.98]'
+
+  return (
+    <div
+      role="dialog"
+      aria-label={tienda.nombre}
+      className="flex flex-col overflow-hidden rounded-2xl"
+      onClick={e => e.stopPropagation()}
+      style={{
+        background: '#FAF8F3',
+        border: '0.5px solid #E5E0D5',
+        boxShadow: '0 2px 6px rgba(26,18,8,0.10), 0 24px 48px -20px rgba(26,18,8,0.45)',
+        ...style,
+      }}
+    >
+      {/* 1. Banda superior: foto si carga; si no, ícono del servicio sobre su color */}
+      <div className="relative grid h-[92px] shrink-0 place-items-center" style={{ background: `${color}1A` }}>
+        {tienda.foto_url && !fotoRota ? (
+          <img src={tienda.foto_url} alt="" className="absolute inset-0 h-full w-full object-cover" onError={() => setFotoRota(true)} />
+        ) : (
+          <span className="grid h-14 w-14 place-items-center rounded-2xl bg-white/80 shadow-sm">
+            <Icon className="h-7 w-7" style={{ color }} />
+          </span>
+        )}
+        <span className="absolute left-2 top-2 rounded px-2 py-0.5 text-[10px] font-bold" style={{ background: '#FFFFFF', color }}>
+          {label}
+        </span>
+        <button type="button" onClick={onClose} aria-label={lang === 'en' ? 'Close' : 'Cerrar'}
+          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-full bg-white/95 text-[15px] font-bold leading-none text-[#111418] shadow-md transition hover:scale-105 hover:bg-white">
+          ✕
+        </button>
+      </div>
+
+      {/* 2. Cuerpo: nombre, calificación, ubicación, contacto */}
+      <div className="space-y-1.5 p-3">
+        <h3 className="line-clamp-2 text-[17px] font-bold leading-tight" style={{ fontFamily: K.serif, color: K.ink }}>
+          <Name>{tienda.nombre}</Name>
+        </h3>
+
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" style={{ color: K.muted }}>
+          {rating ? (
+            <span className="inline-flex items-center gap-1">
+              <span style={{ color: '#E0A800', letterSpacing: 1 }}>{'★'.repeat(Math.min(Math.round(rating), 5))}</span>
+              <span className="font-bold" style={{ color: K.ink }}>{rating.toFixed(1)}</span>
+              <span>· Google</span>
+            </span>
+          ) : (
+            <span>{lang === 'en' ? 'No rating yet' : 'Sin calificación aún'}</span>
+          )}
+        </div>
+
+        {tienda.barrio_nombre && (
+          <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide" style={{ color: K.tertiary }}>
+            <MapPin className="h-3 w-3 shrink-0" /><Name>{tienda.barrio_nombre}</Name>
+          </div>
+        )}
+        {tienda.direccion && (
+          <p className="line-clamp-2 text-[11.5px] leading-snug" style={{ color: K.muted }}>{tienda.direccion}</p>
+        )}
+        {(tienda.telefono || web) && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 text-[11.5px]" style={{ color: K.muted }}>
+            {tienda.telefono && (
+              <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3 shrink-0" />{tienda.telefono}</span>
+            )}
+            {web && (
+              <a href={web} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'web')}
+                className="inline-flex items-center gap-1 underline-offset-2 hover:underline" style={{ color: K.tealDeep }}>
+                <Globe2 className="h-3 w-3 shrink-0" />{lang === 'en' ? 'Website' : 'Sitio web'}
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 3. Pie fijo con las acciones */}
+      {(wa || tel || maps) && (
+        <div className="flex shrink-0 gap-2 border-t p-2.5" style={{ borderColor: '#E5E0D5', background: '#FFFFFF' }}>
+          {wa && (
+            <a href={wa} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'wa')}
+              className={`${btn} flex-1 text-white`} style={{ background: K.green }}>
+              <WhatsappLogo className="h-4 w-4" /> WhatsApp
+            </a>
+          )}
+          {tel && (
+            <a href={tel} onClick={() => trackNegocioAction(tienda, 'tel')} aria-label={lang === 'en' ? 'Call' : 'Llamar'}
+              className={`${btn} ${wa ? 'w-11' : 'flex-1'}`} style={{ background: '#FFFFFF', color: K.ink, border: `1px solid ${K.line}` }}>
+              <Phone className="h-4 w-4" />{!wa && (lang === 'en' ? ' Call' : ' Llamar')}
+            </a>
+          )}
+          {maps && (
+            <a href={maps} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'maps')}
+              aria-label={lang === 'en' ? 'Directions' : 'Cómo llegar'}
+              className={`${btn} w-11`} style={{ background: '#FFFFFF', color: K.ink, border: `1px solid ${K.line}` }}>
+              <MapPin className="h-4 w-4" />
+            </a>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 

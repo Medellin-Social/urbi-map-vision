@@ -123,6 +123,9 @@ RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin app \
 #     12:00 día 1 del mes  run_seguridad_mensual.py
 #     11:00 diario         fetch_usd_rate.py          (parametros_diario)
 #     11:15 lunes          fetch_trm.py               (trm_semanal)
+#   campanita (notificaciones in-app, tabla public.notificacion — migración 0169):
+#     11:30 diario (06:30 Bogotá) notificaciones_tiempo.py (visitas de hoy, destacado/zona/cupo/plan
+#                          por vencer, favoritos que bajaron o se vendieron; dedupe_key → idempotente)
 # PATH assignment — Debian cron runs jobs with a minimal PATH (/usr/bin:/bin) that
 # EXCLUDES /usr/local/bin, where python:3.12-slim installs python3. Without this
 # line every job died instantly with "/bin/sh: python3: not found" — cron fired on
@@ -168,6 +171,7 @@ RUN printf '%s\n' \
     "0 11 * * * app cd /app && python3 scripts/run_job.py parametros_diario python3 scripts/fetch_usd_rate.py >> /var/log/urbi/parametros_diario.log 2>&1" \
     "15 11 * * 1 app cd /app && python3 scripts/run_job.py trm_semanal python3 scripts/fetch_trm.py >> /var/log/urbi/trm_semanal.log 2>&1" \
     "0 14 * * * app cd /app && python3 scripts/run_job.py alertas python3 scripts/alertas_notificar.py >> /var/log/urbi/alertas.log 2>&1" \
+    "30 11 * * * app cd /app && python3 scripts/run_job.py notificaciones_tiempo python3 scripts/notificaciones_tiempo.py >> /var/log/urbi/notificaciones_tiempo.log 2>&1" \
     "0 * * * * app cd /app && python3 scripts/run_job.py sweep_asignados python3 scripts/sweep_asignados.py >> /var/log/urbi/sweep_asignados.log 2>&1" \
     "*/30 * * * * app cd /app && python3 scripts/run_job.py visita_followup python3 scripts/run_visita_followup.py >> /var/log/urbi/visita_followup.log 2>&1" \
     "*/15 * * * * app cd /app && python3 scripts/run_job.py ghl_retry python3 scripts/run_ghl_retry.py >> /var/log/urbi/ghl_retry.log 2>&1" \

@@ -8,6 +8,7 @@ import { GraduationCap } from '@/lib/icons'
 import { useIsAgente } from '@/components/LockedField'
 import { useRealtorPerfil } from '@/hooks/useRealtorDashboard'
 import { auth } from '../../lib/auth'
+import { NotificacionesBell } from '@/components/NotificacionesBell'
 import { K as TOKENS } from "@/design/tokens";
 
 const K = TOKENS;
@@ -347,6 +348,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
                 Dashboard
               </a>
             )}
+            <NotificacionesBell enabled={logged} />
             {logged ? (
               <a
                 href={isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil'}
@@ -387,6 +389,8 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
 
           {/* Mobile: ES/EN siempre visible (fuera del menú) + hamburger */}
           <div className="mobile-only" style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            {/* Campanita fuera del menú: un toque para ver qué hay nuevo (también en el dashboard compacto) */}
+            <NotificacionesBell enabled={logged} />
             <LanguageToggle />{/* principal (compartido i18n) — mismo botón que el resto del sitio */}
             <button
               onClick={() => setMenuAbierto(prev => !prev)}

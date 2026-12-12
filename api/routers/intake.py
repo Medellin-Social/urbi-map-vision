@@ -20,7 +20,7 @@ from api.services.asignador_service import asignar_intake
 from api.services.zona_sponsor_service import get_or_create_agency
 from api.services.catastro_plausibilidad import plausibilidad_catastro
 from api.services.due_diligence_service import (
-    checklist_completo, checklist_verificado, generar_checklist, verificar_item,
+    checklist_completo, checklist_verificado, generar_checklist, presentar_item, verificar_item,
 )
 from api.services.intake_service import (
     IntakeError, aceptar_intake, crear_intake, get_or_create_owner,
@@ -271,9 +271,16 @@ async def aceptar_intake_endpoint(
         if isinstance(decl, str):  # asyncpg entrega JSONB como str
             decl = json.loads(decl)
         dd_items = await generar_checklist(
-            SimpleNamespace(id=intake_id, declaraciones=decl), pool
+            SimpleNamespace(id=intake_id, declaraciones=decl, operacion=str(row["operacion"])), pool
         )
 
+    # Campanita del propietario: ya tiene realtor (una vez por inmueble).
+    from api.services import notificaciones_service as notif
+    await notif.notificar_owner(
+        pool, row["owner_id"], "dueno_con_realtor", "Un realtor tomó tu inmueble",
+        "Ya tienes realtor. Él coordina las visitas y los compradores.",
+        notif.URL_MIS_PROPIEDADES, f"dueno_con_realtor:{listing_id}",
+    )
     ghl_client.spawn(ghl_client.sync_owner_intake(intake_id))
     return {"intake_id": intake_id, "listing_id": listing_id,
             "estado": "aceptado", "dd_items": dd_items}
@@ -321,15 +328,18 @@ async def get_due_diligence(
             raise HTTPException(status_code=403)
         rows = await conn.fetch(
             "SELECT id, clave, declarado, estado, nota, verificado_por, verificado_at, "
-            "evidencia, evidencia_nombre, (evidencia_bytes IS NOT NULL) AS tiene_archivo "
-            "FROM due_diligence_item WHERE intake_id = $1 ORDER BY clave",
+            "evidencia, evidencia_nombre, (evidencia_bytes IS NOT NULL) AS tiene_archivo, "
+            "obligatorio "
+            "FROM due_diligence_item WHERE intake_id = $1 "
+            "ORDER BY obligatorio DESC, orden NULLS LAST, clave",
             intake_id,
         )
-    items = [dict(r) for r in rows]
+    items = [presentar_item(dict(r)) for r in rows]
+    oblig = [i for i in items if i["obligatorio"]]
     return {
         "intake_id": intake_id,
         "items": items,
-        "completo": all(i["estado"] != "pendiente" for i in items) if items else False,
+        "completo": all(i["estado"] != "pendiente" for i in oblig) if oblig else False,
     }
 
 

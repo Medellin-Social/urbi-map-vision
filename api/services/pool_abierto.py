@@ -24,7 +24,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from api.services.due_diligence_service import items_checklist
+from api.services.due_diligence_service import insertar_checklist
 from api.services.listing_service import datos_minimos_completos
 
 logger = logging.getLogger(__name__)
@@ -140,8 +140,8 @@ SELECT i.id::text AS id, l.id::text AS listing_id, l.estado::text AS listing_est
        CASE WHEN l.agent_id = $1 THEN 'mio' WHEN l.agent_id IS NOT NULL THEN 'tomado' ELSE yo.estado END AS mi_estado,
        (SELECT COUNT(*) FROM listing_representante_abierto r
          WHERE r.listing_id = l.id AND r.estado = 'contactando' AND r.agent_id <> $1) AS n_otros,
-       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id) AS dd_total,
-       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id AND d.estado = 'pendiente') AS dd_pendientes
+       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id AND d.obligatorio) AS dd_total,
+       (SELECT COUNT(*) FROM due_diligence_item d WHERE d.intake_id = i.id AND d.obligatorio AND d.estado = 'pendiente') AS dd_pendientes
 FROM intake i
 JOIN listing l ON l.id = i.listing_id AND l.deleted_at IS NULL AND NOT l.directo_dueno
 LEFT JOIN listing_acceso ac ON ac.listing_id = l.id
@@ -216,6 +216,67 @@ async def listar(conn: Any, agent_id: Any) -> list[dict]:
     return [presentar(r) for r in await conn.fetch(_LISTA_SQL, agent_id)]
 
 
+# ── Ficha completa de un lead asignado / del pool de rotación ─────────────────
+# Mismo contenido que la ficha del pool abierto, para que el realtor decida con
+# TODA la información (descripción, fotos, características, cómo se entra…).
+_FICHA_SQL = """
+SELECT i.id::text AS id, i.agent_id, i.estado::text AS intake_estado, i.abierto, i.zona_codigo,
+       l.titulo, l.descripcion, l.direccion_aprox AS direccion, l.nombre_edificio,
+       COALESCE(l.area_m2, i.area_m2) AS area_m2, l.area_lote_m2,
+       COALESCE(l.habitaciones, i.habitaciones) AS habitaciones, COALESCE(l.banos, i.banos) AS banos,
+       l.parqueaderos, l.estrato, l.antiguedad_anios, l.administracion, l.amoblado, l.mascotas, l.permite_airbnb,
+       COALESCE(l.amenidades, '{}') AS amenidades, COALESCE(l.caracteristicas, '{}'::jsonb) AS caracteristicas,
+       l.tour_url, l.video_url, l.matricula_inmobiliaria, l.cedula_catastral,
+       l.nombre_contacto, l.telefono, l.email_contacto, l.horario_contacto,
+       COALESCE(ST_Y(l.geom), ST_Y(i.geom)) AS lat, COALESCE(ST_X(l.geom), ST_X(i.geom)) AS lon,
+       i.declaraciones,
+       COALESCE((SELECT array_agg(m.url ORDER BY m.es_portada DESC, m.orden) FROM listing_media m
+                  WHERE m.listing_id = l.id), '{}') AS fotos,
+       ac.listing_id IS NOT NULL AS tiene_acceso, ac.urbanizacion_cerrada, ac.llaves_porteria,
+       ac.contacto_nombre, ac.contacto_telefono, ac.contacto_relacion, ac.horario, ac.indicaciones
+FROM intake i
+LEFT JOIN listing l ON l.id = i.listing_id AND l.deleted_at IS NULL
+LEFT JOIN listing_acceso ac ON ac.listing_id = l.id
+WHERE i.id = $1
+"""
+
+
+async def ficha_lead(conn: Any, intake_id: str, agent_id: Any) -> dict:
+    """Ficha de un intake asignado a este realtor o libre en el pool de su zona.
+    Contacto y dirección exacta solo cuando ya lo aceptó (es suyo)."""
+    try:
+        iid = uuid.UUID(str(intake_id))
+    except ValueError:
+        raise PoolError(404, "Inmueble no encontrado")
+    row = await conn.fetchrow(_FICHA_SQL, iid)
+    if not row:
+        raise PoolError(404, "Inmueble no encontrado")
+    asignado_a_mi = row["agent_id"] == agent_id
+    en_pool = row["intake_estado"] == "en_pool" and not row["abierto"]
+    if not asignado_a_mi and not (en_pool and await atiende(conn, row["zona_codigo"], agent_id)):
+        raise PoolError(403, "Este inmueble no está en tu bandeja")
+    d = dict(row)
+    for k in ("agent_id", "intake_estado", "abierto", "zona_codigo"):
+        d.pop(k)
+    mio = asignado_a_mi and row["intake_estado"] != "asignado"  # ya lo aceptó
+    for k in ("area_m2", "area_lote_m2", "administracion"):
+        d[k] = float(d[k]) if d[k] is not None else None
+    d["amenidades"], d["fotos"] = list(d["amenidades"]), list(d["fotos"])
+    d["caracteristicas"], d["declaraciones"] = _json(d["caracteristicas"]), _json(d["declaraciones"])
+    tiene, acceso = d.pop("tiene_acceso"), {k: d.pop(k) for k in _ACCESO}
+    if not mio:
+        for k in _CONTACTO + _PRIVADOS:
+            d[k] = None
+        for k in _ACCESO_PRIVADO:
+            acceso[k] = None
+        d["lat"] = round(d["lat"], 3) if d["lat"] is not None else None
+        d["lon"] = round(d["lon"], 3) if d["lon"] is not None else None
+        d["declaraciones"].pop("notas_owner", None)
+    d["acceso"] = acceso if tiene else None
+    d["ubicacion_aproximada"] = not mio
+    return d
+
+
 # ── Acciones del realtor ──────────────────────────────────────────────────────
 
 async def _bloquear(conn: Any, intake_id: str, agent_id: Any) -> Any:
@@ -225,7 +286,8 @@ async def _bloquear(conn: Any, intake_id: str, agent_id: Any) -> Any:
     except ValueError:
         raise PoolError(404, "Inmueble no encontrado")
     row = await conn.fetchrow(
-        "SELECT i.id, i.zona_codigo, i.declaraciones, l.id AS listing_id, l.agent_id, l.estado::text AS estado "
+        "SELECT i.id, i.zona_codigo, i.declaraciones, i.operacion::text AS operacion, "
+        "l.id AS listing_id, l.agent_id, l.estado::text AS estado "
         "FROM intake i JOIN listing l ON l.id = i.listing_id "
         "WHERE i.id = $1 AND i.abierto AND l.deleted_at IS NULL AND NOT l.directo_dueno "
         "FOR UPDATE OF l, i", iid,
@@ -285,12 +347,7 @@ async def quedarse(pool: Any, intake_id: str, agent_id: Any) -> dict:
             await conn.execute(
                 "UPDATE intake SET agent_id = $2, estado = 'aceptado', updated_at = now() WHERE id = $1", row["id"], agent_id)
             if not await conn.fetchval("SELECT 1 FROM due_diligence_item WHERE intake_id = $1 LIMIT 1", row["id"]):
-                for it in items_checklist(_json(row["declaraciones"])):
-                    await conn.execute(
-                        "INSERT INTO due_diligence_item (id, intake_id, clave, declarado, estado) "
-                        "VALUES ($1, $2, $3, $4::jsonb, 'pendiente')",
-                        str(uuid.uuid4()), row["id"], it["clave"], json.dumps(it["declarado"]),
-                    )
+                await insertar_checklist(conn, row["id"], row["operacion"], _json(row["declaraciones"]))
             ficha = await conn.fetchrow(
                 "SELECT l.id, l.estado::text AS estado, l.published_at, l.tipo_inmueble::text AS tipo_inmueble, "
                 "l.operacion::text AS operacion, l.precio, (l.geom IS NOT NULL) AS geom, l.barrio, l.municipio, "
@@ -334,7 +391,16 @@ async def avisar_zona(pool: Any, listing_id: str, barrio_id: Any) -> None:
                 "SELECT tipo_inmueble::text AS tipo, operacion::text AS op, precio, "
                 "COALESCE(barrio, 'tu zona') AS barrio FROM listing WHERE id = $1", listing_id)
         app_url = os.getenv("APP_URL", "https://medellin.social")
+        from api.services import notificaciones_service as notif
         for a in agentes:
+            # Campanita: también los que no tienen correo. Una vez por inmueble y realtor.
+            await notif.notificar_agente(
+                pool, a["id"], "lead_pool",
+                f"Un propietario de {l['barrio']} busca realtor",
+                f"{(l['tipo'] or 'Inmueble').capitalize()} en {l['op'] or 'venta'}. "
+                "Llámalo; se lo queda el realtor al que le dé permiso.",
+                notif.URL_BANDEJA, f"pool_abierto:{listing_id}",
+            )
             if not a["email"]:
                 continue
             try:

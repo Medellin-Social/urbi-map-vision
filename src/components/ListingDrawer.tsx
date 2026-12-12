@@ -361,16 +361,27 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
   // no lineal, pocos comparables) → mostramos solo rango del barrio, no un punto.
   const esCasa = /casa/i.test(listing.tipo_inmueble ?? "");
 
-  // Valor estimado (Zestimate) + rango de venta, desde medianas del barrio × área.
+  // Valor estimado: preferimos COMPARABLES (mismo tipo, hab y baños, área ±20%; barrio
+  // o comuna, ≥5). Sin comparables suficientes cae a mediana $/m² del barrio × área.
+  const conComps = isVenta && listing.valor_comps != null;
   const p50 = listing.precio_m2_mediana_barrio;
   const p25 = listing.precio_m2_p25;
   const p75 = listing.precio_m2_p75;
-  const valor = isVenta && p50 && area ? Math.round(p50 * area) : null;
-  const rangoMin = isVenta && p25 && area ? Math.round(p25 * area) : null;
-  const rangoMax = isVenta && p75 && area ? Math.round(p75 * area) : null;
+  const valor = conComps ? listing.valor_comps! : isVenta && p50 && area ? Math.round(p50 * area) : null;
+  const rangoMin = conComps ? listing.valor_comps_p25 ?? null : isVenta && p25 && area ? Math.round(p25 * area) : null;
+  const rangoMax = conComps ? listing.valor_comps_p75 ?? null : isVenta && p75 && area ? Math.round(p75 * area) : null;
 
-  // Renta estimada del barrio (canon típico p50).
-  const renta = listing.arriendo_p50_barrio ?? null;
+  // Renta: comparables si los hay; si no, canon típico (p50) del barrio.
+  const rentaComps = listing.renta_comps ?? null;
+  const renta = rentaComps ?? listing.arriendo_p50_barrio ?? null;
+
+  // "3 hab · 2 baños · ~80 m²" — lo que define a un comparable, en llano.
+  const specs = [
+    listing.habitaciones != null ? `${listing.habitaciones} hab` : null,
+    listing.banos != null ? `${listing.banos} baño${listing.banos === 1 ? "" : "s"}` : null,
+    area ? `~${Math.round(area)} m²` : null,
+  ].filter(Boolean).join(" · ");
+  const zonaComps = (nivel?: string | null) => (nivel === "comuna" ? `la comuna de ${barrio}` : barrio);
 
   // Avalúo catastral (comuna) × área — base fiscal, típicamente menor al mercado.
   const avaluoM2 = listing.avaluo_m2_catastro;
@@ -383,8 +394,9 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
 
   if (valor == null && renta == null && avaluo == null) return null;
 
-  // Punto (valor único) solo para no-casas; las casas muestran rango (heterogéneas).
-  const showHero = valor != null && !esCasa;
+  // Punto (valor único): con comparables siempre (ya filtran tamaño/hab/baños, también
+  // en casas); con el fallback del barrio solo no-casas (las casas muestran rango).
+  const showHero = valor != null && (conComps || !esCasa);
   // Posición del valor estimado dentro del rango p25–p75 (dónde cae este inmueble).
   const markerPct = showHero && rangoMin != null && rangoMax != null && rangoMax > rangoMin
     ? Math.max(5, Math.min(95, ((valor! - rangoMin) / (rangoMax - rangoMin)) * 100))
@@ -410,14 +422,21 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
         <div className="rounded-2xl p-4" style={{ background: "#E7F4EC", border: "0.5px solid rgba(15,138,79,0.25)" }}>
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: "#0A5C36" }}>
-              {esCasa ? "Rango estimado del barrio" : "Valor de mercado estimado"}
+              {showHero ? "Valor de mercado estimado" : "Rango estimado del barrio"}
             </span>
-            <InfoTip text={`Referencia del barrio (${barrio}), no una tasación: precio/m² típico × los ${area}m² de este inmueble. De precios publicados, no de cierre.`} />
+            <InfoTip text={conComps
+              ? `Mediana de ${listing.n_comps_venta} inmuebles en venta en ${zonaComps(listing.comps_nivel_venta)} parecidos a este (${specs}, área ±20%). De precios publicados, no de cierre; no es una tasación.`
+              : `Referencia del barrio (${barrio}), no una tasación: precio/m² típico × los ${area}m² de este inmueble. No hay suficientes inmuebles parecidos para comparar. De precios publicados, no de cierre.`} />
           </div>
           {showHero ? (
             <div className="mt-1 text-[28px] font-bold leading-none tabular-nums" style={{ color: "#0F8A4F" }}>{formatCOP(valor!)}</div>
           ) : (
             <div className="mt-1 text-[20px] font-bold leading-none tabular-nums" style={{ color: "#0F8A4F" }}>{formatCOP(rangoMin!)} – {formatCOP(rangoMax!)}</div>
+          )}
+          {conComps && (
+            <div className="mt-1 text-[11px]" style={{ color: "#5B7A6A" }}>
+              Según {listing.n_comps_venta} similares en {zonaComps(listing.comps_nivel_venta)}
+            </div>
           )}
           {rangoMin != null && rangoMax != null && (
             <div className="mt-3">
@@ -442,7 +461,9 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
         <div className="flex flex-wrap gap-2">
           {renta != null && (
             <Chip icon="🏠" label="Renta típica" value={formatCOP(renta)} sub="/mes"
-              tip={`Mediana de arriendo del barrio (${barrio}), no una tasación de este inmueble.`} />
+              tip={rentaComps != null
+                ? `Mediana de ${listing.n_comps_arriendo} arriendos en ${zonaComps(listing.comps_nivel_arriendo)} parecidos a este (${specs}, área ±20%). No es una tasación.`
+                : `Mediana de arriendo del barrio (${barrio}), no una tasación de este inmueble.`} />
           )}
           {avaluo != null && (
             <Chip icon="🏛️" label="Avalúo catastral" value={formatCOP(avaluo)}

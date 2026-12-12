@@ -364,6 +364,15 @@ export type ApiListingDetail = ApiListing & {
   tour_url?: string | null;   // tour 3D/360 (Matterport, Kuula…)
   video_url?: string | null;  // video (YouTube, Vimeo)
   arriendo_p50_barrio?: number | null;
+  /** Estimado por comparables (mismo tipo/hab/baños, área ±20%). null si hay <5. */
+  valor_comps?: number | null;
+  valor_comps_p25?: number | null;
+  valor_comps_p75?: number | null;
+  n_comps_venta?: number | null;
+  comps_nivel_venta?: "barrio" | "comuna" | null;
+  renta_comps?: number | null;
+  n_comps_arriendo?: number | null;
+  comps_nivel_arriendo?: "barrio" | "comuna" | null;
   yield_estimado?: number | null;
   // Free-tier descriptive fields
   fotos?: string[] | null;

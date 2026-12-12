@@ -3,135 +3,139 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { API_BASE_URL } from "@/config/api";
+import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
-import { K as TOKENS } from "@/design/tokens";
+import { K } from "@/design/tokens";
+import {
+  Aviso, Card, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PrimaryLink,
+  ReferidosList, SectionHead, Skeleton, StatGrid, useFmt, type Mes, type Referido,
+} from "@/components/panel/PanelKit";
 
 export const Route = createFileRoute("/afiliado_/panel")({
   component: PanelAfiliado,
   head: () => seo({ title: "Mi panel de Afiliado · Medellín Social", description: "Tu enlace de referido y tus referidos.", path: "/afiliado/panel" }),
 });
 
-const K = TOKENS;
-
-type Referido = { nombre: string; estado: string; producto: string | null; fecha: string | null };
 type Panel = {
   codigo: string;
   comision_pct: number;
   activo: boolean;
+  afiliado_desde?: string | null;
   total: number;
   pendientes: number;
   pagados: number;
+  pagos?: number;
+  conversion_pct?: number | null;
+  por_mes?: Mes[];
   referidos: Referido[];
 };
 
 function PanelAfiliado() {
+  const t = useT();
+  const { fecha } = useFmt();
   const [data, setData] = useState<Panel | null>(null);
   const [estado, setEstado] = useState<"cargando" | "ok" | "no-afiliado" | "error">("cargando");
-  const [copiado, setCopiado] = useState(false);
 
   useEffect(() => {
     apiFetch<Panel>(`${API_BASE_URL}/afiliados/panel`)
       .then((d) => { setData(d); setEstado("ok"); })
-      .catch((e: Error) => {
-        setEstado(/404|no eres afiliado/i.test(e.message) ? "no-afiliado" : "error");
-      });
+      .catch((e: Error) => setEstado(/404|no eres afiliado/i.test(e.message) ? "no-afiliado" : "error"));
   }, []);
 
   const refLink = data && typeof window !== "undefined" ? `${window.location.origin}/?ref=${data.codigo}` : "";
-
-  const copiar = () => {
-    navigator.clipboard?.writeText(refLink).then(() => { setCopiado(true); setTimeout(() => setCopiado(false), 2000); });
-  };
+  const pagos = data?.pagos ?? data?.pagados ?? 0;
+  const conversion = data?.conversion_pct ?? (data && data.total ? Math.round((100 * data.pagados) / data.total) : 0);
 
   return (
     <ComunidadLayout>
-      <div style={{ maxWidth: 920, margin: "0 auto", padding: "40px 22px 72px" }}>
-        <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: "clamp(1.8rem,4vw,2.4rem)", color: K.ink, margin: "0 0 6px" }}>
-          Mi panel de Afiliado
-        </h1>
-        <p style={{ color: K.muted, margin: "0 0 28px" }}>Comparte tu enlace. Cada registro a través de él queda atribuido a ti.</p>
+      {/* Bilingüe con t(es, en): fuera del pase del diccionario ES→EN */}
+      <div data-i18n-skip>
+        <PanelHeader
+          tone="blue"
+          eyebrow={t("Programa de afiliados", "Affiliate program")}
+          title={t("Mi panel de Afiliado", "My Affiliate dashboard")}
+          aside={estado === "ok" && data?.afiliado_desde ? (
+            <span style={{ fontSize: 13, color: "rgba(255,255,255,0.8)" }}>{t("Afiliado desde", "Affiliate since")} {fecha(data.afiliado_desde)}</span>
+          ) : undefined}
+        >
+          {t("Comparte tu enlace. Cada registro que llegue por él queda atribuido a ti, y ves quién es y qué pagó.",
+             "Share your link. Every sign-up that comes through it is credited to you, and you see who they are and what they paid for.")}
+        </PanelHeader>
 
-        {estado === "cargando" && <p style={{ color: K.muted }}>Cargando…</p>}
+        <PanelBody>
+          {estado === "cargando" && <Skeleton />}
 
-        {estado === "no-afiliado" && (
-          <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "28px 24px" }}>
-            <p style={{ color: K.ink, margin: "0 0 16px" }}>Todavía no eres afiliado.</p>
-            <a href="/afiliado" style={{ background: K.teal, color: "#fff", fontWeight: 700, padding: "12px 24px", borderRadius: 8, textDecoration: "none" }}>
-              Aplicar como Afiliado →
-            </a>
-          </div>
-        )}
-
-        {estado === "error" && (
-          <p style={{ color: K.coral }}>No pudimos cargar tu panel. Recarga la página o vuelve a iniciar sesión.</p>
-        )}
-
-        {estado === "ok" && data && (
-          <>
-            {/* Enlace de referido */}
-            <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "18px 20px", marginBottom: 20 }}>
-              <div style={{ fontSize: ".72rem", fontWeight: 700, color: K.muted, textTransform: "uppercase", letterSpacing: ".4px", marginBottom: 8 }}>
-                Tu enlace de referido
+          {estado === "no-afiliado" && (
+            <Card style={{ maxWidth: 560 }}>
+              <div style={{ padding: 28, display: "grid", gap: 16 }}>
+                <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Todavía no eres afiliado", "You're not an affiliate yet")}</h2>
+                <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>
+                  {t("Aplica al programa y recibe tu enlace personal para ganar una comisión por cada persona que pague.", "Apply to the program and get your personal link to earn a commission on every person who pays.")}
+                </p>
+                <div><PrimaryLink href="/afiliado">{t("Aplicar como Afiliado", "Apply as an Affiliate")}</PrimaryLink></div>
               </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <input
-                  readOnly value={refLink} onFocus={(e) => e.currentTarget.select()}
-                  style={{ flex: "1 1 240px", padding: "10px 12px", border: `1px solid ${K.line}`, borderRadius: 8, fontSize: ".86rem", color: K.ink, background: K.paper, outline: "none", boxSizing: "border-box" }}
-                />
-                <button type="button" onClick={copiar}
-                  style={{ background: K.teal, color: "#fff", border: "none", fontWeight: 700, padding: "10px 18px", borderRadius: 8, cursor: "pointer", fontSize: ".86rem" }}>
-                  {copiado ? "¡Copiado!" : "Copiar"}
-                </button>
-              </div>
-              <div style={{ fontSize: ".8rem", color: K.muted, marginTop: 10 }}>
-                Código: <strong style={{ color: K.ink }}>{data.codigo}</strong> · Comisión {data.comision_pct}%
-                {!data.activo && <span style={{ color: K.coral }}> · cuenta inactiva</span>}
-              </div>
-            </div>
+            </Card>
+          )}
 
-            {/* Conteos */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 24 }}>
-              {[
-                { label: "Referidos", val: data.total, color: K.ink },
-                { label: "Registrados", val: data.pendientes, color: K.muted },
-                { label: "Ya pagando", val: data.pagados, color: K.teal },
-              ].map((c) => (
-                <div key={c.label} style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "18px 16px", textAlign: "center" }}>
-                  <div style={{ fontFamily: K.serif, fontWeight: 900, fontSize: "2rem", color: c.color }}>{c.val}</div>
-                  <div style={{ fontSize: ".78rem", color: K.muted, fontWeight: 600 }}>{c.label}</div>
-                </div>
-              ))}
-            </div>
+          {estado === "error" && (
+            <Aviso tone="error">
+              {t("No pudimos cargar tu panel.", "We couldn't load your dashboard.")}{" "}
+              <button type="button" onClick={() => window.location.reload()} style={{ border: "none", background: "none", padding: 0, color: K.azul, fontWeight: 600, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>{t("Recargar", "Reload")}</button>{" "}
+              {t("o vuelve a iniciar sesión.", "or sign in again.")}
+            </Aviso>
+          )}
 
-            {/* Lista */}
-            <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: "1.2rem", color: K.ink, margin: "0 0 12px" }}>Tus referidos</h2>
-            {data.referidos.length === 0 ? (
-              <p style={{ color: K.muted }}>Aún nadie se ha registrado con tu enlace. Compártelo para empezar.</p>
-            ) : (
-              <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, overflow: "hidden" }}>
-                {data.referidos.map((r, i) => (
-                  <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "12px 16px", borderTop: i ? `1px solid ${K.line}` : "none" }}>
-                    <div>
-                      <div style={{ fontWeight: 600, color: K.ink, fontSize: ".92rem" }}>{r.nombre}</div>
-                      <div style={{ fontSize: ".76rem", color: K.muted }}>
-                        {r.fecha ? new Date(r.fecha).toLocaleDateString("es-CO") : ""}
-                        {r.producto ? ` · ${r.producto}` : ""}
-                      </div>
+          {estado === "ok" && data && (
+            <>
+              <LinkCard
+                label={t("Tu enlace de referido", "Your referral link")} link={refLink} codigo={data.codigo} pct={data.comision_pct} activo={data.activo}
+                nota={t("Cualquier persona que se registre desde este enlace queda como tu referido. También puede escribir tu código al pagar.",
+                        "Anyone who signs up from this link becomes your referral. They can also enter your code at checkout.")}
+              />
+
+              <StatGrid stats={[
+                { label: t("Referidos", "Referrals"), value: data.total, hint: t(`${data.pendientes} aún sin pagar`, `${data.pendientes} not paid yet`), color: K.azul },
+                { label: t("Ya pagando", "Already paying"), value: data.pagados, hint: t("personas que han pagado", "people who have paid"), color: K.teal },
+                { label: t("Pagos recibidos", "Payments received"), value: pagos, hint: t("incluye renovaciones", "includes renewals"), color: K.amarillo },
+                { label: t("Conversión", "Conversion"), value: `${conversion}%`, hint: t("de registrados a pagando", "from sign-up to paying"), color: K.rojo },
+              ]} />
+
+              <div className="pn-cols">
+                <section>
+                  <SectionHead kicker={t("Detalle", "Detail")} title={t("Tus referidos", "Your referrals")} />
+                  <ReferidosList
+                    items={data.referidos}
+                    vacio={
+                      <EmptyGuide
+                        titulo={t("Aún nadie se ha registrado con tu enlace", "Nobody has signed up with your link yet")}
+                        pasos={[
+                          t("Copia tu enlace de arriba o envíalo directo por WhatsApp.", "Copy your link above or send it straight over WhatsApp."),
+                          t("Compártelo con agentes, dueños de negocios y propietarios que conozcas.", "Share it with agents, business owners and property owners you know."),
+                          t("Cuando se registren y paguen, los verás aquí con su perfil y lo que contrataron.", "When they sign up and pay, you'll see them here with their profile and what they bought."),
+                        ]}
+                      />
+                    }
+                  />
+                </section>
+
+                <aside className="pn-side" style={{ display: "grid", gap: 16 }}>
+                  <Funnel total={data.total} pagando={data.pagados} />
+                  <MonthBars data={data.por_mes ?? []} />
+                  <Card accent={K.amarillo}>
+                    <div style={{ padding: 20 }}>
+                      <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.muted }}>{t("Cómo se cuenta", "How it's counted")}</p>
+                      <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc", display: "grid", gap: 8, fontSize: 13.5, color: K.ink, lineHeight: 1.5 }}>
+                        <li>{t(`Ganas ${data.comision_pct}% de cada pago de tus referidos.`, `You earn ${data.comision_pct}% of every payment from your referrals.`)}</li>
+                        <li>{t("Cada persona se atribuye una sola vez, al primer enlace o código que use.", "Each person is credited once, to the first link or code they use.")}</li>
+                        <li>{t("Las renovaciones y compras nuevas también cuentan como pago.", "Renewals and new purchases count as payments too.")}</li>
+                      </ul>
                     </div>
-                    <span style={{
-                      fontSize: ".74rem", fontWeight: 700, padding: "4px 10px", borderRadius: 999,
-                      background: r.estado === "pagado" ? "rgba(29,158,117,.12)" : K.paper,
-                      color: r.estado === "pagado" ? K.teal : K.muted,
-                      border: `1px solid ${r.estado === "pagado" ? "rgba(29,158,117,.3)" : K.line}`,
-                    }}>
-                      {r.estado === "pagado" ? "Pagando" : "Registrado"}
-                    </span>
-                  </div>
-                ))}
+                  </Card>
+                </aside>
               </div>
-            )}
-          </>
-        )}
+            </>
+          )}
+        </PanelBody>
       </div>
     </ComunidadLayout>
   );

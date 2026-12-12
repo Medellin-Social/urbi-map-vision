@@ -54,7 +54,32 @@ const CARACS: Record<string, string> = {
   deposito_meses: "Depósito (meses)", estadia_minima_meses: "Estadía mínima (meses)", disponible_desde: "Disponible desde",
   requisitos: "Requisitos", servicios_incluidos: "Servicios incluidos", precio_negociable: "Precio negociable",
   acepta_permuta: "Acepta permuta", acepta_credito: "Acepta crédito", comision_incluida: "Comisión incluida en el precio",
+  comision_pct: "Comisión ofrecida (%)",
 };
+// Valores del formulario de publicar → texto llano.
+const AMOBLADO: Record<string, string> = { si: "Amoblado", semi: "Semi-amoblado", no: "Sin amueblar" };
+const ANTIGUEDAD: Record<string, string> = { "0-5": "0 a 5 años", "5-10": "5 a 10 años", "10-20": "10 a 20 años", "+20": "Más de 20 años", remodelado: "Remodelado" };
+
+/** Todo lo que declaró el propietario en /publicar, según la operación (para tarjetas resumen). */
+export function filasDeclaradas(operacion: string | null | undefined, dec: Record<string, unknown> | null | undefined): [string, boolean | string | null][] {
+  const d = dec ?? {};
+  const b = (k: string) => (typeof d[k] === "boolean" ? (d[k] as boolean) : null);
+  const hip = b("tiene_hipoteca");
+  const ph = b("en_propiedad_horizontal");
+  const filas: [string, boolean | string | null][] = operacion === "arriendo"
+    ? [["Servicios al día", b("servicios_al_dia")]]
+    : [
+        ["Edificio o conjunto (PH)", ph],
+        ...(ph !== false ? [["Administración al día", b("al_dia_administracion")] as [string, boolean | null]] : []),
+        ["Predial al día", b("al_dia_predial")],
+        ["Sin hipoteca", hip == null ? null : !hip],
+        ["Tiene escritura", b("tiene_escritura")],
+        ["Servicios al día", b("servicios_al_dia")],
+      ];
+  if (typeof d.estado_civil === "string" && d.estado_civil) filas.push(["Estado civil del dueño", d.estado_civil]);
+  if (b("es_persona_juridica") != null) filas.push(["A nombre de una empresa", b("es_persona_juridica")]);
+  return filas;
+}
 const DECLARA: Record<string, string> = {
   tiene_escritura: "Tiene escritura", al_dia_predial: "Predial al día", al_dia_administracion: "Administración al día",
   tiene_hipoteca: "Tiene hipoteca", servicios_al_dia: "Servicios al día", en_propiedad_horizontal: "Propiedad horizontal",
@@ -150,7 +175,11 @@ function Galeria({ fotos }: { fotos: string[] }) {
   );
 }
 
-export function FichaInmueble({ data: d, ubicacionAproximada = false }: { data: FichaInmuebleData; ubicacionAproximada?: boolean }) {
+export function FichaInmueble({ data: d, ubicacionAproximada = false, sinDeclaraciones = false }: {
+  data: FichaInmuebleData; ubicacionAproximada?: boolean;
+  /** true si quien la usa ya muestra lo declarado aparte (resumen del pool del realtor). */
+  sinDeclaraciones?: boolean;
+}) {
   const n = (v: number | null, suf = "") => (v == null ? null : `${v.toLocaleString("es-CO")}${suf}`);
   const caracs = Object.entries(CARACS).map(([k, l]): [string, string | null] => [l, valor(d.caracteristicas?.[k])]);
   const decl = Object.entries(DECLARA).map(([k, l]): [string, string | null] => [l, valor(d.declaraciones?.[k])]);
@@ -165,16 +194,19 @@ export function FichaInmueble({ data: d, ubicacionAproximada = false }: { data: 
         <Datos filas={[
           ["Área", n(d.area_m2, " m²")], ["Área del lote", n(d.area_lote_m2, " m²")], ["Habitaciones", n(d.habitaciones)],
           ["Baños", n(d.banos)], ["Parqueaderos", n(d.parqueaderos)], ["Estrato", n(d.estrato)],
-          ["Antigüedad", n(d.antiguedad_anios, " años")], ["Administración", d.administracion ? `$${d.administracion.toLocaleString("es-CO")}` : null],
-          ["Edificio o unidad", d.nombre_edificio], ["Amoblado", valor(d.amoblado)], ["Mascotas", valor(d.mascotas)],
+          ["Antigüedad", ANTIGUEDAD[String(d.caracteristicas?.antiguedad_rango ?? "")] ?? n(d.antiguedad_anios, " años")],
+          ["Administración", d.administracion ? `$${d.administracion.toLocaleString("es-CO")}` : null],
+          ["Edificio o unidad", d.nombre_edificio],
+          ["Amoblado", AMOBLADO[String(d.caracteristicas?.amoblado_tipo ?? "")] ?? valor(d.amoblado)], ["Mascotas", valor(d.mascotas)],
           ["Permite Airbnb", valor(d.permite_airbnb)], ...caracs,
         ]} />
         {!!d.amenidades?.length && <p className="mt-3 text-[13.5px] leading-relaxed" style={{ color: K.ink }}>{d.amenidades.join(" · ")}</p>}
       </Bloque>
 
-      {d.descripcion && (
+      {(d.descripcion || d.titulo) && (
         <Bloque titulo="Descripción del propietario">
-          <p className="max-w-[65ch] whitespace-pre-line break-words text-[13.5px] leading-relaxed" style={{ color: K.ink }}>{d.descripcion}</p>
+          {d.titulo && <p className="mb-1.5 text-[14px] font-semibold" style={{ color: K.ink }}>{d.titulo}</p>}
+          {d.descripcion && <p className="max-w-[65ch] whitespace-pre-line break-words text-[13.5px] leading-relaxed" style={{ color: K.ink }}>{d.descripcion}</p>}
         </Bloque>
       )}
 
@@ -198,11 +230,13 @@ export function FichaInmueble({ data: d, ubicacionAproximada = false }: { data: 
         )}
       </Bloque>
 
-      <Bloque titulo="Lo que declaró el propietario">
-        {decl.some(([, v]) => v != null)
-          ? <Datos filas={decl} />
-          : <p className="text-[13px]" style={{ color: K.muted }}>No respondió preguntas legales (en arriendo son opcionales).</p>}
-      </Bloque>
+      {!sinDeclaraciones && (
+        <Bloque titulo="Lo que declaró el propietario">
+          {decl.some(([, v]) => v != null)
+            ? <Datos filas={decl} />
+            : <p className="text-[13px]" style={{ color: K.muted }}>No respondió preguntas legales (en arriendo son opcionales).</p>}
+        </Bloque>
+      )}
 
       {(d.nombre_contacto || d.telefono) && (
         <Bloque titulo="Contacto del propietario">

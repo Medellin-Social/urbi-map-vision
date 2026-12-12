@@ -482,7 +482,7 @@ async def _activar_plan(
     # Atribución (best-effort): si este usuario fue referido (afiliado o embajador),
     # su suscripción confirma la comisión directa. Sin barrio → sin override. Nunca levanta.
     from api.services import afiliado_service, embajador_service
-    await afiliado_service.confirmar_pago_usuario(usuario_id, "suscripcion", plan)
+    await afiliado_service.confirmar_pago_usuario(usuario_id, "suscripcion", plan, pago_ref)
     await embajador_service.confirmar_pago_directo(usuario_id, "suscripcion", plan, pago_ref)
 
 
@@ -492,7 +492,7 @@ _SUB_ID_COL = {"stripe": "stripe_subscription_id", "ghl": "ghl_subscription_id"}
 async def _renovar_suscripcion(stripe_sub_id: str, gateway: str = "stripe",
                                pago_ref: Optional[str] = None) -> bool:
     """Extiende la suscripción. Con `pago_ref` (un cobro de renovación real) acredita
-    además la comisión recurrente del embajador que refirió al usuario."""
+    además la comisión recurrente del afiliado o embajador que refirió al usuario."""
     pool = get_pool()
     now = datetime.now(timezone.utc)
     fecha_fin = now + timedelta(days=31)
@@ -506,8 +506,10 @@ async def _renovar_suscripcion(stripe_sub_id: str, gateway: str = "stripe",
         fecha_fin, stripe_sub_id,
     )
     if rows and pago_ref:
-        from api.services import embajador_service
-        await embajador_service.confirmar_pago_directo(rows[0]["usuario_id"], "suscripcion", rows[0]["plan"], pago_ref)
+        from api.services import afiliado_service, embajador_service
+        uid, plan = rows[0]["usuario_id"], rows[0]["plan"]
+        await afiliado_service.confirmar_pago_usuario(uid, "suscripcion", plan, pago_ref)
+        await embajador_service.confirmar_pago_directo(uid, "suscripcion", plan, pago_ref)
     return bool(rows)
 
 
@@ -581,6 +583,13 @@ async def procesar_evento_ghl(props: dict) -> dict:
             accion = "activada"
         await pool.execute("UPDATE public.ghl_pago SET resultado = $2::jsonb WHERE pago_ref = $1",
                            pago_ref, json.dumps({"accion": accion, "plan": plan}))
+        if usuario_id:
+            from api.services import notificaciones_service as notif
+            await notif.notificar(
+                pool, usuario_id, "pago", "Pago aprobado",
+                "Tu plan se renovó." if accion == "renovada" else "Tu plan ya está activo.",
+                notif.URL_PERFIL, f"pago:{pago_ref}",
+            )
         return {"accion": accion}
     except BaseException:
         # No aplicado → liberar el pago_ref para que el reenvío de GHL lo reintente.
