@@ -698,6 +698,72 @@ export function editWindow(rooms: Room[], i: number, n: number, patch: Partial<W
   return out;
 }
 
+// ---------------------------------------------------------------------------
+// Balcones y terrazas: se pegan por fuera a un muro de fachada de cualquier cuarto, en
+// cualquier piso. Si no caben dentro de la huella, la huella crece (y todo se corre si
+// crece hacia arriba o a la izquierda) en TODOS los pisos, para que sigan alineados.
+// ---------------------------------------------------------------------------
+export type OutdoorKind = "balcon" | "terraza";
+export const OUTDOOR: Record<OutdoorKind, { n: string; fondo: number; anchoMax: number }> = {
+  balcon: { n: "Balcón", fondo: 1.3, anchoMax: 4.5 },
+  terraza: { n: "Terraza", fondo: 2.5, anchoMax: 8 },
+};
+
+/** Muros del cuarto i donde se puede pegar un balcón (tramo de fachada de 1,2 m o más). */
+export const outdoorSides = (rooms: Room[], i: number): Side[] =>
+  rooms[i].t === "garden" || rooms[i].t === "void" ? []
+    : (["b", "t", "r", "l"] as Side[]).filter((s) => facadeSpans(rooms, i, s).some(([a, b]) => b - a >= 1.2));
+
+/** Pega un balcón/terraza al muro `side` del cuarto i del piso li. null si choca con algo. */
+export function addOutdoor(p: FloorPlan, li: number, i: number, kind: OutdoorKind, side?: Side): { plan: FloorPlan; idx: number } | null {
+  const rooms = p.levels[li].rooms;
+  const r = rooms[i];
+  const sides = outdoorSides(rooms, i);
+  const s = side && sides.includes(side) ? side : sides
+    .map((q) => ({ q, len: Math.max(...facadeSpans(rooms, i, q).map(([a, b]) => b - a)) }))
+    .sort((a, b) => b.len - a.len)[0]?.q;
+  if (!s) return null;
+  const spec = OUTDOOR[kind];
+  const [f0, f1] = facadeSpans(rooms, i, s).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
+  const w = r2(Math.min(f1 - f0, spec.anchoMax));
+  const a = r2(f0 + (f1 - f0 - w) / 2);
+  const d = spec.fondo;
+  // Rectángulo afuera del muro (coordenadas actuales)
+  let rect = s === "t" ? { x: a, y: r2(r.y - d), w, h: d }
+    : s === "b" ? { x: a, y: r2(r.y + r.h), w, h: d }
+    : s === "l" ? { x: r2(r.x - d), y: a, w: d, h: w }
+    : { x: r2(r.x + r.w), y: a, w: d, h: w };
+
+  let { W, H, ext } = p;
+  let dx = 0, dy = 0, pushStrip = 0;
+  if (s === "t" && rect.y < 0) { dy = -rect.y; H = r2(H + dy); }
+  if (s === "l" && rect.x < 0) { dx = -rect.x; W = r2(W + dx); }
+  if (s === "r" && rect.x + rect.w > W) W = r2(rect.x + rect.w);
+  if (s === "b" && rect.y + rect.h > H + EPS) {
+    // Primer piso pegado al fondo: va en la franja exterior (como el balcón de siempre).
+    if (li === 0 && near(r.y + r.h, p.H)) ext = Math.max(ext, d);
+    else { pushStrip = r2(rect.y + rect.h - H); H = r2(H + pushStrip); }
+  }
+  const move = (q: Room): Room => {
+    let out = q;
+    if (dx || dy) out = { ...out, x: r2(out.x + dx), y: r2(out.y + dy) };
+    if (pushStrip && q.y >= p.H - EPS) out = { ...out, y: r2(out.y + pushStrip) };   // patio de la franja baja
+    return out;
+  };
+  const levels = p.levels.map((l) => ({ ...l, rooms: l.rooms.map(move) }));
+  rect = { ...rect, x: r2(rect.x + dx), y: r2(rect.y + dy) };
+  const here = levels[li].rooms;
+  const hit = here.some((q) => {
+    const ow = Math.min(rect.x + rect.w, q.x + q.w) - Math.max(rect.x, q.x);
+    const oh = Math.min(rect.y + rect.h, q.y + q.h) - Math.max(rect.y, q.y);
+    return ow > EPS && oh > EPS;
+  });
+  if (hit) return null;
+  const room: Room = { t: "garden", n: spec.n, ...rect };
+  levels[li] = { ...levels[li], rooms: [...here, room] };
+  return { plan: { ...p, W, H, ext, levels }, idx: here.length };
+}
+
 /** Esquinas del cuarto i que se pueden cortar en diagonal (dan a la fachada y hay espacio). */
 export const chamferableCorners = (rooms: Room[], i: number): Corner[] =>
   maxChamfer(rooms[i]) < 0.3 || rooms[i].t === "garden" ? [] : (["tl", "tr", "bl", "br"] as Corner[]).filter((c) => cornerFree(rooms, i, c));

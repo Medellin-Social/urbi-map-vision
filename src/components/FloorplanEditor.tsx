@@ -21,6 +21,7 @@ import {
   dropTarget, applyDrop, reflowTarget, reflowMove, reflowable, type Drop, type Reflow,
   scalePlan, overlapping, freeSpot, rotatePlan, mirrorPlan, rotateRoom, type WallGroup,
   windowSides, addWindow, editWindow, facadeSpans, chamferableCorners, setChamfer,
+  outdoorSides, addOutdoor, OUTDOOR, type OutdoorKind,
 } from "@/lib/floorplanEdit";
 import {
   Labels, RoomShape, LevelDecor, Dims, WallsUnder, WallsOver, Bridges, ChamferCut, NorthArrow, planWindows,
@@ -438,8 +439,26 @@ export function FloorplanEditorModal({
     commit(v == null ? rest : { ...rest, norte: v }, v == null ? undefined : "Norte guardado");
   };
   const del = () => { if (sel == null) return; const n = rooms[sel].n || "Cuarto"; editRooms((rs) => deleteSpace(rs, sel), `${n} borrado · la casa toma la nueva forma`); setSel(null); };
+  const addOut = (kind: OutdoorKind, side?: Side, i: number | null = sel) => {
+    if (i == null) return false;
+    const res = addOutdoor(plan, li, i, kind, side);
+    if (!res) { setToast({ id: Date.now(), msg: "Ahí no cabe: ese muro ya tiene algo afuera" }); return false; }
+    const grew = res.plan.W !== W || res.plan.H !== H;
+    commit(res.plan, `${OUTDOOR[kind].n} agregado${grew ? " · la planta se amplió para que quepa" : ""}`);
+    setSel(res.idx);
+    return true;
+  };
   const addRoom = (t: RoomType) => {
-    const s = t === "garden" && ext > 0 ? { x: 0, y: H, w: Math.min(3, W), h: ext } : freeSpot(rooms, W, H);
+    // Exterior: se pega a la sala (o al cuarto con más fachada) en vez de caer encima de algo.
+    if (t === "garden") {
+      const rank = (r: Room) => (r.t === "social" ? 0 : r.t === "alc" ? 1 : r.t === "study" ? 2 : 5);
+      const best = rooms.map((r, i) => ({ r, i })).filter(({ i }) => outdoorSides(rooms, i).length)
+        .sort((a, b) => rank(a.r) - rank(b.r) || b.r.w * b.r.h - a.r.w * a.r.h)[0];
+      if (best) addOut("balcon", undefined, best.i);
+      else setToast({ id: Date.now(), msg: "Ningún cuarto tiene muro libre hacia afuera" });
+      return;
+    }
+    const s = freeSpot(rooms, W, H);
     const r = clampRoom({ t, n: DEFAULT_NAME[t], ...s }, W, H, ext);
     editRooms((rs) => [...rs, r], `${r.n} agregado`);
     select(rooms.length);
@@ -511,6 +530,7 @@ export function FloorplanEditorModal({
   const chOk = sel != null && selRoom ? chamferableCorners(rooms, sel) : [];
   const chOn = sel != null && selRoom ? chamfersOf(rooms, sel) : [];
   const faltan = faltante3D({ ...plan, auto: undefined });   // al aplicar, el plano queda revisado
+  const oSides = sel != null && selRoom ? outdoorSides(rooms, sel) : [];
 
   // Posición en pantalla de la barra flotante (sobre el cuarto seleccionado).
   const [bar, setBar] = useState<{ x: number; y: number; below: boolean } | null>(null);
@@ -655,6 +675,28 @@ export function FloorplanEditorModal({
               </Hint>
             </div>
           )}
+        </Section>
+      )}
+
+      {oSides.length > 0 && (
+        <Section title="Balcón o terraza">
+          <div className="grid grid-cols-2 gap-2">
+            <Button onClick={() => addOut("balcon")}><Plus className="h-4 w-4" /> Balcón</Button>
+            <Button onClick={() => addOut("terraza")}><Plus className="h-4 w-4" /> Terraza</Button>
+          </div>
+          {oSides.length > 1 && (
+            <div className="mt-2.5">
+              <p className="mb-1.5 text-[12px] font-medium" style={{ color: T.muted }}>O elige el muro (balcón)</p>
+              <Segmented<Side | "x"> label="Muro del balcón" value="x" onChange={(s) => s !== "x" && addOut("balcon", s)}
+                options={[
+                  { v: "t", label: "Arriba", icon: <ArrowUp className="h-4 w-4" />, disabled: !oSides.includes("t") },
+                  { v: "r", label: "Derecha", icon: <ArrowRight className="h-4 w-4" />, disabled: !oSides.includes("r") },
+                  { v: "b", label: "Abajo", icon: <ArrowDown className="h-4 w-4" />, disabled: !oSides.includes("b") },
+                  { v: "l", label: "Izquierda", icon: <ArrowLeft className="h-4 w-4" />, disabled: !oSides.includes("l") },
+                ]} />
+            </div>
+          )}
+          <Hint>Se pega por fuera de este cuarto con puerta corrediza. Balcón: 1,30 m de fondo; terraza: 2,50 m. Luego ajusta sus medidas como cualquier espacio.</Hint>
         </Section>
       )}
 
