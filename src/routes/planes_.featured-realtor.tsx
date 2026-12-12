@@ -11,13 +11,8 @@ import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 import { ArrowRight } from "lucide-react";
 import { CheckIcon, PlanHero, PlanStyles } from "@/components/planes/PlanKit";
+import { ZonaPicker, type Nivel, type ZonasOut } from "@/components/planes/ZonaPicker";
 
-type Nivel = "barrio" | "comuna";
-type Zona = {
-  zona_nivel: Nivel; zona_codigo: string; nombre: string; nivel: string;
-  precio_mensual: number; cupos: number; municipio?: string; moneda?: string;
-};
-type ZonasOut = { barrios: Zona[]; comunas: Zona[]; capacidad: Record<Nivel, number> };
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
 
 type Search = { zona_nivel?: Nivel; zona_codigo?: string };
@@ -35,17 +30,11 @@ export const Route = createFileRoute("/planes_/featured-realtor")({
   component: RealtorPreferidoPage,
 });
 
-const cop = (n: number) => "$" + Math.round(n).toLocaleString("es-CO") + " COP";
-// La tabla de precios mezcla zonas reales (USD) y de ejemplo (COP); formatea por zona.
-const money = (n: number, moneda?: string) =>
-  moneda === "USD" ? "$" + Math.round(n).toLocaleString("en-US") + " USD" : cop(n);
-
 function RealtorPreferidoPage() {
   const t = useT();
   const search = Route.useSearch();
   const [nivel, setNivel] = useState<Nivel>(search.zona_nivel ?? "barrio");
   const [sel, setSel] = useState<string | null>(search.zona_codigo ?? null);
-  const [q, setQ] = useState("");
   const [meses, setMeses] = useState(1);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -55,12 +44,6 @@ function RealtorPreferidoPage() {
     queryFn: () => apiFetch<ZonasOut>(`${API_BASE_URL}/realtor-preferido/zonas`, { skipAuth: true }),
     staleTime: 60_000,
   });
-
-  const lista = useMemo(() => {
-    const base = (nivel === "barrio" ? data?.barrios : data?.comunas) ?? [];
-    const f = q.trim().toLowerCase();
-    return (f ? base.filter((z) => z.nombre.toLowerCase().includes(f)) : base).slice(0, 60);
-  }, [data, nivel, q]);
 
   const zona = useMemo(
     () => ((nivel === "barrio" ? data?.barrios : data?.comunas) ?? []).find((z) => z.zona_codigo === sel) ?? null,
@@ -145,14 +128,14 @@ function RealtorPreferidoPage() {
       </PlanHero>
 
       <div style={{ background: K.paper }}>
-        <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 36 }}>
+        <div style={{ maxWidth: 980, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 48 }}>
 
           {/* Video */}
-          <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
+          <div style={{ ...card, maxWidth: 760, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
             <span style={{ fontSize: 14, opacity: 0.85 }}>▶ {t("Video: cómo funciona (próximamente)", "Video: how it works (coming soon)")}</span>
           </div>
 
-          <section>
+          <section style={{ maxWidth: 760 }}>
             <h2 style={h2}>{t("Qué recibes", "What you get")}</h2>
             <div style={card}>
               {BULLETS.map((b, i) => (
@@ -222,70 +205,17 @@ function RealtorPreferidoPage() {
             </div>
           </section>
 
-          {/* Selector de zona */}
-          <section id="zona">
-            <h2 style={h2}>{t("Elige tu zona", "Choose your zone")}</h2>
-            <div style={card}>
-              <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-                {(["barrio", "comuna"] as Nivel[]).map((n) => (
-                  <button key={n} onClick={() => { setNivel(n); setSel(null); setQ(""); }} aria-pressed={nivel === n}
-                    style={{ padding: "9px 20px", borderRadius: 6, border: `1px solid ${nivel === n ? K.tealDeep : K.line}`, background: nivel === n ? K.tealDeep : "#fff", color: nivel === n ? "#fff" : K.ink, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
-                    {n === "barrio" ? t("Barrio", "Neighborhood") : t("Comuna", "Commune")}
-                  </button>
-                ))}
-              </div>
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Buscar por nombre…", "Search by name…")} aria-label={t("Buscar zona", "Search zone")}
-                style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px", border: `1px solid ${K.line}`, borderRadius: 10, fontSize: 14, marginBottom: 10, fontFamily: "inherit" }} />
-              <div style={{ maxHeight: 280, overflowY: "auto", border: `1px solid ${K.line}`, borderRadius: 10 }}>
-                {isLoading && <p style={{ padding: 14, color: K.muted, fontSize: 13 }}>{t("Cargando zonas…", "Loading zones…")}</p>}
-                {isError && <p style={{ padding: 14, color: K.rojo, fontSize: 13 }}>{t("No pudimos cargar las zonas. Recarga la página.", "We couldn't load the zones. Reload the page.")}</p>}
-                {!isLoading && !isError && lista.length === 0 && <p style={{ padding: 14, color: K.muted, fontSize: 13 }}>{t("Sin resultados.", "No results.")}</p>}
-                {lista.map((z) => {
-                  const lleno = z.cupos === 0;
-                  const on = z.zona_codigo === sel;
-                  return (
-                    <button key={z.zona_codigo} disabled={lleno} onClick={() => setSel(z.zona_codigo)} aria-pressed={on}
-                      style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "11px 14px", border: "none", borderBottom: `1px solid ${K.line}`, background: on ? K.tealLight : "#fff", cursor: lleno ? "not-allowed" : "pointer", opacity: lleno ? 0.5 : 1, textAlign: "left", fontFamily: "inherit" }}>
-                      <span style={{ fontSize: 14, fontWeight: 600, color: K.ink }}>{z.nombre}{z.municipio && z.municipio !== "MEDELLIN" ? ` · ${z.municipio.charAt(0) + z.municipio.slice(1).toLowerCase()}` : ""}</span>
-                      <span style={{ fontSize: 12, color: K.muted, whiteSpace: "nowrap" }}>
-                        {money(z.precio_mensual, z.moneda)}/{t("mes", "mo")} · {lleno ? t("lleno", "full") : `${z.cupos} ${z.cupos === 1 ? t("cupo", "spot") : t("cupos", "spots")}`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+          <ZonaPicker
+            data={data} isLoading={isLoading} isError={isError}
+            nivel={nivel} onNivel={(n) => { setNivel(n); setSel(null); }}
+            sel={sel} onSel={setSel}
+            meses={meses} onMeses={setMeses}
+            onBuy={comprar} busy={busy} msg={msg}
+            loggedIn={!!getToken()}
+            referral={<ReferralCodeField />}
+          />
 
-              {zona && (
-                <div style={{ marginTop: 16, display: "grid", gap: 12 }}>
-                  <label style={{ fontSize: 13, color: K.muted }}>
-                    {t("Meses", "Months")}{" "}
-                    <select value={meses} onChange={(e) => setMeses(Number(e.target.value))} style={{ padding: "6px 8px", marginLeft: 6, borderRadius: 8, border: `1px solid ${K.line}`, fontFamily: "inherit" }}>
-                      {[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m}</option>)}
-                    </select>
-                  </label>
-                  <p style={{ fontSize: 14, color: K.ink, margin: 0 }}>
-                    <strong>{zona.nombre}</strong> — {money(zona.precio_mensual * meses, zona.moneda)} {t("en total", "total")}
-                  </p>
-                  <ReferralCodeField />
-                  <button onClick={comprar} disabled={busy}
-                    style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 6, minHeight: 46, padding: "0 24px", fontWeight: 600, fontSize: 15, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
-                    {busy ? t("Un momento…", "One moment…") : getToken() ? t("Pagar y activar", "Pay and activate") : t("Inicia sesión para continuar", "Sign in to continue")}
-                  </button>
-                  {!getToken() && (
-                    <p style={{ fontSize: 12, color: K.muted, margin: 0 }}>
-                      {t("¿Aún no eres agente?", "Not an agent yet?")} <a href="/agentes/registro" style={{ color: K.teal }}>{t("Regístrate", "Sign up")}</a>
-                    </p>
-                  )}
-                </div>
-              )}
-              {msg && <p role="status" style={{ marginTop: 12, fontSize: 13, color: msg.ok ? K.teal : K.rojo }}>{msg.text}</p>}
-              <p style={{ fontSize: 11, color: K.tertiary, marginTop: 14 }}>
-                {t("Pago mensual seguro con Stripe. La moneda se indica junto a cada zona.", "Secure monthly payment via Stripe. The currency is shown next to each zone.")}
-              </p>
-            </div>
-          </section>
-
-          <section>
+          <section style={{ maxWidth: 760 }}>
             <h2 style={h2}>{t("Preguntas frecuentes", "FAQ")}</h2>
             {FAQ.map(([a, b]) => (
               <details key={a} style={{ borderBottom: `1px solid ${K.line}`, padding: "12px 0" }}>
