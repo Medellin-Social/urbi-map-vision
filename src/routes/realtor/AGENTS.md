@@ -146,8 +146,11 @@ Regla completa en `api/services/pool_abierto.py`. Si el propietario pide realtor
   "Modo comparar" → "Comparar (n)" vuelve al dashboard con la comparación.
   Alternativa secundaria: "O buscar en una lista aquí" (mismo flujo sin salir).
   Todo usa el mismo store global (mapa, drawer, lista).
-- Barra inferior: blanca, píldora verde suave en el activo (`MNAV` en dashboard.tsx),
-  pestañas internas como control segmentado en celular.
+- Barra inferior: blanca translúcida, píldora casi neutra en el activo (`MNAV` en
+  dashboard.tsx), pestañas internas como control segmentado en celular.
+  Íconos Phosphor directos (Tray · HouseLine · Toolbox · ChartLineUp · UserCircle):
+  trazo fino en reposo, relleno en el activo; grafito `#5B6470` / tinta verde
+  `#0E3B2E`. No usar el alias de `@/lib/icons` ahí (es solo peso fill → se ve pesado).
 
 ### Campanita (dic 2026)
 
