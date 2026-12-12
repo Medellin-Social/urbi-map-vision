@@ -6,7 +6,7 @@ import {
 } from "./floorplan";
 import {
   facadeSpans, windowSides, addWindow, editWindow, chamferableCorners, setChamfer,
-  rotatePlan, mirrorPlan, splitRoom,
+  rotatePlan, mirrorPlan, splitRoom, addOutdoor, outdoorSides,
 } from "./floorplanEdit";
 import { planWindows } from "@/components/FloorplanSvg";
 
@@ -114,6 +114,35 @@ describe("esquinas en diagonal", () => {
     const out = splitRoom(r, 0, "v");
     expect(out[1].ch).toBeUndefined();
     expect(out[1].win).toBeUndefined();
+  });
+});
+
+describe("balcones y terrazas", () => {
+  const plan = (rooms: Room[], W: number, H: number, ext = 0): FloorPlan => ({ v: 2, W, H, ext, levels: [{ n: "Planta", rooms }] });
+
+  it("balcón arriba: la planta crece y todo se corre, en todos los pisos", () => {
+    const p: FloorPlan = { ...plan(two(), 7, 4), levels: [{ n: "1", rooms: two() }, { n: "2", rooms: two() }] };
+    const res = addOutdoor(p, 1, 1, "balcon", "t")!;
+    expect(res).not.toBeNull();
+    expect(res.plan.H).toBeCloseTo(5.3);
+    expect(res.plan.levels[0].rooms[0].y).toBeCloseTo(1.3);           // el otro piso también se corrió
+    const b = res.plan.levels[1].rooms[res.idx];
+    expect(b).toMatchObject({ t: "garden", n: "Balcón", x: 4, y: 0, w: 3, h: 1.3 });
+    expect(res.plan.levels[1].rooms[1].y).toBeCloseTo(1.3);
+  });
+
+  it("primer piso, muro de abajo: usa la franja exterior sin cambiar la planta", () => {
+    const res = addOutdoor(plan(two(), 7, 4), 0, 1, "terraza", "b")!;
+    expect(res.plan.H).toBe(4);
+    expect(res.plan.ext).toBe(2.5);
+    expect(res.plan.levels[0].rooms[res.idx]).toMatchObject({ y: 4, h: 2.5 });
+  });
+
+  it("muro interior o ya ocupado: no se puede", () => {
+    expect(outdoorSides(two(), 0)).not.toContain("r");
+    const once = addOutdoor(plan(two(), 7, 4), 0, 1, "balcon", "r")!;
+    expect(once.plan.W).toBeCloseTo(8.3);
+    expect(addOutdoor(once.plan, 0, 1, "balcon", "r")).toBeNull();
   });
 });
 

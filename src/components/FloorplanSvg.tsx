@@ -51,7 +51,9 @@ const EPS = 0.03;
 export const viewBoxFor = (p: Pick<FloorPlan, "W" | "H" | "ext">) =>
   `-1.05 -1.05 ${p.W + 2.1} ${p.H + p.ext + 2.0}`;   // margen para cotas y la flecha de entrada
 
-const isExterior = (r: Room, H: number) => r.t === "garden" && r.y >= H - EPS;
+// Balcones, terrazas y patios son exteriores estén en la franja de abajo o pegados a
+// cualquier otro muro (sin muros propios, borde punteado, sin puertas batientes).
+const isExterior = (r: Room, _H?: number) => r.t === "garden";
 
 type Kind = Room["t"] | "kitchen" | "laundry" | "entry" | "powder";
 function kind(r: Room): Kind {
@@ -175,12 +177,14 @@ function connections(rooms: Room[], W: number, H: number): Conn[] {
     linked.add(i); linked.add(j); linkedG.add(groupKey(i)); linkedG.add(groupKey(j));
   }
 
-  // 2) Patio/balcón: puerta corrediza desde la zona social (o estudio).
+  // 2) Patio/balcón: puerta corrediza desde la zona social; si no da a ella, desde el
+  //    estudio o la alcoba (balcón de la alcoba principal, típico en apartamentos).
+  const slideRank = (r: Room) => (r.t === "social" ? 0 : r.t === "study" ? 1 : r.t === "alc" ? 2 : 9);
   rooms.forEach((g) => {
     if (g.t !== "garden") return;
-    const best = rooms.map((r) => ({ r, e: r === g ? null : sharedEdge(r, g) }))
-      .filter((c) => c.e && (c.r.t === "social" || c.r.t === "study"))
-      .sort((a, b) => (b.e!.to - b.e!.from) - (a.e!.to - a.e!.from))[0];
+    const best = rooms.map((r) => ({ r, e: r === g || r.t === "garden" ? null : sharedEdge(r, g) }))
+      .filter((c) => c.e && slideRank(c.r) < 9)
+      .sort((a, b) => slideRank(a.r) - slideRank(b.r) || (b.e!.to - b.e!.from) - (a.e!.to - a.e!.from))[0];
     if (best) out.push({ e: best.e!, r: best.r, k: "slide", w: Math.min(2.4, best.e!.to - best.e!.from - 0.4) });
   });
 
