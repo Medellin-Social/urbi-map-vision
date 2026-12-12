@@ -1535,7 +1535,12 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
             _MIS_URLS_CTE + """
             -- Guardados de listings viven en raw.favoritos_listings (public.favoritos
             -- es de BARRIOS; su listing_uid no lo escribe nadie → lista siempre vacía).
-            SELECT u.nombre, u.email, f.created_at, m.titulo AS listing_titulo
+            SELECT u.nombre, u.email, f.created_at, m.titulo AS listing_titulo,
+                   -- Teléfono si lo dejó en algún lado: su cuenta, como propietario, o al pedir una visita.
+                   COALESCE(NULLIF(u.telefono, ''),
+                            (SELECT o.telefono FROM owner o WHERE o.usuario_id = u.id AND o.telefono <> '' LIMIT 1),
+                            (SELECT v.telefono FROM visita_solicitud v WHERE v.usuario_id = u.id AND v.telefono <> ''
+                             ORDER BY v.created_at DESC LIMIT 1)) AS telefono
             FROM raw.favoritos_listings f
             JOIN mis_urls m ON m.url = f.url
             JOIN public.usuarios u ON u.id = f.usuario_id

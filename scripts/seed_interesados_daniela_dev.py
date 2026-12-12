@@ -20,10 +20,10 @@ PW = os.getenv("INTERESADO_PW", "Interesado-2026")
 NOMBRE = os.getenv("AGENTE_NOMBRE", "daniela")
 
 # (email, nombre, cuántos listings de la agente guarda)
-PERSONAS = [
-    ("interesado1.daniela@example.com", "Laura Restrepo", 3),
-    ("interesado2.daniela@example.com", "Santiago Mejía", 2),
-    ("interesado3.daniela@example.com", "Paula Cardona", 1),
+PERSONAS = [  # (email, nombre, cuántos guarda, teléfono — el 3.º sin teléfono a propósito)
+    ("interesado1.daniela@example.com", "Laura Restrepo", 3, "3001112233"),
+    ("interesado2.daniela@example.com", "Santiago Mejía", 2, "3104445566"),
+    ("interesado3.daniela@example.com", "Paula Cardona", 1, None),
 ]
 
 conn = psycopg2.connect(os.environ["DATABASE_URL"])
@@ -62,13 +62,13 @@ if not listings:
     sys.exit(f"{row[0]} no tiene listings")
 
 h = bcrypt.hashpw(PW.encode(), bcrypt.gensalt()).decode()
-for email, nombre, n in PERSONAS:
+for email, nombre, n, tel in PERSONAS:
     cur.execute(
-        "INSERT INTO usuarios (email, password_hash, nombre, email_verificado, activo, origen_registro) "
-        "VALUES (%s, %s, %s, TRUE, TRUE, 'seed') "
+        "INSERT INTO usuarios (email, password_hash, nombre, telefono, email_verificado, activo, origen_registro) "
+        "VALUES (%s, %s, %s, %s, TRUE, TRUE, 'seed') "
         "ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, "
-        "  email_verificado = TRUE, activo = TRUE, nombre = EXCLUDED.nombre RETURNING id",
-        (email, h, nombre),
+        "  email_verificado = TRUE, activo = TRUE, nombre = EXCLUDED.nombre, telefono = EXCLUDED.telefono RETURNING id",
+        (email, h, nombre, tel),
     )
     uid = cur.fetchone()[0]
     for lid, titulo in listings[:n]:

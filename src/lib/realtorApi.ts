@@ -432,6 +432,8 @@ export type Interesado = {
   email: string;
   listing_titulo: string;
   created_at: string;
+  /** Si lo dejó en su cuenta, como propietario o al pedir una visita. */
+  telefono?: string | null;
 };
 
 export type Agenda = {

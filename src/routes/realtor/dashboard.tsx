@@ -2863,6 +2863,12 @@ function VisitaCard({
 
 // ══ Interesados — agrupados por listing ═══════════════════════════════════════
 
+/** Número para wa.me: solo dígitos; con 10 dígitos (celular CO) antepone 57. */
+function waNumero(tel: string): string {
+  const d = tel.replace(/\D/g, "");
+  return d.length === 10 ? `57${d}` : d;
+}
+
 function InteresadosTab() {
   const { data, isLoading, isError } = useAgenda();
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
@@ -2898,15 +2904,32 @@ function InteresadosTab() {
                   <Avatar name={p.nombre ?? p.email} size={32} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-semibold" style={{ color: C.ink }}>{p.nombre ?? "Usuario"}</div>
+                    {p.telefono && (
+                      <a href={`tel:${p.telefono.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 text-[12.5px] font-semibold hover:underline" style={{ color: TONE.brand.fg }}>
+                        <Phone className="h-3.5 w-3.5" />{p.telefono}
+                      </a>
+                    )}
                     <div className="truncate text-[12px]" style={{ color: C.muted }}>{p.email} · {relativeTime(p.created_at)}</div>
                   </div>
-                  <a
-                    href={`mailto:${p.email}?subject=${encodeURIComponent(titulo)}`}
-                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition hover:opacity-85"
-                    style={{ border: `1px solid ${C.line}`, color: C.ink }}
-                  >
-                    <Mail className="h-3.5 w-3.5" /> Escribir
-                  </a>
+                  <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                    {p.telefono && (
+                      <a
+                        href={`https://wa.me/${waNumero(p.telefono)}?text=${encodeURIComponent(`Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${titulo}". ¿Te gustaría visitarlo?`)}`}
+                        target="_blank" rel="noopener noreferrer"
+                        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-white transition hover:opacity-90"
+                        style={{ background: C.brand }}
+                      >
+                        <Phone className="h-3.5 w-3.5" /> WhatsApp
+                      </a>
+                    )}
+                    <a
+                      href={`mailto:${p.email}?subject=${encodeURIComponent(titulo)}`}
+                      className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition hover:opacity-85"
+                      style={{ border: `1px solid ${C.line}`, color: C.ink }}
+                    >
+                      <Mail className="h-3.5 w-3.5" /> Correo
+                    </a>
+                  </div>
                 </div>
               ))}
               {personas.length > LIMIT && (
