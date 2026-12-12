@@ -1868,12 +1868,13 @@ export function MapFilterBar({
         );
       case "requisitos":
         return (
-          <PanelShell innerRef={dropdownRef} style={wrapStyle} onDone={close} en={lang === "en"}>
+          // Sin PanelShell (sin "Aplicar"): los chips filtran al instante (pedido 2026-12-12).
+          <div ref={dropdownRef} style={wrapStyle}>
             <div style={{ ...panelBase, maxWidth: 340 }}>
               <span style={labelSm}>Requisitos para arrendar</span>
               <RequisitosChips current={filters.requisitos ?? []} onChange={(next) => onFiltersChange({ requisitos: next })} />
             </div>
-          </PanelShell>
+          </div>
         );
       case "segmento":
         return (
