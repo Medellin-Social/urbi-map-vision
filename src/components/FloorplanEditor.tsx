@@ -13,14 +13,19 @@ import {
 } from "@/lib/icons";
 import {
   ZONE, ROOM_TYPES, WALL, ACCENT, MIN_SIDE, totalArea, clampRoom, isInterior, groupMembers, groupInfo,
-  type FloorPlan, type Room, type RoomType, type Side,
+  CORNERS, WIN_KIND, ALT_DEFAULT, chamfersOf, maxChamfer, pieceArea, faltante3D,
+  type FloorPlan, type Room, type RoomType, type Side, type Win, type WinKind,
 } from "@/lib/floorplan";
 import {
   wallGroup, moveWall, snapLine, lineCandidates, resizeRoom, splitRoom, joinable, joinRooms, ungroupRooms, deleteSpace, carveL, type Corner,
   dropTarget, applyDrop, reflowTarget, reflowMove, reflowable, type Drop, type Reflow,
   scalePlan, overlapping, freeSpot, rotatePlan, mirrorPlan, rotateRoom, type WallGroup,
+  windowSides, addWindow, editWindow, facadeSpans, chamferableCorners, setChamfer,
 } from "@/lib/floorplanEdit";
-import { Labels, RoomShape, LevelDecor, Dims, WallsUnder, WallsOver, Bridges, viewBoxFor, doorSides, hasDoor, isEntry, roomDoor, hasFixedFurniture } from "@/components/FloorplanSvg";
+import {
+  Labels, RoomShape, LevelDecor, Dims, WallsUnder, WallsOver, Bridges, ChamferCut, NorthArrow, planWindows,
+  viewBoxFor, doorSides, hasDoor, isEntry, roomDoor, hasFixedFurniture,
+} from "@/components/FloorplanSvg";
 import {
   T, Button, IconButton, Section, Divider, Hint, TextField, NumberField, Segmented, Chip, TypeTile, Kbd, Toast, useIsDesktop,
 } from "@/components/floorplan-editor/ui";
@@ -50,6 +55,9 @@ const QUICK_NAMES: Partial<Record<RoomType, string[]>> = {
   garden: ["Balcón", "Terraza", "Patio / jardín"],
 };
 const SIDE_LABEL: Record<Side, string> = { t: "Arriba", r: "Derecha", b: "Abajo", l: "Izquierda" };
+const CORNER_LABEL: Record<Corner, string> = { tl: "↖", tr: "↗", bl: "↙", br: "↘" };
+const NORTE_OPTS = [0, 45, 90, 135, 180, 225, 270, 315];
+const NORTE_LABEL = ["Arriba", "Arriba a la derecha", "Derecha", "Abajo a la derecha", "Abajo", "Abajo a la izquierda", "Izquierda", "Arriba a la izquierda"];
 const COACH_KEY = "fpEditor.coach.v1";
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -57,7 +65,23 @@ type Drag =
   | { kind: "wall"; g: WallGroup; start: number; base: FloorPlan; moved: boolean }
   | { kind: "move"; i: number; sx: number; sy: number; ox: number; oy: number; base: FloorPlan; moved: boolean; drop?: Drop | Reflow | null; reflow?: boolean }
   | { kind: "pan"; px: number; py: number; moved: boolean; bg: boolean }
-  | { kind: "door"; i: number; o: "v" | "h"; from: number; to: number; w: number; base: FloorPlan; moved: boolean };
+  | { kind: "door"; i: number; o: "v" | "h"; from: number; to: number; w: number; base: FloorPlan; moved: boolean }
+  | { kind: "win"; i: number; n: number; o: "v" | "h"; from: number; len: number; base: FloorPlan; moved: boolean };
+
+/** Ventana del cuarto seleccionado tal como se ve, con lo necesario para arrastrarla. */
+type WinHandleInfo = { n: number; o: "v" | "h"; at: number; center: number; from: number; len: number; ok: boolean };
+function winHandles(rooms: Room[], i: number): WinHandleInfo[] {
+  const r = rooms[i];
+  if (!r?.win) return [];
+  return r.win.map((w, n) => {
+    const vert = w.s === "l" || w.s === "r";
+    const from = vert ? r.y : r.x, len = vert ? r.h : r.w;
+    const at = w.s === "l" ? r.x : w.s === "r" ? r.x + r.w : w.s === "t" ? r.y : r.y + r.h;
+    const center = from + w.p * len;
+    const ok = facadeSpans(rooms, i, w.s).some(([a, b]) => center - w.w / 2 >= a - 0.03 && center + w.w / 2 <= b + 0.03);
+    return { n, o: vert ? "v" : "h", at, center, from, len, ok };
+  });
+}
 
 export function FloorplanEditorModal({
   initial, area, onSave, onClose,
@@ -190,6 +214,15 @@ export function FloorplanEditorModal({
     svgRef.current?.setPointerCapture(e.pointerId);
   };
 
+  const onWinDown = (e: React.PointerEvent, i: number, h: WinHandleInfo) => {
+    e.stopPropagation();
+    if (pinch.current) return;
+    setAnimate(false);
+    drag.current = { kind: "win", i, n: h.n, o: h.o, from: h.from, len: h.len, base: plan, moved: false };
+    setDragging(true);
+    svgRef.current?.setPointerCapture(e.pointerId);
+  };
+
   const onMove = (e: React.PointerEvent) => {
     if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const pz = pinch.current;
@@ -230,6 +263,14 @@ export function FloorplanEditorModal({
       d.moved = true;
       const rs = baseRooms.slice(); rs[d.i] = { ...rs[d.i], dp: r2(dp) };
       setPlan(withRooms(d.base, rs));
+      return;
+    }
+    if (d.kind === "win") {
+      // Desliza la ventana por su muro; se queda dentro del tramo de fachada. Imán al centro.
+      let p = ((d.o === "v" ? m.y : m.x) - d.from) / d.len;
+      if (Math.abs(p - 0.5) < 0.04) p = 0.5;
+      d.moved = true;
+      setPlan(withRooms(d.base, editWindow(baseRooms, d.i, d.n, { p: Math.max(0, Math.min(1, p)) })));
       return;
     }
     if (d.kind === "wall") {
@@ -355,6 +396,47 @@ export function FloorplanEditorModal({
   const turnPlan = () => { commit(rotatePlan(plan), "Plano girado 90°"); setSel(null); };
   const flipPlan = () => { commit(mirrorPlan(plan), "Plano volteado en espejo"); setSel(null); };
   const resetDoor = () => update({ d: undefined, dp: undefined, dh: undefined, dout: undefined, vano: undefined });
+
+  // Ventanas: pasar de automáticas a "a mano" arranca con las mismas que se ven (nada desaparece).
+  const currentWins = (): Win[] => {
+    if (sel == null) return [];
+    const r = rooms[sel];
+    if (r.win) return r.win;
+    return planWindows(rooms, W, H).filter((w) => w.i === sel).map((w) => {
+      const vert = w.s === "l" || w.s === "r";
+      const a = vert ? r.y : r.x, len = vert ? r.h : r.w;
+      return { s: w.s, p: r2(((w.from + w.to) / 2 - a) / len), w: r2(w.to - w.from) };
+    });
+  };
+  const winsManual = () => update({ win: currentWins() });
+  const winsAuto = () => { update({ win: undefined }); setToast({ id: Date.now(), msg: "Ventanas automáticas otra vez" }); };
+  const winAdd = (k: WinKind = "v") => {
+    if (sel == null) return;
+    const next = addWindow(rooms, sel, k, currentWins());
+    if (next === rooms) { setToast({ id: Date.now(), msg: "No queda muro de fachada libre para otra ventana" }); return; }
+    editRooms(() => next, "Ventana agregada");
+  };
+  const winEdit = (n: number, patch: Partial<Win> | null) => {
+    if (sel == null) return;
+    const next = editWindow(rooms, sel, n, patch);
+    if (next !== rooms) editRooms(() => next, patch === null ? "Ventana quitada" : undefined);
+  };
+  const toggleChamfer = (c: Corner) => {
+    if (sel == null) return;
+    const r = rooms[sel];
+    if (r.ch?.[c] != null) { editRooms((rs) => setChamfer(rs, sel, c, null), "Esquina recta otra vez"); return; }
+    if (!chamferableCorners(rooms, sel).includes(c)) {
+      setToast({ id: Date.now(), msg: "Esa esquina toca otro espacio: solo se cortan esquinas que dan a la fachada" });
+      return;
+    }
+    editRooms((rs) => setChamfer(rs, sel, c, Math.min(1.2, maxChamfer(r))), `Esquina ${CORNER_LABEL[c]} en diagonal`);
+  };
+  const chamferSize = (c: Corner, v: number) => { if (sel != null && isFinite(v)) editRooms((rs) => setChamfer(rs, sel, c, v)); };
+  const setAlt = (v: number) => { if (isFinite(v) && v >= 1.8 && v <= 8) commit({ ...plan, alt: r2(v) }); };
+  const setNorte = (v: number | null) => {
+    const { norte: _n, ...rest } = plan;
+    commit(v == null ? rest : { ...rest, norte: v }, v == null ? undefined : "Norte guardado");
+  };
   const del = () => { if (sel == null) return; const n = rooms[sel].n || "Cuarto"; editRooms((rs) => deleteSpace(rs, sel), `${n} borrado · la casa toma la nueva forma`); setSel(null); };
   const addRoom = (t: RoomType) => {
     const s = t === "garden" && ext > 0 ? { x: 0, y: H, w: Math.min(3, W), h: ext } : freeSpot(rooms, W, H);
@@ -422,6 +504,13 @@ export function FloorplanEditorModal({
   const merges = sel != null && rooms[sel] ? joinable(rooms, sel) : [];
   const doors = sel != null && rooms[sel] && hasDoor(rooms[sel]) ? doorSides(rooms, sel, W, H) : [];
   const doorInfo = useMemo(() => (sel != null && rooms[sel] && hasDoor(rooms[sel]) ? roomDoor(rooms, sel, W, H) : null), [rooms, sel, W, H]);
+  const canWin = !!selRoom && selRoom.t !== "garden" && selRoom.t !== "void";
+  const wSides = sel != null && canWin ? windowSides(rooms, sel) : [];
+  const wHandles = useMemo(() => (sel != null ? winHandles(rooms, sel) : []), [rooms, sel]);
+  const autoWinCount = useMemo(() => (sel != null && selRoom && !selRoom.win ? planWindows(rooms, W, H).filter((w) => w.i === sel).length : 0), [rooms, sel, selRoom, W, H]);
+  const chOk = sel != null && selRoom ? chamferableCorners(rooms, sel) : [];
+  const chOn = sel != null && selRoom ? chamfersOf(rooms, sel) : [];
+  const faltan = faltante3D({ ...plan, auto: undefined });   // al aplicar, el plano queda revisado
 
   // Posición en pantalla de la barra flotante (sobre el cuarto seleccionado).
   const [bar, setBar] = useState<{ x: number; y: number; below: boolean } | null>(null);
@@ -479,9 +568,97 @@ export function FloorplanEditorModal({
           ))}
         </div>
         <Hint>Elige qué esquina recortar: el cuarto queda en L y la esquina como un espacio nuevo (clóset, estudio…). Arrastra sus muros para ajustar la L, o únela a otro vecino.</Hint>
+        {selRoom.t !== "garden" && (
+          <>
+            <p className="mb-1.5 mt-4 text-[12px] font-medium" style={{ color: T.muted }}>Esquina en diagonal</p>
+            <div className="grid grid-cols-4 gap-1.5">
+              {CORNERS.map((c) => {
+                const on = selRoom.ch?.[c] != null;
+                return <TypeTile key={c} icon={<ChamferIcon corner={c} />} label={`Diag. ${CORNER_LABEL[c]}`} color={T.soft} active={on}
+                                 disabled={!on && !chOk.includes(c)}
+                                 title={!on && !chOk.includes(c) ? "Esta esquina toca otro espacio" : on ? "Volver a esquina recta" : "Cortar en diagonal"}
+                                 onClick={() => toggleChamfer(c)} />;
+              })}
+            </div>
+            {chOn.length > 0 && (
+              <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                {chOn.map(({ c }) => (
+                  <NumberField key={c} label={`Corte ${CORNER_LABEL[c]}`} value={selRoom.ch![c]!} min={0.3} step={0.1} onChange={(v) => chamferSize(c, v)} />
+                ))}
+              </div>
+            )}
+            {CORNERS.some((c) => selRoom.ch?.[c] != null && !chOn.some((q) => q.c === c)) && (
+              <p className="mt-2 flex items-start gap-1.5 text-[12px] leading-snug" style={{ color: T.warn }}>
+                <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" /> Una diagonal no se ve: esa esquina ya no da a la fachada. Tócala para quitarla.
+              </p>
+            )}
+            <Hint>Para fachadas con la esquina cortada (ochave). Solo en esquinas que dan afuera; el corte se mide sobre cada muro.</Hint>
+          </>
+        )}
       </Section>
 
-      <Section title={members.size > 1 ? "Medidas de esta parte" : "Medidas"} aside={`${(selRoom.w * selRoom.h).toFixed(2)} m²`}>
+      {canWin && (
+        <Section title={members.size > 1 ? "Ventanas de esta parte" : "Ventanas"}
+                 aside={selRoom.win
+                   ? <button onClick={winsAuto} className="font-semibold hover:underline" style={{ color: T.brand }}>Automáticas</button>
+                   : "Automáticas"}>
+          {!wSides.length ? (
+            <Hint>Este espacio no tiene muro hacia afuera: no puede llevar ventanas.</Hint>
+          ) : !selRoom.win ? (
+            <div className="flex items-center justify-between gap-2 rounded-[12px] border px-3 py-2.5" style={{ borderColor: T.line2, background: T.soft }}>
+              <span className="text-[12.5px]" style={{ color: T.ink2 }}>
+                {autoWinCount ? `${autoWinCount} ${autoWinCount === 1 ? "ventana puesta" : "ventanas puestas"} solas` : "Sin ventanas automáticas"}
+              </span>
+              <Button size="sm" onClick={winsManual}>Ajustar a mano</Button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {selRoom.win.map((w, n) => {
+                const h = wHandles[n];
+                return (
+                  <div key={n} className="space-y-2.5 rounded-[12px] border p-3" style={{ borderColor: h && !h.ok ? T.warn : T.line2 }}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[13px] font-semibold" style={{ color: T.ink }}>
+                        Ventana {n + 1}{h && !h.ok && <span className="ml-1.5 font-medium" style={{ color: T.warn }}>· no está en la fachada</span>}
+                      </span>
+                      <IconButton label="Quitar ventana" onClick={() => winEdit(n, null)}><Trash2 className="h-4 w-4" style={{ color: T.bad }} /></IconButton>
+                    </div>
+                    <Segmented<WinKind> label="Tipo de ventana" value={w.k ?? "v"} onChange={(k) => winEdit(n, { k, w: WIN_KIND[k].ancho })}
+                      options={(["v", "p", "a"] as WinKind[]).map((k) => ({ v: k, label: WIN_KIND[k].label }))} />
+                    <Segmented<Side> label="Muro de la ventana" value={w.s} onChange={(s) => winEdit(n, { s, p: 0.5 })}
+                      options={[
+                        { v: "t", label: "Arriba", icon: <ArrowUp className="h-4 w-4" />, disabled: !wSides.includes("t") },
+                        { v: "r", label: "Derecha", icon: <ArrowRight className="h-4 w-4" />, disabled: !wSides.includes("r") },
+                        { v: "b", label: "Abajo", icon: <ArrowDown className="h-4 w-4" />, disabled: !wSides.includes("b") },
+                        { v: "l", label: "Izquierda", icon: <ArrowLeft className="h-4 w-4" />, disabled: !wSides.includes("l") },
+                      ]} />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <NumberField label="Ancho" value={w.w} min={0.4} step={0.1} onChange={(v) => winEdit(n, { w: v })} />
+                      <div>
+                        <span className="mb-1.5 block text-[12px] font-medium" style={{ color: T.muted }}>Posición</span>
+                        <Segmented<"a" | "c" | "z" | "x"> label="Posición de la ventana"
+                          value={w.p < 0.3 ? "a" : w.p > 0.7 ? "z" : Math.abs(w.p - 0.5) < 0.02 ? "c" : "x"}
+                          onChange={(v) => v !== "x" && winEdit(n, { p: v === "a" ? 0 : v === "z" ? 1 : 0.5 })}
+                          options={[{ v: "a", label: "Inicio", icon: <span className="text-[12px]">Ini.</span> }, { v: "c", label: "Centro", icon: <span className="text-[12px]">Centro</span> }, { v: "z", label: "Final", icon: <span className="text-[12px]">Fin</span> }]} />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="grid grid-cols-2 gap-2">
+                <Button onClick={() => winAdd("v")}><Plus className="h-4 w-4" /> Ventana</Button>
+                <Button onClick={() => winAdd("p")}><Plus className="h-4 w-4" /> Ventanal</Button>
+              </div>
+              <Hint>
+                <b>Ventana</b>: desde 90 cm del piso. <b>Ventanal</b>: de piso a techo. <b>Alta</b>: arriba, típica de baños.
+                {" "}También puedes <b>arrastrar el punto azul</b> para moverla por el muro.
+              </Hint>
+            </div>
+          )}
+        </Section>
+      )}
+
+      <Section title={members.size > 1 ? "Medidas de esta parte" : "Medidas"} aside={`${pieceArea(rooms, sel).toFixed(2)} m²`}>
         <div className="grid grid-cols-2 gap-2.5">
           <NumberField label="Ancho" value={selRoom.w} min={MIN_SIDE} onChange={(v) => setDim("w", v)} />
           <NumberField label="Largo" value={selRoom.h} min={MIN_SIDE} onChange={(v) => setDim("h", v)} />
@@ -637,6 +814,35 @@ export function FloorplanEditorModal({
         <Hint>Estira o encoge todos los cuartos en proporción.</Hint>
       </Section>
 
+      <Section title="Para la vista 3D" aside={faltan.length ? `Falta ${faltan.length}` : <span className="font-semibold" style={{ color: T.brandDark }}>Completo</span>}>
+        <NumberField label="Altura de piso a techo" value={plan.alt ?? ALT_DEFAULT} min={1.8} step={0.05} onChange={setAlt} />
+        {plan.alt == null && (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <p className="text-[12px] leading-snug" style={{ color: T.muted }}>Sin confirmar. La típica en Medellín es 2,40 m.</p>
+            <Button size="sm" onClick={() => setAlt(ALT_DEFAULT)}>Es 2,40 m</Button>
+          </div>
+        )}
+        <p className="mb-1.5 mt-4 text-[12px] font-medium" style={{ color: T.muted }}>¿Hacia dónde queda el norte en este plano?</p>
+        <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Dirección del norte">
+          {[315, 0, 45, 270, null, 90, 225, 180, 135].map((v) => {
+            const on = v == null ? plan.norte == null : plan.norte === v;
+            return (
+              <button key={String(v)} type="button" role="radio" aria-checked={on} onClick={() => setNorte(v)}
+                      aria-label={v == null ? "No sé" : NORTE_LABEL[NORTE_OPTS.indexOf(v)]} title={v == null ? "No sé" : NORTE_LABEL[NORTE_OPTS.indexOf(v)]}
+                      className="grid min-h-[40px] place-items-center rounded-[10px] border text-[12.5px] font-semibold transition-colors"
+                      style={{ borderColor: on ? T.brand : T.line2, background: on ? T.brandSoft : T.bg, color: on ? T.brand : T.ink2 }}>
+                {v == null ? "No sé" : <ArrowUp className="h-4 w-4" style={{ transform: `rotate(${v}deg)` }} />}
+              </button>
+            );
+          })}
+        </div>
+        <Hint>Con la brújula del celular: sostenlo apuntando hacia <b>arriba del plano</b> y toca la flecha que señala el norte.</Hint>
+        <p className="mt-3 flex items-start gap-1.5 text-[12.5px] leading-snug" style={{ color: faltan.length ? T.warn : T.brandDark }}>
+          {faltan.length ? <AlertTriangle className="mt-px h-4 w-4 shrink-0" /> : <CheckCircle className="mt-px h-4 w-4 shrink-0" />}
+          {faltan.length ? `Falta: ${faltan.join(" · ").toLowerCase()}.` : "Listo: el plano tiene lo que necesita la vista 3D. Revisa que las ventanas coincidan con las reales."}
+        </p>
+      </Section>
+
       {plan.levels.length > 1 && (
         <Section title="Este piso">
           <div className="flex gap-2">
@@ -765,23 +971,27 @@ export function FloorplanEditorModal({
               onPointerUp={onUp}
               onPointerCancel={onUp}
             >
-              <WallsUnder rooms={shown} />
-              {shown.map((r, i) => (
-                <RoomShape key={i} room={r} H={H}
-                           stroke={bad.has(i) ? T.bad : members.has(i) ? ACCENT : hover === i ? "#7FB89A" : undefined}
-                           strokeWidth={bad.has(i) || members.has(i) ? 0.07 * hs + 0.02 : hover === i ? 0.05 : undefined}
-                           style={{ cursor: i === sel ? "move" : "pointer" }}
-                           onPointerEnter={() => desktop && setHover(i)} onPointerLeave={() => setHover(null)}
-                           onPointerDown={(e) => onRoomDown(e, i)} />
-              ))}
-              <Bridges rooms={shown} />
-              {[...members].map((m) => shown[m] && isInterior(shown[m]) && (
-                <rect key={`t${m}`} x={shown[m].x + 0.055} y={shown[m].y + 0.055} width={Math.max(0, shown[m].w - 0.11)} height={Math.max(0, shown[m].h - 0.11)}
-                      fill={ACCENT} fillOpacity={m === sel ? 0.09 : 0.05} pointerEvents="none" />
-              ))}
-              <WallsOver rooms={shown} />
-              <LevelDecor rooms={shown} W={W} H={H} />
+              <ChamferCut rooms={shown}>
+                <WallsUnder rooms={shown} />
+                {shown.map((r, i) => (
+                  <RoomShape key={i} room={r} H={H}
+                             stroke={bad.has(i) ? T.bad : members.has(i) ? ACCENT : hover === i ? "#7FB89A" : undefined}
+                             strokeWidth={bad.has(i) || members.has(i) ? 0.07 * hs + 0.02 : hover === i ? 0.05 : undefined}
+                             style={{ cursor: i === sel ? "move" : "pointer" }}
+                             onPointerEnter={() => desktop && setHover(i)} onPointerLeave={() => setHover(null)}
+                             onPointerDown={(e) => onRoomDown(e, i)} />
+                ))}
+                <Bridges rooms={shown} />
+                {[...members].map((m) => shown[m] && isInterior(shown[m]) && (
+                  <rect key={`t${m}`} x={shown[m].x + 0.055} y={shown[m].y + 0.055} width={Math.max(0, shown[m].w - 0.11)} height={Math.max(0, shown[m].h - 0.11)}
+                        fill={ACCENT} fillOpacity={m === sel ? 0.09 : 0.05} pointerEvents="none" />
+                ))}
+                <WallsOver rooms={shown} />
+                <LevelDecor rooms={shown} W={W} H={H} />
+              </ChamferCut>
               <Labels rooms={shown} />
+              {/* en el editor, la esquina de arriba la tapan los botones de girar/voltear */}
+              {plan.norte != null && <NorthArrow norte={plan.norte} x={W + 0.55} y={1.1} />}
 
               {guide && (guide.axis === "x"
                 ? <line x1={guide.line} y1={-0.4} x2={guide.line} y2={H + ext + 0.4} stroke={ACCENT} strokeWidth={0.035 * hs + 0.01} strokeDasharray={`${0.18 * hs} ${0.12 * hs}`} pointerEvents="none" />
@@ -813,6 +1023,10 @@ export function FloorplanEditorModal({
               {selRoom && sel != null && doorInfo && !ghost && (
                 <DoorHandle info={doorInfo} s={hs} active={dragging && drag.current?.kind === "door"} onDown={(e) => onDoorDown(e, sel, doorInfo)} />
               )}
+              {selRoom && sel != null && !ghost && wHandles.filter((h) => h.ok).map((h) => (
+                <WinHandle key={`wh${h.n}`} h={h} s={hs} active={dragging && drag.current?.kind === "win" && drag.current.n === h.n}
+                           onDown={(e) => onWinDown(e, sel, h)} />
+              ))}
               <Dims W={W} H={H} ext={ext} />
             </svg>
 
@@ -971,6 +1185,35 @@ function DoorHandle({ info, s, active, onDown }: { info: NonNullable<ReturnType<
         ? <path d={`M ${cx - 0.07 * s} ${cy - 0.03 * s} L ${cx} ${cy - 0.1 * s} L ${cx + 0.07 * s} ${cy - 0.03 * s} M ${cx - 0.07 * s} ${cy + 0.03 * s} L ${cx} ${cy + 0.1 * s} L ${cx + 0.07 * s} ${cy + 0.03 * s}`} fill="none" stroke={active ? ACCENT : "#fff"} strokeWidth={0.03 * s} strokeLinecap="round" strokeLinejoin="round" />
         : <path d={`M ${cx - 0.03 * s} ${cy - 0.07 * s} L ${cx - 0.1 * s} ${cy} L ${cx - 0.03 * s} ${cy + 0.07 * s} M ${cx + 0.03 * s} ${cy - 0.07 * s} L ${cx + 0.1 * s} ${cy} L ${cx + 0.03 * s} ${cy + 0.07 * s}`} fill="none" stroke={active ? ACCENT : "#fff"} strokeWidth={0.03 * s} strokeLinecap="round" strokeLinejoin="round" />}
     </g>
+  );
+}
+
+// Manija de ventana: cuadrito azul sobre el centro de la ventana (la puerta es un círculo verde).
+const WIN_BLUE = "#2F7FB0";
+function WinHandle({ h, s, active, onDown }: { h: WinHandleInfo; s: number; active: boolean; onDown: (e: React.PointerEvent) => void }) {
+  const cx = h.o === "v" ? h.at : h.center, cy = h.o === "v" ? h.center : h.at;
+  const r = 0.17 * s;
+  return (
+    <g style={{ cursor: h.o === "v" ? "ns-resize" : "ew-resize" }} onPointerDown={onDown}>
+      <circle cx={cx} cy={cy} r={0.45 * s} fill="transparent" />
+      <rect x={cx - r} y={cy - r} width={2 * r} height={2 * r} rx={0.05 * s} transform={`rotate(45 ${cx} ${cy})`}
+            fill={active ? "#fff" : WIN_BLUE} stroke={active ? WIN_BLUE : "#fff"} strokeWidth={0.05 * s} />
+    </g>
+  );
+}
+
+// Esquina cortada en diagonal.
+function ChamferIcon({ corner }: { corner: Corner }) {
+  const P: Record<Corner, string> = {
+    tl: "M9 3 H17 V17 H3 V9 Z",
+    tr: "M3 3 H11 L17 9 V17 H3 Z",
+    bl: "M3 3 H17 V17 H9 L3 11 Z",
+    br: "M3 3 H17 V11 L11 17 H3 Z",
+  };
+  return (
+    <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" fill="currentColor" fillOpacity={0.18} stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round">
+      <path d={P[corner]} />
+    </svg>
   );
 }
 
