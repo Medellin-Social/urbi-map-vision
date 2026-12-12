@@ -457,6 +457,8 @@ function CardSkeleton() {
 }
 
 const PAGE_SIZE = 20
+// Alto del panel lista+mapa en escritorio: cabe en la pantalla, sin pasar de 760px.
+const PANEL_H = 'min(calc(100vh - 7rem), 760px)'
 
 function ServiciosPage() {
   const { barrio, barrios } = useBarrio()
@@ -499,7 +501,14 @@ function ServiciosPage() {
   const hasArea  = !!(barrio.barrio_id || barrio.municipio_nombre)
   const desde    = total === 0 ? 0 : page * PAGE_SIZE + 1
   const hasta    = Math.min(total, (page + 1) * PAGE_SIZE)
-  const goPage   = (p: number) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  // Escritorio: la lista scrollea dentro de su panel (mismo alto que el mapa) → cambiar
+  // de página la sube a ella, no a toda la página. Móvil: lista normal de página.
+  const listScrollRef = useRef<HTMLDivElement>(null)
+  const goPage   = (p: number) => {
+    setPage(p)
+    if (!isMobile && listScrollRef.current) listScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' })
+    else window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
   const nServicios = (n: number) => `${n.toLocaleString()} ${n === 1 ? t('servicio', 'service') : t('servicios', 'services')}`
 
   // ── Selección compartida lista ⟷ mapa ──
@@ -513,12 +522,16 @@ function ServiciosPage() {
     if (id != null && isMobile) setMobileView('map')
   }
 
-  // Desde el mapa → la lista baja hasta la tarjeta (en escritorio; el mapa es sticky).
+  // Desde el mapa → la lista (scroll interno del panel) se centra en la tarjeta,
+  // sin mover la página.
   useEffect(() => {
     if (selectedId == null || !selFromMapRef.current || isMobile) return
     const raf = requestAnimationFrame(() => {
-      document.querySelector(`[data-lista-servicios] [data-tienda-id="${selectedId}"]`)
-        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      const box = listScrollRef.current
+      const el = box?.querySelector<HTMLElement>(`[data-tienda-id="${selectedId}"]`)
+      if (!box || !el) return
+      const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
+      box.scrollTo({ top: top - (box.clientHeight - el.clientHeight) / 2, behavior: 'smooth' })
     })
     return () => cancelAnimationFrame(raf)
   }, [selectedId, isMobile])
@@ -641,9 +654,12 @@ function ServiciosPage() {
           </div>
         </div>
 
-        {/* ── Lista (angosta) + mapa (ancho) ── */}
-        <div className="grid gap-5 lg:grid-cols-[440px_minmax(0,1fr)]">
-          <div data-lista-servicios className={isMobile && mobileView === 'map' ? 'hidden' : 'flex min-w-0 flex-col gap-3'} aria-busy={isLoading}>
+        {/* ── Lista (angosta) + mapa (ancho) — en escritorio un solo panel de alto fijo:
+              la lista scrollea por dentro y la paginación queda fija abajo ── */}
+        <div className="grid gap-5 lg:grid-cols-[440px_minmax(0,1fr)]" style={isMobile ? undefined : { height: PANEL_H }}>
+          <div className={isMobile && mobileView === 'map' ? 'hidden' : 'flex min-h-0 min-w-0 flex-col'}>
+          <div ref={listScrollRef} data-lista-servicios aria-busy={isLoading}
+            className={isMobile ? 'flex flex-col gap-3' : 'relative flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain pb-2 pr-2'}>
             {/* Seleccionado en el mapa pero en otra página de la lista → fijo arriba */}
             {selected && !selectedEnPagina && !isLoading && (
               <div className="flex flex-col gap-1.5">
@@ -687,9 +703,10 @@ function ServiciosPage() {
               <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} selected={selectedId === neg.id}
                 onHover={setActiveId} onSelect={selectFromList} />
             ))}
+          </div>
 
             {pages > 1 && (
-              <div className="mt-2 flex items-center justify-between gap-3">
+              <div className="flex shrink-0 items-center justify-between gap-3 pt-3" style={isMobile ? undefined : { borderTop: `1px solid ${K.line}` }}>
                 <span className="text-xs" style={{ color: K.muted }}>{desde}–{hasta} {t('de', 'of')} {total.toLocaleString()}</span>
                 <div className="flex items-center gap-1">
                   <button disabled={page === 0} onClick={() => goPage(page - 1)} className="rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40" style={{ border: `1px solid ${K.line}`, color: K.ink }}>
@@ -705,8 +722,8 @@ function ServiciosPage() {
           </div>
 
           <div className={isMobile && mobileView === 'list' ? 'hidden' : 'block min-w-0'}>
-            <div ref={mapWrapRef} className="overflow-hidden rounded-2xl lg:sticky lg:top-20"
-              style={{ border: `1px solid ${K.line}`, height: isMobile ? '70vh' : 'calc(100vh - 7rem)', background: K.surface }}>
+            <div ref={mapWrapRef} className="overflow-hidden rounded-2xl"
+              style={{ border: `1px solid ${K.line}`, height: isMobile ? '70vh' : '100%', background: K.surface }}>
               <ServiciosMap
                 key={barrio.slug}
                 tiendas={mapData?.tiendas ?? []}
