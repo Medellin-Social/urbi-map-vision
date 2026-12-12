@@ -1141,12 +1141,10 @@ function ScoreRow({ label, pts, max, highlight }: { label: string; pts: number |
 function AirbnbSection({ n }: { n: Neighborhood }) {
   const ab = n.airbnb_data!;
   const fewData = (ab.n_listings ?? 0) < 5;
-  const yieldReal = ab.yield_airbnb_real_pct;
-  const yieldEst = ab.yield_airbnb_pct;
-  const yieldMostrar = yieldReal ?? yieldEst;
-  const esReal = yieldReal != null;
-  const gapGrande =
-    yieldReal != null && yieldEst != null && Math.abs(yieldEst - yieldReal) > 2;
+  // Ambos yields salen de listings reales del AirROI Data Portal (barrios_mercado
+  // ya no usa estimados por comuna); sin listings reales → "Sin datos".
+  const yieldMostrar = ab.yield_airbnb_real_pct ?? ab.yield_airbnb_pct;
+  const esReal = yieldMostrar != null;
 
   return (
     <Section title="📊 Rendimiento Airbnb">
@@ -1167,24 +1165,13 @@ function AirbnbSection({ n }: { n: Neighborhood }) {
             >
               {yieldMostrar != null ? `${yieldMostrar.toFixed(1)}%` : "Sin datos"}
             </span>
-            {esReal ? (
+            {esReal && (
               <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                 ✅ Dato real AirROI
               </span>
-            ) : yieldEst != null ? (
-              <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-warning/15 text-warning border border-warning/30">
-                ⚠️ Estimado
-              </span>
-            ) : null}
+            )}
           </div>
         </div>
-
-        {/* Gap warning */}
-        {gapGrande && (
-          <p className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] text-warning leading-snug">
-            ⚠️ El yield real ({yieldReal!.toFixed(1)}%) es menor al estimado ({yieldEst!.toFixed(1)}%). Los datos de AirROI son más precisos.
-          </p>
-        )}
 
         {/* Ocupación con percentiles */}
         <div>

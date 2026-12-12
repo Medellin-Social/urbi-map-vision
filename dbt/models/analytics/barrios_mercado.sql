@@ -131,18 +131,30 @@ yield_barrio as (
 
 ),
 
--- Última snapshot semanal de AirROI por barrio
+-- Airbnb SOLO con datos reales: medianas de los listings del AirROI Data Portal
+-- (métricas TTM observadas), mismo cálculo que barrios_airbnb_real.
+-- Antes salía de raw.airbnb_barrios, que eran valores de referencia por comuna
+-- ("estimado_calibrado", n_listings_fuente='mock') — inflaban la ocupación (p.ej.
+-- Bolivariana 65% estimado vs 14% real). Barrio sin listings reales → NULL
+-- ("sin datos" en la UI), no un estimado.
 airbnb as (
 
-    select distinct on (barrio_id)
-        barrio_id,
-        n_listings                  as airbnb_n_listings,
-        ocupacion_pct               as ocupacion_airbnb_pct,
-        adr_cop                     as adr_noche_cop,
-        ingresos_anuales_estimados  as airbnb_ingresos_anuales
-    from {{ source('airbnb', 'airbnb_barrios') }}
-    where barrio_id is not null
-    order by barrio_id, fecha_consulta desc
+    select
+        l.barrio_id,
+        count(*)                                                       as airbnb_n_listings,
+        round(cast(percentile_cont(0.50) within group (order by l.ttm_occupancy) as numeric) * 100, 1)
+                                                                       as ocupacion_airbnb_pct,
+        round(cast(percentile_cont(0.50) within group (
+            order by coalesce(l.ttm_avg_rate_native, l.ttm_avg_rate * t.valor)
+        ) as numeric), 0)                                              as adr_noche_cop
+    from {{ source('airbnb', 'airbnb_listings_portal') }} l
+    cross join (
+        select valor from {{ source('finanzas', 'trm') }} where moneda = 'USD'
+    ) t
+    where l.barrio_id is not null
+      and l.ttm_occupancy > 0
+      and l.ttm_avg_rate  > 0
+    group by l.barrio_id
 
 ),
 
