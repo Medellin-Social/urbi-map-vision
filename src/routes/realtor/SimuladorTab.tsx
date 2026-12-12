@@ -285,9 +285,10 @@ export function SimuladorTab() {
                 options={[{ v: "contado", label: "De contado" }, { v: "credito", label: "Con crédito" }]} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className={lbl} style={{ color: C.muted }}>Horizonte</span>
+              <span className={lbl} style={{ color: C.muted }}>Horizonte (años)</span>
+              {/* Solo el número: con "años" en cada botón no cabían 5 en celular. */}
               <Segmented value={String(horizonte)} onChange={(v) => setHorizonte(Number(v))}
-                options={[3, 5, 10, 15, 20].map((a) => ({ v: String(a), label: `${a} años` }))} />
+                options={[3, 5, 10, 15, 20].map((a) => ({ v: String(a), label: String(a) }))} />
             </div>
           </div>
 
@@ -482,17 +483,19 @@ export function SimuladorTab() {
                     </p>
                   ) : null;
                 })()}
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[320px] text-center text-[11.5px] tabular-nums">
+                {/* Celular: 3×3 (peor / estimado / mejor) con números más grandes; escritorio: 5×5.
+                    Filas/columnas intermedias (índices 1 y 3) se ocultan bajo sm. */}
+                <div>
+                  <table className="w-full text-center text-[13px] tabular-nums sm:text-[11.5px]">
                     <thead>
                       <tr><th />
                         <th colSpan={5} className="pb-1 text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Valorización por año →</th></tr>
                       <tr><th className="pb-1.5 text-left text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Arriendo ↓</th>
-                        {sens.dVal.map((d) => <th key={d} className="pb-1.5 font-semibold" style={{ color: d === 0 ? C.ink : C.sub }}>{(s.valorizacionPct + d).toFixed(1)}%</th>)}</tr>
+                        {sens.dVal.map((d, j) => <th key={d} className={`pb-1.5 font-semibold ${j % 2 === 1 ? "hidden sm:table-cell" : ""}`} style={{ color: d === 0 ? C.ink : C.sub }}>{(s.valorizacionPct + d).toFixed(1)}%</th>)}</tr>
                     </thead>
                     <tbody>
                       {sens.dIng.map((di, i) => (
-                        <tr key={di}>
+                        <tr key={di} className={i % 2 === 1 ? "hidden sm:table-row" : undefined}>
                           <td className="py-0.5 pr-2 text-left font-semibold whitespace-nowrap" style={{ color: di === 0 ? C.ink : C.sub }}>{di === 0 ? "Estimado" : `${di > 0 ? "+" : "−"}${Math.abs(di)}%`}</td>
                           {sens.grid[i].map((v, j) => {
                             const base = sens.grid[2][2] ?? 0;
@@ -500,8 +503,8 @@ export function SimuladorTab() {
                             const a = Math.min(1, Math.abs(d) / 4);
                             const bg = v == null ? C.soft : d > 0.05 ? `rgba(42,120,214,${0.12 + a * 0.45})` : d < -0.05 ? `rgba(235,104,52,${0.12 + a * 0.45})` : "#ECEBE6";
                             return (
-                              <td key={j} className="p-0.5">
-                                <div className="rounded-md py-1.5" style={{ background: bg, color: C.ink, fontWeight: i === 2 && j === 2 ? 800 : 500, outline: i === 2 && j === 2 ? `2px solid ${C.ink}` : undefined }}
+                              <td key={j} className={`p-0.5 ${j % 2 === 1 ? "hidden sm:table-cell" : ""}`}>
+                                <div className="rounded-md py-2.5 sm:py-1.5" style={{ background: bg, color: C.ink, fontWeight: i === 2 && j === 2 ? 800 : 500, outline: i === 2 && j === 2 ? `2px solid ${C.ink}` : undefined }}
                                   title={`Arriendo ${di}% · valorización ${s.valorizacionPct + sens.dVal[j]}%: TIR ${pct(v)}`}>
                                   {pct(v)}
                                 </div>
@@ -513,7 +516,10 @@ export function SimuladorTab() {
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-2 text-[11px]" style={{ color: C.muted }}>Azul = rinde más que el escenario de arriba · naranja = rinde menos. Entre más intenso, más diferencia.</p>
+                <p className="mt-2 text-[11px]" style={{ color: C.muted }}>
+                  Azul = rinde más que el escenario de arriba · naranja = rinde menos. Entre más intenso, más diferencia.
+                  <span className="sm:hidden"> En el celular se ven los extremos (±20% y ±2 puntos); en el computador, todos los casos.</span>
+                </p>
               </Card>
             )}
 
