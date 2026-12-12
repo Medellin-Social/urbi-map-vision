@@ -304,7 +304,10 @@ _BARRIO_MAP_SQL = """
         pmun.poblacion                      AS poblacion_municipio,
         ztr.tiempo_poblado_min,
         ztr.tiempo_centro_min,
-        ST_AsGeoJSON(ST_SimplifyPreserveTopology(b.geometry, 0.0003)) AS geometry_raw,
+        -- Simplifica cada polígono por separado: con 0.0003 (~33 m) los bordes compartidos
+        -- (veredas de km de largo) se separaban y montaban. ~5 m + 5 decimales (~1 m)
+        -- deja los bordes casi exactos y pesa parecido (gzip ~115 KB vs 78 KB).
+        ST_AsGeoJSON(ST_SimplifyPreserveTopology(b.geometry, 0.00005), 5) AS geometry_raw,
         sc.score_corto,
         sc.categoria_corto                  AS cat_corto,
         sc.score_mediano,
