@@ -59,48 +59,35 @@ models:
         description: "Average Daily Rate de Airbnb en COP (convertido de USD vía AirROI)"
       - name: yield_airbnb_pct
         description: >
-          adr_noche_cop * (ocupacion_airbnb_pct/100) * 365
-            / (precio_venta_m2_p50 * area_promedio_m2) * 100.
-          Rentabilidad bruta anual estimada por arriendo corto (Airbnb) (%).
-          Null si faltan datos de AirROI o de venta.
+          Mediana del yield de aptos completos ACTIVOS en Airbnb (ingreso real 12 meses /
+          valor de la unidad; ver airbnb_yield_listing). Barrio >= 5, si no comuna >= 5, si no
+          yield de arriendo del barrio × relación de la ciudad (solo con actividad Airbnb).
+          Nivel en yield_airbnb_nivel. Ya descuenta noches vacías.
       - name: pbn_precio_justo
         description: >
-          Precio Bruto Normalizado — valor total del inmueble (COP).
-          (precio_arriendo_p50 * 100) / 0.6 — valor implícito según arriendo de zona.
-          Null si no hay datos de arriendo.
+          Precio justo total (COP) = pbn_precio_justo_m2 × área típica de un apto en venta
+          del barrio. Solo con dato propio del barrio (yield_nivel='barrio').
       - name: pmn_neto
         description: >
-          Precio Máximo Neto total (COP) = PBN * 0.97.
-          PBN descontando 3% costos de cierre estimados.
-          Null si no hay datos de arriendo.
+          PBN × 0.97 (descuenta 3% de costos de cierre).
       - name: poi_precio_oferta
         description: >
-          Precio de Oferta del Inversor total (COP) = PMN * 0.85.
-          Precio máximo a ofrecer para garantizar margen del 15%.
-          Null si no hay datos de arriendo.
+          PMN × 0.85 — precio máximo a ofrecer para un margen del 15%.
       - name: pbn_precio_justo_m2
         description: >
-          PBN normalizado por m² (COP/m²) = pbn_precio_justo / area_promedio_m2.
-          Comparable directamente con precio_venta_m2_p50.
-          Null si faltan datos de arriendo o area_promedio_m2.
+          $/m² de arriendo de aptos × 100 / rendimiento mensual típico del estrato
+          ($/m² arriendo / $/m² venta, aptos, barrios con dato propio). Comparable con venta_apto_m2.
       - name: diferencia_total_pct
         description: >
-          Opción A — comparación en totales: ((precio_venta_promedio - PBN) / PBN) * 100.
-          Positivo = mercado caro vs fundamentales de arriendo.
-          Negativo = oportunidad (mercado bajo precio justo).
-          Null si faltan precio_venta_promedio o precio_arriendo_p50.
+          (venta_apto_m2 - PBN_m2) / PBN_m2 × 100. Positivo = caro vs lo que rinde en
+          arriendo; negativo = oportunidad. Igual a diferencia_m2_pct.
       - name: diferencia_m2_pct
         description: >
-          Opción B — comparación por m²: ((precio_venta_m2_p50 - PBN_m2) / PBN_m2) * 100.
-          Misma señal que diferencia_total_pct pero en unidades por m².
-          Null si faltan precio_venta_m2_p50, area_promedio_m2 o precio_arriendo_p50.
+          (venta_apto_m2 - PBN_m2) / PBN_m2 × 100.
       - name: estado_precio
         description: >
-          Clasificación basada en diferencia_total_pct (totales).
-          'SOBRE' = precio_venta_promedio > PBN * 1.10.
-          'BAJO'  = precio_venta_promedio < PBN * 0.90 (oportunidad).
-          'NORMAL' = dentro del rango ±10%.
-          Null si faltan datos de venta o arriendo.
+          'SOBRE' (> PBN_m2 × 1.10) | 'BAJO' (< × 0.90) | 'NORMAL'. NULL si el barrio no
+          tiene datos propios de aptos (con los de la comuna no se puede juzgar el barrio).
       - name: score_seguridad
         description: >
           score_seguridad_residente (hurto residencia + homicidio), señal principal para el inversor.
@@ -127,15 +114,13 @@ models:
         description: "precio_renta_media_p50 en USD. Para comparación directa del inversor extranjero."
       - name: yield_renta_media_pct
         description: >
-          (precio_renta_media_p50 * 12) / precio_venta_promedio * 100.
-          Rentabilidad bruta anual estimada si se alquila a nómadas digitales (%).
-          Null si faltan datos de venta o renta media.
+          Yield REAL de aptos completos activos con estadías de 7–29 días (ingreso 12 meses /
+          valor de la unidad). Barrio >= 3, comuna >= 5, si no yield de arriendo × relación de
+          la ciudad (solo con >= 3 avisos de nómadas). Nivel en yield_renta_media_nivel.
       - name: premium_vs_largo_pct
         description: >
-          (precio_renta_media_p50 / precio_arriendo_p50 - 1) * 100.
-          Cuánto más cara es la renta media vs arriendo tradicional (%).
-          Positivo = el inversor captura ese % extra por alquilar a nómadas.
-          Null si faltan datos de arriendo largo o renta media.
+          (prima_renta_media_m2 - 1) × 100: cuánto más se PIDE por m² a nómadas vs el
+          arriendo tradicional de aptos (barrio con >= 5 avisos con área, si no ciudad).
       - name: calculado_en
         description: "Timestamp de la última ejecución del modelo"
         tests:
@@ -808,3 +793,30 @@ models:
         tests:
           - not_null
           - unique
+
+  - name: mercado_apto_m2
+    description: >
+      $/m² de apartamentos por barrio (venta y arriendo, medianas) con respaldo de comuna.
+      Base única de yield de arriendo, yield Airbnb y precio justo.
+    columns:
+      - name: barrio_id
+        tests:
+          - not_null
+          - unique
+      - name: nivel
+        tests:
+          - accepted_values:
+              values: ['barrio', 'comuna']
+
+  - name: airbnb_yield_listing
+    description: >
+      Yield de cada apto completo ACTIVO de Airbnb (ocupación >= 10%): ingreso real 12
+      meses / (venta_apto_m2 del barrio × área típica de un apto con las mismas habitaciones).
+    columns:
+      - name: listing_id
+        tests:
+          - not_null
+      - name: yield_pct
+        tests:
+          - not_null
+
