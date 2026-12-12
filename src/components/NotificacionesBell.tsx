@@ -70,6 +70,7 @@ export function NotificacionesBell({ enabled }: { enabled: boolean }) {
         aria-label={noLeidas ? t(`Avisos: ${noLeidas} sin leer`, `Notifications: ${noLeidas} unread`) : t("Avisos", "Notifications")}
         aria-expanded={abierto}
         aria-haspopup="dialog"
+        data-tour="campanita"
         style={{
           position: "relative", width: 44, height: 44, display: "grid", placeItems: "center",
           background: abierto ? "rgba(255,255,255,0.12)" : "transparent", border: "none",

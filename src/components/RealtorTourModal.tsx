@@ -28,8 +28,8 @@ const STEPS: TourStep[] = [
     title: { es: "Leads por inmueble", en: "Leads by property" },
     body: {
       // Alineado con api/services/pool_abierto.py.
-      es: "Dueños de tu zona que pidieron un agente inmobiliario. Llama al que te interese y pídele permiso: si te dice que sí, el inmueble queda solo a tu nombre. Si no te interesa, no afecta tu puntaje.",
-      en: "Owners in your zone who asked for a realtor. Call the ones you like and ask for permission: if they say yes, the property is under your name only. If you're not interested, it doesn't affect your score.",
+      es: "Dueños de tu zona que buscan agente inmobiliario. Abres uno, ves toda su ficha y, si te interesa, llamas y pides permiso: si te dice que sí, el inmueble queda solo a tu nombre. Si no te interesa, no afecta tu puntaje.",
+      en: "Owners in your zone looking for a realtor. Open one, see its full listing and, if you're interested, call and ask for permission: if they say yes, the property is under your name only. If not, it doesn't affect your score.",
     },
     section: "bandeja",
     clickSelector: "#subtab-propietarios",
@@ -38,8 +38,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Leads por visita", en: "Leads by visit" },
     body: {
-      es: "Compradores que pidieron ver un inmueble. Confírmalas rápido (las destacadas, en menos de 4 h). Después de la visita marca en un toque cómo terminó: Hará oferta, Interesado o No le interesó. También puedes registrar a mano una visita que agendaste por fuera.",
-      en: "Buyers who asked to see a property. Confirm fast (featured ones in under 4 h). After the visit, mark in one tap how it went: Will make an offer, Interested or Not interested. You can also log by hand a visit you set up elsewhere.",
+      es: "Compradores que pidieron ver un inmueble, en 4 etapas: 1 Por confirmar → 2 Agendadas → 3 En seguimiento → Terminadas. Puedes verlas en lista o en calendario, y mandarlas a tu Google Calendar. También registras a mano una visita que agendaste por fuera.",
+      en: "Buyers who asked to see a property, in 4 stages: 1 To confirm → 2 Scheduled → 3 Following up → Closed. See them as a list or a calendar, and send them to your Google Calendar. You can also log by hand a visit you set up elsewhere.",
     },
     section: "bandeja",
     clickSelector: "#subtab-visitas",
@@ -48,12 +48,21 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Interesados", en: "Interested" },
     body: {
-      es: "Quienes guardaron tus inmuebles en favoritos — compradores tibios. Están agrupados por listing; escríbeles con un toque para ofrecerles una visita antes de que se enfríen.",
-      en: "People who saved your properties as favorites — warm buyers. Grouped by listing; message them in one tap to offer a visit before they cool off.",
+      es: "Quienes guardaron tus inmuebles en favoritos — compradores tibios. Si dejaron teléfono, los llamas o les escribes por WhatsApp con un toque para ofrecerles una visita.",
+      en: "People who saved your properties as favorites — warm buyers. If they left a phone number, call or WhatsApp them in one tap to offer a visit.",
     },
     section: "bandeja",
     clickSelector: "#subtab-interesados",
     selector: "#subtab-interesados",
+  },
+  {
+    title: { es: "La campanita", en: "The bell" },
+    body: {
+      es: "Te avisa cuando llega un lead, te piden una visita o pasa algo con tus inmuebles o pagos. No tienes que estar revisando todo.",
+      en: "It tells you when a lead arrives, someone requests a visit or something happens with your properties or payments. No need to keep checking everything.",
+    },
+    section: "bandeja",
+    selector: '[data-tour="campanita"]',
   },
 
   // ── Mis listings ──────────────────────────────────────────────────
@@ -129,8 +138,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "¿Repasar después?", en: "Review later?" },
     body: {
-      es: "Con este botón «Tutorial» vuelves a ver esta guía cuando quieras.",
-      en: "This «Tutorial» button replays this guide whenever you want.",
+      es: "Con este botón «Tutorial» vuelves a ver esta guía cuando quieras. Y en cada sección, «Cómo funciona» te la enseña paso a paso: ahí tú tocas cada cosa.",
+      en: "This «Tutorial» button replays this guide whenever you want. And in each section, «How it works» teaches it step by step: there you tap each thing yourself.",
     },
     section: "bandeja",
     selector: '[data-tour="realtor-tour-replay"]',

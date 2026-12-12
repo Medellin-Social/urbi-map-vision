@@ -230,7 +230,7 @@ function SincronizarGoogle() {
 
   if (!abierto) {
     return (
-      <button onClick={() => setAbierto(true)}
+      <button onClick={() => setAbierto(true)} data-tour="visitas-google"
         className="inline-flex min-h-[40px] items-center gap-2 rounded-xl px-3.5 text-[13px] font-semibold transition hover:bg-black/[0.03]"
         style={{ border: `1px solid ${C.line}`, color: C.ink }}>
         <Globe2 className="h-4 w-4" style={{ color: C.brand }} /> Ver mis visitas en Google Calendar

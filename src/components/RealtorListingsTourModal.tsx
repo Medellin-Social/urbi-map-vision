@@ -23,10 +23,11 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Tus números (también filtran)", en: "Your numbers (they filter too)" },
     body: {
-      es: "Toca «Publicados» o «En preparación» para ver solo esos. «Aperturas» es cuántas veces abrieron tus avisos en 30 días y «Favoritos», cuántas veces los guardaron.",
-      en: "Tap «Published» or «In preparation» to see only those. «Views» is how many times your listings were opened in 30 days and «Favorites», how many times they were saved.",
+      es: "«Publicados» y «En preparación» filtran la lista. «Aperturas» es cuántas veces abrieron tus avisos en 30 días y «Favoritos», cuántas veces los guardaron.",
+      en: "«Published» and «In preparation» filter the list. «Views» is how many times your listings were opened in 30 days and «Favorites», how many times they were saved.",
     },
     selector: '[data-tour="listings-kpis"]',
+    tocar: { es: "Toca uno de los números para probar", en: "Tap one of the numbers to try it" },
   },
   {
     title: { es: "Busca y ordena", en: "Search and sort" },

@@ -2107,7 +2107,7 @@ function EtapasVisitaNav({ value, onChange, cuenta, alerta, vertical = false }: 
   vertical?: boolean;
 }) {
   return (
-    <div role="group" aria-label="Etapas de la visita" className={vertical ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
+    <div role="group" aria-label="Etapas de la visita" data-tour="visitas-etapas" className={vertical ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
       {ETAPAS_VISITA.map((e) => {
         const on = value === e.id;
         const t = TONE[e.tone];
@@ -2338,7 +2338,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
   const cambioVista = (
     <div role="group" aria-label="Formato" className="inline-flex rounded-xl p-0.5" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
       {(["lista", "calendario"] as const).map((k) => (
-        <button key={k} type="button" aria-pressed={vista === k} onClick={() => setVista(k)}
+        <button key={k} type="button" aria-pressed={vista === k} onClick={() => setVista(k)} data-tour={`visitas-${k}`}
           className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-3 text-[12.5px] font-semibold transition"
           style={vista === k ? { background: C.card, color: C.ink, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: C.muted }}>
           {k === "lista" ? <ClipboardList className="h-3.5 w-3.5" /> : <Calendar className="h-3.5 w-3.5" />}
@@ -2367,6 +2367,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">{cambioVista}{registrarBtn}</div>
         {avisoMovida}
+        <div className="space-y-3" data-tour="visitas-etapas">
         {ETAPAS_VISITA.map((e) => {
           const abierta = abiertas.includes(e.id);
           const t = TONE[e.tone];
@@ -2397,6 +2398,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
             </section>
           );
         })}
+        </div>
         {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
         {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} onDone={() => goTo("listings")} />}
       </div>
@@ -2893,7 +2895,7 @@ function InteresadosTab() {
       <p className="mb-4 text-[13px]" style={{ color: C.sub }}>
         Usuarios que guardaron tus inmuebles en favoritos. Son compradores tibios: escríbeles para ofrecer una visita.
       </p>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2" data-tour="interesados-lista">
         {ordenados.map(([titulo, personas]) => {
           const open = abiertos[titulo];
           const vis = open ? personas : personas.slice(0, LIMIT);

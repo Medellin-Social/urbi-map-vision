@@ -19,19 +19,35 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Comparador", en: "Comparator" },
     body: {
+      es: "Pone lado a lado barrios o inmuebles para que tu cliente decida.",
+      en: "Puts neighborhoods or properties side by side so your client can decide.",
+    },
+    selector: "#subtab-comparador",
+    tocar: { es: "Toca «Comparador»", en: "Tap «Comparator»" },
+  },
+  {
+    title: { es: "Así se compara", en: "How to compare" },
+    body: {
       es: "Arriba eliges «Por barrio» o «Por listing». Por barrio: escoge la comuna y toca hasta 4 barrios; abajo salen las tablas que los comparan en rentabilidad, valorización, precio, seguridad, metro, estrato y si se permite Airbnb según el POT — el mejor valor de cada fila lleva ★. Por listing: compara tus propios inmuebles o cualquiera que marques desde el mapa.",
       en: "Up top pick «By neighborhood» or «By listing». By neighborhood: choose the comuna and tap up to 4 neighborhoods; below, tables compare them on returns, appreciation, price, safety, metro, stratum and whether Airbnb is allowed under the POT — the best value in each row gets a ★. By listing: compare your own properties or any you flag from the map.",
     },
-    clickSelector: "#subtab-comparador",
     selector: "#subpanel-comparador",
   },
   {
     title: { es: "Simulador", en: "Simulator" },
     body: {
+      es: "Calcula cuánto le renta un inmueble a tu cliente.",
+      en: "Works out how much a property would earn your client.",
+    },
+    selector: "#subtab-simulador",
+    tocar: { es: "Toca «Simulador»", en: "Tap «Simulator»" },
+  },
+  {
+    title: { es: "Así se simula", en: "How to simulate" },
+    body: {
       es: "Llena los parámetros: Comuna y Barrio, el Presupuesto (botones de $200M a $1.000M) y la Modalidad (Airbnb, Renta media o Renta larga). Toca «Simular» y abajo aparecen el yield (ganancia anual), los años para recuperar la inversión, el flujo de caja mes a mes y la proyección del valor a 5 años — para mostrárselo al cliente.",
       en: "Fill the parameters: Comuna and Neighborhood, the Budget (buttons from $200M to $1,000M) and the Mode (Airbnb, Mid-term or Long-term rent). Tap «Simulate» and below you get the yield (annual return), years to recoup, month-by-month cash flow and the 5-year value projection — to show the client.",
     },
-    clickSelector: "#subtab-simulador",
     selector: "#subpanel-simulador",
   },
   {
