@@ -289,7 +289,7 @@ export function ServiceCard({ tienda, active, onHover }: {
   const { wa, tel, maps } = contactLinks(tienda)
   const impRef = useImpression(negocioImpression(tienda))
   const [fotoRota, setFotoRota] = useState(false)
-  const btn ='inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-semibold transition hover:opacity-90'
+  const btn = 'inline-flex items-center justify-center gap-1 rounded-xl px-2.5 py-2 text-[12.5px] font-semibold whitespace-nowrap transition hover:opacity-90'
 
   return (
     <article
@@ -335,7 +335,7 @@ export function ServiceCard({ tienda, active, onHover }: {
         )}
 
         {(wa || tel || maps) && (
-          <div className="mt-3 flex flex-wrap gap-2" onClick={e => e.stopPropagation()}>
+          <div className="mt-3 flex flex-wrap gap-1.5" onClick={e => e.stopPropagation()}>
             {wa && (
               <a href={wa} target="_blank" rel="noopener noreferrer" onClick={() => trackNegocioAction(tienda, 'wa')}
                 className={`${btn} text-white`} style={{ background: K.green }}>

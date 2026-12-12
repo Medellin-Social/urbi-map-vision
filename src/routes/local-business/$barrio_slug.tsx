@@ -1,6 +1,6 @@
 import { Name, useT, useLang } from "@/lib/i18n";
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { useState, useRef, useEffect } from 'react'
+import { createFileRoute } from '@tanstack/react-router'
+import { useState, useRef, useEffect, type ReactNode } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
@@ -8,17 +8,20 @@ import { useBarrio, type Barrio } from '@/components/comunidad/BarrioContext'
 import { ServiceCard } from '@/components/comunidad/BusinessCard'
 import { useTiendas, type TiendaData } from '@/hooks/useTiendas'
 import { SERVICIOS_PROPIETARIO, SERVICIOS_PROPIETARIO_MAP } from '@/lib/categorias_comunidad'
+import { FilterToggle } from '@/components/comunidad/FilterDropdown'
 import { ComunaSelect } from '@/components/comunidad/ComunaSelect'
 import { MAPBOX_TOKEN } from '@/lib/mapboxToken'
 import { buildNegocioPopupContent } from '@/lib/negocioPopup'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { ArrowRight, ChevronRight, List, Map as MapIcon, Star, Store, WhatsappLogo, X } from "@/lib/icons"
+import { ArrowRight, List, Map as MapIcon, Store } from "@/lib/icons"
 import { K } from "@/design/tokens";
 
 export const Route = createFileRoute('/local-business/$barrio_slug')({
   component: LocalBusinessRoot,
   head: ({ params }) => ({
-    meta: [{ title: `Servicios para tu inmueble en ${params.barrio_slug.replace(/-/g, ' ')} · Medellín Social` }],
+    meta: [{ title: params.barrio_slug === 'todos'
+      ? 'Servicios para tu inmueble · Medellín Social'
+      : `Servicios para tu inmueble en ${params.barrio_slug.replace(/-/g, ' ')} · Medellín Social` }],
   }),
 })
 
@@ -31,10 +34,12 @@ function LocalBusinessRoot() {
   )
 }
 
-// ── Mapa ──────────────────────────────────────────────────────────────────────
-// Muestra exactamente los mismos resultados que la lista (zona + filtros), sobre
-// una base clara. Zonas: solo contorno; la zona activa resaltada en azul. Pines:
-// color del servicio, agrupados en clusters blancos con conteo al alejar.
+// ── Mapa — mismo sistema visual que /map (MapView.tsx) ───────────────────────
+// Base streets limpia (sin POIs/calles, agua y edificios apagados), comunas en
+// ámbar con borde azul, la zona activa con borde rojo + nombre grande en rojo y el
+// resto atenuado en gris (= comuna elegida en /map), clusters verdes con conteo
+// blanco (= listings-mls-clusters) y pines de 8px con borde blanco por servicio.
+// Muestra exactamente los resultados de la lista (zona + filtros).
 // Click en otra comuna → navega a esa zona (igual que el selector de la cabecera).
 
 const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
@@ -62,15 +67,17 @@ function slugForZona(props: GeoJSON.GeoJsonProperties, barrios: Barrio[]): strin
   return barrios.find(b => b.municipio_nombre?.toUpperCase() === municipio.toUpperCase())?.slug
 }
 
-function extendBounds(bounds: mapboxgl.LngLatBounds, geom: GeoJSON.Geometry) {
+function boundsOf(geom: GeoJSON.Geometry): mapboxgl.LngLatBounds {
+  const b = new mapboxgl.LngLatBounds()
   const rings = geom.type === 'Polygon' ? geom.coordinates : geom.type === 'MultiPolygon' ? geom.coordinates.flat() : []
-  rings.forEach(ring => ring.forEach(pos => bounds.extend(pos as [number, number])))
+  rings.forEach(ring => ring.forEach(pos => b.extend(pos as [number, number])))
+  return b
 }
 
-const PIN_COLOR: mapboxgl.Expression = [
+const PIN_COLOR = [
   'match', ['get', 'categoria'],
   ...SERVICIOS_PROPIETARIO.flatMap(s => [s.key, s.color]),
-  K.tealDeep,
+  K.teal,
 ] as unknown as mapboxgl.Expression
 
 function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible }: {
@@ -81,15 +88,13 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
   onPinHover: (id: number | null) => void
   visible: boolean
 }) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const mapRef       = useRef<mapboxgl.Map | null>(null)
-  const zonaBoundsRef = useRef<mapboxgl.LngLatBounds | null>(null)
+  const containerRef  = useRef<HTMLDivElement>(null)
+  const mapRef        = useRef<mapboxgl.Map | null>(null)
   const prevActiveRef = useRef<number | null>(null)
   const [ready, setReady] = useState(false)
   const { lang } = useLang()
+  const isMobile = useIsMobile()
 
-  // Zona activa de la página → resalta su polígono (Medellín por slug de comuna,
-  // municipios por nombre). "todos" = sin zona activa.
   const isActiveZona = (p: GeoJSON.GeoJsonProperties) => {
     if (barrio.slug === 'todos') return false
     if (barrio.municipio_nombre) return String(p?.municipio ?? '').toUpperCase() === barrio.municipio_nombre.toUpperCase()
@@ -101,7 +106,7 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
     mapboxgl.accessToken = MAPBOX_TOKEN
     const map = new mapboxgl.Map({
       container: containerRef.current,
-      style: 'mapbox://styles/mapbox/light-v11',
+      style: 'mapbox://styles/mapbox/streets-v12',
       center: [-75.5812, 6.2442],
       zoom: 11,
       minZoom: 9.3,
@@ -111,12 +116,22 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
     map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), 'top-right')
 
     map.on('load', async () => {
-      // Base limpia: sin POIs ni íconos — solo calles principales como referencia.
+      // Limpiar mapa base — mismo criterio que MapView.tsx.
       map.getStyle().layers.forEach((layer) => {
-        if (layer.type !== 'symbol') return
-        const id = layer.id.toLowerCase()
-        if (id.includes('poi') || id.includes('transit') || id.includes('airport')) {
-          map.setLayoutProperty(layer.id, 'visibility', 'none')
+        const srcLayer = (layer as Record<string, unknown>)['source-layer'] as string | undefined
+        if (layer.type === 'symbol') {
+          const layout = (layer as mapboxgl.SymbolLayer).layout
+          const lid = layer.id.toLowerCase()
+          const hide = (layout && 'icon-image' in layout) ||
+            ['road', 'street', 'transit', 'poi', 'airport', 'ferry', 'settlement'].some(k => lid.includes(k))
+          if (hide) map.setLayoutProperty(layer.id, 'visibility', 'none')
+        }
+        if (layer.type === 'background') map.setPaintProperty(layer.id, 'background-color', '#FAF8F3')
+        if (layer.type === 'fill' && srcLayer === 'water') map.setPaintProperty(layer.id, 'fill-color', '#C9D6EE')
+        if (layer.type === 'line' && srcLayer === 'waterway') map.setPaintProperty(layer.id, 'line-color', '#C9D6EE')
+        if (layer.type === 'fill' && srcLayer === 'building') {
+          map.setPaintProperty(layer.id, 'fill-color', '#F3F0E8')
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.45)
         }
       })
 
@@ -124,39 +139,59 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
       const features = fcs.flatMap(fc => fc.features ?? []).map(f => ({
         ...f, properties: { ...f.properties, activa: isActiveZona(f.properties) },
       }))
+      const hayActiva = features.some(f => f.properties.activa)
+      // Un Point por zona para el label (evita nombres duplicados por tile, igual que /map).
+      const labels: GeoJSON.Feature[] = features.map(f => {
+        const c = boundsOf(f.geometry).getCenter()
+        return { type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { nombre: String((f.properties as GeoJSON.GeoJsonProperties)?.nombre ?? ''), activa: f.properties.activa } }
+      })
 
-      map.addSource('zonas', { type: 'geojson', data: { type: 'FeatureCollection', features }, generateId: true })
+      map.addSource('comunas', { type: 'geojson', data: { type: 'FeatureCollection', features }, generateId: true })
+      map.addSource('comunas-labels', { type: 'geojson', data: { type: 'FeatureCollection', features: labels } })
       map.addLayer({
-        id: 'zonas-fill', type: 'fill', source: 'zonas',
+        id: 'comunas-fill', type: 'fill', source: 'comunas',
         paint: {
-          'fill-color': K.azul,
-          'fill-opacity': ['case',
-            ['get', 'activa'], 0.07,
-            ['boolean', ['feature-state', 'hover'], false], 0.05,
-            0],
+          'fill-color': '#DAB33C',
+          'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.45, 0.25],
+        },
+      })
+      // Zona elegida → el resto en gris (sigue siendo clickeable), como /map.
+      map.addLayer({
+        id: 'comunas-dim', type: 'fill', source: 'comunas',
+        filter: hayActiva ? ['!', ['get', 'activa']] : ['==', 1, 0],
+        paint: { 'fill-color': '#6B6F76', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.22, 0.38] },
+      })
+      map.addLayer({
+        id: 'comunas-line', type: 'line', source: 'comunas',
+        paint: {
+          'line-color': ['case', ['get', 'activa'], '#CE1126', '#003893'],
+          'line-opacity': ['case', ['get', 'activa'], 0.95, 0.6],
+          'line-width': ['case', ['get', 'activa'], 3.5, 2],
         },
       })
       map.addLayer({
-        id: 'zonas-line', type: 'line', source: 'zonas',
-        paint: {
-          'line-color': K.azul,
-          'line-opacity': ['case', ['get', 'activa'], 0.85, 0.22],
-          'line-width': ['case', ['get', 'activa'], 2, 1],
+        id: 'comunas-label', type: 'symbol', source: 'comunas-labels',
+        filter: ['!', ['get', 'activa']],
+        layout: {
+          'text-field': ['get', 'nombre'],
+          'text-size': isMobile ? 10 : 12,
+          'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
+          'text-letter-spacing': 0.08,
+          'text-transform': 'uppercase',
         },
+        paint: { 'text-color': '#111418', 'text-halo-color': '#FAF8F3', 'text-halo-width': 2 },
       })
 
-      // Pines con clusters
-      map.addSource('servicios', {
-        type: 'geojson', data: EMPTY_FC,
-        cluster: true, clusterRadius: 42, clusterMaxZoom: 14,
-      })
+      // Servicios: clusters verdes (= listings-mls-clusters) + pines por servicio.
+      map.addSource('servicios', { type: 'geojson', data: EMPTY_FC, cluster: true, clusterRadius: 44, clusterMaxZoom: 14 })
       map.addLayer({
         id: 'servicios-cluster', type: 'circle', source: 'servicios', filter: ['has', 'point_count'],
         paint: {
-          'circle-color': '#FFFFFF',
-          'circle-radius': ['step', ['get', 'point_count'], 15, 10, 19, 50, 24],
-          'circle-stroke-width': 1.5,
-          'circle-stroke-color': K.ink,
+          'circle-color': ['step', ['get', 'point_count'], '#0F8A4F', 25, '#0A5C36', 100, '#111418'],
+          'circle-radius': ['step', ['get', 'point_count'], 16, 25, 21, 100, 27],
+          'circle-opacity': 0.88,
+          'circle-stroke-width': 2,
+          'circle-stroke-color': 'rgba(29,158,117,0.3)',
         },
       })
       map.addLayer({
@@ -164,29 +199,37 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
         layout: {
           'text-field': ['get', 'point_count_abbreviated'],
           'text-size': 12,
-          'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'],
+          'text-font': ['DIN Pro Medium', 'Arial Unicode MS Regular'],
         },
-        paint: { 'text-color': K.ink },
-      })
-      map.addLayer({
-        id: 'servicios-halo', type: 'circle', source: 'servicios', filter: ['!', ['has', 'point_count']],
-        paint: {
-          'circle-color': PIN_COLOR,
-          'circle-radius': ['case', ['boolean', ['feature-state', 'hover'], false], 16, 0],
-          'circle-opacity': 0.18,
-        },
+        paint: { 'text-color': '#ffffff' },
       })
       map.addLayer({
         id: 'servicios-pin', type: 'circle', source: 'servicios', filter: ['!', ['has', 'point_count']],
         paint: {
           'circle-color': PIN_COLOR,
-          'circle-radius': ['case', ['boolean', ['feature-state', 'hover'], false], 8, 6],
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#FFFFFF',
+          'circle-radius': ['case', ['boolean', ['feature-state', 'hover'], false], 12, 8],
+          'circle-stroke-width': ['case', ['boolean', ['feature-state', 'hover'], false], 3, 2],
+          'circle-stroke-color': '#ffffff',
+          'circle-opacity': 0.9,
         },
       })
+      // Nombre de la zona elegida: grande, rojo, encima de todo (= comuna-selected-label).
+      map.addLayer({
+        id: 'comuna-selected-label', type: 'symbol', source: 'comunas-labels',
+        filter: ['get', 'activa'],
+        layout: {
+          'text-field': ['get', 'nombre'],
+          'text-size': isMobile ? 15 : 20,
+          'text-font': ['DIN Pro Bold', 'Arial Unicode MS Bold'],
+          'text-letter-spacing': 0.1,
+          'text-transform': 'uppercase',
+          'text-allow-overlap': true,
+          'text-ignore-placement': true,
+        },
+        paint: { 'text-color': '#CE1126', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2.5 },
+      })
 
-      // Interacción
+      // Interacción — servicios
       map.on('click', 'servicios-cluster', (e) => {
         const f = e.features?.[0]
         if (!f) return
@@ -214,24 +257,26 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
           .addTo(map)
       })
 
-      // Hover sobre otra zona + click → navega a esa zona (actualiza lista y filtros).
+      // Interacción — zonas: hover resalta, click navega a esa zona.
+      const sobreServicio = (pt: mapboxgl.Point) =>
+        map.queryRenderedFeatures(pt, { layers: ['servicios-pin', 'servicios-cluster'] }).length > 0
       let hoverZona: number | string | undefined
-      map.on('mousemove', 'zonas-fill', (e) => {
-        if (map.queryRenderedFeatures(e.point, { layers: ['servicios-pin', 'servicios-cluster'] }).length) return
+      map.on('mousemove', 'comunas-fill', (e) => {
+        if (sobreServicio(e.point)) return
         const f = e.features?.[0]
-        if (!f || f.properties?.activa) return
-        if (hoverZona !== undefined) map.setFeatureState({ source: 'zonas', id: hoverZona }, { hover: false })
+        if (!f) return
+        if (hoverZona !== undefined && hoverZona !== f.id) map.setFeatureState({ source: 'comunas', id: hoverZona }, { hover: false })
         hoverZona = f.id as number
-        map.setFeatureState({ source: 'zonas', id: hoverZona }, { hover: true })
-        map.getCanvas().style.cursor = 'pointer'
+        map.setFeatureState({ source: 'comunas', id: hoverZona }, { hover: true })
+        map.getCanvas().style.cursor = f.properties?.activa ? '' : 'pointer'
       })
-      map.on('mouseleave', 'zonas-fill', () => {
-        if (hoverZona !== undefined) map.setFeatureState({ source: 'zonas', id: hoverZona }, { hover: false })
+      map.on('mouseleave', 'comunas-fill', () => {
+        if (hoverZona !== undefined) map.setFeatureState({ source: 'comunas', id: hoverZona }, { hover: false })
         hoverZona = undefined
         map.getCanvas().style.cursor = ''
       })
-      map.on('click', 'zonas-fill', (e) => {
-        if (map.queryRenderedFeatures(e.point, { layers: ['servicios-pin', 'servicios-cluster'] }).length) return
+      map.on('click', 'comunas-fill', (e) => {
+        if (sobreServicio(e.point)) return
         const f = e.features?.[0]
         if (!f || f.properties?.activa) return
         const slug = slugForZona(f.properties, barrios)
@@ -240,12 +285,11 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
 
       // Encuadre inicial: zona activa, o todo el valle.
       const bounds = new mapboxgl.LngLatBounds()
-      const activas = features.filter(f => f.properties.activa)
-      ;(activas.length ? activas : features).forEach(f => extendBounds(bounds, f.geometry))
-      if (!bounds.isEmpty()) {
-        zonaBoundsRef.current = bounds
-        map.fitBounds(bounds, { padding: 32, duration: 0 })
-      }
+      ;(hayActiva ? features.filter(f => f.properties.activa) : features).forEach(f => {
+        const b = boundsOf(f.geometry)
+        if (!b.isEmpty()) { bounds.extend(b.getSouthWest()); bounds.extend(b.getNorthEast()) }
+      })
+      if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 32, duration: 0 })
       setReady(true)
     })
 
@@ -255,9 +299,8 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
 
   // Pines = resultados actuales (lista + filtros).
   useEffect(() => {
-    const map = mapRef.current
-    const src = map?.getSource('servicios') as mapboxgl.GeoJSONSource | undefined
-    if (!map || !src) return
+    const src = mapRef.current?.getSource('servicios') as mapboxgl.GeoJSONSource | undefined
+    if (!src) return
     const feats: GeoJSON.Feature[] = tiendas
       .filter(t => t.lat && t.lon)
       .map(t => {
@@ -293,20 +336,24 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, visible 
     if (!visible) return
     const raf = requestAnimationFrame(() => mapRef.current?.resize())
     return () => cancelAnimationFrame(raf)
-  }, [visible])
+  }, [visible, isMobile])
 
-  return <div ref={containerRef} className="h-full w-full" />
+  return <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 }
 
-// ── UI ────────────────────────────────────────────────────────────────────────
+// ── Filtros — misma pastilla que /eventos ────────────────────────────────────
 
-function ToggleChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button onClick={onClick} aria-pressed={on}
-      className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold transition"
-      style={on ? { background: K.tealDeep, color: '#FFFFFF', border: `1px solid ${K.tealDeep}` } : { background: '#FFFFFF', color: K.ink, border: `1px solid ${K.line}` }}>
-      {children}
-    </button>
+    <button onClick={onClick} aria-pressed={active} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 6,
+      border: active ? `1.5px solid ${K.teal}` : `1.5px solid ${K.line}`,
+      background: active ? K.teal : '#fff',
+      color: active ? '#fff' : K.muted,
+      fontWeight: 600, fontSize: '.8rem', padding: '7px 14px',
+      borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit',
+      whiteSpace: 'nowrap', flexShrink: 0, transition: 'border-color .12s, background .12s, color .12s',
+    }}>{children}</button>
   )
 }
 
@@ -315,9 +362,9 @@ function CardSkeleton() {
     <div className="flex animate-pulse gap-4 rounded-2xl p-4" style={{ background: '#FFFFFF', border: `1px solid ${K.line}` }}>
       <div className="h-16 w-16 shrink-0 rounded-xl" style={{ background: K.surface }} />
       <div className="flex-1 space-y-2">
-        <div className="h-4 w-48 rounded" style={{ background: K.line }} />
-        <div className="h-3 w-32 rounded" style={{ background: K.line }} />
-        <div className="h-8 w-56 rounded-xl" style={{ background: K.surface }} />
+        <div className="h-4 w-40 rounded" style={{ background: K.line }} />
+        <div className="h-3 w-28 rounded" style={{ background: K.line }} />
+        <div className="h-8 w-48 rounded-xl" style={{ background: K.surface }} />
       </div>
     </div>
   )
@@ -340,8 +387,9 @@ function ServiciosPage() {
 
   useEffect(() => { setPage(0) }, [barrio.slug])
 
-  const anyFilter = !!categoria || soloTop || conWhatsapp
-  const clearAll  = () => { setCategoria(undefined); setSoloTop(false); setConWhatsapp(false); setPage(0) }
+  const reset = () => setPage(0)
+  const anyFilterActive = !!categoria || soloTop || conWhatsapp
+  const clearAllFilters = () => { setCategoria(undefined); setSoloTop(false); setConWhatsapp(false); reset() }
 
   const scope = { barrio_id: barrio.barrio_id ?? undefined, municipio_nombre: barrio.municipio_nombre }
   const filters = {
@@ -352,7 +400,7 @@ function ServiciosPage() {
   }
 
   const { data, isLoading, isError, refetch } = useTiendas({ ...filters, limit: PAGE_SIZE, offset: page * PAGE_SIZE })
-  const { data: mapData } = useTiendas({ ...filters, limit: 500, offset: 0 })
+  const { data: mapData }      = useTiendas({ ...filters, limit: 500, offset: 0 })
   const { data: featuredData } = useTiendas({ ...scope, destacado: true, limit: 6, offset: 0 })
 
   const tiendas  = data?.tiendas ?? []
@@ -360,196 +408,196 @@ function ServiciosPage() {
   const pages    = Math.ceil(total / PAGE_SIZE)
   const featured = featuredData?.tiendas ?? []
   const hasArea  = !!(barrio.barrio_id || barrio.municipio_nombre)
-  const zona     = barrio.nombre
-  const svcActivo = categoria ? SERVICIOS_PROPIETARIO_MAP[categoria] : undefined
-  const svcLabel = (key: string) => {
-    const s = SERVICIOS_PROPIETARIO_MAP[key]
-    return s ? (lang === 'en' ? s.labelEn : s.label) : key
-  }
-
-  const desde = total === 0 ? 0 : page * PAGE_SIZE + 1
-  const hasta = Math.min(total, (page + 1) * PAGE_SIZE)
-  const goPage = (p: number) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const desde    = total === 0 ? 0 : page * PAGE_SIZE + 1
+  const hasta    = Math.min(total, (page + 1) * PAGE_SIZE)
+  const goPage   = (p: number) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+  const nServicios = (n: number) => `${n.toLocaleString()} ${n === 1 ? t('servicio', 'service') : t('servicios', 'services')}`
 
   return (
-    <div className="mx-auto max-w-6xl px-4 pb-20 pt-6">
-      {/* Breadcrumb */}
-      <nav aria-label={t('Ruta', 'Breadcrumb')} className="flex flex-wrap items-center gap-1 text-xs" style={{ color: K.muted }}>
-        <Link to="/" className="hover:opacity-70">{t('Inicio', 'Home')}</Link> <ChevronRight className="h-3 w-3" />
-        <span>{t('Servicios', 'Services')}</span> <ChevronRight className="h-3 w-3" />
-        <span style={{ color: K.ink }}><Name>{zona}</Name></span>
-      </nav>
-
-      {/* H1 + zona */}
-      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight" style={{ fontFamily: K.serif, color: K.ink }}>
-            {t('Servicios para tu inmueble', 'Services for your property')}
-          </h1>
-          <p className="mt-1 max-w-xl text-sm" style={{ color: K.muted }}>
-            {t(
-              'Plomeros, electricistas, cerrajeros y mudanzas cerca de tu propiedad. Escríbeles directo, sin intermediarios.',
-              'Plumbers, electricians, locksmiths and movers near your property. Contact them directly.',
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: K.muted }}>{t('Zona', 'Area')}</span>
-          <ComunaSelect section="local-business" />
-        </div>
-      </div>
-
-      {/* Tipos de servicio */}
-      <div role="tablist" aria-label={t('Tipo de servicio', 'Service type')} className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {SERVICIOS_PROPIETARIO.map(s => {
-          const on = categoria === s.key
-          const Icon = s.icon
-          return (
-            <button key={s.key} role="tab" aria-selected={on}
-              onClick={() => { setCategoria(on ? undefined : s.key); setPage(0) }}
-              className="flex items-center gap-3 rounded-2xl p-3 text-left transition hover:shadow-sm"
-              style={{ background: on ? `${s.color}12` : '#FFFFFF', border: `1px solid ${on ? s.color : K.line}` }}>
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl" style={{ background: `${s.color}14` }}>
-                <Icon className="h-5 w-5" style={{ color: s.color }} />
-              </span>
-              <span className="min-w-0">
-                <span className="line-clamp-2 block text-[13px] font-bold leading-tight sm:truncate" style={{ color: K.ink }}>{lang === 'en' ? s.labelEn : s.label}</span>
-                <span className="hidden truncate text-[11px] leading-tight sm:block" style={{ color: K.muted }}>{lang === 'en' ? s.descEn : s.desc}</span>
-              </span>
-            </button>
-          )
-        })}
-      </div>
-
-      {/* Conteo + filtros rápidos */}
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <p className="w-full text-sm sm:mr-auto sm:w-auto" style={{ color: K.muted }}>
-          {isLoading ? t('Buscando…', 'Searching…') : (
-            <>
-              <strong style={{ color: K.ink }}>{total.toLocaleString()}</strong>{' '}
-              {svcActivo ? svcLabel(svcActivo.key).toLowerCase() : t('servicios', 'services')}{' '}
-              {t('en', 'in')} <Name>{zona}</Name>
-            </>
-          )}
-        </p>
-        <ToggleChip on={conWhatsapp} onClick={() => { setConWhatsapp(v => !v); setPage(0) }}>
-          <WhatsappLogo className="h-4 w-4" /> {t('Con WhatsApp', 'Has WhatsApp')}
-        </ToggleChip>
-        <ToggleChip on={soloTop} onClick={() => { setSoloTop(v => !v); setPage(0) }}>
-          <Star className="h-4 w-4" /> {t('4.5+ estrellas', '4.5+ stars')}
-        </ToggleChip>
-        {anyFilter && (
-          <button onClick={clearAll} className="inline-flex items-center gap-1 px-1 text-[13px] font-semibold underline" style={{ color: K.muted }}>
-            <X className="h-3.5 w-3.5" /> {t('Limpiar', 'Clear')}
-          </button>
-        )}
-      </div>
-
-      {/* Destacados (patrocinados) */}
-      {featured.length > 0 && !anyFilter && page === 0 && (
-        <section className="mt-6">
-          <div className="mb-2 flex items-center gap-2">
-            <h2 className="text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>{t('Destacados en tu zona', 'Featured in your area')}</h2>
-            <span className="rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide" style={{ background: '#FFF6DC', color: '#8A6D1D', border: '1px solid #F0DFA0' }}>
-              {t('Patrocinado', 'Sponsored')}
-            </span>
+    <>
+      {/* ── Header — misma estructura que /eventos ── */}
+      <div style={{ background: K.surface, borderBottom: `1px solid ${K.line}`, padding: isMobile ? '24px 16px 20px' : '36px 26px 28px' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <p style={{ color: K.teal, fontWeight: 700, fontSize: '.78rem', textTransform: 'uppercase', letterSpacing: '1.5px', margin: '0 0 8px' }}>
+              {t('Servicios para tu inmueble', 'Services for your property')}
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', margin: '0 0 6px' }}>
+              <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,4vw,2.8rem)', letterSpacing: '-.5px', color: K.ink, margin: 0 }}>
+                {t('En', 'In')} <Name>{barrio.nombre}</Name>
+              </h1>
+              <ComunaSelect section="local-business" />
+            </div>
+            <p style={{ color: K.muted, fontSize: '1rem', margin: 0 }}>
+              {t('Plomeros, electricistas, cerrajeros y mudanzas cerca de tu propiedad.', 'Plumbers, electricians, locksmiths and movers near your property.')}
+              {total > 0 && <span style={{ marginLeft: 8, fontWeight: 700, color: K.coral }}>{nServicios(total)}</span>}
+            </p>
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {featured.slice(0, 4).map(neg => (
-              <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} onHover={setActiveId} />
-            ))}
+          <a href="/negocios/crear" style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            background: K.coral, color: '#fff', fontWeight: 700, fontSize: '.88rem',
+            padding: '10px 20px', borderRadius: 8, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
+          }}>
+            + {t('Registra tu servicio', 'List your service')}
+          </a>
+        </div>
+      </div>
+
+      {/* ── Destacados — fila sobre los filtros, como /eventos ── */}
+      {featured.length > 0 && (
+        <section style={{ background: '#FAF8F3', borderBottom: `0.5px solid ${K.line}`, padding: isMobile ? '20px 16px' : '28px 26px' }}>
+          <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '1.25rem' }}>
+              <h2 style={{ fontFamily: K.serif, fontSize: '20px', fontWeight: 700, color: K.ink, margin: 0 }}>
+                {t('Servicios destacados', 'Featured services')}
+              </h2>
+              <span style={{ fontSize: '11px', color: K.tertiary, fontWeight: 500, letterSpacing: '0.05em' }}>
+                {t('PATROCINADO', 'SPONSORED')}
+              </span>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {featured.slice(0, 3).map(neg => (
+                <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} onHover={setActiveId} />
+              ))}
+            </div>
           </div>
         </section>
       )}
 
-      {/* Lista + mapa */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <div className={isMobile && mobileView === 'map' ? 'hidden' : 'flex min-w-0 flex-col gap-3'} aria-busy={isLoading}>
-          {isLoading && [0, 1, 2, 3].map(i => <CardSkeleton key={i} />)}
+      {/* ── Todos los servicios + filtros ── */}
+      <div style={{ maxWidth: 1252, margin: '0 auto', padding: isMobile ? '24px 16px' : '32px 26px' }}>
+        <h2 style={{ fontFamily: K.serif, fontWeight: 700, fontSize: '1.1rem', color: K.ink, margin: '0 0 20px' }}>
+          {t('Todos los servicios', 'All services')}
+        </h2>
 
-          {isError && !isLoading && (
-            <div className="rounded-2xl border px-6 py-12 text-center" style={{ borderColor: K.line, background: '#FFFFFF' }}>
-              <p className="text-sm font-semibold" style={{ color: K.ink }}>{t('No pudimos cargar los servicios', "We couldn't load services")}</p>
-              <button onClick={() => refetch()} className="mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style={{ background: K.tealDeep }}>
-                {t('Reintentar', 'Retry')}
+        {/* Filtros — una sola barra: riel de servicio + controles compactos (= /eventos) */}
+        <div style={{ background: '#fff', border: `1px solid ${K.line}`, borderRadius: 14, marginBottom: 24 }}>
+          <div className="flt-fade" style={{ padding: '14px 16px 12px', borderBottom: `1px solid ${K.line}` }}>
+            <div className="filtros-tabs" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
+              <Pill active={!categoria} onClick={() => { setCategoria(undefined); reset() }}>{t('Todos', 'All')}</Pill>
+              {SERVICIOS_PROPIETARIO.map(s => {
+                const Icon = s.icon
+                const on = categoria === s.key
+                return (
+                  <Pill key={s.key} active={on} onClick={() => { setCategoria(s.key); reset() }}>
+                    <Icon className="h-4 w-4" style={{ color: on ? '#fff' : s.color }} />
+                    {lang === 'en' ? s.labelEn : s.label}
+                  </Pill>
+                )
+              })}
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '12px 16px' }}>
+            <FilterToggle on={conWhatsapp} onClick={() => { setConWhatsapp(v => !v); reset() }}
+              label={`💬 ${t('Con WhatsApp', 'Has WhatsApp')}`} onBg={K.green} />
+            <FilterToggle on={soloTop} onClick={() => { setSoloTop(v => !v); reset() }}
+              label={`⭐ ${t('4.5+ estrellas', '4.5+ stars')}`} onBg={K.amarillo} onColor={K.ink} />
+            <span style={{ flex: '1 1 auto', minWidth: 8 }} />
+            {!isLoading && (
+              <span style={{ fontSize: 13, color: K.muted, fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                {nServicios(total)}
+              </span>
+            )}
+            {anyFilterActive && (
+              <button onClick={clearAllFilters} style={{
+                border: 'none', background: 'none', color: K.coral,
+                fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit', padding: '4px 2px', whiteSpace: 'nowrap',
+              }}>
+                {t('Limpiar ✕', 'Clear ✕')}
               </button>
-            </div>
-          )}
-
-          {!isLoading && !isError && (!hasArea || tiendas.length === 0) && (
-            <div className="rounded-2xl border px-6 py-12 text-center" style={{ borderColor: K.line, background: '#FFFFFF' }}>
-              <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full" style={{ background: K.tealLight }}>
-                <Store className="h-6 w-6" style={{ color: K.teal }} />
-              </div>
-              <p className="text-sm font-semibold" style={{ color: K.ink }}>
-                {hasArea ? t('No hay servicios con estos filtros', 'No services match these filters') : t('Pronto en esta zona', 'Coming soon to this area')}
-              </p>
-              <p className="mx-auto mt-1 max-w-xs text-xs" style={{ color: K.muted }}>
-                {t('Prueba otro tipo de servicio o cambia de zona.', 'Try another service type or area.')}
-              </p>
-              {anyFilter && (
-                <button onClick={clearAll} className="mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style={{ background: K.tealDeep }}>
-                  {t('Limpiar filtros', 'Clear filters')}
-                </button>
-              )}
-            </div>
-          )}
-
-          {!isLoading && tiendas.map(neg => (
-            <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} onHover={setActiveId} />
-          ))}
-
-          {pages > 1 && (
-            <div className="mt-2 flex items-center justify-between gap-3">
-              <span className="text-xs" style={{ color: K.muted }}>{t('Mostrando', 'Showing')} {desde}–{hasta} {t('de', 'of')} {total.toLocaleString()}</span>
-              <div className="flex items-center gap-1">
-                <button disabled={page === 0} onClick={() => goPage(page - 1)} className="rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40" style={{ border: `1px solid ${K.line}`, color: K.ink }}>
-                  {t('Anterior', 'Prev')}
-                </button>
-                <span className="px-2 text-xs" style={{ color: K.muted }}>{page + 1} / {pages}</span>
-                <button disabled={page >= pages - 1} onClick={() => goPage(page + 1)} className="rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40" style={{ border: `1px solid ${K.line}`, color: K.ink }}>
-                  {t('Siguiente', 'Next')}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className={isMobile && mobileView === 'list' ? 'hidden' : 'block'}>
-          <div className="overflow-hidden rounded-2xl lg:sticky lg:top-20"
-            style={{ border: `1px solid ${K.line}`, height: isMobile ? '70vh' : 'calc(100vh - 7rem)', background: K.surface }}>
-            <ServiciosMap
-              key={barrio.slug}
-              tiendas={mapData?.tiendas ?? []}
-              barrio={barrio}
-              barrios={barrios}
-              activeId={activeId}
-              onPinHover={setActiveId}
-              visible={!isMobile || mobileView === 'map'}
-            />
+            )}
           </div>
         </div>
-      </div>
 
-      {/* Bloque inferior */}
-      <div className="mt-16 grid gap-6 border-t pt-10 sm:grid-cols-2" style={{ borderColor: K.line }}>
-        <div>
-          <h2 className="text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>{t('Antes de contratar', 'Before you hire')}</h2>
-          <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed" style={{ color: K.muted }}>
-            <li>• {t('Pide la cotización por escrito (WhatsApp sirve) antes de que empiecen.', 'Get the quote in writing (WhatsApp works) before work starts.')}</li>
-            <li>• {t('Compara al menos dos opciones; contactarlos es gratis.', 'Compare at least two options; contacting them is free.')}</li>
-            <li>• {t('Si es un arriendo, guarda fotos del antes y el después.', "If it's a rental, keep before-and-after photos.")}</li>
-            <li>• {t('Para cambios de guardas entre inquilinos, pide factura.', 'For lock changes between tenants, ask for an invoice.')}</li>
-          </ul>
+        {/* ── Lista (angosta) + mapa (ancho) ── */}
+        <div className="grid gap-5 lg:grid-cols-[440px_minmax(0,1fr)]">
+          <div className={isMobile && mobileView === 'map' ? 'hidden' : 'flex min-w-0 flex-col gap-3'} aria-busy={isLoading}>
+            {isLoading && [0, 1, 2, 3].map(i => <CardSkeleton key={i} />)}
+
+            {isError && !isLoading && (
+              <div className="rounded-2xl border px-6 py-12 text-center" style={{ borderColor: K.line, background: '#FFFFFF' }}>
+                <p className="text-sm font-semibold" style={{ color: K.ink }}>{t('No pudimos cargar los servicios', "We couldn't load services")}</p>
+                <button onClick={() => refetch()} className="mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style={{ background: K.tealDeep }}>
+                  {t('Reintentar', 'Retry')}
+                </button>
+              </div>
+            )}
+
+            {!isLoading && !isError && (!hasArea || tiendas.length === 0) && (
+              <div className="rounded-2xl border px-6 py-12 text-center" style={{ borderColor: K.line, background: '#FFFFFF' }}>
+                <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full" style={{ background: K.tealLight }}>
+                  <Store className="h-6 w-6" style={{ color: K.teal }} />
+                </div>
+                <p className="text-sm font-semibold" style={{ color: K.ink }}>
+                  {hasArea ? t('No hay servicios con estos filtros', 'No services match these filters') : t('Pronto en esta zona', 'Coming soon to this area')}
+                </p>
+                <p className="mx-auto mt-1 max-w-xs text-xs" style={{ color: K.muted }}>
+                  {t('Prueba otro tipo de servicio o cambia de zona.', 'Try another service type or area.')}
+                </p>
+                {anyFilterActive && (
+                  <button onClick={clearAllFilters} className="mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style={{ background: K.tealDeep }}>
+                    {t('Limpiar filtros', 'Clear filters')}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {!isLoading && tiendas.map(neg => (
+              <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} onHover={setActiveId} />
+            ))}
+
+            {pages > 1 && (
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <span className="text-xs" style={{ color: K.muted }}>{desde}–{hasta} {t('de', 'of')} {total.toLocaleString()}</span>
+                <div className="flex items-center gap-1">
+                  <button disabled={page === 0} onClick={() => goPage(page - 1)} className="rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40" style={{ border: `1px solid ${K.line}`, color: K.ink }}>
+                    {t('Anterior', 'Prev')}
+                  </button>
+                  <span className="px-2 text-xs" style={{ color: K.muted }}>{page + 1} / {pages}</span>
+                  <button disabled={page >= pages - 1} onClick={() => goPage(page + 1)} className="rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40" style={{ border: `1px solid ${K.line}`, color: K.ink }}>
+                    {t('Siguiente', 'Next')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className={isMobile && mobileView === 'list' ? 'hidden' : 'block min-w-0'}>
+            <div className="overflow-hidden rounded-2xl lg:sticky lg:top-20"
+              style={{ border: `1px solid ${K.line}`, height: isMobile ? '70vh' : 'calc(100vh - 7rem)', background: K.surface }}>
+              <ServiciosMap
+                key={barrio.slug}
+                tiendas={mapData?.tiendas ?? []}
+                barrio={barrio}
+                barrios={barrios}
+                activeId={activeId}
+                onPinHover={setActiveId}
+                visible={!isMobile || mobileView === 'map'}
+              />
+            </div>
+          </div>
         </div>
-        <div className="flex flex-col justify-center rounded-2xl p-6" style={{ background: K.tealLight, border: `1px solid ${K.teal}` }}>
-          <h2 className="text-center text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>{t('¿Ofreces un servicio para hogares?', 'Do you offer home services?')}</h2>
-          <p className="mx-auto mt-1 max-w-xs text-center text-sm" style={{ color: K.muted }}>
-            {t('Aparece ante propietarios y agentes de tu zona que necesitan arreglos.', 'Get in front of owners and agents in your area who need repairs.')}
-          </p>
-          <a href="/negocios/crear" className="mx-auto mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.tealDeep }}>
-            {t('Registrar mi servicio', 'List my service')} <ArrowRight className="h-4 w-4" />
-          </a>
+
+        {/* ── Bloque inferior ── */}
+        <div className="mt-16 grid gap-6 border-t pt-10 sm:grid-cols-2" style={{ borderColor: K.line }}>
+          <div>
+            <h2 className="text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>{t('Antes de contratar', 'Before you hire')}</h2>
+            <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed" style={{ color: K.muted }}>
+              <li>• {t('Pide la cotización por escrito (WhatsApp sirve) antes de que empiecen.', 'Get the quote in writing (WhatsApp works) before work starts.')}</li>
+              <li>• {t('Compara al menos dos opciones; contactarlos es gratis.', 'Compare at least two options; contacting them is free.')}</li>
+              <li>• {t('Si es un arriendo, guarda fotos del antes y el después.', "If it's a rental, keep before-and-after photos.")}</li>
+              <li>• {t('Para cambios de guardas entre inquilinos, pide factura.', 'For lock changes between tenants, ask for an invoice.')}</li>
+            </ul>
+          </div>
+          <div className="flex flex-col justify-center rounded-2xl p-6" style={{ background: K.tealLight, border: `1px solid ${K.teal}` }}>
+            <h2 className="text-center text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>{t('¿Ofreces un servicio para hogares?', 'Do you offer home services?')}</h2>
+            <p className="mx-auto mt-1 max-w-xs text-center text-sm" style={{ color: K.muted }}>
+              {t('Aparece ante propietarios y agentes de tu zona que necesitan arreglos.', 'Get in front of owners and agents in your area who need repairs.')}
+            </p>
+            <a href="/negocios/crear" className="mx-auto mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.tealDeep }}>
+              {t('Registrar mi servicio', 'List my service')} <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
         </div>
       </div>
 
@@ -565,6 +613,6 @@ function ServiciosPage() {
             : (<><List size={16} /> {t('Lista', 'List')}</>)}
         </button>
       )}
-    </div>
+    </>
   )
 }
