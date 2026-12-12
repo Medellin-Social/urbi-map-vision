@@ -1,15 +1,13 @@
 import { seo } from "@/lib/seo";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import { RouteError, RoutePending } from "@/components/RouteStates";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { PLAN_PRICES as PP } from "@/config/ghl";
-import { K as TOKENS } from "@/design/tokens";
-
-const K = TOKENS;
+import { K } from "@/design/tokens";
+import { Faq, LinkButton, PK_MAX, PlanHero, PlanStyles, CheckIcon } from "@/components/planes/PlanKit";
 
 type Audience = "realtors" | "businesses";
-
 
 const FAQ = [
   {
@@ -56,308 +54,201 @@ function PlanesPage() {
   const showNegocios = audience !== "realtors";
   const options: { v: Audience | undefined; label: string }[] = [
     { v: undefined, label: "All plans" },
-    { v: "realtors", label: "For Real Estate Agents" },
-    { v: "businesses", label: "For Local Businesses" },
+    { v: "realtors", label: "Real estate agents" },
+    { v: "businesses", label: "Local businesses" },
   ];
 
   return (
     <ComunidadLayout>
       {/* English source copy: keep the ES→EN dictionary pass out (it mangles words like "local") */}
       <div data-i18n-skip>
-      {/* Hero */}
-      <div style={{
-        background: `linear-gradient(135deg, ${K.tealDeep} 0%, ${K.tealMid} 50%, ${K.teal} 100%)`,
-        padding: "52px 20px 44px",
-        textAlign: "center",
-      }}>
-        <h1 style={{ fontFamily: K.serif, fontSize: "clamp(1.6rem, 4vw, 2.3rem)", fontWeight: 900, color: "#fff", marginBottom: 10, lineHeight: 1.15 }}>
-          Plans & pricing
-        </h1>
-        <p style={{ color: "rgba(255,255,255,0.75)", fontSize: 15, maxWidth: 440, margin: "0 auto", lineHeight: 1.6 }}>
-          Different products for real estate agents and local businesses in the Aburrá Valley.
-        </p>
-      </div>
+        <PlanStyles />
+        <PlanHero
+          eyebrow="Medellín Social · Plans"
+          title="Plans & pricing"
+          lede="Products for real estate agents and local businesses in the Aburrá Valley. Pick the one that fits, upgrade any time."
+        />
 
-      {/* Always-visible filter bar */}
-      <div style={{ background: "#fff", borderBottom: `1px solid ${K.line}`, position: "sticky", top: 0, zIndex: 5 }}>
-        <div role="tablist" aria-label="Filter plans by audience" style={{ maxWidth: 960, margin: "0 auto", padding: "12px 20px", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", color: K.muted, marginRight: 4 }}>Show</span>
-          {options.map(o => {
-            const active = audience === o.v;
-            return (
-              <button
-                key={o.label}
-                role="tab"
-                aria-selected={active}
-                data-testid={`plans-filter-${o.v ?? "all"}`}
-                onClick={() => navigate({ search: o.v ? { audience: o.v } : {}, replace: true })}
-                style={{
-                  padding: "8px 16px", borderRadius: 99,
-                  border: `2px solid ${active ? K.tealDeep : K.line}`,
-                  background: active ? K.tealDeep : "#fff",
-                  color: active ? "#fff" : K.ink,
-                  fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit", transition: "all 0.15s",
-                }}
-              >
-                {o.label}
-              </button>
-            );
-          })}
+        {/* Audience filter */}
+        <div style={{ background: "#fff", borderBottom: `1px solid ${K.line}`, position: "sticky", top: 0, zIndex: 5 }}>
+          <div role="tablist" aria-label="Filter plans by audience" style={{ maxWidth: PK_MAX, margin: "0 auto", padding: "0 24px", display: "flex", gap: 28, overflowX: "auto" }}>
+            {options.map((o) => {
+              const active = audience === o.v;
+              return (
+                <button
+                  key={o.label}
+                  role="tab"
+                  aria-selected={active}
+                  className="pk-tab"
+                  data-testid={`plans-filter-${o.v ?? "all"}`}
+                  onClick={() => navigate({ search: o.v ? { audience: o.v } : {}, replace: true })}
+                  style={{
+                    padding: "16px 0 13px", background: "none", border: "none", whiteSpace: "nowrap",
+                    borderBottom: `3px solid ${active ? K.teal : "transparent"}`,
+                    color: active ? K.ink : K.muted, fontWeight: active ? 700 : 500,
+                    fontSize: 14, cursor: "pointer", fontFamily: "inherit",
+                  }}
+                >
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      <div style={{ background: K.paper, minHeight: "60vh" }}>
-        <div style={{ maxWidth: 960, margin: "0 auto", padding: "52px 20px 80px" }}>
+        <div style={{ background: K.paper, minHeight: "60vh" }}>
+          <div style={{ maxWidth: PK_MAX, margin: "0 auto", padding: "56px 24px 88px" }}>
 
-          {/* ── Agentes Inmobiliarios ── */}
-          {showRealtors && (
-            <>
-              <AudienceLabel>For Real Estate Agents</AudienceLabel>
-              <p style={{ fontSize: 13, color: K.muted, marginBottom: 24, lineHeight: 1.6 }}>
-                CRM, communications and marketing tools integrated with the Aburrá Valley MLS.
-              </p>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, marginBottom: 56 }}>
+            {showRealtors && (
+              <Group title="For real estate agents" note="CRM, communications and marketing tools integrated with the Aburrá Valley MLS.">
                 <ProductCard
                   name="Listing Member"
-                  description="List your properties on the MLS with built-in CRM, appointment calendar and 2-way text, email and WhatsApp communication."
+                  tagline="Start listing with a CRM built in."
+                  description="List your properties on the MLS with a built-in CRM, appointment calendar and 2-way text, email and WhatsApp communication."
                   highlights={["CRM + Calendar Automation", "2-Way Text & Email", "Google Business Messaging", "Reputation Management"]}
                   regularPrice={PP.listing_member!.regular!}
                   specialPrice={PP.listing_member!.special}
-                  setup={`${PP.listing_member!.setup} setup fee`}
-                  cta="View Listing Member →"
+                  setup={`${PP.listing_member!.setup} one-time setup`}
+                  cta="View Listing Member"
                   href="/planes/listing-member"
-                  variant="neutral"
                 />
                 <ProductCard
                   name="Featured Realtor"
+                  tagline="Be the agent people find first."
                   description="Become the go-to agent in your area. Managed website, AI agents that answer leads 24/7 and a full digital marketing suite."
                   highlights={["Managed website", "AI Voice, Chat & Text Agents", "Email + SMS Marketing", "Funnels and automations"]}
                   regularPrice={PP.featured_realtor!.regular!}
                   specialPrice={PP.featured_realtor!.special}
-                  setup={`${PP.featured_realtor!.setup} setup fee`}
-                  cta="View Featured Realtor →"
+                  setup={`${PP.featured_realtor!.setup} one-time setup`}
+                  cta="View Featured Realtor"
                   href="/planes/featured-realtor"
-                  variant="featured"
+                  featured
                   badge="Most popular"
                 />
+              </Group>
+            )}
+
+            {showNegocios && (
+              <Group title="For local businesses" note="Map visibility for restaurants, shops, rooftops and any business in the area.">
+                <ProductCard
+                  name="Hot Spot"
+                  tagline="Own your corner of the map."
+                  description="Position your business as the local reference on the map: communities, memberships, affiliate manager and exclusive neighborhood, commune or city placement."
+                  highlights={["Exclusive map placement", "Communities + Memberships", "Affiliate Manager", "Payment Processing"]}
+                  regularPrice={PP.hot_spot!.regular!}
+                  specialPrice={PP.hot_spot!.special}
+                  setup={<><s style={{ color: K.tertiary }}>$99</s> $49 one-time setup</>}
+                  cta="View Hot Spot"
+                  href="/planes/hot-spot"
+                />
+                <ProductCard
+                  name="Deal"
+                  tagline="One offer, no strings."
+                  description="Publish a special offer on the map: a discount, partnership or promotion, visible to active buyers and investors in your area."
+                  highlights={["Offer visible on the map", "Neighborhood, commune or city reach", "Managed from your dashboard", "No setup fee"]}
+                  regularPrice={null}
+                  specialPrice={PP.deal!.special}
+                  setup="Per active deal · no setup fee"
+                  cta="View Deal"
+                  href="/planes/deal"
+                />
+              </Group>
+            )}
+
+            {/* Affiliates */}
+            <section style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 20, padding: "24px 0", borderTop: `1px solid ${K.line}`, borderBottom: `1px solid ${K.line}`, marginBottom: 64 }}>
+              <div style={{ maxWidth: 560 }}>
+                <p style={{ margin: "0 0 6px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.teal }}>Affiliates & Ambassadors</p>
+                <h2 style={{ margin: "0 0 6px", fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 600, color: K.ink }}>Refer and earn commission</h2>
+                <p style={{ margin: 0, fontSize: 14, color: K.muted, lineHeight: 1.6 }}>
+                  Know businesses or agents that should be on Medellín Social? Refer them and earn automatic commission on every conversion.
+                </p>
               </div>
-            </>
-          )}
+              <a href="mailto:hola@medellin.social?subject=I want to be an affiliate" className="pk-btn"
+                style={{ padding: "12px 22px", border: `1px solid ${K.tealDeep}`, borderRadius: 6, color: K.tealDeep, fontWeight: 600, fontSize: 14, textDecoration: "none", whiteSpace: "nowrap" }}>
+                Contact us
+              </a>
+            </section>
 
-          {/* ── Negocios Locales ── */}
-          {showNegocios && (
-            <>
-              <AudienceLabel>For Local Businesses</AudienceLabel>
-              <p style={{ fontSize: 13, color: K.muted, marginBottom: 24, lineHeight: 1.6 }}>
-                Map visibility for restaurants, shops, rooftops and any business in the area.
-              </p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, marginBottom: 56 }}>
-            <ProductCard
-              name="Hot Spot"
-              description="Position your business as the local reference on the map. Full stack: communities, memberships, affiliate manager and exclusive neighborhood/commune/city placement."
-              highlights={["Exclusive map placement", "Communities + Memberships", "Affiliate Manager", "Payment Processing"]}
-              regularPrice={PP.hot_spot!.regular!}
-              specialPrice={PP.hot_spot!.special}
-              setup={<><s style={{ opacity: 0.6 }}>$99</s> $49 setup fee</>}
-              cta="View Hot Spot →"
-              href="/planes/hot-spot"
-              variant="neutral"
-            />
-            <ProductCard
-              name="Deal"
-              description="Publish a special offer on the map — discount, partnership or promotion. Visible to active buyers and investors in your area. No extra commitments."
-              highlights={["Offer visible on the map", "Neighborhood, commune or city reach", "Managed from your dashboard", "No setup fee"]}
-              regularPrice={null}
-              specialPrice={PP.deal!.special}
-              setup="per active deal"
-              cta="View Deal →"
-              href="/planes/deal"
-              variant="neutral"
-            />
-          </div>
-            </>
-          )}
-
-          {/* ── Referidos ── */}
-          <div style={{
-            background: "#fff",
-            border: `1px solid ${K.line}`,
-            borderRadius: 14,
-            padding: "22px 28px",
-            marginBottom: 56,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 16,
-          }}>
-            <div>
-              <p style={{ fontSize: 10, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", color: K.muted, marginBottom: 5 }}>
-                Affiliates & Ambassadors
-              </p>
-              <p style={{ fontFamily: K.serif, fontSize: "1.05rem", fontWeight: 900, color: K.ink, marginBottom: 4 }}>
-                Refer and earn commission
-              </p>
-              <p style={{ fontSize: 13, color: K.muted, lineHeight: 1.55 }}>
-                Know businesses or agents that should be on Medellín Social? Refer them and earn automatic commission on every conversion.
-              </p>
+            <div style={{ maxWidth: 720 }}>
+              <Faq items={FAQ} />
             </div>
-            <a
-              href="mailto:hola@medellin.social?subject=I want to be an affiliate"
-              style={{
-                background: K.faint, color: K.tealDeep,
-                border: `1px solid ${K.line}`, borderRadius: 8,
-                padding: "10px 20px", fontWeight: 700, fontSize: 13,
-                textDecoration: "none", whiteSpace: "nowrap",
-              }}
-            >
-              Contact us →
-            </a>
           </div>
-
-          {/* ── FAQ ── */}
-          <h2 style={{ fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 800, color: K.ink, marginBottom: 20, textAlign: "center" }}>
-            Frequently asked questions
-          </h2>
-          <FaqAccordion />
-
         </div>
       </div>
-    </div>
     </ComunidadLayout>
   );
 }
 
-// ── Sub-components ─────────────────────────────────────────────────────────
-
-function AudienceLabel({ children }: { children: React.ReactNode }) {
+function Group({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
-      <h2 style={{ fontFamily: K.serif, fontSize: "1.2rem", fontWeight: 900, color: K.ink, margin: 0 }}>
-        {children}
-      </h2>
-      <div style={{ flex: 1, height: 1, background: K.line }} />
-    </div>
+    <section style={{ marginBottom: 64 }}>
+      <div style={{ marginBottom: 24 }}>
+        <h2 style={{ margin: "0 0 6px", fontFamily: K.serif, fontSize: "1.6rem", fontWeight: 600, letterSpacing: "-0.01em", color: K.ink }}>{title}</h2>
+        <p style={{ margin: 0, fontSize: 14.5, color: K.muted, lineHeight: 1.6 }}>{note}</p>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>{children}</div>
+    </section>
   );
 }
 
-function ProductCard({ name, description, highlights, regularPrice, specialPrice, setup, cta, href, variant, badge }: {
+function ProductCard({ name, tagline, description, highlights, regularPrice, specialPrice, setup, cta, href, featured = false, badge }: {
   name: string;
+  tagline: string;
   description: string;
   highlights: string[];
   regularPrice: string | null;
   specialPrice: string;
-  setup: React.ReactNode;
+  setup: ReactNode;
   cta: string;
   href: string;
-  variant: "neutral" | "featured";
+  featured?: boolean;
   badge?: string;
 }) {
-  const borderColor = variant === "featured" ? K.teal : K.line;
-  const btnBg       = variant === "featured" ? K.teal : K.tealDeep;
-
   return (
-    <div style={{
-      background: "#fff",
-      border: `2px solid ${borderColor}`,
-      borderRadius: 16,
-      overflow: "hidden",
-      boxShadow: variant === "featured" ? `0 4px 24px ${K.teal}22` : "none",
-      display: "flex",
-      flexDirection: "column",
-    }}>
-      {badge && (
-        <div style={{ background: K.teal, color: "#fff", textAlign: "center", padding: "5px 0", fontSize: 10, fontWeight: 800, letterSpacing: "0.7px", textTransform: "uppercase" }}>
-          {badge}
-        </div>
-      )}
-      <div style={{ padding: "22px 22px 24px", flex: 1, display: "flex", flexDirection: "column" }}>
-        <h3 style={{ fontFamily: K.serif, fontSize: "1.15rem", fontWeight: 900, color: K.ink, marginBottom: 8 }}>{name}</h3>
-        <p style={{ fontSize: 12.5, color: K.muted, lineHeight: 1.6, marginBottom: 16 }}>{description}</p>
-
-        <ul style={{ listStyle: "none", padding: 0, margin: "0 0 20px", display: "flex", flexDirection: "column", gap: 6 }}>
-          {highlights.map(h => (
-            <li key={h} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5, color: K.ink }}>
-              <span style={{ flexShrink: 0, width: 18, height: 18, borderRadius: "50%", background: "#E7F4EC", color: K.teal, fontSize: 10, fontWeight: 900, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>✓</span>
-              {h}
-            </li>
-          ))}
-        </ul>
-
-        <div style={{ marginTop: "auto" }}>
-          {regularPrice && (
-            <p style={{ fontSize: 11.5, color: K.muted, textDecoration: "line-through", marginBottom: 2 }}>
-              {regularPrice} regular price
-            </p>
+    <article
+      className="pk-card"
+      style={{
+        background: "#fff", border: `1px solid ${featured ? K.tealDeep : K.line}`,
+        borderTop: `3px solid ${featured ? K.teal : K.line}`, borderRadius: 6,
+        padding: 28, display: "flex", flexDirection: "column",
+      }}
+    >
+      <header style={{ marginBottom: 18 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <h3 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{name}</h3>
+          {badge && (
+            <span style={{ padding: "3px 8px", borderRadius: 3, background: K.amarillo, color: K.ink, fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>{badge}</span>
           )}
-          <div style={{ marginBottom: 2 }}>
-            <span style={{ fontFamily: K.serif, fontSize: "1.9rem", fontWeight: 900, color: K.ink, letterSpacing: "-0.04em" }}>
-              {specialPrice}
-            </span>
-            {regularPrice && <span style={{ fontSize: "0.9rem", color: K.muted }}>/mo</span>}
-          </div>
-          {regularPrice && (
-            <p style={{ fontSize: 11, color: K.muted, marginBottom: 4 }}>special launch price</p>
-          )}
-          <span style={{ display: "inline-block", fontSize: 11, color: K.muted, background: K.faint, borderRadius: 6, padding: "4px 8px", marginBottom: 16 }}>
-            {setup}
-          </span>
-
-          <a
-            href={href}
-            style={{
-              display: "block", textAlign: "center",
-              background: btnBg, color: "#fff",
-              border: "none", borderRadius: 8, padding: "11px 0",
-              fontWeight: 700, fontSize: 13, textDecoration: "none",
-              fontFamily: "inherit",
-            }}
-          >
-            {cta}
-          </a>
         </div>
+        <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 500, color: K.tealDeep }}>{tagline}</p>
+      </header>
+
+      <div style={{ paddingBottom: 18, marginBottom: 18, borderBottom: `1px solid ${K.line}` }}>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+          <span style={{ fontFamily: K.serif, fontSize: "2.4rem", fontWeight: 600, lineHeight: 1, letterSpacing: "-0.03em", color: K.ink, fontVariantNumeric: "tabular-nums" }}>{specialPrice}</span>
+          {regularPrice && <span style={{ fontSize: 13, color: K.muted }}>/mo</span>}
+          {regularPrice && <span style={{ fontSize: 13, color: K.tertiary, textDecoration: "line-through", marginLeft: 4, fontVariantNumeric: "tabular-nums" }}>{regularPrice}</span>}
+        </div>
+        <p style={{ margin: "8px 0 0", fontSize: 12.5, color: K.muted }}>
+          {regularPrice ? "Special launch price · " : ""}{setup}
+        </p>
       </div>
-    </div>
-  );
-}
 
-function FaqAccordion() {
-  const [open, setOpen] = useState<number | null>(null);
-  return (
-    <div style={{ maxWidth: 580, margin: "0 auto" }}>
-      {FAQ.map((item, i) => (
-        <div key={item.q} style={{ borderBottom: `1px solid ${K.line}` }}>
-          <button
-            onClick={() => setOpen(open === i ? null : i)}
-            style={{
-              width: "100%", textAlign: "left", background: "none", border: "none",
-              padding: "18px 0", cursor: "pointer", display: "flex",
-              justifyContent: "space-between", alignItems: "center", gap: 12,
-              fontFamily: "inherit",
-            }}
-          >
-            <span style={{ fontWeight: 700, fontSize: 14, color: K.ink }}>{item.q}</span>
-            <span style={{
-              flexShrink: 0, width: 20, height: 20, borderRadius: "50%",
-              background: open === i ? K.teal : K.faint,
-              color: open === i ? "#fff" : K.muted,
-              fontSize: 14, display: "flex", alignItems: "center", justifyContent: "center",
-              transition: "all 0.15s",
-            }}>
-              {open === i ? "−" : "+"}
-            </span>
-          </button>
-          {open === i && (
-            <p style={{ fontSize: 13, color: K.muted, lineHeight: 1.7, margin: "0 0 16px" }}>
-              {item.a}
-            </p>
-          )}
-        </div>
-      ))}
-      <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: K.muted }}>
-        More questions?{" "}
-        <a href="mailto:hola@medellin.social" style={{ color: K.teal }}>hola@medellin.social</a>
-      </p>
-    </div>
+      <p style={{ margin: "0 0 16px", fontSize: 14, color: K.muted, lineHeight: 1.65 }}>{description}</p>
+
+      <ul style={{ listStyle: "none", margin: "0 0 28px", padding: 0, display: "grid", gap: 10 }}>
+        {highlights.map((h) => (
+          <li key={h} style={{ display: "flex", gap: 10, fontSize: 14, color: K.ink, lineHeight: 1.4 }}>
+            <CheckIcon />
+            <span>{h}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div style={{ marginTop: "auto" }}>
+        <LinkButton href={href} kind={featured ? "primary" : "secondary"}>{cta}</LinkButton>
+      </div>
+    </article>
   );
 }

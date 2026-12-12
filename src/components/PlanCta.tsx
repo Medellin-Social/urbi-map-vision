@@ -1,12 +1,7 @@
-import type { CSSProperties } from "react";
+import { ArrowRight } from "lucide-react";
 import { getGhlUrl, ghlRedirect, contactMailto, type GhlPlan } from "@/config/ghl";
 import { K } from "@/design/tokens";
-
-const base: CSSProperties = {
-  display: "block", width: "100%", border: "none", borderRadius: 10, padding: "14px 0",
-  minHeight: 44, fontWeight: 700, fontSize: 15, fontFamily: "inherit", marginBottom: 40,
-  textAlign: "center", textDecoration: "none", boxSizing: "border-box",
-};
+import { buttonStyle } from "@/components/planes/PlanKit";
 
 /** Checkout button; renders a disabled "Coming soon" + contact link when no valid GHL URL. */
 export function PlanCta({ plan, label, planLabel, params }: {
@@ -14,21 +9,21 @@ export function PlanCta({ plan, label, planLabel, params }: {
 }) {
   if (!getGhlUrl(plan)) {
     return (
-      <div data-testid={`plan-coming-soon-${plan}`} style={{ marginBottom: 40 }}>
+      <div data-testid={`plan-coming-soon-${plan}`}>
         <button type="button" disabled aria-disabled="true"
-          style={{ ...base, marginBottom: 10, background: K.faint, color: K.muted, cursor: "not-allowed" }}>
+          style={{ ...buttonStyle("primary"), background: K.faint, color: K.muted, border: `1px solid ${K.line}`, cursor: "not-allowed" }}>
           Coming soon
         </button>
-        <a href={contactMailto(planLabel)} style={{ display: "block", textAlign: "center", color: K.teal, fontSize: 14, fontWeight: 600, padding: "10px 0" }}>
+        <a href={contactMailto(planLabel)} style={{ display: "block", textAlign: "center", color: K.tealDeep, fontSize: 14, fontWeight: 600, padding: "12px 0 0" }}>
           Contact us
         </a>
       </div>
     );
   }
   return (
-    <button type="button" data-testid={`plan-cta-${plan}`} onClick={() => ghlRedirect(plan, params)}
-      style={{ ...base, background: K.teal, color: "#fff", cursor: "pointer" }}>
-      {label}
+    <button type="button" data-testid={`plan-cta-${plan}`} className="pk-btn" onClick={() => ghlRedirect(plan, params)}
+      style={buttonStyle("primary")}>
+      {label} <ArrowRight size={16} aria-hidden />
     </button>
   );
 }

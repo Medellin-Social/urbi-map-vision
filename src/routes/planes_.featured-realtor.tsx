@@ -9,6 +9,8 @@ import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
+import { ArrowRight } from "lucide-react";
+import { CheckIcon, PlanHero, PlanStyles } from "@/components/planes/PlanKit";
 
 type Nivel = "barrio" | "comuna";
 type Zona = {
@@ -91,8 +93,8 @@ function RealtorPreferidoPage() {
     } finally { setBusy(false); }
   }
 
-  const card: React.CSSProperties = { background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: 20 };
-  const h2: React.CSSProperties = { fontFamily: K.serif, fontSize: "1.35rem", fontWeight: 800, color: K.ink, margin: "0 0 14px" };
+  const card: React.CSSProperties = { background: "#fff", border: `1px solid ${K.line}`, borderRadius: 6, padding: 24 };
+  const h2: React.CSSProperties = { fontFamily: K.serif, fontSize: "1.45rem", fontWeight: 600, letterSpacing: "-0.01em", color: K.ink, margin: "0 0 16px" };
 
   const BULLETS = [
     t("Apareces en la página de tu barrio y comuna, arriba de todo", "You appear on your neighborhood and commune page, at the very top"),
@@ -127,20 +129,16 @@ function RealtorPreferidoPage() {
 
   return (
     <ComunidadLayout>
-      <div style={{ background: `linear-gradient(135deg, ${K.tealDeep} 0%, ${K.tealMid} 50%, ${K.teal} 100%)`, padding: "56px 20px 48px", textAlign: "center" }}>
-        <p style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", marginBottom: 12 }}>
-          {t("Para agentes inmobiliarios", "For real estate agents")}
-        </p>
-        <h1 style={{ fontFamily: K.serif, fontSize: "clamp(2rem,5vw,3rem)", fontWeight: 900, color: "#fff", margin: "0 0 12px", lineHeight: 1.1 }}>
-          {t("Sé el Realtor Preferido de tu zona", "Be your zone's Preferred Realtor")}
-        </h1>
-        <p style={{ color: "rgba(255,255,255,0.82)", fontSize: 15, maxWidth: 520, margin: "0 auto 28px", lineHeight: 1.65 }}>
-          {t("Quien busca vivir, comprar o vender en tu barrio te ve primero. Pocos cupos por zona.", "People looking to live, buy or sell in your neighborhood see you first. Few spots per zone.")}
-        </p>
-        <a href="#zona" style={{ display: "inline-block", background: K.dorado, color: K.ink, fontWeight: 800, padding: "13px 28px", borderRadius: 999, textDecoration: "none", fontSize: 15 }}>
-          {t("Elegir mi zona →", "Choose my zone →")}
+      <PlanStyles />
+      <PlanHero
+        eyebrow={t("Para agentes inmobiliarios", "For real estate agents")}
+        title={t("Sé el Realtor Preferido de tu zona", "Be your zone's Preferred Realtor")}
+        lede={t("Quien busca vivir, comprar o vender en tu barrio te ve primero. Pocos cupos por zona.", "People looking to live, buy or sell in your neighborhood see you first. Few spots per zone.")}
+      >
+        <a href="#zona" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 28, background: K.amarillo, color: K.ink, fontWeight: 700, padding: "0 24px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>
+          {t("Elegir mi zona", "Choose my zone")} <ArrowRight size={16} aria-hidden />
         </a>
-      </div>
+      </PlanHero>
 
       <div style={{ background: K.paper }}>
         <div style={{ maxWidth: 760, margin: "0 auto", padding: "40px 20px 72px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 36 }}>
@@ -155,8 +153,8 @@ function RealtorPreferidoPage() {
             <div style={card}>
               {BULLETS.map((b, i) => (
                 <div key={i} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: i < BULLETS.length - 1 ? `1px solid ${K.line}` : "none" }}>
-                  <span style={{ flexShrink: 0, width: 22, height: 22, borderRadius: "50%", background: K.tealLight, color: K.teal, fontSize: 11, fontWeight: 900, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>✓</span>
-                  <span style={{ fontSize: 14, color: K.ink }}>{b}</span>
+                  <CheckIcon />
+                  <span style={{ fontSize: 14.5, color: K.ink, lineHeight: 1.45 }}>{b}</span>
                 </div>
               ))}
             </div>
@@ -190,10 +188,10 @@ function RealtorPreferidoPage() {
             <h2 style={h2}>{t("Estados de agente", "Agent statuses")}</h2>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>
               {TIERS.map((x) => (
-                <div key={x.n} style={{ ...card, border: x.hi ? `2px solid ${K.teal}` : card.border }}>
-                  <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 18, margin: "0 0 2px", color: x.hi ? K.teal : K.ink }}>{x.n}</p>
-                  <p style={{ fontSize: 12, color: K.muted, margin: "0 0 12px" }}>{x.p}</p>
-                  {x.f.map((f) => <p key={f} style={{ fontSize: 13, margin: "6px 0", color: K.ink }}>✓ {f}</p>)}
+                <div key={x.n} style={{ ...card, border: x.hi ? `1px solid ${K.tealDeep}` : card.border, borderTop: `3px solid ${x.hi ? K.teal : K.line}` }}>
+                  <p style={{ fontFamily: K.serif, fontWeight: 600, fontSize: 19, margin: "0 0 2px", color: K.ink }}>{x.n}</p>
+                  <p style={{ fontSize: 12.5, color: K.muted, margin: "0 0 14px", paddingBottom: 14, borderBottom: `1px solid ${K.line}` }}>{x.p}</p>
+                  {x.f.map((f) => <p key={f} style={{ display: "flex", gap: 8, fontSize: 13.5, margin: "8px 0", color: K.ink, lineHeight: 1.4 }}><CheckIcon />{f}</p>)}
                 </div>
               ))}
             </div>
@@ -206,7 +204,7 @@ function RealtorPreferidoPage() {
               <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
                 {(["barrio", "comuna"] as Nivel[]).map((n) => (
                   <button key={n} onClick={() => { setNivel(n); setSel(null); setQ(""); }} aria-pressed={nivel === n}
-                    style={{ padding: "8px 18px", borderRadius: 999, border: `1px solid ${nivel === n ? K.teal : K.line}`, background: nivel === n ? K.teal : "#fff", color: nivel === n ? "#fff" : K.ink, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+                    style={{ padding: "9px 20px", borderRadius: 6, border: `1px solid ${nivel === n ? K.tealDeep : K.line}`, background: nivel === n ? K.tealDeep : "#fff", color: nivel === n ? "#fff" : K.ink, fontWeight: 600, cursor: "pointer", fontFamily: "inherit" }}>
                     {n === "barrio" ? t("Barrio", "Neighborhood") : t("Comuna", "Commune")}
                   </button>
                 ))}
@@ -245,8 +243,8 @@ function RealtorPreferidoPage() {
                   </p>
                   <ReferralCodeField />
                   <button onClick={comprar} disabled={busy}
-                    style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 999, padding: "13px 24px", fontWeight: 800, fontSize: 15, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
-                    {busy ? t("Un momento…", "One moment…") : getToken() ? t("Pagar y activar →", "Pay and activate →") : t("Inicia sesión para continuar →", "Sign in to continue →")}
+                    style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 6, minHeight: 46, padding: "0 24px", fontWeight: 600, fontSize: 15, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
+                    {busy ? t("Un momento…", "One moment…") : getToken() ? t("Pagar y activar", "Pay and activate") : t("Inicia sesión para continuar", "Sign in to continue")}
                   </button>
                   {!getToken() && (
                     <p style={{ fontSize: 12, color: K.muted, margin: 0 }}>
