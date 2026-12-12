@@ -94,17 +94,20 @@ export function InmueblesCumplen({ r, sup, costos, tirBase, modalidadLabel, barr
                   {l.foto ? <img src={l.foto} alt="" loading="lazy" className="h-full w-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
                     : <div className="grid h-full w-full place-items-center text-xl">🏠</div>}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-2">
+                {/* Todo hace salto de línea (nada de truncate/shrink-0): en celular a esta
+                    columna le quedan ~180px y la etiqueta junto al precio se salía del cuadro. */}
+                <div className="min-w-0 flex-1 break-words">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span className="text-[15px] font-bold tabular-nums" style={{ color: C.ink }}>{fmtCOP(l.precio)}</span>
                     {cumple
-                      ? <span className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold" style={{ background: "#EAF5EF", color: "#0A5C36" }}>✓ Cumple</span>
-                      : <span className="shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold" style={{ background: C.soft, color: C.sub }}>{mdl ? "Rinde menos" : "Sin datos de arriendo"}</span>}
+                      ? <span className="rounded-full px-2 py-0.5 text-[10.5px] font-bold" style={{ background: "#EAF5EF", color: "#0A5C36" }}>✓ Cumple</span>
+                      : <span className="rounded-full px-2 py-0.5 text-[10.5px] font-semibold" style={{ background: C.soft, color: C.sub }}>{mdl ? "Rinde menos" : "Sin datos de arriendo"}</span>}
                   </div>
-                  <div className="truncate text-[12px] capitalize" style={{ color: C.sub }}>
-                    {l.tipo_inmueble} · {Math.round(l.area_m2)} m²{l.habitaciones ? ` · ${l.habitaciones} hab` : ""}{l.banos ? ` · ${l.banos} baños` : ""}
+                  <div className="mt-0.5 text-[12px] leading-snug" style={{ color: C.sub }}>
+                    {l.tipo_inmueble ? l.tipo_inmueble[0].toUpperCase() + l.tipo_inmueble.slice(1) : "Inmueble"} · {Math.round(l.area_m2)} m²
+                    {l.habitaciones ? ` · ${l.habitaciones} hab` : ""}{l.banos ? ` · ${l.banos} ${l.banos === 1 ? "baño" : "baños"}` : ""}
                   </div>
-                  <div className="truncate text-[11.5px]" style={{ color: C.muted }}>
+                  <div className="text-[11.5px] leading-snug" style={{ color: C.muted }}>
                     {l.barrio_nombre.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())}
                     {vsBarrio != null && ` · ${Math.abs(vsBarrio).toFixed(0)}% ${vsBarrio <= 0 ? "más barato" : "más caro"} que el barrio`}
                     {l.dias_en_mercado != null && ` · ${l.dias_en_mercado} días`}
@@ -114,12 +117,21 @@ export function InmueblesCumplen({ r, sup, costos, tirBase, modalidadLabel, barr
 
               {mdl ? (
                 <div className="rounded-lg px-2.5 py-2" style={{ background: C.soft }}>
-                  <div className="grid grid-cols-3 gap-2 text-[10.5px] sm:text-[11px]">
-                    <div className="min-w-0"><div style={{ color: C.muted }}>Rentabilidad</div><div className="truncate text-[12.5px] font-bold tabular-nums sm:text-[13px]" style={{ color: C.ink }}>{mdl.tirPct != null ? `${mdl.tirPct.toFixed(1)}%` : "—"}</div></div>
-                    <div className="min-w-0"><div style={{ color: C.muted }}>Te queda/mes</div><div className="truncate text-[12.5px] font-bold tabular-nums sm:text-[13px]" style={{ color: C.ink }}>{mdl.flujoMes < 0 ? `−${fmtCOPd(-mdl.flujoMes)}` : fmtCOPd(mdl.flujoMes)}</div></div>
-                    <div className="min-w-0"><div style={{ color: C.muted }}>Plata que pones</div><div className="truncate text-[12.5px] font-bold tabular-nums sm:text-[13px]" style={{ color: C.ink }}>{fmtCOP(mdl.capitalPropio)}</div></div>
-                  </div>
-                  <div className="mt-1 text-[10.5px]" style={{ color: C.muted }}>
+                  {/* Celular: una cifra por renglón (dato a la izquierda, valor a la derecha) para
+                      que se lea completa. Desde sm: las 3 en columnas. */}
+                  <dl className="flex flex-col gap-1 text-[11.5px] sm:grid sm:grid-cols-3 sm:gap-2 sm:text-[11px]">
+                    {[
+                      ["Rentabilidad al año", mdl.tirPct != null ? `${mdl.tirPct.toFixed(1)}%` : "—"],
+                      ["Te queda al mes", mdl.flujoMes < 0 ? `−${fmtCOPd(-mdl.flujoMes)}` : fmtCOPd(mdl.flujoMes)],
+                      ["Plata que pones", fmtCOP(mdl.capitalPropio)],
+                    ].map(([k, v]) => (
+                      <div key={k} className="flex items-baseline justify-between gap-2 sm:block">
+                        <dt style={{ color: C.muted }}>{k}</dt>
+                        <dd className="whitespace-nowrap text-[13px] font-bold tabular-nums" style={{ color: C.ink }}>{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="mt-1.5 text-[10.5px] leading-snug" style={{ color: C.muted }}>
                     Arriendo estimado {fmtCOPd(l.renta_comps! * factorModalidad)}/mes · {l.renta_comps_n} arriendos parecidos en {l.renta_comps_nivel === "comuna" ? "la comuna" : "el barrio"}
                   </div>
                 </div>
