@@ -6,7 +6,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, ArrowRight, Inbox, MapPinned, Plus, Eye, Heart, Home, Building2, Store, MapPin, Camera, X, Bed, Bath, Car, Maximize2,
   Globe2, ClipboardList, Trophy, Search, Info, TrendingUp, UserPlus, CalendarClock, Calendar, Users, Lock, CheckCircle, XCircle,
-  History, Flame, Clock, Phone, Mail, Check, KeyRound, Sun, ShieldCheck, TrainFront, BarChart2, Sparkles, Briefcase, User, AlertTriangle,
+  Flame, Clock, Phone, Mail, Check, KeyRound, Sun, ShieldCheck, TrainFront, BarChart2, Sparkles, Briefcase, User, AlertTriangle,
+  ChevronDown,
 } from "@/lib/icons";
 import { RealtorTourModal } from "@/components/RealtorTourModal";
 import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
@@ -646,8 +647,8 @@ function BandejaSection() {
         <KpiCard icon={CalendarClock} tone={vencidas > 0 ? "bad" : "warn"} label="Visitas por confirmar" value={pendientes.length}
           hint={vencidas > 0 ? `${vencidas} fuera de tiempo de respuesta` : "a tiempo"}
           active={sub === "visitas"} onClick={() => setSub("visitas")} />
-        <KpiCard icon={Calendar} tone="info" label="Visitas confirmadas" value={confirmadas.length}
-          hint={siguiente ? `la siguiente: ${siguiente}` : confirmadas.length > 0 ? "ninguna programada a futuro" : "sin visitas confirmadas"}
+        <KpiCard icon={Calendar} tone="info" label="Visitas agendadas" value={confirmadas.length}
+          hint={siguiente ? `la siguiente: ${siguiente}` : confirmadas.length > 0 ? "ninguna programada a futuro" : "sin visitas agendadas"}
           onClick={() => setSub("visitas")} />
         <KpiCard icon={Heart} tone="violet" label="Interesados" value={interesados}
           hint="guardaron tus listings"
@@ -2043,7 +2044,7 @@ function DeclaradoItem({ label, value }: { label: string; value: boolean | null 
   );
 }
 
-// ══ Visitas — por confirmar · próximas (por día) · historial ═══════════════════
+// ══ Visitas — 1 por confirmar → 2 agendadas → 3 en seguimiento → terminadas ════
 
 function AgendaTab() {
   const { data, isLoading, isError } = useAgenda();
@@ -2074,63 +2075,154 @@ function etiquetaDia(ms: number): string {
   return d.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "short" });
 }
 
+// Visitas = UN flujo por comprador, no paneles sueltos. Cada visita vive en una
+// etapa numerada; arriba se ven las 4 con su contador y abajo solo la elegida.
+//   1 Por confirmar (pendiente) → 2 Agendadas (confirmada) → 3 En seguimiento
+//   (realizada + interesado/oferta: oportunidad VIVA) → Terminadas (no siguen).
+// Antes "Historial" mezclaba lo vivo (interesado/oferta) con lo muerto → se partió.
+type EtapaVisita = "confirmar" | "agendadas" | "seguimiento" | "terminadas";
+
+const ETAPAS_VISITA: { id: EtapaVisita; n: string; label: string; hint: string; tone: Tone }[] = [
+  { id: "confirmar",   n: "1", label: "Por confirmar",  hint: "Pidieron visita: confírmala",       tone: "warn" },
+  { id: "agendadas",   n: "2", label: "Agendadas",      hint: "Tienen fecha: marca cómo terminó",  tone: "info" },
+  { id: "seguimiento", n: "3", label: "En seguimiento", hint: "Ya visitaron: llévalos a oferta",   tone: "brand" },
+  { id: "terminadas",  n: "✓", label: "Terminadas",     hint: "No siguen: canceladas o perdidas",  tone: "neutral" },
+];
+
+function etapaVisita(estado: VisitaSolicitud["estado"], resultado?: VisitaSolicitud["resultado"] | null): EtapaVisita {
+  if (estado === "pendiente") return "confirmar";
+  if (estado === "confirmada") return "agendadas";
+  if (estado === "realizada" && resultado !== "descartado") return "seguimiento";
+  return "terminadas";
+}
+
+// Recorrido completo del comprador (barrita de progreso en "En seguimiento").
+const VISITA_PASOS = ["Pidió visita", "Agendada", "Visitó", "Oferta"];
+const pasoVisita = (v: VisitaSolicitud) => (v.resultado === "oferta" ? 3 : 2);
+
+function EtapasVisitaNav({ value, onChange, cuenta, alerta }: {
+  value: EtapaVisita; onChange: (e: EtapaVisita) => void; cuenta: Record<EtapaVisita, number>; alerta: boolean;
+}) {
+  return (
+    <div role="group" aria-label="Etapas de la visita" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {ETAPAS_VISITA.map((e) => {
+        const on = value === e.id;
+        const t = TONE[e.tone];
+        const urgente = e.id === "confirmar" && alerta;
+        return (
+          <button
+            key={e.id}
+            type="button"
+            aria-pressed={on}
+            data-testid={`etapa-${e.id}`}
+            onClick={() => onChange(e.id)}
+            className="flex min-h-[56px] items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            style={on
+              ? { background: t.bg, borderColor: t.solid, boxShadow: `inset 0 0 0 1px ${t.solid}` }
+              : { background: C.card, borderColor: C.line }}
+          >
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-bold"
+              style={on ? { background: t.solid, color: "#fff" } : { background: C.soft, color: C.sub }}>
+              {e.n}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-[13px] font-semibold" style={{ color: on ? t.fg : C.ink }}>{e.label}</span>
+                {urgente && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE.bad.solid }} aria-label="hay visitas fuera de tiempo" />}
+              </span>
+              <span className="hidden truncate text-[11px] sm:block" style={{ color: C.muted }}>{e.hint}</span>
+            </span>
+            <span className="shrink-0 text-[18px] font-bold tabular-nums" style={{ color: cuenta[e.id] > 0 ? (on ? t.fg : C.ink) : C.muted }}>
+              {cuenta[e.id]}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType<typeof useActualizarVisita> }) {
-  const [verHistorial, setVerHistorial] = useState(false);
+  const [elegida, setElegida] = useState<EtapaVisita | null>(null);
+  const [verTodas, setVerTodas] = useState<Partial<Record<EtapaVisita, boolean>>>({});
+  // Celular (acordeón): etapas desplegadas. null = aún no tocó → abre la que pide acción.
+  const [abiertasSel, setAbiertasSel] = useState<EtapaVisita[] | null>(null);
+  const isMobile = useIsMobile();
+  const [movida, setMovida] = useState<{ nombre: string; etapa: EtapaVisita } | null>(null);
   const [registrarInit, setRegistrarInit] = useState<RegistrarInit | null>(null);
   const [cerrandoListing, setCerrandoListing] = useState<MiListing | null>(null);
   const { data: misListings = [] } = useMisListings();
   const goTo = useContext(GoToSection);
   const visitas = data.visitas;
 
-  // Acciones del embudo tras el resultado de una visita (pasos siguientes):
+  // Pasos siguientes tras el resultado de una visita:
   const agendarSeguimiento = (v: VisitaSolicitud) =>
     setRegistrarInit({ listingId: v.listing_url, nombre: v.nombre, telefono: v.telefono ?? undefined });
   const reportarCierre = (v: VisitaSolicitud) => {
     const ml = misListings.find((l) => l.id === v.listing_url);
     if (ml) setCerrandoListing(ml);
-    else setRegistrarInit(null); // no es listing propio → sin cierre directo
   };
   const puedeCerrarDesdeVisita = (v: VisitaSolicitud) => misListings.some((l) => l.id === v.listing_url && l.estado !== "cerrado");
-  const avanzar = (v: VisitaSolicitud, resultado: "oferta" | "descartado") =>
-    actualizar.mutate({ id: v.id, estado: "realizada", resultado });
-  const histBtn = "inline-flex min-h-[32px] items-center rounded-lg border px-2.5 text-[11.5px] font-semibold transition hover:opacity-85 disabled:opacity-50";
-  const histGhost = { background: C.card, borderColor: C.line, color: C.sub };
 
+  // Toda acción pasa por aquí: si la visita cambia de etapa, se avisa con un atajo
+  // a donde quedó (antes "desaparecía" de la lista y no se sabía a dónde se fue).
+  const mover = (
+    v: VisitaSolicitud,
+    estado: "confirmada" | "realizada" | "cancelada" | "no_asistio",
+    opts?: { resultado?: "interesado" | "oferta" | "descartado"; fecha_visita?: string; nota?: string },
+  ) => {
+    const antes = etapaVisita(v.estado, v.resultado);
+    const despues = etapaVisita(estado, opts?.resultado ?? (estado === "realizada" ? v.resultado : null));
+    actualizar.mutate({ id: v.id, estado, ...opts }, {
+      onSuccess: () => { if (despues !== antes) setMovida({ nombre: v.nombre, etapa: despues }); },
+    });
+  };
+
+  const porEtapa: Record<EtapaVisita, VisitaSolicitud[]> = { confirmar: [], agendadas: [], seguimiento: [], terminadas: [] };
+  for (const v of visitas) porEtapa[etapaVisita(v.estado, v.resultado)].push(v);
   // Por confirmar: primero las vencidas, luego Pro, luego las más antiguas.
-  const porConfirmar = visitas
-    .filter((v) => v.estado === "pendiente")
-    .sort((a, b) =>
-      Number(slaVencido(b)) - Number(slaVencido(a))
-      || Number(b.es_pro) - Number(a.es_pro)
-      || a.created_at.localeCompare(b.created_at));
+  porEtapa.confirmar.sort((a, b) =>
+    Number(slaVencido(b)) - Number(slaVencido(a)) || Number(b.es_pro) - Number(a.es_pro) || a.created_at.localeCompare(b.created_at));
+  porEtapa.agendadas.sort((a, b) => horaVisita(a) - horaVisita(b));
+  // Seguimiento: las que van a oferta arriba (más cerca del cierre), luego lo más reciente.
+  const reciente = (a: VisitaSolicitud, b: VisitaSolicitud) => (b.fecha_visita ?? b.created_at).localeCompare(a.fecha_visita ?? a.created_at);
+  porEtapa.seguimiento.sort((a, b) => Number(b.resultado === "oferta") - Number(a.resultado === "oferta") || reciente(a, b));
+  porEtapa.terminadas.sort(reciente);
+  const cuenta = {
+    confirmar: porEtapa.confirmar.length, agendadas: porEtapa.agendadas.length,
+    seguimiento: porEtapa.seguimiento.length, terminadas: porEtapa.terminadas.length,
+  };
 
-  const confirmadas = visitas
-    .filter((v) => v.estado === "confirmada")
-    .sort((a, b) => horaVisita(a) - horaVisita(b));
+  // Abre en la primera etapa que pide acción; el realtor puede cambiarla.
+  const etapa: EtapaVisita = elegida
+    ?? (["confirmar", "agendadas", "seguimiento"] as const).find((e) => cuenta[e] > 0)
+    ?? "terminadas";
+  const abiertas = abiertasSel ?? [etapa];
+  const alternar = (e: EtapaVisita) =>
+    setAbiertasSel(abiertas.includes(e) ? abiertas.filter((x) => x !== e) : [...abiertas, e]);
+  const irA = (e: EtapaVisita) => {
+    setElegida(e); setMovida(null);
+    if (!abiertas.includes(e)) setAbiertasSel([...abiertas, e]);
+  };
+
   const porDia = new Map<string, VisitaSolicitud[]>();
-  for (const v of confirmadas) {
+  for (const v of porEtapa.agendadas) {
     const k = etiquetaDia(horaVisita(v));
     porDia.set(k, [...(porDia.get(k) ?? []), v]);
   }
-
-  const historial = visitas
-    .filter((v) => v.estado === "realizada" || v.estado === "cancelada" || v.estado === "no_asistio")
-    .sort((a, b) => (b.fecha_visita ?? b.created_at).localeCompare(a.fecha_visita ?? a.created_at));
-  const LIMIT = 5;
-  const histVis = verHistorial ? historial : historial.slice(0, LIMIT);
 
   const props = (v: VisitaSolicitud) => ({
     visita: v,
     pending: actualizar.isPending && actualizar.variables?.id === v.id,
     onEstado: (estado: "confirmada" | "realizada" | "cancelada" | "no_asistio", opts?: { resultado?: "interesado" | "oferta" | "descartado"; fecha_visita?: string; nota?: string }) =>
-      actualizar.mutate({ id: v.id, estado, ...opts }),
+      mover(v, estado, opts),
   });
 
   const registrarBtn = (
     <button
       type="button"
       onClick={() => setRegistrarInit({})}
-      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-semibold transition hover:bg-black/[0.03]"
+      className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-semibold transition hover:bg-black/[0.03]"
       style={{ borderColor: C.line, color: C.sub }}
     >
       <Plus className="h-4 w-4" style={{ color: C.brand }} /> Registrar visita
@@ -2151,114 +2243,233 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
     );
   }
 
+  const LIMIT = 8;
+  const vacio: Record<EtapaVisita, string> = {
+    confirmar: "Todo confirmado. No hay solicitudes esperando respuesta.",
+    agendadas: "No tienes visitas agendadas por ahora.",
+    seguimiento: "Nadie en seguimiento. Cuando una visita termine con «Interesado» o «Hará oferta», sigue aquí hasta el cierre.",
+    terminadas: "Aquí quedan las visitas canceladas, las que no asistieron y las que no siguieron.",
+  };
+
+  // Lista de una etapa (la usan las pestañas de escritorio y el acordeón del celular).
+  const contenido = (e: EtapaVisita) => {
+    const lista = porEtapa[e];
+    const todas = !!verTodas[e];
+    const vis = todas ? lista : lista.slice(0, LIMIT);
+    const verMas = lista.length > LIMIT && (
+      <button onClick={() => setVerTodas((x) => ({ ...x, [e]: !todas }))} className="min-h-[44px] w-full px-5 py-3 text-left text-[12.5px] font-semibold hover:underline"
+        style={{ color: TONE.brand.fg, borderTop: `1px solid ${C.line}` }}>
+        {todas ? "Ver menos" : `Ver ${lista.length - LIMIT} más`}
+      </button>
+    );
+    if (lista.length === 0) {
+      return (
+        <p className="flex items-center gap-2 px-5 py-6 text-[13px]" style={{ color: C.muted }}>
+          <CheckCircle className="h-4 w-4 shrink-0" style={{ color: C.good }} /> {vacio[e]}
+        </p>
+      );
+    }
+    if (e === "confirmar") return <>{vis.map((v, i) => <VisitaCard key={v.id} {...props(v)} first={i === 0} />)}{verMas}</>;
+    if (e === "agendadas") {
+      return [...porDia.entries()].map(([dia, items], di) => (
+        <div key={dia}>
+          <div className="px-5 py-2 text-[11px] font-bold uppercase tracking-wide"
+            style={{ color: dia === "Hoy" ? TONE.brand.fg : C.muted, borderTop: di === 0 ? undefined : `1px solid ${C.line}` }}>
+            {dia}
+          </div>
+          {items.map((v) => <VisitaCard key={v.id} {...props(v)} first={false} />)}
+        </div>
+      ));
+    }
+    if (e === "seguimiento") {
+      return (
+        <>
+          {vis.map((v, i) => (
+            <SeguimientoRow
+              key={v.id}
+              v={v}
+              first={i === 0}
+              pending={actualizar.isPending && actualizar.variables?.id === v.id}
+              puedeCerrar={puedeCerrarDesdeVisita(v)}
+              onOferta={() => mover(v, "realizada", { resultado: "oferta" })}
+              onPerdido={() => mover(v, "realizada", { resultado: "descartado" })}
+              onOtraVisita={() => agendarSeguimiento(v)}
+              onCierre={() => reportarCierre(v)}
+            />
+          ))}
+          {verMas}
+        </>
+      );
+    }
+    return <>{vis.map((v, i) => <TerminadaRow key={v.id} v={v} first={i === 0} onReagendar={() => agendarSeguimiento(v)} />)}{verMas}</>;
+  };
+
+  const alerta = porEtapa.confirmar.some(slaVencido);
+  const avisoMovida = movida && (isMobile ? !abiertas.includes(movida.etapa) : movida.etapa !== etapa) && (
+    <div role="status" className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px]"
+      style={{ background: TONE.brand.bg, border: `1px solid ${TONE.brand.line}`, color: TONE.brand.fg }}>
+      <CheckCircle className="h-4 w-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">
+        La visita de <b><Name>{movida.nombre}</Name></b> pasó a <b>{ETAPAS_VISITA.find((e) => e.id === movida.etapa)!.label}</b>
+      </span>
+      <button onClick={() => irA(movida.etapa)} className="min-h-[36px] shrink-0 font-bold hover:underline">Ver <ArrowRight className="inline h-3.5 w-3.5" /></button>
+      <button onClick={() => setMovida(null)} aria-label="Cerrar aviso" className="shrink-0 rounded p-1 hover:bg-black/5"><X className="h-3.5 w-3.5" /></button>
+    </div>
+  );
+
+  // Celular: acordeón. Cada etapa se despliega o se compacta con un toque; abre
+  // desplegada la primera que pide acción. Así no hay que bajar por todas.
+  if (isMobile) {
+    return (
+      <div className="space-y-3">
+        <div className="flex justify-end">{registrarBtn}</div>
+        {avisoMovida}
+        {ETAPAS_VISITA.map((e) => {
+          const abierta = abiertas.includes(e.id);
+          const t = TONE[e.tone];
+          const urgente = e.id === "confirmar" && alerta;
+          return (
+            <section key={e.id} className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${abierta ? t.line : C.line}` }}>
+              <button
+                type="button"
+                aria-expanded={abierta}
+                data-testid={`etapa-${e.id}`}
+                onClick={() => alternar(e.id)}
+                className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2 text-left"
+                style={{ background: abierta ? t.bg : C.card }}
+              >
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[12px] font-bold"
+                  style={abierta ? { background: t.solid, color: "#fff" } : { background: C.soft, color: C.sub }}>{e.n}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate text-[14px] font-semibold" style={{ color: abierta ? t.fg : C.ink }}>{e.label}</span>
+                    {urgente && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: TONE.bad.solid }} aria-label="hay visitas fuera de tiempo" />}
+                  </span>
+                  <span className="block truncate text-[11.5px]" style={{ color: C.muted }}>{e.hint}</span>
+                </span>
+                <span className="shrink-0 text-[17px] font-bold tabular-nums" style={{ color: cuenta[e.id] > 0 ? C.ink : C.muted }}>{cuenta[e.id]}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 transition-transform" style={{ color: C.muted, transform: abierta ? "rotate(180deg)" : undefined }} />
+              </button>
+              {abierta && <div style={{ borderTop: `1px solid ${C.line}` }}>{contenido(e.id)}</div>}
+            </section>
+          );
+        })}
+        {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
+        {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} onDone={() => goTo("listings")} />}
+      </div>
+    );
+  }
+
+  const info = ETAPAS_VISITA.find((e) => e.id === etapa)!;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px]" style={{ color: C.muted }}>Confirma, marca el resultado o registra una visita que hiciste por fuera.</span>
+        <span className="text-[13px]" style={{ color: C.muted }}>Cada comprador avanza de izquierda a derecha hasta la oferta.</span>
         {registrarBtn}
       </div>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <Panel
-          icon={CalendarClock}
-          tone={porConfirmar.some(slaVencido) ? "bad" : "warn"}
-          title="Por confirmar"
-          count={porConfirmar.length}
-          subtitle="Responde rápido: Pro en menos de 4 h, el resto en menos de 24 h."
-          flush
-        >
-          {porConfirmar.length === 0 ? (
-            <p className="flex items-center gap-2 px-5 py-8 text-[13px]" style={{ color: C.muted }}>
-              <CheckCircle className="h-4 w-4" style={{ color: C.good }} /> Todo confirmado. No hay solicitudes esperando respuesta.
-            </p>
-          ) : (
-            porConfirmar.map((v, i) => <VisitaCard key={v.id} {...props(v)} first={i === 0} />)
-          )}
-        </Panel>
 
-        <Panel icon={Calendar} tone="info" title="Visitas confirmadas" count={confirmadas.length} subtitle="Tu agenda, ordenada por fecha." flush>
-          {confirmadas.length === 0 ? (
-            <p className="px-5 py-8 text-[13px]" style={{ color: C.muted }}>No tienes visitas confirmadas por ahora.</p>
-          ) : (
-            [...porDia.entries()].map(([dia, items]) => (
-              <div key={dia}>
-                <div className="px-5 py-2 text-[11px] font-bold uppercase tracking-wide" style={{ background: C.soft, color: dia === "Hoy" ? TONE.brand.fg : C.muted, borderTop: `1px solid ${C.line}` }}>
-                  {dia}
-                </div>
-                {items.map((v, i) => <VisitaCard key={v.id} {...props(v)} first={i === 0} />)}
-              </div>
-            ))
-          )}
-        </Panel>
-      </div>
+      <EtapasVisitaNav value={etapa} onChange={irA} cuenta={cuenta} alerta={alerta} />
 
-      {historial.length > 0 && (
-        <Panel
-          icon={History}
-          title="Historial"
-          count={historial.length}
-          subtitle="Visitas realizadas, canceladas o a las que no asistieron."
-          flush
-          actions={historial.length > LIMIT ? (
-            <button onClick={() => setVerHistorial((x) => !x)} className="text-[12px] font-semibold hover:underline" style={{ color: TONE.brand.fg }}>
-              {verHistorial ? "Ver menos" : `Ver ${historial.length - LIMIT} más`}
-            </button>
-          ) : undefined}
-        >
-          {histVis.map((v, i) => {
-            const e = VISITA_ESTADO[v.estado];
-            return (
-              <div key={v.id} className="px-5 py-3" style={i === 0 ? undefined : { borderTop: `1px solid ${C.line}` }}>
-                <div className="flex flex-wrap items-center gap-3">
-                  <Avatar name={v.nombre} size={30} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-[13px] font-semibold" style={{ color: C.ink }}><Name>{v.nombre}</Name></span>
-                      {v.origen === "manual" && <Pill tone="neutral" title="Visita registrada por ti a mano">Manual</Pill>}
-                    </div>
-                    <div className="flex items-center gap-1 truncate text-[12px]" style={{ color: C.sub }}><Home className="h-3 w-3 shrink-0" style={{ color: C.brand }} /><span className="truncate">{v.listing_titulo}</span></div>
-                  </div>
-                  <span className="text-[12px] tabular-nums" style={{ color: C.sub }}>
-                    {v.fecha_visita ? new Date(v.fecha_visita).toLocaleDateString("es-CO", { day: "numeric", month: "short" }) : "—"}
-                  </span>
-                  {v.resultado && <Pill tone={v.resultado === "oferta" ? "brand" : v.resultado === "interesado" ? "info" : "neutral"}>{RESULTADO_LABEL[v.resultado]}</Pill>}
-                  <Pill tone={e.tone} dot>{e.label}</Pill>
-                </div>
-                {v.nota_realtor && (
-                  <p className="mt-1.5 rounded-lg px-3 py-1.5 text-[12px] leading-snug" style={{ background: C.soft, color: C.sub }}>
-                    {v.nota_realtor}
-                  </p>
-                )}
-                {/* Pasos siguientes del embudo según el resultado */}
-                {(v.resultado === "interesado" || v.resultado === "oferta" || v.estado === "no_asistio") && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {v.resultado === "oferta" && puedeCerrarDesdeVisita(v) && (
-                      <button onClick={() => reportarCierre(v)} className={histBtn} style={{ background: C.brand, color: "#fff", borderColor: C.brand }}>
-                        <Trophy className="mr-1 h-3 w-3" /> Reportar cierre
-                      </button>
-                    )}
-                    {v.resultado === "interesado" && (
-                      <button onClick={() => avanzar(v, "oferta")} className={histBtn} style={{ background: C.brand, color: "#fff", borderColor: C.brand }}>
-                        <TrendingUp className="mr-1 h-3 w-3" /> Pasó a oferta
-                      </button>
-                    )}
-                    <button onClick={() => agendarSeguimiento(v)} className={histBtn} style={histGhost}>
-                      <Calendar className="mr-1 h-3 w-3" /> {v.estado === "no_asistio" ? "Reagendar" : "Agendar otra visita"}
-                    </button>
-                    {v.resultado !== "descartado" && v.estado !== "no_asistio" && (
-                      <button onClick={() => avanzar(v, "descartado")} className={histBtn} style={{ ...histGhost, color: C.muted }}>
-                        Marcar perdido
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </Panel>
-      )}
+      {avisoMovida}
+
+      <section className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+        <header className="flex items-center gap-2 px-5 py-3" style={{ borderBottom: `1px solid ${C.line}`, background: C.soft }}>
+          <span className="text-[14px] font-semibold" style={{ color: C.ink }}>{info.label}</span>
+          <span className="text-[12px]" style={{ color: C.muted }}>· {info.hint}</span>
+          {etapa === "confirmar" && <span className="ml-auto text-[11.5px]" style={{ color: C.muted }}>Pro en menos de 4 h, el resto en menos de 24 h</span>}
+        </header>
+        {contenido(etapa)}
+      </section>
 
       {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
       {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} onDone={() => goTo("listings")} />}
+    </div>
+  );
+}
+
+// Etapa 3: comprador que ya visitó y sigue vivo. Se ve su recorrido completo,
+// cómo contactarlo y el siguiente paso en un toque.
+function SeguimientoRow({ v, first, pending, puedeCerrar, onOferta, onPerdido, onOtraVisita, onCierre }: {
+  v: VisitaSolicitud; first: boolean; pending: boolean; puedeCerrar: boolean;
+  onOferta: () => void; onPerdido: () => void; onOtraVisita: () => void; onCierre: () => void;
+}) {
+  const btn = "inline-flex min-h-[40px] items-center rounded-lg border px-3 text-[12.5px] font-semibold transition hover:opacity-85 disabled:opacity-50";
+  const ghost = { background: C.card, borderColor: C.line, color: C.ink };
+  const oferta = v.resultado === "oferta";
+  return (
+    <div className="px-5 py-4" style={first ? undefined : { borderTop: `1px solid ${C.line}` }}>
+      <div className="flex items-start gap-3">
+        <Avatar name={v.nombre} size={36} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[14px] font-semibold" style={{ color: C.ink }}><Name>{v.nombre}</Name></span>
+            <Pill tone={oferta ? "brand" : "info"}>{oferta ? "Hará oferta" : "Interesado"}</Pill>
+            {v.origen === "manual" && <Pill tone="neutral" title="Visita registrada por ti a mano">Manual</Pill>}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1 truncate text-[12.5px]" style={{ color: C.sub }}>
+            <Home className="h-3.5 w-3.5 shrink-0" style={{ color: C.brand }} />
+            <span className="truncate">{v.listing_titulo}</span>
+            {v.fecha_visita && <span className="shrink-0" style={{ color: C.muted }}>· visitó el {new Date(v.fecha_visita).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</span>}
+          </div>
+          {(v.telefono || v.email) && (
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px]">
+              {v.telefono && <a href={`tel:${v.telefono}`} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: TONE.brand.fg }}><Phone className="h-3.5 w-3.5" />{v.telefono}</a>}
+              {v.email && <a href={`mailto:${v.email}`} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: TONE.brand.fg }}><Mail className="h-3.5 w-3.5" />{v.email}</a>}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mt-3"><Steps steps={VISITA_PASOS} current={pasoVisita(v)} /></div>
+      {v.nota_realtor && (
+        <p className="mt-2.5 rounded-lg px-3 py-1.5 text-[12.5px] leading-snug" style={{ background: C.soft, color: C.sub }}>{v.nota_realtor}</p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {oferta && puedeCerrar && (
+          <button onClick={onCierre} className={btn} style={{ background: C.brand, color: "#fff", borderColor: C.brand }}>
+            <Trophy className="mr-1 h-3.5 w-3.5" /> Reportar cierre
+          </button>
+        )}
+        {!oferta && (
+          <button onClick={onOferta} disabled={pending} className={btn} style={{ background: C.brand, color: "#fff", borderColor: C.brand }}>
+            <TrendingUp className="mr-1 h-3.5 w-3.5" /> Pasó a oferta
+          </button>
+        )}
+        <button onClick={onOtraVisita} className={btn} style={ghost}>
+          <Calendar className="mr-1 h-3.5 w-3.5" /> Agendar otra visita
+        </button>
+        <button onClick={onPerdido} disabled={pending} className={btn} style={{ ...ghost, color: C.muted }}>
+          Marcar perdido
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Terminadas: lo que ya no sigue. Compacto; solo "Reagendar" si no asistió.
+function TerminadaRow({ v, first, onReagendar }: { v: VisitaSolicitud; first: boolean; onReagendar: () => void }) {
+  const motivo = v.estado === "cancelada" ? "Cancelada" : v.estado === "no_asistio" ? "No asistió" : "No le interesó";
+  return (
+    <div className="px-5 py-3" style={first ? undefined : { borderTop: `1px solid ${C.line}` }}>
+      <div className="flex items-center gap-3">
+        <Avatar name={v.nombre} size={30} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-semibold" style={{ color: C.ink }}><Name>{v.nombre}</Name></div>
+          <div className="truncate text-[12px]" style={{ color: C.sub }}>
+            {v.listing_titulo}
+            {v.fecha_visita && ` · ${new Date(v.fecha_visita).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}`}
+          </div>
+        </div>
+        <Pill tone={v.estado === "no_asistio" ? "bad" : "neutral"} dot>{motivo}</Pill>
+      </div>
+      {v.nota_realtor && (
+        <p className="mt-1.5 rounded-lg px-3 py-1.5 text-[12px] leading-snug" style={{ background: C.soft, color: C.sub }}>{v.nota_realtor}</p>
+      )}
+      {v.estado === "no_asistio" && (
+        <button onClick={onReagendar} className="mt-2 inline-flex min-h-[36px] items-center rounded-lg border px-3 text-[12px] font-semibold transition hover:opacity-85"
+          style={{ background: C.card, borderColor: C.line, color: C.ink }}>
+          <Calendar className="mr-1 h-3.5 w-3.5" /> Reagendar
+        </button>
+      )}
     </div>
   );
 }
@@ -2409,20 +2620,6 @@ function SegGroup({ value, onChange, options }: { value: string; onChange: (v: s
     </div>
   );
 }
-
-const VISITA_ESTADO: Record<VisitaSolicitud["estado"], { label: string; tone: Tone }> = {
-  pendiente:  { label: "Pendiente",  tone: "warn" },
-  confirmada: { label: "Confirmada", tone: "brand" },
-  realizada:  { label: "Realizada",  tone: "neutral" },
-  cancelada:  { label: "Cancelada",  tone: "neutral" },
-  no_asistio: { label: "No asistió", tone: "bad" },
-};
-
-const RESULTADO_LABEL: Record<NonNullable<VisitaSolicitud["resultado"]>, string> = {
-  interesado: "Interesado",
-  oferta: "Hará oferta",
-  descartado: "Descartado",
-};
 
 // Calificación del lead (Zillow paso 2) — etiquetas legibles por campo.
 const LEAD_LABELS = {
