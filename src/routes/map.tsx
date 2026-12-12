@@ -608,6 +608,16 @@ function MapPageInner() {
       return;
     }
     setSharedFilters((f) => ({ ...f, ...partial }));
+    // Vista 1 (zonas, antes de elegir comuna): los filtros solo se aplican en la vista
+    // de listings, así que filtrar aquí "no hacía nada" hasta tocar una comuna o el
+    // botón "Buscar en el Valle". Un filtro real (no orden/operación) entra directo a
+    // resultados de TODA LA CIUDAD, igual que elegir "Toda la ciudad" en Zona.
+    const filtra = Object.entries(partial).some(([k, v]) =>
+      k !== "orden" && k !== "tipoOp" && v != null && v !== false && !(Array.isArray(v) && v.length === 0));
+    if (filtra && mapView === "zonas" && activeTab !== "sell" && activeTab !== "agent") {
+      setGlobalSearch(true);
+      setMapView("listings");
+    }
   }
 
   function handleChooseSegmento(seg: Segmento) {
