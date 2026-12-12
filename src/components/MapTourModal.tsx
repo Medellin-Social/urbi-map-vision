@@ -16,6 +16,10 @@ type TourStep = {
   icon?: string;      // shown when there's no live target to point at
   onEnter?: () => void;
   mobileOnly?: boolean; // step only makes sense with the mobile map/list toggle
+  // Paso INTERACTIVO (mismo patrón que SpotlightTour.tocar): el usuario toca `selector`
+  // para seguir; sin «Siguiente» y los toques fuera se ignoran. Si el objetivo no
+  // aparece, vuelve «Siguiente».
+  tocar?: string;
 };
 
 const palette = SCORE_PALETTES.urbi;
@@ -55,7 +59,7 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
   const ALL_STEPS: TourStep[] = [
     {
       title: "Así funciona el mapa",
-      body: "Un recorrido rápido para que conozcas cada parte del mapa.",
+      body: "Un recorrido rápido por cada parte del mapa. En los pasos con 👆 tocas tú la parte iluminada para seguir.",
       icon: "🗺️",
     },
     {
@@ -69,24 +73,26 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
       onEnter: onSelectLaureles,
     },
     {
+      title: "Comprar o arrendar",
+      body: "Lo primero: ¿buscas para comprar o para arrendar? El mapa y la lista cambian según lo que elijas.",
+      selector: '[data-tour="tabs-comprar-arrendar"]',
+      tocar: "Toca «Comprar» o «Arrendar»",
+    },
+    {
       title: "Filtra tu búsqueda",
-      body: "Usa la barra de filtros para precio, habitaciones, tipo de inmueble y más.",
+      body: "Afina por precio, habitaciones, tipo de inmueble, estrato y más. Si no quieres ver los destacados, también los puedes ocultar.",
       selector: '[data-tour="filters"]',
     },
     {
-      title: "Comprar o arrendar",
-      body: "Cambia entre estas dos pestañas según lo que estés buscando.",
-      selector: '[data-tour="tabs-comprar-arrendar"]',
-    },
-    {
       title: "Inmuebles en el mapa",
-      body: "Aquí aparecen los inmuebles disponibles según los filtros que apliques.",
+      body: "Aquí aparecen los inmuebles según tus filtros. Los dorados son destacados por su agente inmobiliario.",
       selector: '[data-tour="map-canvas"]',
     },
     {
       title: "Ver la lista",
-      body: "Toca este botón para ver todos los inmuebles en una lista.",
+      body: "También puedes ver los mismos inmuebles en una lista.",
       selector: '[data-tour="mobile-toggle-view"]',
+      tocar: "Toca «Lista»",
       // Por si se vuelve aquí desde el paso siguiente, que ya la dejó en modo lista.
       onEnter: onShowMobileMap,
       mobileOnly: true,
@@ -94,15 +100,22 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
     {
       title: "Lista de inmuebles",
       body: isMobile
-        ? "Aquí puedes ver todos los inmuebles disponibles. Se filtran igual que en el mapa."
+        ? "Aquí ves todos los inmuebles disponibles. Se filtran igual que en el mapa."
         : "En esta lista ves todos los inmuebles disponibles — también se filtra igual que el mapa.",
       selector: '[data-tour="listing-panel"]',
       onEnter: () => { if (isMobile) onShowMobileList(); },
     },
     {
+      title: "Guarda los que te gusten",
+      body: "Con el corazón guardas un inmueble en tus favoritos para volver a verlo. Te avisamos si baja de precio o se vende.",
+      selector: '[data-tour="card-guardar"]',
+      onEnter: () => { if (isMobile) onShowMobileList(); },
+    },
+    {
       title: "Volver al mapa",
-      body: "Toca aquí para volver al mapa.",
+      body: "Y desde aquí vuelves al mapa.",
       selector: '[data-tour="mobile-toggle-view"]',
+      tocar: "Toca «Mapa»",
       // Por si se vuelve aquí desde un paso posterior, reabre la lista para
       // que el botón muestre de nuevo el estado "Mapa".
       onEnter: onShowMobileList,
@@ -118,31 +131,43 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
     },
     {
       title: "Colores por tipo de inmueble",
-      body: "Este recuadro muestra qué representa cada color. Dale click para ver el detalle.",
+      body: "Este recuadro muestra qué representa cada color.",
       selector: '[data-tour="legend"]',
+      tocar: "Toca el recuadro para ver el detalle",
+    },
+    {
+      title: "Abre un inmueble",
+      body: "Si te genera curiosidad un inmueble, tócalo y verás un resumen con lo esencial.",
+      // En móvil reabre la lista (el paso "Acércate a un barrio" la había cerrado) y
+      // cierra el drawer si se volvió aquí desde un paso posterior.
+      onEnter: () => { onShowMobileList(); onCloseListingDetail(); },
+      selector: '[data-tour="listing-card"]',
+      tocar: "Toca un inmueble de la lista",
     },
     {
       title: "Resumen rápido",
-      body: "Si te genera curiosidad un inmueble, dale click y verás un resumen con lo esencial.",
-      // Vuelve del paso siguiente (drawer abierto) al cerrarlo, y en móvil
-      // reabre la lista (el paso "Acércate a un barrio" la había cerrado)
-      // así el autoClick de abajo tiene el card visible para reabrir el popup.
-      onEnter: () => { onShowMobileList(); onCloseListingDetail(); },
-      autoClickSelector: '[data-tour="listing-card"]',
+      body: "Precio, medidas y fotos de un vistazo. Para ver todo, ábrelo completo.",
+      // Sin autoClick: el popup ya lo abrió el toque del usuario en el paso anterior
+      // (un clic automático aquí lo volvería a cerrar).
       selector: '[data-tour="listing-popup"]',
+      tocar: "Toca el resumen para abrir la ficha completa",
     },
     {
       title: "Toda la información",
-      body: "Al expandir el resumen se abre esta ventana con todos los detalles del inmueble.",
-      // Encadenado: reabre el popup (por si se volvió aquí desde un paso
-      // posterior que lo cerró) y luego expande al drawer.
-      autoClickSelector: ['[data-tour="listing-card"]', '[data-tour="listing-popup"]'],
+      body: "Aquí está todo el inmueble: fotos, características, plano, cuánto vale y cuánto rentaría según inmuebles parecidos, y cómo es la zona.",
+      // Lo abrió el toque del usuario en el resumen (paso anterior).
       selector: '[data-tour="listing-drawer"]',
+    },
+    {
+      title: "Contacta o agenda una visita",
+      body: "Escríbele al agente inmobiliario del inmueble por WhatsApp o agenda una visita eligiendo día y hora. Él te confirma.",
+      selector: '[data-tour="drawer-contacto"]',
     },
     {
       title: "Volver a comunas",
       body: "Este botón, junto a la lista, te regresa a la vista general de comunas.",
       selector: '[data-tour="breadcrumb-back"]',
+      tocar: "Toca para volver a las comunas",
       // Repone la comuna + lista (en móvil este botón vive en el panel de
       // lista) + cierra el drawer, por si se volvió aquí desde el paso
       // siguiente (que ya limpió todo el mapa).
@@ -247,8 +272,36 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
     return () => window.removeEventListener("replay-tour", h);
   }, []);
 
+  // Paso interactivo: espera el toque en lo iluminado (captura, antes que el mapa).
+  // Toque en el objetivo → pasa a la app y el tour avanza; fuera → se descarta.
+  useEffect(() => {
+    if (!show) return;
+    const st = STEPS[step];
+    if (!st?.tocar || !st.selector) return;
+    const sel = st.selector;
+    const onTap = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (tooltipRef.current?.contains(t)) return;
+      const el = findVisible(sel);
+      if (!el || el.getBoundingClientRect().width === 0) return; // no está: ya se ve «Siguiente»
+      if (el.contains(t)) {
+        window.setTimeout(() => {
+          if (step === STEPS.length - 1) finish();
+          else setStep((n) => (n === step ? n + 1 : n));
+        }, 350);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("click", onTap, true);
+    return () => document.removeEventListener("click", onTap, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, step]);
+
   const s = STEPS[step];
   const isLast = step === STEPS.length - 1;
+  const esperaToque = !!s?.tocar && !!rect; // con objetivo visible → solo se avanza tocándolo
 
   // Wrapper positions the tooltip (plain div, no transform) so Framer Motion's
   // own scale/opacity transform on the card never collides with a centering one.
@@ -280,6 +333,12 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
         <h2 className="mt-3 font-display text-lg font-semibold leading-tight text-[#111418]">{s.title}</h2>
         <p className="mt-1.5 text-sm text-[#5B5F5C]">{s.body}</p>
         {s.icon && <div className="mt-3 text-center text-3xl">{s.icon}</div>}
+        {esperaToque && (
+          <p className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold" role="status"
+            style={{ background: "#E7F4EC", color: "#0C7A45", border: "1px solid #BFE3CD" }}>
+            <span aria-hidden className="text-base">👆</span>{s.tocar}
+          </p>
+        )}
 
         <div className="mt-4 flex items-center justify-between">
           <button
@@ -297,13 +356,15 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
                 Atrás
               </button>
             )}
-            <button
-              onClick={() => (isLast ? finish() : setStep((n) => n + 1))}
-              className="rounded-lg px-4 py-1.5 text-sm font-semibold text-white transition hover:opacity-90"
-              style={{ background: "#0F8A4F" }}
-            >
-              {isLast ? "Entendido" : "Siguiente"}
-            </button>
+            {!esperaToque && (
+              <button
+                onClick={() => (isLast ? finish() : setStep((n) => n + 1))}
+                className="rounded-lg px-4 py-1.5 text-sm font-semibold text-white transition hover:opacity-90"
+                style={{ background: "#0F8A4F" }}
+              >
+                {isLast ? "Entendido" : "Siguiente"}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -328,6 +389,14 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
               />
             ) : (
               <div className="pointer-events-none fixed inset-0 z-[9998]" style={{ background: "rgba(20,18,8,0.45)" }} />
+            )}
+            {/* Paso interactivo: anillo que late sobre lo que hay que tocar. */}
+            {rect && esperaToque && (
+              <div
+                className="pointer-events-none fixed z-[9998] animate-ping rounded-xl border-2"
+                style={{ left: rect.left - PAD, top: rect.top - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2,
+                  borderColor: "#FCD116", animationDuration: "1.6s" }}
+              />
             )}
 
             <div className="pointer-events-none fixed z-[9999]" style={wrapperStyle}>

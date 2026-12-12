@@ -2475,6 +2475,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                         {descriptionBlock}
                         {specsInline}
                         {factsTable}
+                        <div data-tour="drawer-contacto">
                         <RealtorColumn
                           listingId={listing.id}
                           agentes={agentes}
@@ -2484,6 +2485,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                           importado={!esPropio}
                           onAgenteInfo={() => setShowAgenteInfo(true)}
                         />
+                        </div>
                         {analysisContent}
                         {similaresSection}
                         {ctaButtons}
