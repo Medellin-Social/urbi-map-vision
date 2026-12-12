@@ -20,6 +20,15 @@ const API = arg("api", "https://social-api-medellin-social-dev.up.railway.app/ap
 const SQL = arg("sql");
 const BARRIO = arg("barrio", "21");
 const SHOTS = arg("shots");
+// --programa afiliado: mismo recorrido con /afiliado (sin barrio: se saltan los pasos 2a y 6).
+const PROG = arg("programa", "embajador");
+const ES_EMB = PROG === "embajador";
+const PANEL_LABELS = ES_EMB
+  ? { referidos: "Referidos directos", pagando: "Ya pagando", pagos: "Pagos de tus referidos", barrio: "Ventas en tu barrio" }
+  : { referidos: "Referidos", pagando: "Ya pagando", pagos: "Pagos de tus referidos" };
+/** Lo esperado en el panel; el afiliado no tiene "ventas en tu barrio". */
+const esperado = (referidos, pagando, pagos, barrio) =>
+  ES_EMB ? { referidos, pagando, pagos, barrio } : { referidos, pagando, pagos };
 const SECRET = process.env.GHL_SECRET;
 const STAMP = arg("stamp", `${Date.now().toString(36)}`);
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36";
@@ -76,7 +85,10 @@ async function login(page, who) {
 
 /** Panel del embajador: lee los números de las tarjetas (UI) y el JSON que las alimenta. */
 async function panel(page, tag) {
-  const [r] = await Promise.all([resp(page, "/embajadores/panel", "GET"), page.goto(`${BASE}/embajador/panel`, { waitUntil: "networkidle" })]);
+  const [r] = await Promise.all([
+    resp(page, ES_EMB ? "/embajadores/panel" : "/afiliados/panel", "GET"),
+    page.goto(`${BASE}/${PROG}/panel`, { waitUntil: "networkidle" }),
+  ]);
   const json = r && r.ok() ? await r.json() : null;
   await page.waitForTimeout(800);
   const card = async (label) => {
@@ -85,12 +97,8 @@ async function panel(page, tag) {
     const n = await el.locator("xpath=preceding-sibling::div[1]").innerText().catch(() => null);
     return n == null ? null : Number(n);
   };
-  const ui = {
-    referidos: await card("Referidos directos"),
-    pagando: await card("Ya pagando"),
-    pagos: await card("Pagos de tus referidos"),
-    barrio: await card("Ventas en tu barrio"),
-  };
+  const ui = {};
+  for (const [k, label] of Object.entries(PANEL_LABELS)) ui[k] = await card(label);
   await shot(page, `panel_${tag}`);
   return { ui, json };
 }
@@ -175,42 +183,50 @@ async function pagoGHL(who, pagoRef) {
 const eq = (got, want) => JSON.stringify(got) === JSON.stringify(want);
 
 try {
-  console.log(`stamp=${STAMP} barrio=${BARRIO} código=${CODIGO}\n`);
+  console.log(`programa=${PROG} stamp=${STAMP} barrio=${BARRIO} código=${CODIGO}\n`);
 
-  // ── 1. Embajador A: cuenta → aplica a /embajador ─────────────────────────────
+  // ── 1. A: cuenta → aplica a /embajador o /afiliado ───────────────────────────
   const A = await newPage();
-  check("1a. A crea cuenta", (await registrar(A, "a", "Ana Embajadora QA")) === 201, "POST /auth/register");
+  check("1a. A crea cuenta", (await registrar(A, "a", "Ana Referidora QA")) === 201, "POST /auth/register");
   check("1b. A inicia sesión", (await login(A, "a")) === 200, "POST /auth/login");
-  await A.goto(`${BASE}/embajador#aplicar`, { waitUntil: "networkidle" }); await dismiss(A);
+  await A.goto(`${BASE}/${PROG}#aplicar`, { waitUntil: "networkidle" }); await dismiss(A);
   await A.getByPlaceholder("Tu nombre").fill("Ana");
-  await A.getByPlaceholder("Tu apellido").fill("Embajadora QA");
+  await A.getByPlaceholder("Tu apellido").fill("Referidora QA");
   await A.locator('form input[type="email"]').last().fill(mail("a"));
   await A.getByPlaceholder("+57 310…").fill("3001112233");
-  await A.locator("form select").first().selectOption(String(BARRIO));
-  await A.getByPlaceholder("ej: laura-poblado").fill(CODIGO);
-  await A.locator("form textarea").last().fill("QA automatizado del flujo de embajadores.");
+  if (ES_EMB) {
+    await A.locator("form select").first().selectOption(String(BARRIO));
+    await A.getByPlaceholder("ej: laura-poblado").fill(CODIGO);
+    await A.locator("form textarea").last().fill("QA automatizado del flujo de embajadores.");
+  } else {
+    await A.locator("form select").first().selectOption({ index: 1 });  // canal
+    await A.getByPlaceholder("ej: vera-zuluaga").fill(CODIGO);
+  }
   for (const cb of await A.locator('form input[type="checkbox"]').all()) await cb.check().catch(() => {});
   await shot(A, "1_form");
-  const [rApl] = await Promise.all([resp(A, "/embajadores/aplicar"), A.locator('form button[type="submit"]').click()]);
+  const aplPath = ES_EMB ? "/embajadores/aplicar" : "/afiliados/aplicar";
+  const [rApl] = await Promise.all([resp(A, aplPath), A.locator('form button[type="submit"]').click()]);
   const apl = rApl ? await rApl.json().catch(() => null) : null;
   await A.waitForTimeout(800); await shot(A, "1_ok");
   check("1c. A aplica y queda activo", rApl?.status() === 200 && apl?.codigo === CODIGO,
         `→ ${rApl?.status()} código=${apl?.codigo} · "${apl?.mensaje ?? ""}"`);
   let p = await panel(A, "0_inicio");
-  check("1d. panel de A vacío", eq(p.ui, { referidos: 0, pagando: 0, pagos: 0, barrio: 0 }), JSON.stringify(p.ui));
+  check("1d. panel de A vacío", eq(p.ui, esperado(0, 0, 0, 0)), JSON.stringify(p.ui));
 
-  // ── 2. Otro aspirante: barrio ocupado + código repetido ──────────────────────
-  const X = await newPage();
-  await X.goto(`${BASE}/embajador#aplicar`, { waitUntil: "networkidle" });
-  await X.waitForTimeout(1500);
-  const disabled = await X.locator(`form select option[value="${BARRIO}"]`).getAttribute("disabled");
-  check("2a. el barrio de A sale ocupado", disabled !== null,
-        `option disabled=${disabled !== null} · "${await X.locator(`form select option[value="${BARRIO}"]`).innerText()}"`);
-  const rDup = await fetch(`${API}/embajadores/aplicar`, {
+  // ── 2. Otro aspirante: barrio ocupado (solo embajador) + código repetido ─────
+  if (ES_EMB) {
+    const X = await newPage();
+    await X.goto(`${BASE}/embajador#aplicar`, { waitUntil: "networkidle" });
+    await X.waitForTimeout(1500);
+    const disabled = await X.locator(`form select option[value="${BARRIO}"]`).getAttribute("disabled");
+    check("2a. el barrio de A sale ocupado", disabled !== null,
+          `option disabled=${disabled !== null} · "${await X.locator(`form select option[value="${BARRIO}"]`).innerText()}"`);
+  }
+  const rDup = await fetch(`${API}${aplPath}`, {
     method: "POST", headers: { "Content-Type": "application/json", "User-Agent": UA, Origin: BASE },
-    // Otro barrio libre (≠ el de A) para que lo que choque sea el código, no el barrio.
-    body: JSON.stringify({ habeas_data: true, nombre: "Dup QA", email: mail("x"), barrio_id: Number(BARRIO) === 45 ? 82 : 45,
-                           codigo: CODIGO, motivacion: "qa" }),
+    // Embajador: otro barrio libre (≠ el de A) para que lo que choque sea el código, no el barrio.
+    body: JSON.stringify({ habeas_data: true, nombre: "Dup QA", email: mail("x"), codigo: CODIGO, motivacion: "qa",
+                           canal: "instagram", ...(ES_EMB ? { barrio_id: Number(BARRIO) === 45 ? 82 : 45 } : {}) }),
   });
   check("2b. código repetido se rechaza", rDup.status === 409, `→ ${rDup.status} ${(await rDup.json().catch(() => ({}))).detail ?? ""}`);
 
@@ -224,7 +240,7 @@ try {
   const at = rAt ? await rAt.json().catch(() => null) : null;
   check("3c. B queda atribuido a A al iniciar sesión", at?.attributed === true, JSON.stringify(at));
   p = await panel(A, "1_referido");
-  check("3d. panel A: 1 referido, 0 pagando", eq(p.ui, { referidos: 1, pagando: 0, pagos: 0, barrio: 0 }), JSON.stringify(p.ui));
+  check("3d. panel A: 1 referido, 0 pagando", eq(p.ui, esperado(1, 0, 0, 0)), JSON.stringify(p.ui));
 
   // ── 4. B se vuelve realtor y compra un lugar en el barrio de A ───────────────
   const stB = await agente(B, "b", "Beto Referido QA");
@@ -235,8 +251,8 @@ try {
   let w = await pagoGHL("b", `qa-${STAMP}-b1`);
   check("4c. pago 1 de B aprobado (webhook GHL)", w.status === 200, `${w.status} ${JSON.stringify(w.body)}`);
   p = await panel(A, "2_b_pago1");
-  check("4d. panel A: B pagando, SIN venta de barrio (bug 1)",
-        eq(p.ui, { referidos: 1, pagando: 1, pagos: 1, barrio: 0 }), JSON.stringify(p.ui));
+  check(ES_EMB ? "4d. panel A: B pagando, SIN venta de barrio (bug 1)" : "4d. panel A: B pagando",
+        eq(p.ui, esperado(1, 1, 1, 0)), JSON.stringify(p.ui));
 
   // ── 5. Reintento del mismo pago + renovación ─────────────────────────────────
   w = await pagoGHL("b", `qa-${STAMP}-b1`);
@@ -245,8 +261,15 @@ try {
   w = await pagoGHL("b", `qa-${STAMP}-b2`);
   check("5b. renovación de B aprobada", w.status === 200, `${w.status} ${JSON.stringify(w.body)}`);
   p = await panel(A, "3_b_renov");
-  check("5c. panel A: 2 pagos de B (bug 2, recurrente)",
-        eq(p.ui, { referidos: 1, pagando: 1, pagos: 2, barrio: 0 }), JSON.stringify(p.ui));
+  check("5c. panel A: 2 pagos de B (bug 2, recurrente)", eq(p.ui, esperado(1, 1, 2, 0)), JSON.stringify(p.ui));
+
+  if (!ES_EMB) {
+    console.log("\nDB afiliado_referido de A:");
+    console.log(sql(`SELECT r.estado, r.es_atribucion, r.producto_tipo, r.pago_ref, u.email AS referido
+      FROM afiliado_referido r JOIN afiliados a ON a.id = r.afiliado_id
+      LEFT JOIN usuarios u ON u.id = r.referido_usuario_id WHERE a.codigo_referido = '${CODIGO}' ORDER BY r.id`));
+    throw { fin: true };  // el afiliado no tiene ventas de barrio: los pasos 6–7 son solo de embajador
+  }
 
   // ── 6. Realtor C, sin código, compra en el barrio de A dos veces ─────────────
   const C = await newPage();
@@ -260,8 +283,7 @@ try {
   w = await pagoGHL("c", `qa-${STAMP}-c2`); check("6f. pago 2 de C", w.status === 200, JSON.stringify(w.body));
   w = await pagoGHL("c", `qa-${STAMP}-c2`); check("6g. GHL reenvía el pago 2 de C", w.status === 200, JSON.stringify(w.body));
   p = await panel(A, "4_final");
-  check("6h. panel A: 2 ventas en el barrio (bug 2, override)",
-        eq(p.ui, { referidos: 1, pagando: 1, pagos: 2, barrio: 2 }), JSON.stringify(p.ui));
+  check("6h. panel A: 2 ventas en el barrio (bug 2, override)", eq(p.ui, esperado(1, 1, 2, 2)), JSON.stringify(p.ui));
 
   // ── 7. Lo que quedó en la DB (fuente de verdad del pago al embajador) ────────
   console.log("\nDB embajador_comision de A:");
@@ -269,7 +291,7 @@ try {
     FROM embajador_comision c JOIN embajadores e ON e.id = c.embajador_id
     LEFT JOIN usuarios u ON u.id = c.referido_usuario_id WHERE e.codigo = '${CODIGO}' ORDER BY c.id`));
 } catch (e) {
-  check("ERROR", false, e.stack || String(e));
+  if (!e?.fin) check("ERROR", false, e.stack || String(e));
 } finally {
   await browser.close();
   const ok = results.filter((r) => r.ok).length;

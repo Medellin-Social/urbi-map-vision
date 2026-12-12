@@ -121,9 +121,9 @@ async def atribuir_referido(conn, codigo: str, referido_usuario_id: int,
         if not reciente:
             return {"attributed": False, "reason": "cuenta_no_reciente"}
     ref_id = await conn.fetchval(
-        "INSERT INTO public.afiliado_referido (afiliado_id, referido_usuario_id, estado) "
-        "VALUES ($1, $2, 'pendiente') "
-        "ON CONFLICT (referido_usuario_id) DO NOTHING RETURNING id",
+        "INSERT INTO public.afiliado_referido (afiliado_id, referido_usuario_id, estado, es_atribucion) "
+        "VALUES ($1, $2, 'pendiente', TRUE) "
+        "ON CONFLICT (referido_usuario_id) WHERE es_atribucion DO NOTHING RETURNING id",
         af["id"], referido_usuario_id,
     )
     if ref_id is None:
@@ -136,29 +136,51 @@ async def atribuir_referido(conn, codigo: str, referido_usuario_id: int,
 
 
 async def confirmar_pago_usuario(usuario_id: int, producto_tipo: str,
-                                 producto_ref: Optional[str] = None) -> None:
-    """Best-effort: si el usuario fue referido y sigue 'pendiente', pásalo a 'pagado'.
-    NUNCA levanta — no debe romper el flujo de pago que lo invoca."""
+                                 producto_ref: Optional[str] = None,
+                                 pago_ref: Optional[str] = None) -> None:
+    """Acredita al afiliado que refirió a `usuario_id` por UN pago.
+    Primer pago → la atribución pasa a 'pagado'. Pagos siguientes (renovación, otra compra)
+    → fila nueva 'pagado'. Idempotente por pago_ref (sin id de pago: el producto, así
+    re-editar un destacado no re-acredita). NUNCA levanta — no rompe el flujo de pago."""
     try:
         pool = get_pool()
-        await pool.execute(
-            "UPDATE public.afiliado_referido SET estado = 'pagado', producto_tipo = $2, "
-            "producto_ref = $3, updated_at = NOW() "
-            "WHERE referido_usuario_id = $1 AND estado = 'pendiente'",
-            usuario_id, producto_tipo, producto_ref,
-        )
+        ref = pago_ref or f"{producto_tipo}:{producto_ref or ''}"
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                atrib = await conn.fetchrow(
+                    "SELECT id, afiliado_id, estado FROM public.afiliado_referido "
+                    "WHERE referido_usuario_id = $1 AND es_atribucion FOR UPDATE",
+                    usuario_id)
+                if not atrib:
+                    return
+                if await conn.fetchval(
+                        "SELECT 1 FROM public.afiliado_referido WHERE afiliado_id = $1 AND pago_ref = $2",
+                        atrib["afiliado_id"], ref):
+                    return  # este pago ya se acreditó (reintento del webhook)
+                if atrib["estado"] == "pendiente":
+                    await conn.execute(
+                        "UPDATE public.afiliado_referido SET estado = 'pagado', producto_tipo = $2, "
+                        "producto_ref = $3, pago_ref = $4, updated_at = NOW() WHERE id = $1",
+                        atrib["id"], producto_tipo, producto_ref, ref)
+                else:
+                    await conn.execute(
+                        "INSERT INTO public.afiliado_referido "
+                        "(afiliado_id, referido_usuario_id, producto_tipo, producto_ref, pago_ref, estado) "
+                        "VALUES ($1, $2, $3, $4, $5, 'pagado')",
+                        atrib["afiliado_id"], usuario_id, producto_tipo, producto_ref, ref)
     except Exception as e:
         logger.warning("confirmar_pago_usuario(%s) falló: %s", usuario_id, e)
 
 
 async def confirmar_pago_agente(agent_id: str, producto_tipo: str,
-                                producto_ref: Optional[str] = None) -> None:
+                                producto_ref: Optional[str] = None,
+                                pago_ref: Optional[str] = None) -> None:
     """Variante para pagos que llegan con agent_id (slot realtor) → resuelve usuario."""
     try:
         pool = get_pool()
         uid = await pool.fetchval("SELECT usuario_id FROM agent WHERE id = $1", agent_id)
         if uid:
-            await confirmar_pago_usuario(uid, producto_tipo, producto_ref)
+            await confirmar_pago_usuario(uid, producto_tipo, producto_ref, pago_ref)
     except Exception as e:
         logger.warning("confirmar_pago_agente(%s) falló: %s", agent_id, e)
 
@@ -181,20 +203,21 @@ async def panel_afiliado(conn, usuario_id: int) -> Optional[dict]:
     if not af:
         return None
     refs = await conn.fetch(
-        "SELECT r.estado, r.producto_tipo, r.created_at, u.nombre, u.email "
+        "SELECT r.estado, r.producto_tipo, r.created_at, r.es_atribucion, r.referido_usuario_id, "
+        "u.nombre, u.email "
         "FROM public.afiliado_referido r JOIN usuarios u ON u.id = r.referido_usuario_id "
         "WHERE r.afiliado_id = $1 ORDER BY r.created_at DESC LIMIT 200",
         af["id"],
     )
-    pendientes = sum(1 for r in refs if r["estado"] == "pendiente")
-    pagados = sum(1 for r in refs if r["estado"] == "pagado")
+    # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas).
     return {
         "codigo": af["codigo_referido"],
         "comision_pct": float(af["comision_pct"] or 0),
         "activo": af["activo"],
-        "total": len(refs),
-        "pendientes": pendientes,
-        "pagados": pagados,
+        "total": sum(1 for r in refs if r["es_atribucion"]),
+        "pendientes": sum(1 for r in refs if r["es_atribucion"] and r["estado"] == "pendiente"),
+        "pagados": len({r["referido_usuario_id"] for r in refs if r["estado"] == "pagado"}),
+        "pagos": sum(1 for r in refs if r["estado"] == "pagado"),
         "referidos": [
             {
                 "nombre": r["nombre"] or _mask_email(r["email"] or ""),

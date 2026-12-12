@@ -21,6 +21,7 @@ type Panel = {
   total: number;
   pendientes: number;
   pagados: number;
+  pagos?: number;
   referidos: Referido[];
 };
 
@@ -90,11 +91,12 @@ function PanelAfiliado() {
             </div>
 
             {/* Conteos */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 24 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12, marginBottom: 24 }}>
               {[
                 { label: "Referidos", val: data.total, color: K.ink },
                 { label: "Registrados", val: data.pendientes, color: K.muted },
                 { label: "Ya pagando", val: data.pagados, color: K.teal },
+                { label: "Pagos de tus referidos", val: data.pagos ?? data.pagados, color: K.teal },
               ].map((c) => (
                 <div key={c.label} style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 12, padding: "18px 16px", textAlign: "center" }}>
                   <div style={{ fontFamily: K.serif, fontWeight: 900, fontSize: "2rem", color: c.color }}>{c.val}</div>

@@ -271,7 +271,7 @@ async def procesar_pago_slot(pool, agent_id: str, zona_nivel: str, zona_codigo: 
     ref = f"{zona_nivel}:{zona_codigo}"
     # Comisión del embajador = una por PAGO. El simulado (DEV) no trae id → uno único por pago.
     cred_ref = pago_ref if pago_ref and pago_ref != "simulado" else f"simulado:{uuid.uuid4().hex}"
-    await afiliado_service.confirmar_pago_agente(agent_id, "realtor_slot", ref)        # afiliado directo
+    await afiliado_service.confirmar_pago_agente(agent_id, "realtor_slot", ref, cred_ref)  # afiliado directo
     await embajador_service.confirmar_pago_directo_agente(agent_id, "realtor_slot", ref, cred_ref)  # embajador directo
     if zona_nivel == "barrio" and str(zona_codigo).isdigit():
         await embajador_service.confirmar_override_agente(  # override del barrio (no si ya pagó como directo)
