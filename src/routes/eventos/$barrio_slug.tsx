@@ -1,9 +1,10 @@
 import { useT, useLang } from '@/lib/i18n'
 import { createFileRoute } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { ItemDeslizante, PaginaDeslizante } from '@/components/ui/PaginaDeslizante'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
-import { useBarrio } from '@/components/comunidad/BarrioContext'
+import { useBarrio, type Barrio } from '@/components/comunidad/BarrioContext'
 import { EventCardMini, EventCardFeatured, type EventoData } from '@/components/comunidad/EventCard'
 import { API_BASE_URL } from '@/config/api'
 import { CATEGORIAS_EVENTOS } from '@/lib/categorias_comunidad'
@@ -62,7 +63,7 @@ function Pill({ active, onClick, label }: { active: boolean; onClick: () => void
 }
 
 function EventosPage() {
-  const { barrio } = useBarrio()
+  const { barrio, barrios } = useBarrio()
   const { lang } = useLang()
   const t = useT()
 
@@ -72,7 +73,11 @@ function EventosPage() {
   const [gratuito, setGratuito]   = useState(false)
   const [page, setPage]           = useState(0)
 
-  function buildParams() {
+  // Cambiar de zona ya no recarga: la página sigue montada → página 1 de la nueva zona
+  // (los filtros se conservan).
+  useEffect(() => { setPage(0) }, [barrio.slug])
+
+  function buildParams(pg: number) {
     const p = new URLSearchParams()
     if (categoria !== 'all') p.set('categoria', categoria)
     if (audiencia !== 'all') p.set('tipo_audiencia', audiencia)
@@ -93,24 +98,51 @@ function EventosPage() {
       p.set('fecha_hasta', n.toISOString().split('T')[0])
     }
     p.set('limit', String(PAGE_SIZE))
-    p.set('offset', String(page * PAGE_SIZE))
+    p.set('offset', String(pg * PAGE_SIZE))
     return p.toString()
   }
 
-  const hasData = !!(barrio.barrio_id || barrio.municipio_nombre)
-
-  const { data, isLoading } = useQuery<EventosResp | null>({
-    queryKey: ['eventos', barrio.barrio_id, barrio.municipio_nombre, categoria, fecha, audiencia, gratuito, page],
-    queryFn: async () => {
-      if (!hasData) return null
-      const url = barrio.municipio_nombre
-        ? `${API_BASE_URL}/comunidad/municipio/${encodeURIComponent(barrio.municipio_nombre)}/eventos?${buildParams()}`
-        : `${API_BASE_URL}/comunidad/${barrio.barrio_id}/eventos?${buildParams()}`
+  // Misma query para la página y para la precarga de otras zonas (misma clave → caché).
+  const eventosQuery = (b: Barrio, pg: number) => ({
+    queryKey: ['eventos', b.barrio_id, b.municipio_nombre, categoria, fecha, audiencia, gratuito, pg],
+    queryFn: async (): Promise<EventosResp | null> => {
+      if (!(b.barrio_id || b.municipio_nombre)) return null
+      const url = b.municipio_nombre
+        ? `${API_BASE_URL}/comunidad/municipio/${encodeURIComponent(b.municipio_nombre)}/eventos?${buildParams(pg)}`
+        : `${API_BASE_URL}/comunidad/${b.barrio_id}/eventos?${buildParams(pg)}`
       const r = await fetch(url)
       return r.ok ? r.json() as Promise<EventosResp> : null
     },
-    enabled: hasData,
+    staleTime: 5 * 60 * 1000,
   })
+
+  const hasData = !!(barrio.barrio_id || barrio.municipio_nombre)
+
+  const { data, isLoading, isPlaceholderData } = useQuery<EventosResp | null>({
+    ...eventosQuery(barrio, page),
+    enabled: hasData,
+    // Mientras baja la página (o zona) nueva se queda la anterior (sin parpadeo) y luego desliza.
+    placeholderData: keepPreviousData,
+  })
+  // Página que de verdad se está mostrando (la anterior mientras carga la nueva).
+  const paginaMostradaRef = useRef(page)
+  if (!isPlaceholderData) paginaMostradaRef.current = page
+  const gridRef = useRef<HTMLDivElement>(null)
+  const goPage = (p: number) => {
+    setPage(p)
+    const top = gridRef.current ? gridRef.current.getBoundingClientRect().top + window.scrollY - 90 : 0
+    if (window.scrollY > top) window.scrollTo({ top, behavior: 'smooth' })
+  }
+
+  // Al abrir el selector de zona: precarga la página 1 de cada zona (con los filtros
+  // actuales), de a 3 a la vez para no dejar en cola la zona que el usuario elija.
+  const queryClient = useQueryClient()
+  const precargarZonas = () => {
+    const cola = barrios.filter(b => !b.oculto && b.slug !== barrio.slug)
+      .map(b => () => queryClient.prefetchQuery(eventosQuery(b, 0)))
+    const trabajador = async () => { while (cola.length) await cola.shift()!() }
+    void trabajador(); void trabajador(); void trabajador()
+  }
 
   const eventos  = data?.eventos ?? []
   const total    = data?.total ?? 0
@@ -136,7 +168,7 @@ function EventosPage() {
               <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,4vw,2.8rem)', letterSpacing: '-.5px', color: K.ink, margin: 0 }}>
                 {t(`En ${barrio.nombre}`, `In ${barrio.nombre}`)}
               </h1>
-              <ComunaSelect section="eventos" />
+              <ComunaSelect section="eventos" onAbrir={precargarZonas} />
             </div>
             <p style={{ color: K.muted, fontSize: '1rem', margin: 0 }}>
               {t('Todos los eventos, en un solo lugar.', 'Every event, in one place.')}
@@ -248,19 +280,22 @@ function EventosPage() {
               </a>
             </div>
           ) : (
-            <div className="eventos-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
-              {regular.map(e => <EventCardMini key={e.id} evento={e} />)}
+            <div ref={gridRef}>
+              <PaginaDeslizante pagina={paginaMostradaRef.current} className="eventos-grid"
+                style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
+                {regular.map(e => <ItemDeslizante key={e.id} style={{ display: 'grid' }}><EventCardMini evento={e} /></ItemDeslizante>)}
+              </PaginaDeslizante>
             </div>
           )
         )}
 
         {pages > 1 && (
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 40 }}>
-            <button disabled={page === 0} onClick={() => setPage(p => p - 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page === 0 ? .4 : 1 }}>
+            <button disabled={page === 0} onClick={() => goPage(page - 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page === 0 ? .4 : 1 }}>
               ← {t('Anterior', 'Previous')}
             </button>
             <span style={{ padding: '8px 14px', color: K.muted, fontSize: '.9rem' }}>{page + 1} / {pages}</span>
-            <button disabled={page >= pages - 1} onClick={() => setPage(p => p + 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page >= pages - 1 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page >= pages - 1 ? .4 : 1 }}>
+            <button disabled={page >= pages - 1} onClick={() => goPage(page + 1)} style={{ border: `2px solid ${K.line}`, background: 'transparent', color: K.muted, padding: '8px 18px', borderRadius: 999, cursor: page >= pages - 1 ? 'default' : 'pointer', fontFamily: 'inherit', opacity: page >= pages - 1 ? .4 : 1 }}>
               {t('Siguiente', 'Next')} →
             </button>
           </div>

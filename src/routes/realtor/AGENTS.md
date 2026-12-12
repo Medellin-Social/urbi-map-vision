@@ -111,6 +111,23 @@ Regla completa en `api/services/pool_abierto.py`. Si el propietario pide realtor
 - Filtros: Pool (sin realtor aún) · Míos · Descartados. Sin "Todos": no cabía en celular.
 - Se probó "aceptan varios y rotan" y se descartó: el dueño quedaba con muchos realtors.
 
+### Bandeja: nombres y visitas por etapas (dic 2026)
+
+- Pestañas: **Leads por inmueble · Leads por visita · Interesados**. Se probó
+  renombrarlas a «Propietarios / Visitas» y el dueño del producto dijo que NO: se quedan.
+- **Visitas = un flujo numerado**, no 3 paneles sueltos:
+  1 Por confirmar → 2 Agendadas → 3 En seguimiento → Terminadas.
+  Celular: acordeón (cada etapa se despliega/compacta, abre la que pide acción).
+  Escritorio: etapas en columna angosta a la izquierda + visitas en tarjetas (2 col).
+  Botón **Lista / Calendario** (semana en escritorio, día en celular) y suscripción
+  .ics para Google Calendar (sin conectar cuenta).
+- Se quitó "Historial": mezclaba lo vivo (interesado/oferta) con lo muerto.
+  Ahora **En seguimiento** = ya visitó y sigue vivo (teléfono, barrita del recorrido
+  Pidió visita → Agendada → Visitó → Oferta, y siguiente paso en un toque);
+  **Terminadas** = cancelada / no asistió / no le interesó.
+- Al cambiar de etapa sale un aviso "La visita de X pasó a Y → Ver": la tarjeta ya
+  no "desaparece" sin explicación. Abre en la primera etapa con algo pendiente.
+
 ### Móvil (dic 2026)
 
 - **Secciones en barra inferior fija** (ícono + nombre corto + contador de Bandeja),

@@ -20,9 +20,9 @@ export const fmtCOPd = (n: number | null | undefined) =>
 export const pct1 = (v: number | null | undefined, mult = 1) =>
   v == null ? "—" : `${(v * mult).toFixed(1)}%`;
 
-export function Card({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
+export function Card({ title, children, className = "", tour }: { title?: string; children: React.ReactNode; className?: string; /** data-tour para los tutoriales */ tour?: string }) {
   return (
-    <div className={`rounded-2xl p-5 ${className}`} style={{ background: C.card, border: `1px solid ${C.line}` }}>
+    <div className={`rounded-2xl p-5 ${className}`} style={{ background: C.card, border: `1px solid ${C.line}` }} data-tour={tour}>
       {title && <div className="mb-3 text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>{title}</div>}
       {children}
     </div>

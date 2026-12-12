@@ -10,6 +10,8 @@ export interface Barrio {
   zoom?: number
   grupo?: 'Medellín' | 'Valle de Aburrá'
   cd_comuna?: number
+  /** No se ofrece en botones ni selectores (sin datos hoy), pero su URL sigue resolviendo. */
+  oculto?: boolean
 }
 
 export const BARRIOS: Barrio[] = [
@@ -39,8 +41,9 @@ export const BARRIOS: Barrio[] = [
   { slug: 'itagui',      nombre: 'Itagüí',      barrio_id: null, municipio_nombre: 'ITAGUI',      lat: 6.175830, lon: -75.613499, zoom: 13, grupo: 'Valle de Aburrá' },
   { slug: 'la-estrella', nombre: 'La Estrella', barrio_id: null, municipio_nombre: 'LA ESTRELLA', lat: 6.1567,   lon: -75.6433,  zoom: 13, grupo: 'Valle de Aburrá' },
   { slug: 'bello',       nombre: 'Bello',       barrio_id: null, municipio_nombre: 'BELLO',       lat: 6.335248, lon: -75.557424, zoom: 13, grupo: 'Valle de Aburrá' },
-  { slug: 'caldas',      nombre: 'Caldas',      barrio_id: null, municipio_nombre: 'CALDAS',      lat: 6.0941,   lon: -75.6353,  zoom: 13, grupo: 'Valle de Aburrá' },
-  { slug: 'copacabana',  nombre: 'Copacabana',  barrio_id: null, municipio_nombre: 'COPACABANA',  lat: 6.3500,   lon: -75.5100,  zoom: 13, grupo: 'Valle de Aburrá' },
+  // Caldas y Copacabana: sin uso hoy → ocultos en la home y en los selectores de zona.
+  { slug: 'caldas',      nombre: 'Caldas',      barrio_id: null, municipio_nombre: 'CALDAS',      lat: 6.0941,   lon: -75.6353,  zoom: 13, grupo: 'Valle de Aburrá', oculto: true },
+  { slug: 'copacabana',  nombre: 'Copacabana',  barrio_id: null, municipio_nombre: 'COPACABANA',  lat: 6.3500,   lon: -75.5100,  zoom: 13, grupo: 'Valle de Aburrá', oculto: true },
 ]
 
 // Resuelve la comuna/municipio clickeado en el mapa a su representante en BARRIOS

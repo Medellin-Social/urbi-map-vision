@@ -13,6 +13,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  secretos:
+    # Ningún secreto entra al repo (la contraseña de la DB de prod se filtró así, ver
+    # .gitleaks.toml). gitleaks revisa SOLO los commits nuevos de este push/PR — el
+    # historial viejo ya está rotado — y check_secrets.py revisa el árbol completo.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: check_secrets.py (árbol completo)
+        run: python3 scripts/check_secrets.py --all
+      - name: Instalar gitleaks (checksum verificado)
+        env:
+          V: "8.28.0"
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSL -o gl.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_linux_x64.tar.gz"
+          curl -sSL -o sums.txt "https://github.com/gitleaks/gitleaks/releases/download/v${V}/gitleaks_${V}_checksums.txt"
+          grep "_linux_x64.tar.gz" sums.txt | awk '{print $1"  gl.tgz"}' | sha256sum -c -
+          tar xzf gl.tgz gitleaks && sudo mv gitleaks /usr/local/bin/
+      - name: gitleaks (commits nuevos)
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            BEFORE=$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD | tail -1)
+          fi
+          echo "Revisando $BEFORE..HEAD"
+          gitleaks git . -c .gitleaks.toml --redact --no-banner --log-opts="$BEFORE..HEAD"
+
   api:
     runs-on: ubuntu-latest
     timeout-minutes: 15

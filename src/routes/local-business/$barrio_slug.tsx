@@ -1,12 +1,14 @@
 import { Name, useT, useLang } from "@/lib/i18n";
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useRef, useEffect, type ReactNode } from 'react'
+import { ItemDeslizante, PaginaDeslizante } from '@/components/ui/PaginaDeslizante'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useBarrio, type Barrio } from '@/components/comunidad/BarrioContext'
 import { SELECTED_COLOR, ServiceCard, ServicePopup } from '@/components/comunidad/BusinessCard'
-import { useTiendas, type TiendaData } from '@/hooks/useTiendas'
+import { useQueryClient } from '@tanstack/react-query'
+import { tiendasQueryOptions, useTiendas, type TiendaData } from '@/hooks/useTiendas'
 import { SERVICIOS_PROPIETARIO, SERVICIOS_PROPIETARIO_MAP } from '@/lib/categorias_comunidad'
 import { FilterToggle } from '@/components/comunidad/FilterDropdown'
 import { ComunaSelect } from '@/components/comunidad/ComunaSelect'
@@ -15,11 +17,21 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { ArrowRight, List, Map as MapIcon, Store } from "@/lib/icons"
 import { K } from "@/design/tokens";
 
+type ServiciosSearch = { negocio?: number; cat?: string; wa?: 1; top?: 1 }
+
 export const Route = createFileRoute('/local-business/$barrio_slug')({
   // ?negocio=<id>: abre directamente ese negocio (lo usan los paneles de afiliado/embajador).
-  validateSearch: (s: Record<string, unknown>): { negocio?: number } => {
+  // ?cat=plomeria,electricistas&wa=1&top=1: filtros en la URL → sobreviven al cambio de
+  // zona, a recargar y se pueden compartir.
+  validateSearch: (s: Record<string, unknown>): ServiciosSearch => {
+    const out: ServiciosSearch = {}
     const n = Number(s.negocio)
-    return Number.isInteger(n) && n > 0 ? { negocio: n } : {}
+    if (Number.isInteger(n) && n > 0) out.negocio = n
+    const cats = String(s.cat ?? '').split(',').filter(c => c in SERVICIOS_PROPIETARIO_MAP)
+    if (cats.length) out.cat = cats.join(',')
+    if (s.wa === 1 || s.wa === '1' || s.wa === true) out.wa = 1
+    if (s.top === 1 || s.top === '1' || s.top === true) out.top = 1
+    return out
   },
   component: LocalBusinessRoot,
   head: ({ params }) => ({
@@ -84,10 +96,14 @@ const PIN_COLOR = [
   K.teal,
 ] as unknown as mapboxgl.Expression
 
-function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected, onSelect, visible }: {
+function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected, onSelect, onZonaClick, onZonaHover, visible }: {
   tiendas: TiendaData[]
   barrio: Barrio
   barrios: Barrio[]
+  /** Click en otra comuna → cambiar de zona sin recargar. */
+  onZonaClick: (slug: string) => void
+  /** Mouse sobre otra comuna → precargar sus datos. */
+  onZonaHover: (slug: string) => void
   activeId: number | null
   onPinHover: (id: number | null) => void
   /** Servicio seleccionado (pin magenta + popup), compartido con la lista. */
@@ -108,10 +124,42 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected
   const { lang } = useLang()
   const isMobile = useIsMobile()
 
-  const isActiveZona = (p: GeoJSON.GeoJsonProperties) => {
-    if (barrio.slug === 'todos') return false
-    if (barrio.municipio_nombre) return String(p?.municipio ?? '').toUpperCase() === barrio.municipio_nombre.toUpperCase()
-    return CD_COMUNA_SLUG[p?.cd_comuna as number] === barrio.slug
+  // El mapa se crea UNA vez y sobrevive a los cambios de zona: lo que cambia se lee por ref.
+  const zonasRef        = useRef<GeoJSON.Feature[]>([])
+  const barrioRef       = useRef(barrio)
+  const barriosRef      = useRef(barrios)
+  const onZonaClickRef  = useRef(onZonaClick)
+  const onZonaHoverRef  = useRef(onZonaHover)
+  barrioRef.current      = barrio
+  barriosRef.current     = barrios
+  onZonaClickRef.current = onZonaClick
+  onZonaHoverRef.current = onZonaHover
+
+  const isActiveZona = (p: GeoJSON.GeoJsonProperties, b: Barrio) => {
+    if (b.slug === 'todos') return false
+    if (b.municipio_nombre) return String(p?.municipio ?? '').toUpperCase() === b.municipio_nombre.toUpperCase()
+    return CD_COMUNA_SLUG[p?.cd_comuna as number] === b.slug
+  }
+
+  // Marca la zona activa (borde rojo + nombre grande, resto en gris) y encuadra.
+  function aplicarZona(map: mapboxgl.Map, animar: boolean) {
+    const b = barrioRef.current
+    const features = zonasRef.current.map(f => ({ ...f, properties: { ...f.properties, activa: isActiveZona(f.properties, b) } }))
+    const hayActiva = features.some(f => f.properties.activa)
+    // Un Point por zona para el label (evita nombres duplicados por tile, igual que /map).
+    const labels: GeoJSON.Feature[] = features.map(f => {
+      const c = boundsOf(f.geometry).getCenter()
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { nombre: String((f.properties as GeoJSON.GeoJsonProperties)?.nombre ?? ''), activa: f.properties.activa } }
+    })
+    ;(map.getSource('comunas') as mapboxgl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features })
+    ;(map.getSource('comunas-labels') as mapboxgl.GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: labels })
+    if (map.getLayer('comunas-dim')) map.setFilter('comunas-dim', hayActiva ? ['!', ['get', 'activa']] : ['boolean', false])
+    const bounds = new mapboxgl.LngLatBounds()
+    ;(hayActiva ? features.filter(f => f.properties.activa) : features).forEach(f => {
+      const bb = boundsOf(f.geometry)
+      if (!bb.isEmpty()) { bounds.extend(bb.getSouthWest()); bounds.extend(bb.getNorthEast()) }
+    })
+    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 32, duration: animar ? 700 : 0 })
   }
 
   useEffect(() => {
@@ -149,18 +197,11 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected
       })
 
       const fcs = await Promise.all(ZONAS_GEOJSON.map(f => fetch(f).then(r => r.json()).catch(() => EMPTY_FC))) as GeoJSON.FeatureCollection[]
-      const features = fcs.flatMap(fc => fc.features ?? []).map(f => ({
-        ...f, properties: { ...f.properties, activa: isActiveZona(f.properties) },
-      }))
-      const hayActiva = features.some(f => f.properties.activa)
-      // Un Point por zona para el label (evita nombres duplicados por tile, igual que /map).
-      const labels: GeoJSON.Feature[] = features.map(f => {
-        const c = boundsOf(f.geometry).getCenter()
-        return { type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { nombre: String((f.properties as GeoJSON.GeoJsonProperties)?.nombre ?? ''), activa: f.properties.activa } }
-      })
+      zonasRef.current = fcs.flatMap(fc => fc.features ?? [])
 
-      map.addSource('comunas', { type: 'geojson', data: { type: 'FeatureCollection', features }, generateId: true })
-      map.addSource('comunas-labels', { type: 'geojson', data: { type: 'FeatureCollection', features: labels } })
+      // Fuentes vacías: las llena aplicarZona() (al cargar y cada vez que cambia la zona).
+      map.addSource('comunas', { type: 'geojson', data: EMPTY_FC, generateId: true })
+      map.addSource('comunas-labels', { type: 'geojson', data: EMPTY_FC })
       map.addLayer({
         id: 'comunas-fill', type: 'fill', source: 'comunas',
         paint: {
@@ -171,7 +212,7 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected
       // Zona elegida → el resto en gris (sigue siendo clickeable), como /map.
       map.addLayer({
         id: 'comunas-dim', type: 'fill', source: 'comunas',
-        filter: hayActiva ? ['!', ['get', 'activa']] : ['==', 1, 0],
+        filter: ['boolean', false],  // aplicarZona() lo ajusta según haya zona activa
         paint: { 'fill-color': '#6B6F76', 'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.22, 0.38] },
       })
       map.addLayer({
@@ -291,7 +332,14 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected
         if (sobreServicio(e.point)) return
         const f = e.features?.[0]
         if (!f) return
-        if (hoverZona !== undefined && hoverZona !== f.id) map.setFeatureState({ source: 'comunas', id: hoverZona }, { hover: false })
+        if (hoverZona !== f.id) {
+          if (hoverZona !== undefined) map.setFeatureState({ source: 'comunas', id: hoverZona }, { hover: false })
+          // Mouse encima de otra zona → precargar sus datos: el click ya los encuentra listos.
+          if (!f.properties?.activa) {
+            const slug = slugForZona(f.properties, barriosRef.current)
+            if (slug) onZonaHoverRef.current(slug)
+          }
+        }
         hoverZona = f.id as number
         map.setFeatureState({ source: 'comunas', id: hoverZona }, { hover: true })
         map.getCanvas().style.cursor = f.properties?.activa ? '' : 'pointer'
@@ -305,23 +353,25 @@ function ServiciosMap({ tiendas, barrio, barrios, activeId, onPinHover, selected
         if (sobreServicio(e.point)) return
         const f = e.features?.[0]
         if (!f || f.properties?.activa) return
-        const slug = slugForZona(f.properties, barrios)
-        if (slug && slug !== barrio.slug) window.location.href = `/local-business/${slug}`
+        const slug = slugForZona(f.properties, barriosRef.current)
+        // Sin recargar: la página cambia de zona y este mismo mapa vuela a la nueva.
+        if (slug && slug !== barrioRef.current.slug) onZonaClickRef.current(slug)
       })
 
-      // Encuadre inicial: zona activa, o todo el valle.
-      const bounds = new mapboxgl.LngLatBounds()
-      ;(hayActiva ? features.filter(f => f.properties.activa) : features).forEach(f => {
-        const b = boundsOf(f.geometry)
-        if (!b.isEmpty()) { bounds.extend(b.getSouthWest()); bounds.extend(b.getNorthEast()) }
-      })
-      if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 32, duration: 0 })
+      aplicarZona(map, false)
       setReady(true)
     })
 
     return () => { map.remove(); mapRef.current = null }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Cambio de zona (selector o click en el mapa) → mismo mapa, se mueve solo.
+  useEffect(() => {
+    const map = mapRef.current
+    if (map && ready) aplicarZona(map, true)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [barrio.slug, ready])
 
   // Pines = resultados actuales (lista + filtros).
   useEffect(() => {
@@ -472,9 +522,6 @@ function ServiciosPage() {
   const isMobile = useIsMobile()
 
   const [mobileView,  setMobileView]  = useState<'list' | 'map'>('list')
-  const [categoria,   setCategoria]   = useState<string | undefined>(undefined)
-  const [soloTop,     setSoloTop]     = useState(false)
-  const [conWhatsapp, setConWhatsapp] = useState(false)
   const [page,        setPage]        = useState(0)
   const [activeId,    setActiveId]    = useState<number | null>(null)
   const [selectedId,  setSelectedId]  = useState<number | null>(null)
@@ -483,21 +530,65 @@ function ServiciosPage() {
 
   useEffect(() => { setPage(0); setSelectedId(null) }, [barrio.slug])
 
+  // ── Filtros: viven en la URL (?cat=…&wa=1&top=1) → se conservan al cambiar de zona ──
+  const search      = Route.useSearch()
+  const navigate    = Route.useNavigate()
+  const categorias  = search.cat ? search.cat.split(',') : []
+  const conWhatsapp = !!search.wa
+  const soloTop     = !!search.top
+  const setFiltros = (patch: Partial<ServiciosSearch>) => {
+    setPage(0)
+    navigate({ search: prev => ({ ...prev, ...patch }), replace: true })
+  }
+  const toggleCategoria = (key: string) => {
+    const next = categorias.includes(key) ? categorias.filter(c => c !== key) : [...categorias, key]
+    // Orden estable (el del catálogo) → misma URL y misma caché sin importar el orden de los clicks.
+    const ordenadas = SERVICIOS_PROPIETARIO.map(s => s.key).filter(k => next.includes(k))
+    setFiltros({ cat: ordenadas.length ? ordenadas.join(',') : undefined })
+  }
   const reset = () => setPage(0)
-  const anyFilterActive = !!categoria || soloTop || conWhatsapp
-  const clearAllFilters = () => { setCategoria(undefined); setSoloTop(false); setConWhatsapp(false); reset() }
+  const anyFilterActive = categorias.length > 0 || soloTop || conWhatsapp
+  const clearAllFilters = () => setFiltros({ cat: undefined, wa: undefined, top: undefined })
 
-  const scope = { barrio_id: barrio.barrio_id ?? undefined, municipio_nombre: barrio.municipio_nombre }
-  const filters = {
-    ...scope,
-    categoria,
+  // Mismas claves de query para la página y para la precarga de otra zona.
+  const scopeDe = (b: Barrio) => ({ barrio_id: b.barrio_id ?? undefined, municipio_nombre: b.municipio_nombre })
+  const filtrosDe = (b: Barrio) => ({
+    ...scopeDe(b),
+    categorias:   categorias.length ? categorias : undefined,
     rating_min:   soloTop ? 4.5 : undefined,
     con_whatsapp: conWhatsapp || undefined,
-  }
+  })
+  const qListaDe     = (b: Barrio) => ({ ...filtrosDe(b), limit: PAGE_SIZE, offset: 0 })
+  const qMapaDe      = (b: Barrio) => ({ ...filtrosDe(b), limit: 500, offset: 0 })
+  const qDestacadoDe = (b: Barrio) => ({ ...scopeDe(b), destacado: true, limit: 6, offset: 0 })
 
-  const { data, isLoading, isError, refetch } = useTiendas({ ...filters, limit: PAGE_SIZE, offset: page * PAGE_SIZE })
-  const { data: mapData }      = useTiendas({ ...filters, limit: 500, offset: 0 })
-  const { data: featuredData } = useTiendas({ ...scope, destacado: true, limit: 6, offset: 0 })
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useTiendas({ ...qListaDe(barrio), offset: page * PAGE_SIZE }, { mantenerAnterior: true })
+  // Página que de verdad se ve (la anterior mientras baja la nueva) → clave del deslizamiento.
+  const paginaMostradaRef = useRef(page)
+  if (!isPlaceholderData) paginaMostradaRef.current = page
+  const { data: mapData }      = useTiendas(qMapaDe(barrio), { mantenerAnterior: true })
+  const { data: featuredData } = useTiendas(qDestacadoDe(barrio))
+
+  // ── Cambiar de zona sin recargar + precarga ──
+  const queryClient = useQueryClient()
+  const prefetchZona = (slug: string) => {
+    const b = barrios.find(x => x.slug === slug)
+    if (!b) return
+    for (const q of [qListaDe(b), qMapaDe(b), qDestacadoDe(b)]) queryClient.prefetchQuery(tiendasQueryOptions(q))
+  }
+  // Al abrir el selector de zona: la lista (20 tarjetas) de cada zona, de a 2 a la vez —
+  // dispararlas todas juntas saturaba la API y la zona elegida quedaba en cola detrás.
+  // El mapa (hasta 500 pines) se precarga al pasar el mouse por la comuna en el mapa.
+  const precargarZonas = () => {
+    const cola = barrios.filter(b => !b.oculto && b.slug !== barrio.slug)
+      .map(b => () => queryClient.prefetchQuery(tiendasQueryOptions(qListaDe(b))))
+    const trabajador = async () => { while (cola.length) await cola.shift()!() }
+    void trabajador(); void trabajador()
+  }
+  const irAZona = (slug: string) => {
+    prefetchZona(slug)
+    navigate({ to: '/local-business/$barrio_slug', params: { barrio_slug: slug }, search: prev => ({ ...prev, negocio: undefined }) })
+  }
 
   const tiendas  = data?.tiendas ?? []
   const total    = data?.total ?? 0
@@ -585,7 +676,7 @@ function ServiciosPage() {
               <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,4vw,2.8rem)', letterSpacing: '-.5px', color: K.ink, margin: 0 }}>
                 {t('En', 'In')} <Name>{barrio.nombre}</Name>
               </h1>
-              <ComunaSelect section="local-business" />
+              <ComunaSelect section="local-business" onAbrir={precargarZonas} />
             </div>
             <p style={{ color: K.muted, fontSize: '1rem', margin: 0 }}>
               {t('Plomeros, electricistas, cerrajeros y mudanzas cerca de tu propiedad.', 'Plumbers, electricians, locksmiths and movers near your property.')}
@@ -634,12 +725,13 @@ function ServiciosPage() {
         <div style={{ background: '#fff', border: `1px solid ${K.line}`, borderRadius: 14, marginBottom: 24 }}>
           <div className="flt-fade" style={{ padding: '14px 16px 12px', borderBottom: `1px solid ${K.line}` }}>
             <div className="filtros-tabs" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-              <Pill active={!categoria} onClick={() => { setCategoria(undefined); reset() }}>{t('Todos', 'All')}</Pill>
+              <Pill active={categorias.length === 0} onClick={() => setFiltros({ cat: undefined })}>{t('Todos', 'All')}</Pill>
+              {/* Selección múltiple: cada pastilla suma o quita su servicio */}
               {SERVICIOS_PROPIETARIO.map(s => {
                 const Icon = s.icon
-                const on = categoria === s.key
+                const on = categorias.includes(s.key)
                 return (
-                  <Pill key={s.key} active={on} onClick={() => { setCategoria(s.key); reset() }}>
+                  <Pill key={s.key} active={on} onClick={() => toggleCategoria(s.key)}>
                     <Icon className="h-4 w-4" style={{ color: on ? '#fff' : s.color }} />
                     {lang === 'en' ? s.labelEn : s.label}
                   </Pill>
@@ -648,9 +740,9 @@ function ServiciosPage() {
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '12px 16px' }}>
-            <FilterToggle on={conWhatsapp} onClick={() => { setConWhatsapp(v => !v); reset() }}
+            <FilterToggle on={conWhatsapp} onClick={() => setFiltros({ wa: conWhatsapp ? undefined : 1 })}
               label={`💬 ${t('Con WhatsApp', 'Has WhatsApp')}`} onBg={K.green} />
-            <FilterToggle on={soloTop} onClick={() => { setSoloTop(v => !v); reset() }}
+            <FilterToggle on={soloTop} onClick={() => setFiltros({ top: soloTop ? undefined : 1 })}
               label={`⭐ ${t('4.5+ estrellas', '4.5+ stars')}`} onBg={K.amarillo} onColor={K.ink} />
             <span style={{ flex: '1 1 auto', minWidth: 8 }} />
             {!isLoading && (
@@ -714,10 +806,16 @@ function ServiciosPage() {
               </div>
             )}
 
-            {!isLoading && tiendas.map(neg => (
-              <ServiceCard key={neg.id} tienda={neg} active={activeId === neg.id} selected={selectedId === neg.id}
-                onHover={setActiveId} onSelect={selectFromList} />
-            ))}
+            {!isLoading && tiendas.length > 0 && (
+              <PaginaDeslizante pagina={paginaMostradaRef.current} className="flex flex-col gap-3">
+                {tiendas.map(neg => (
+                  <ItemDeslizante key={neg.id}>
+                    <ServiceCard tienda={neg} active={activeId === neg.id} selected={selectedId === neg.id}
+                      onHover={setActiveId} onSelect={selectFromList} />
+                  </ItemDeslizante>
+                ))}
+              </PaginaDeslizante>
+            )}
           </div>
 
             {pages > 1 && (
@@ -740,8 +838,9 @@ function ServiciosPage() {
             <div ref={mapWrapRef} className="overflow-hidden rounded-2xl"
               style={{ border: `1px solid ${K.line}`, height: isMobile ? '70vh' : '100%', background: K.surface }}>
               <ServiciosMap
-                key={barrio.slug}
                 tiendas={mapData?.tiendas ?? []}
+                onZonaClick={irAZona}
+                onZonaHover={prefetchZona}
                 barrio={barrio}
                 barrios={barrios}
                 activeId={activeId}
@@ -770,9 +869,14 @@ function ServiciosPage() {
             <p className="mx-auto mt-1 max-w-xs text-center text-sm" style={{ color: K.muted }}>
               {t('Aparece ante propietarios y agentes de tu zona que necesitan arreglos.', 'Get in front of owners and agents in your area who need repairs.')}
             </p>
-            <a href="/negocios/crear" className="mx-auto mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.tealDeep }}>
-              {t('Registrar mi servicio', 'List my service')} <ArrowRight className="h-4 w-4" />
-            </a>
+            <div className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-2.5">
+              <a href="/negocios/crear" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.tealDeep }}>
+                {t('Registrar mi servicio', 'List my service')} <ArrowRight className="h-4 w-4" />
+              </a>
+              <a href="/negocios/unirse#planes" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:opacity-80" style={{ background: '#fff', color: K.tealDeep, border: `1px solid ${K.teal}` }}>
+                {t('Destacar mi servicio', 'Feature my service')}
+              </a>
+            </div>
           </div>
         </div>
       </div>

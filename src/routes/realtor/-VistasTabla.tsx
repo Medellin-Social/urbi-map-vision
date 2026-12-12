@@ -41,7 +41,7 @@ export function VistasTabla({ tipo, onOpen, filterModo }: {
     }
   };
 
-  const act = "inline-flex min-h-[30px] items-center rounded-lg px-2.5 text-[11.5px] font-semibold transition hover:opacity-85 disabled:opacity-50";
+  const act = "inline-flex min-h-[36px] items-center whitespace-nowrap rounded-lg px-2.5 text-[11.5px] font-semibold transition hover:opacity-85 disabled:opacity-50 sm:min-h-[30px]";
 
   const Fila = ({ v }: { v: VistaGuardada }) => (
     <tr style={{ borderTop: `1px solid ${C.line}` }}>
@@ -64,20 +64,27 @@ export function VistasTabla({ tipo, onOpen, filterModo }: {
             </button>
           </div>
         ) : (
-          <button onClick={() => onOpen(v)} className="text-left text-[13px] font-semibold hover:underline" style={{ color: C.ink }} data-i18n-skip title={t("Abrir", "Open")}>
-            {v.nombre || t("(sin nombre)", "(no name)")}
+          // Celular: nombre + fecha apilados en la misma celda (la columna de fecha se oculta).
+          <button onClick={() => onOpen(v)} className="flex flex-col text-left hover:underline" title={t("Abrir", "Open")}>
+            <span className="text-[13px] font-semibold leading-snug" style={{ color: C.ink }} data-i18n-skip>{v.nombre || t("(sin nombre)", "(no name)")}</span>
+            <span className="text-[11px] tabular-nums sm:hidden" style={{ color: C.muted }} data-i18n-skip>{fechaStr(v.created_at)}</span>
           </button>
         )}
       </td>
-      <td className="py-2.5 px-2 align-middle text-[11.5px] tabular-nums whitespace-nowrap" style={{ color: C.muted }} data-i18n-skip>{fechaStr(v.created_at)}</td>
-      <td className="py-2.5 pr-3 pl-2 align-middle">
+      <td className="hidden py-2.5 px-2 align-middle text-[11.5px] tabular-nums whitespace-nowrap sm:table-cell" style={{ color: C.muted }} data-i18n-skip>{fechaStr(v.created_at)}</td>
+      <td className="py-2.5 pr-3 pl-1 align-middle sm:pl-2">
         {editId === v.id ? null : (
-          <div className="flex flex-wrap justify-end gap-1.5">
+          // Celular: una sola línea con botones compactos (⭐ y 🗑 sin texto); escritorio igual que antes.
+          <div className="flex flex-nowrap justify-end gap-1.5">
             <button onClick={() => onOpen(v)} className={act} style={{ border: `1px solid ${C.line}`, color: C.ink }}>{t("Abrir", "Open")}</button>
             {!v.guardado && (
-              <button onClick={() => abrirEdicion(v)} className={`${act} text-white`} style={{ background: C.brand }}>⭐ {t("Guardar", "Save")}</button>
+              <button onClick={() => abrirEdicion(v)} className={`${act} text-white`} style={{ background: C.brand }} aria-label={t("Guardar", "Save")}>
+                ⭐<span className="ml-1 hidden sm:inline">{t("Guardar", "Save")}</span>
+              </button>
             )}
-            <button onClick={() => borrar(v)} disabled={eliminar.isPending} className={act} style={{ border: `1px solid ${C.line}`, color: C.muted }}>{t("Eliminar", "Delete")}</button>
+            <button onClick={() => borrar(v)} disabled={eliminar.isPending} className={act} style={{ border: `1px solid ${C.line}`, color: C.muted }} aria-label={t("Eliminar", "Delete")}>
+              <span className="sm:hidden" aria-hidden>🗑</span><span className="hidden sm:inline">{t("Eliminar", "Delete")}</span>
+            </button>
           </div>
         )}
       </td>

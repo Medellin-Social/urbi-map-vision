@@ -22,6 +22,37 @@ export function useEmbudo() {
   });
 }
 
+export type ResultadosMes = {
+  mes: string; leads: number; tomados: number; visitas_pedidas: number; visitas_realizadas: number;
+  ofertas: number; vistas: number; cierres: number; resp_horas: number | null;
+};
+type YoVsProm = { yo: number | null; promedio: number | null };
+export type ResultadosListing = {
+  id: string; titulo: string; precio: number | null; operacion: string | null; barrio: string | null;
+  cover_url: string | null; dias_publicado: number; vistas_30d: number; favoritos: number; visitas_30d: number;
+};
+export type Resultados = {
+  por_mes: ResultadosMes[];
+  vs_promedio: {
+    n_realtors: number;
+    aceptacion_pct: YoVsProm; respuesta_horas: YoVsProm; asistencia_pct: YoVsProm; cierres_12m: YoVsProm;
+  };
+  puntaje: {
+    tiene: boolean;
+    partes: Record<"cierres" | "velocidad" | "aceptacion", { puntos: number; max: number }> | null;
+  };
+  listings: ResultadosListing[];
+};
+
+/** Resultados periódicos: 6 meses, tú vs promedio, partes del puntaje, tracción por inmueble. */
+export function useResultados() {
+  return useQuery({
+    queryKey: ["realtor", "resultados"],
+    queryFn: () => apiFetch<Resultados>(`${API_BASE_URL}/realtor/resultados`),
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
 export function useRealtorPerfil(enabled = true) {
   return useQuery({
     queryKey: ["realtor", "perfil"],

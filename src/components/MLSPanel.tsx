@@ -238,6 +238,7 @@ function ListingCard({
             className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full transition hover:scale-110"
             style={{ background: "rgba(255,255,255,0.92)" }}
             aria-label={isFav ? "Quitar de favoritos" : "Guardar propiedad"}
+            data-tour="card-guardar"
           >
             <Heart className="h-5 w-5" style={{ color: isFav ? "#CE1126" : "#374151" }} />
           </button>
@@ -352,6 +353,7 @@ function ListingCard({
             onClick={(e) => { e.stopPropagation(); onToggleFav(); }}
             aria-label={isFav ? "Quitar de favoritos" : "Guardar propiedad"}
             title={isFav ? "Quitar de favoritos" : "Guardar propiedad"}
+            data-tour="card-guardar"
             className="grid h-8 w-8 place-items-center rounded-full shadow-md transition hover:scale-110"
             style={{ background: "rgba(255,255,255,0.92)", border: "0.5px solid #E5E0D5" }}
           >

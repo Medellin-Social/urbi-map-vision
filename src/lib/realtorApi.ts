@@ -432,6 +432,8 @@ export type Interesado = {
   email: string;
   listing_titulo: string;
   created_at: string;
+  /** Si lo dejó en su cuenta, como propietario o al pedir una visita. */
+  telefono?: string | null;
 };
 
 export type Agenda = {
@@ -502,6 +504,8 @@ export interface RealtorDashboardApi {
   getDesempeno(): Promise<Desempeno>;
   /** GET /api/v1/realtor/agenda */
   getAgenda(): Promise<Agenda>;
+  /** Token del enlace de suscripción .ics (Google Calendar). nuevo=true lo cambia. */
+  getCalendarioToken(nuevo?: boolean): Promise<{ token: string }>;
   /** PATCH /api/v1/realtor/visitas/:id */
   actualizarVisita(id: string, estado: Exclude<EstadoVisita, "pendiente">, opts?: { resultado?: ResultadoVisita; fecha_visita?: string; nota?: string }): Promise<void>;
   crearVisitaManual(input: CrearVisitaManualInput): Promise<void>;
@@ -791,6 +795,7 @@ const mockApi: RealtorDashboardApi = {
     };
   },
 
+  async getCalendarioToken() { await _d(150); return { token: "demo-token-calendario-0000000" }; },
   async getAgenda() {
     await _d(500);
     // Fechas relativas a HOY → el calendario muestra "Hoy"/"Mañana" y los SLA viven.
@@ -861,7 +866,7 @@ const mockApi: RealtorDashboardApi = {
     await _d(400);
     return {
       estado: "consistente", comuna: "El Poblado",
-      avaluo_m2_catastro: 895428, ratio_precio_catastro: 6.7, problemas: [],
+      avaluo_m2_catastro: 3800000, ratio_precio_catastro: 2.4, problemas: [],
     } satisfies Plausibilidad;
   },
 
@@ -961,6 +966,7 @@ const httpApi: RealtorDashboardApi = {
   publicarAsignado:     (id)   => apiFetch<void>               (`${API_BASE_URL}/realtor/asignados/${id}/publicar`, { method: "POST" }),
   getDesempeno:         ()     => apiFetch<Desempeno>          (`${API_BASE_URL}/realtor/desempeno`),
   getAgenda:            ()     => apiFetch<Agenda>             (`${API_BASE_URL}/realtor/agenda`),
+  getCalendarioToken:   (nuevo) => apiFetch<{ token: string }>(`${API_BASE_URL}/realtor/calendario/enlace${nuevo ? "/nuevo" : ""}`, nuevo ? { method: "POST" } : undefined),
   actualizarVisita:     (id, estado, opts) => apiFetch<void>(`${API_BASE_URL}/realtor/visitas/${id}`, { method: "PATCH", body: JSON.stringify({ estado, ...opts }) }),
   crearVisitaManual:    (input) => apiFetch<void>(`${API_BASE_URL}/realtor/visitas`, { method: "POST", body: JSON.stringify(input) }),
   getInteligenciaBarrio:(code, nivel) => apiFetch<InteligenciaBarrio> (`${API_BASE_URL}/realtor/inteligencia/${code}${nivel ? `?nivel=${nivel}` : ""}`),

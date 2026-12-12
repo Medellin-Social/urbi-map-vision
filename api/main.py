@@ -24,7 +24,7 @@ from api.utils.anti_scrape import AntiScrapeMiddleware
 from api.utils.global_limit import GlobalRateLimitMiddleware
 from api.utils.session_cookie import SessionCookieMiddleware
 from api.dependencies import auth_cookie_mode
-from api.routers import admin, admin_agentes, admin_aplicaciones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, moderacion, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, stats, suscripciones, tracking, trm, usuario, visitas, zonas
+from api.routers import admin, admin_agentes, admin_aplicaciones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, moderacion, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, realtor_resultados, stats, suscripciones, tracking, trm, usuario, visitas, zonas
 import logging
 
 log = logging.getLogger(__name__)
@@ -263,6 +263,7 @@ app.include_router(admin_aplicaciones.router, prefix="/api/v1/admin",           
 app.include_router(admin_operacion.router,    prefix="/api/v1/admin",                tags=["admin-operacion"])
 app.include_router(asignador.router,        prefix="/api/v1",                      tags=["realtor-asignador"])
 app.include_router(realtor.router,          prefix="/api/v1/realtor",              tags=["realtor-dashboard"])
+app.include_router(realtor_resultados.router, prefix="/api/v1/realtor",       tags=["realtor-dashboard"])
 app.include_router(agency.router,           prefix="/api/v1/agency",               tags=["agency-dashboard"])
 app.include_router(visitas.router,          prefix="/api/v1/visitas",              tags=["visitas"])
 app.include_router(realtor_preferido.router, prefix="/api/v1/realtor-preferido", tags=["realtor-preferido"])
@@ -273,6 +274,13 @@ app.include_router(listing_featured.router, prefix="/api/v1/listing-featured",  
 app.include_router(ghl_webhook.router,       prefix="/api/v1/webhook",              tags=["ghl-webhook"])
 app.include_router(ghl_leads.router,         prefix="/api/v1/ghl",                  tags=["ghl-leads"])
 app.include_router(notificaciones.router,    prefix="/api/v1/notificaciones",       tags=["notificaciones"])
+
+# Asistente del realtor (LLM open source local vía Ollama). Apagado por defecto:
+# solo se monta con ASISTENTE_HABILITADO=1 (hoy, pruebas en local).
+if os.getenv("ASISTENTE_HABILITADO") == "1":
+    from api.routers import asistente
+    app.include_router(asistente.router, prefix="/api/v1/realtor/asistente", tags=["realtor-asistente"])
+    app.include_router(asistente.admin_router, prefix="/api/v1/admin/asistente", tags=["admin-asistente"])
 
 
 @app.get("/", tags=["meta"])

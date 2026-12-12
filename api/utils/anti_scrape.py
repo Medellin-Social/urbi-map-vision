@@ -36,7 +36,8 @@ _BLOCKED_UA = (
 
 # Path prefixes that legitimately receive non-browser clients (server-to-server),
 # so the UA filter must not touch them. /health is the Railway probe.
-_EXEMPT_PREFIXES = ("/health", "/api/v1/webhook", "/api/v1/ghl")
+# El feed .ics lo piden Google Calendar / Apple / Outlook con UAs de servidor.
+_EXEMPT_PREFIXES = ("/health", "/api/v1/webhook", "/api/v1/ghl", "/api/v1/realtor/calendario/feed/")
 
 
 def _blocked_uas() -> tuple[str, ...]:

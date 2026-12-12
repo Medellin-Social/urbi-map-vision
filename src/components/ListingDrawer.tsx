@@ -44,6 +44,7 @@ import { useComparadorStore, MAX_COMPARADOR } from "@/hooks/useComparadorStore";
 import { usePriceFormat } from "@/hooks/usePriceFormat";
 import { OriginalListingLink } from "@/components/OriginalListingLink";
 import { formatDate } from "@/lib/format";
+import { TermometroMercado } from "@/components/TermometroMercado";
 import { useLang, translateString, Name } from "@/lib/i18n";
 import { useUnit, formatArea } from "@/hooks/useUnit";
 
@@ -371,9 +372,11 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
   const rangoMin = conComps ? listing.valor_comps_p25 ?? null : isVenta && p25 && area ? Math.round(p25 * area) : null;
   const rangoMax = conComps ? listing.valor_comps_p75 ?? null : isVenta && p75 && area ? Math.round(p75 * area) : null;
 
-  // Renta: comparables si los hay; si no, canon típico (p50) del barrio.
+  // Renta: comparables exactos (tipo/hab/baños/área ±20%) si los hay; si no, $/m² de
+  // arriendo de la zona × área. Ambos sin amoblados (otro mercado). Ya no usamos el
+  // canon mediano del barrio: no se ajusta al tamaño del inmueble.
   const rentaComps = listing.renta_comps ?? null;
-  const renta = rentaComps ?? listing.arriendo_p50_barrio ?? null;
+  const renta = rentaComps ?? listing.renta_zona ?? null;
 
   // "3 hab · 2 baños · ~80 m²" — lo que define a un comparable, en llano.
   const specs = [
@@ -383,14 +386,17 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
   ].filter(Boolean).join(" · ");
   const zonaComps = (nivel?: string | null) => (nivel === "comuna" ? `la comuna de ${barrio}` : barrio);
 
-  // Avalúo catastral (comuna) × área — base fiscal, típicamente menor al mercado.
-  const avaluoM2 = listing.avaluo_m2_catastro;
-  const avaluo = isVenta && avaluoM2 && area ? Math.round(avaluoM2 * area) : null;
-
-  // Predial anual estimado = avalúo × tarifa municipal (‰ por estrato, Medellín).
-  const PREDIAL_MILAJE: Record<number, number> = { 1: 5, 2: 5, 3: 6, 4: 8, 5: 10, 6: 11 };
-  const milaje = listing.estrato_real != null ? PREDIAL_MILAJE[listing.estrato_real] ?? 8 : 8;
-  const predial = avaluo != null ? Math.round(avaluo * milaje / 1000) : null;
+  // Avalúo catastral y predial: los calcula el backend (api/services/avaluo_catastral.py):
+  // catastro de Medellín por comuna × tipología × tamaño, ajustado por barrio, y predial
+  // con la tabla oficial (Acuerdo 093/2023: tarifa por rango de avalúo y estrato).
+  const avaluo = isVenta ? listing.avaluo_catastral ?? null : null;
+  const predial = avaluo != null ? listing.predial_anual ?? null : null;
+  const milaje = listing.predial_milaje ?? null;
+  const TIPOLOGIA: Record<string, string> = {
+    apto_nuevo: "apartamentos nuevos", apto_usado: "apartamentos usados",
+    apto: "apartamentos", casa: "casas",
+  };
+  const tipologia = TIPOLOGIA[listing.avaluo_tipologia ?? ""] ?? "inmuebles";
 
   if (valor == null && renta == null && avaluo == null) return null;
 
@@ -462,16 +468,16 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
           {renta != null && (
             <Chip icon="🏠" label="Renta típica" value={formatCOP(renta)} sub="/mes"
               tip={rentaComps != null
-                ? `Mediana de ${listing.n_comps_arriendo} arriendos en ${zonaComps(listing.comps_nivel_arriendo)} parecidos a este (${specs}, área ±20%). No es una tasación.`
-                : `Mediana de arriendo del barrio (${barrio}), no una tasación de este inmueble.`} />
+                ? `Mediana de ${listing.n_comps_arriendo} arriendos sin amoblar en ${zonaComps(listing.comps_nivel_arriendo)} parecidos a este (${specs}, área ±20%). No es una tasación.`
+                : `Arriendo por m² de ${listing.n_renta_zona} inmuebles sin amoblar de tamaño parecido en ${zonaComps(listing.renta_zona_nivel)}, por los ${Math.round(area ?? 0)} m² de este. No es una tasación.`} />
           )}
           {avaluo != null && (
             <Chip icon="🏛️" label="Avalúo catastral" value={formatCOP(avaluo)}
-              tip={`Valor fiscal del predio (avalúo/m² de la comuna × área). Base de impuestos, casi siempre menor al mercado${valor && avaluo ? ` — aquí ~${Math.round(valor / avaluo)}× por debajo` : ""}.`} />
+              tip={`Estimado con el catastro de Medellín: ${listing.avaluo_n_predios ?? "cientos de"} ${tipologia} de la comuna con tamaño parecido, ajustado por la ubicación del barrio${listing.avaluo_catastral_p25 && listing.avaluo_catastral_p75 ? ` (rango típico ${formatCOP(listing.avaluo_catastral_p25)} – ${formatCOP(listing.avaluo_catastral_p75)})` : ""}. Es la base del predial y suele ser menor al precio de mercado${valor ? ` — aquí cerca del ${Math.round((avaluo / valor) * 100)}% del valor estimado` : ""}. El oficial sale en la factura del predial.`} />
           )}
           {predial != null && (
             <Chip icon="📄" label="Predial" value={formatCOP(predial)} sub="/año"
-              tip={`Impuesto predial anual aprox: avalúo × ~${milaje} por mil${listing.estrato_real != null ? ` (estrato ${listing.estrato_real})` : ""} en Medellín. La tarifa exacta la fija la Alcaldía.`} />
+              tip={`Tarifa oficial de Medellín para un avalúo así${listing.estrato_real != null ? ` en estrato ${listing.estrato_real}` : ""}: ${milaje} por mil (Acuerdo 093 de 2023). Puede salir menor: la ley limita cuánto sube cada año.`} />
           )}
         </div>
       )}
@@ -939,7 +945,9 @@ function GettingAround({ listingId, barrioId, parqueaderos, tipoInmueble }: { li
 
 
 // ─── Temperatura del mercado (#15) — en el drawer, SOLO REALTOR (el backend la nullea al resto) ──
-function TemperaturaMercado({ barrioId }: { barrioId: number }) {
+function TemperaturaMercado({ barrioId, municipio, barrio, tiempoVentaBarrio }: {
+  barrioId: number; municipio?: string | null; barrio?: string | null; tiempoVentaBarrio?: string | null;
+}) {
   const isAgente = useIsAgente();
   const { data } = useQuery<BarrioFetch>({
     queryKey: ["barrio-full", barrioId],
@@ -949,21 +957,18 @@ function TemperaturaMercado({ barrioId }: { barrioId: number }) {
   });
   const mr = data?.mercado_real;
   if (!isAgente || !mr?.clasificacion_mercado) return null;
-  const label = mr.clasificacion_mercado === "vendedor" ? "Mercado de vendedor"
-    : mr.clasificacion_mercado === "comprador" ? "Mercado de comprador"
-    : "Mercado balanceado";
-  // comprador = sobreoferta (favorable al comprador) → verde; vendedor = demanda manda → rojo.
-  const color = mr.clasificacion_mercado === "comprador" ? "#0F8A4F"
-    : mr.clasificacion_mercado === "vendedor" ? "#CE1126" : "#8A6A00";
   return (
     <div className="space-y-2">
       <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: "#111418" }}>Temperatura del mercado</h3>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider" style={{ background: `${color}1A`, color }}>{label}</span>
-        {mr.meses_inventario != null && <span className="text-[12px] tabular-nums" style={{ color: "#5B5F5C" }}>{mr.meses_inventario} meses de inventario</span>}
-        {mr.var_anual_pct != null && <span className="text-[12px] tabular-nums" style={{ color: "#5B5F5C" }}>· precios {mr.var_anual_pct > 0 ? "+" : ""}{mr.var_anual_pct}%/año</span>}
-      </div>
-      <p className="text-[11px]" style={{ color: "#6E726E" }}>Compraventas reales del municipio (SNR/ORIPS) — oferta vs demanda. Nivel municipio. Basado en valores de escritura: puede estar por debajo del precio real de venta.</p>
+      <TermometroMercado
+        clasificacion={mr.clasificacion_mercado}
+        mesesInventario={mr.meses_inventario}
+        varAnualPct={mr.var_anual_pct}
+        anioDato={mr.anio_dato}
+        zona={municipio ? municipio.charAt(0) + municipio.slice(1).toLowerCase() : null}
+        barrio={barrio}
+        tiempoVentaBarrio={tiempoVentaBarrio}
+      />
     </div>
   );
 }
@@ -2293,7 +2298,10 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       )}
 
       {/* Temperatura del mercado (#15) — solo realtor; se auto-oculta para el resto/sin barrio */}
-      {listing.barrio_id && <TemperaturaMercado barrioId={listing.barrio_id} />}
+      {listing.barrio_id && (
+        <TemperaturaMercado barrioId={listing.barrio_id} municipio={listing.municipio}
+          barrio={listing.barrio_display ?? listing.barrio_nombre} tiempoVentaBarrio={listing.tiempo_estimado_venta} />
+      )}
 
       {/* Sin bloques por modo (inversionista/arrendador): hoy esos modos no existen,
           todos ven la misma ficha. El cuadro "Si arriendas esta propiedad" se quitó
@@ -2478,6 +2486,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                         {descriptionBlock}
                         {specsInline}
                         {factsTable}
+                        <div data-tour="drawer-contacto">
                         <RealtorColumn
                           listingId={listing.id}
                           agentes={agentes}
@@ -2487,6 +2496,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                           importado={!esPropio}
                           onAgenteInfo={() => setShowAgenteInfo(true)}
                         />
+                        </div>
                         {analysisContent}
                         {similaresSection}
                         {ctaButtons}
@@ -2514,7 +2524,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
   // Columna 2 — SOLO realtores de la zona: comuna (principal) + barrio (secundario).
   const rightColContent = listing ? (
-    <div className="px-4 py-5">
+    <div className="px-4 py-5" data-tour="drawer-contacto">
       <RealtorColumn
         listingId={listing.id}
         agentes={agentes}

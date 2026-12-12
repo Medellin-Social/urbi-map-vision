@@ -30,7 +30,14 @@ export type LocStr = { es: string; en: string };
 //                 ser el mismo que `selector` o distinto.
 // section       = (opcional) se pasa a onSection al entrar al paso (cambia de
 //                 sección antes de buscar el selector).
-export type TourStep = { title: LocStr; body: LocStr; selector?: string; icon?: string; section?: string; clickSelector?: string };
+// tocar         = paso INTERACTIVO: el usuario debe tocar `selector` para seguir
+//                 (no hay "Siguiente"; los toques fuera de lo iluminado se ignoran).
+//                 El texto es la instrucción ("Toca «Leads por visita»"). Si el
+//                 objetivo no aparece (p. ej. sin datos), vuelve el botón Siguiente.
+// listo         = paso de "HAZLO TÚ" (con `tocar` como instrucción): el usuario usa la
+//                 pantalla libremente (elegir en una lista, tocar varios botones, escribir)
+//                 y el tour avanza solo cuando listo() da true. No bloquea toques.
+export type TourStep = { title: LocStr; body: LocStr; selector?: string; icon?: string; section?: string; clickSelector?: string; tocar?: LocStr; listo?: () => boolean };
 
 export function SpotlightTour({
   steps,
@@ -119,8 +126,57 @@ export function SpotlightTour({
     try { localStorage.setItem(storageKey, "true"); } catch { /* storage blocked */ }
   };
 
+  // Paso interactivo: espera el toque del usuario en lo iluminado. Escucha en captura
+  // (antes que la app): un toque en el objetivo pasa a la app y avanza el tour; uno
+  // fuera (y fuera de la tarjeta) se descarta para que no se pierda el hilo.
+  useEffect(() => {
+    if (!show) return;
+    const st = steps[step];
+    if (!st?.tocar || !st.selector || st.listo) return; // los pasos `listo` no bloquean
+    const sel = st.selector;
+    const onTap = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (tooltipRef.current?.contains(t)) return;
+      const el = findVisible(sel);
+      if (!el) return; // no apareció: el tour ya muestra "Siguiente"
+      if (el.contains(t)) {
+        // Deja que la app reaccione (cambie de pestaña/vista) y luego avanza.
+        window.setTimeout(() => {
+          if (step === steps.length - 1) finish();
+          else setStep((n) => (n === step ? n + 1 : n));
+        }, 350);
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("click", onTap, true);
+    return () => document.removeEventListener("click", onTap, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, step]);
+
+  // Paso "hazlo tú": revisa cada 300 ms si ya lo hizo y entonces avanza solo.
+  useEffect(() => {
+    if (!show) return;
+    const st = steps[step];
+    if (!st?.listo) return;
+    const id = window.setInterval(() => {
+      let ok = false;
+      try { ok = st.listo!(); } catch { /* DOM a medio montar */ }
+      if (!ok) return;
+      window.clearInterval(id);
+      window.setTimeout(() => {
+        if (step === steps.length - 1) finish();
+        else setStep((n) => (n === step ? n + 1 : n));
+      }, 450);
+    }, 300);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [show, step]);
+
   const s = steps[step];
   const isLast = step === steps.length - 1;
+  const esperaToque = (!!s?.tocar || !!s?.listo) && !!rect; // con objetivo visible → se avanza haciéndolo
 
   const wrapperStyle = useTourTooltipStyle(rect, tooltipRef, step);
 
@@ -150,6 +206,12 @@ export function SpotlightTour({
         <h2 data-i18n-skip className="mt-3 font-display text-lg font-semibold leading-tight text-[#111418]">{tr(s.title)}</h2>
         <p data-i18n-skip className="mt-1.5 text-sm text-[#5B5F5C]">{tr(s.body)}</p>
         {s.icon && <div className="mt-3 text-center text-3xl">{s.icon}</div>}
+        {esperaToque && (
+          <p data-i18n-skip className="mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold"
+            style={{ background: "#E7F4EC", color: "#0C7A45", border: "1px solid #BFE3CD" }} role="status">
+            <span aria-hidden className="text-base">👆</span>{tr(s.tocar!)}
+          </p>
+        )}
 
         <div className="mt-4 flex items-center justify-between">
           <button
@@ -167,13 +229,22 @@ export function SpotlightTour({
                 {tt("Atrás", "Back")}
               </button>
             )}
-            <button
-              onClick={() => (isLast ? finish() : setStep((n) => n + 1))}
-              className="rounded-lg px-4 py-1.5 text-sm font-semibold text-white transition hover:opacity-90"
-              style={{ background: "#0F8A4F" }}
-            >
-              {isLast ? tt("Entendido", "Got it") : tt("Siguiente", "Next")}
-            </button>
+            {esperaToque && !isLast && (
+              // Salida por si no puede hacerlo (p. ej. el barrio no tiene inmuebles).
+              <button onClick={() => setStep((n) => n + 1)}
+                className="rounded-lg px-2 py-1.5 text-xs font-medium text-[#5B5F5C] underline-offset-2 transition hover:text-[#111418] hover:underline">
+                {tt("Saltar este paso", "Skip this step")}
+              </button>
+            )}
+            {!esperaToque && (
+              <button
+                onClick={() => (isLast ? finish() : setStep((n) => n + 1))}
+                className="rounded-lg px-4 py-1.5 text-sm font-semibold text-white transition hover:opacity-90"
+                style={{ background: "#0F8A4F" }}
+              >
+                {isLast ? tt("Entendido", "Got it") : tt("Siguiente", "Next")}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -197,6 +268,14 @@ export function SpotlightTour({
             />
           ) : (
             <div className="pointer-events-none fixed inset-0 z-[9998]" style={{ background: "rgba(20,18,8,0.45)" }} />
+          )}
+          {/* Paso interactivo: anillo que late sobre lo que hay que tocar. */}
+          {rect && esperaToque && (
+            <div
+              className="pointer-events-none fixed z-[9998] animate-ping rounded-xl border-2"
+              style={{ left: rect.left - PAD, top: rect.top - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2,
+                borderColor: "#FCD116", animationDuration: "1.6s" }}
+            />
           )}
 
           <div className="pointer-events-none fixed z-[9999]" style={wrapperStyle}>

@@ -13,6 +13,7 @@ import { RealtorTourModal } from "@/components/RealtorTourModal";
 import { RealtorToolsTourModal } from "@/components/RealtorToolsTourModal";
 import { RealtorBandejaTourModal } from "@/components/RealtorBandejaTourModal";
 import { RealtorListingsTourModal } from "@/components/RealtorListingsTourModal";
+import { RealtorResultadosTourModal } from "@/components/RealtorResultadosTourModal";
 import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
 import { FloorplanSvg } from "@/components/FloorplanSvg";
@@ -31,6 +32,7 @@ import { ResumenTab } from "./ResumenTab";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
 import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
+import { CalendarioVisitas, googleCalendarUrl } from "./-CalendarioVisitas";
 import { AccesoInfo, FichaInmueble, filasDeclaradas } from "@/components/FichaInmueble";
 import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
@@ -38,6 +40,7 @@ import { formatCOP } from "@/lib/format";
 import { Name } from "@/lib/i18n";
 import { auth } from "@/lib/auth";
 import { CuentaTab, FavoritosTab } from "@/components/perfil/account-tabs";
+import { SociChat, SOCI_HABILITADO } from "@/components/asistente/SociChat";
 import {
   datosMinimosCompletos,
   realtorApi,
@@ -234,6 +237,8 @@ function RealtorDashboardPage() {
         {section === "herramientas" && <HerramientasSection />}
         {section === "cuenta"       && <CuentaSection />}
       </main>
+      {/* Soci: asistente (LLM local). Solo con VITE_ASISTENTE_HABILITADO=true. */}
+      {SOCI_HABILITADO && <SociChat />}
     </div>
     </GoToSection.Provider>
     </BarrioProvider>
@@ -510,6 +515,10 @@ function SubNav<T extends string>({ value, onChange, items, label }: {
 function InicioSection() {
   return (
     <div className="flex flex-col gap-6">
+      <RealtorResultadosTourModal />
+      <div className="-mb-2 flex justify-end">
+        <TourReplayButton event="replay-resultados" tourId="resultados-tour-replay" />
+      </div>
       <AlertasHoy />
       <ResumenTab />
     </div>
@@ -718,7 +727,8 @@ function HerramientasSection() {
             ]}
           />
         </div>
-        <TourReplayButton event="replay-tools" tourId="tools-tour-replay" />
+        {/* Un «Cómo funciona» por herramienta: abre la guía de la pestaña abierta. */}
+        <TourReplayButton event={sub === "simulador" ? "replay-simulador" : "replay-comparador"} tourId="tools-tour-replay" />
       </div>
       <p className="mb-4 hidden text-[13px] sm:mb-5 sm:block" style={{ color: C.sub }}>
         {sub === "simulador" && "Proyecta la rentabilidad de una inversión en cualquier barrio para mostrársela a tu cliente."}
@@ -2109,7 +2119,7 @@ function EtapasVisitaNav({ value, onChange, cuenta, alerta, vertical = false }: 
   vertical?: boolean;
 }) {
   return (
-    <div role="group" aria-label="Etapas de la visita" className={vertical ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
+    <div role="group" aria-label="Etapas de la visita" data-tour="visitas-etapas" className={vertical ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-2 sm:grid-cols-4"}>
       {ETAPAS_VISITA.map((e) => {
         const on = value === e.id;
         const t = TONE[e.tone];
@@ -2153,6 +2163,10 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
   // Celular (acordeón): etapas desplegadas. null = aún no tocó → abre la que pide acción.
   const [abiertasSel, setAbiertasSel] = useState<EtapaVisita[] | null>(null);
   const isMobile = useIsMobile();
+  // Lista (por etapas) o Calendario (como Google Calendar). Se recuerda.
+  const [vista, setVistaRaw] = useState<"lista" | "calendario">(() =>
+    typeof window !== "undefined" && localStorage.getItem("visitas_vista") === "calendario" ? "calendario" : "lista");
+  const setVista = (v: "lista" | "calendario") => { setVistaRaw(v); try { localStorage.setItem("visitas_vista", v); } catch { /* modo privado */ } };
   const [movida, setMovida] = useState<{ nombre: string; etapa: EtapaVisita } | null>(null);
   const [registrarInit, setRegistrarInit] = useState<RegistrarInit | null>(null);
   const [cerrandoListing, setCerrandoListing] = useState<MiListing | null>(null);
@@ -2333,13 +2347,39 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
     </div>
   );
 
+  const cambioVista = (
+    <div role="group" aria-label="Formato" className="inline-flex rounded-xl p-0.5" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
+      {(["lista", "calendario"] as const).map((k) => (
+        <button key={k} type="button" aria-pressed={vista === k} onClick={() => setVista(k)} data-tour={`visitas-${k}`}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-3 text-[12.5px] font-semibold transition"
+          style={vista === k ? { background: C.card, color: C.ink, boxShadow: "0 1px 2px rgba(0,0,0,0.08)" } : { color: C.muted }}>
+          {k === "lista" ? <ClipboardList className="h-3.5 w-3.5" /> : <Calendar className="h-3.5 w-3.5" />}
+          {k === "lista" ? "Lista" : "Calendario"}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (vista === "calendario") {
+    return (
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">{cambioVista}{registrarBtn}</div>
+        {avisoMovida}
+        <CalendarioVisitas visitas={visitas} isMobile={isMobile} detalle={(v) => <VisitaCard {...props(v)} first />} />
+        {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
+        {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} onDone={() => goTo("listings")} />}
+      </div>
+    );
+  }
+
   // Celular: acordeón. Cada etapa se despliega o se compacta con un toque; abre
   // desplegada la primera que pide acción. Así no hay que bajar por todas.
   if (isMobile) {
     return (
       <div className="space-y-3">
-        <div className="flex justify-end">{registrarBtn}</div>
+        <div className="flex items-center justify-between gap-2">{cambioVista}{registrarBtn}</div>
         {avisoMovida}
+        <div className="space-y-3" data-tour="visitas-etapas">
         {ETAPAS_VISITA.map((e) => {
           const abierta = abiertas.includes(e.id);
           const t = TONE[e.tone];
@@ -2370,6 +2410,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
             </section>
           );
         })}
+        </div>
         {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
         {cerrandoListing && <CerrarVendidoModal listing={cerrandoListing} onClose={() => setCerrandoListing(null)} onDone={() => goTo("listings")} />}
       </div>
@@ -2382,6 +2423,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
   return (
     <div className="grid items-start gap-5 md:grid-cols-[230px_minmax(0,1fr)]">
       <aside className="space-y-3 md:sticky md:top-4">
+        <div className="[&>div]:flex [&>div]:w-full [&_button]:flex-1 [&_button]:justify-center">{cambioVista}</div>
         <EtapasVisitaNav value={etapa} onChange={irA} cuenta={cuenta} alerta={alerta} vertical />
         <div className="[&>button]:w-full [&>button]:justify-center">{registrarBtn}</div>
         <p className="px-1 text-[11.5px] leading-snug" style={{ color: C.muted }}>Cada comprador avanza de arriba hacia abajo hasta la oferta.</p>
@@ -2753,6 +2795,12 @@ function VisitaCard({
               )}
             </div>
           )}
+          {v.estado === "confirmada" && googleCalendarUrl(v) && (
+            <a href={googleCalendarUrl(v)!} target="_blank" rel="noopener noreferrer"
+              className="mt-1.5 inline-flex min-h-[32px] items-center gap-1 text-[12px] font-semibold hover:underline" style={{ color: TONE.info.fg }}>
+              <Calendar className="h-3.5 w-3.5" /> Agregar a Google Calendar
+            </a>
+          )}
           {v.acceso && (v.estado === "pendiente" || v.estado === "confirmada") && (
             <div className="mt-2"><AccesoInfo acceso={v.acceso} compacto /></div>
           )}
@@ -2829,6 +2877,12 @@ function VisitaCard({
 
 // ══ Interesados — agrupados por listing ═══════════════════════════════════════
 
+/** Número para wa.me: solo dígitos; con 10 dígitos (celular CO) antepone 57. */
+function waNumero(tel: string): string {
+  const d = tel.replace(/\D/g, "");
+  return d.length === 10 ? `57${d}` : d;
+}
+
 function InteresadosTab() {
   const { data, isLoading, isError } = useAgenda();
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
@@ -2853,7 +2907,7 @@ function InteresadosTab() {
       <p className="mb-4 text-[13px]" style={{ color: C.sub }}>
         Usuarios que guardaron tus inmuebles en favoritos. Son compradores tibios: escríbeles para ofrecer una visita.
       </p>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-2" data-tour="interesados-lista">
         {ordenados.map(([titulo, personas]) => {
           const open = abiertos[titulo];
           const vis = open ? personas : personas.slice(0, LIMIT);
@@ -2864,15 +2918,32 @@ function InteresadosTab() {
                   <Avatar name={p.nombre ?? p.email} size={32} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-semibold" style={{ color: C.ink }}>{p.nombre ?? "Usuario"}</div>
+                    {p.telefono && (
+                      <a href={`tel:${p.telefono.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 text-[12.5px] font-semibold hover:underline" style={{ color: TONE.brand.fg }}>
+                        <Phone className="h-3.5 w-3.5" />{p.telefono}
+                      </a>
+                    )}
                     <div className="truncate text-[12px]" style={{ color: C.muted }}>{p.email} · {relativeTime(p.created_at)}</div>
                   </div>
-                  <a
-                    href={`mailto:${p.email}?subject=${encodeURIComponent(titulo)}`}
-                    className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition hover:opacity-85"
-                    style={{ border: `1px solid ${C.line}`, color: C.ink }}
-                  >
-                    <Mail className="h-3.5 w-3.5" /> Escribir
-                  </a>
+                  <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
+                    {p.telefono && (
+                      <a
+                        href={`https://wa.me/${waNumero(p.telefono)}?text=${encodeURIComponent(`Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${titulo}". ¿Te gustaría visitarlo?`)}`}
+                        target="_blank" rel="noopener noreferrer"
+                        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-white transition hover:opacity-90"
+                        style={{ background: C.brand }}
+                      >
+                        <Phone className="h-3.5 w-3.5" /> WhatsApp
+                      </a>
+                    )}
+                    <a
+                      href={`mailto:${p.email}?subject=${encodeURIComponent(titulo)}`}
+                      className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition hover:opacity-85"
+                      style={{ border: `1px solid ${C.line}`, color: C.ink }}
+                    >
+                      <Mail className="h-3.5 w-3.5" /> Correo
+                    </a>
+                  </div>
                 </div>
               ))}
               {personas.length > LIMIT && (

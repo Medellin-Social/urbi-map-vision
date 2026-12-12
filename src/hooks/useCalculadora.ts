@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/apiClient";
-import { API_ENDPOINTS } from "@/config/api";
+import { API_BASE_URL, API_ENDPOINTS } from "@/config/api";
 
 export type SimulacionRequest = {
   barrio_id: number;
@@ -134,6 +134,27 @@ export type AlternativaListing = {
   yield_neto_pct: number | null;
   recupero_anos: number | null;
 };
+
+export type InmuebleCumple = {
+  id: number; fuente: string | null; tipo_inmueble: string | null;
+  precio: number; area_m2: number; habitaciones: number | null; banos: number | null;
+  foto: string | null; barrio_id: number; barrio_nombre: string;
+  url: string | null; dias_en_mercado: number | null; precio_m2_mediana_barrio: number | null;
+  directo_dueno: boolean | null; agente_nombre: string | null; agente_telefono: string | null;
+  agente_slug: string | null; agente_foto: string | null;
+  renta_comps: number | null; renta_comps_n: number | null; renta_comps_nivel: "barrio" | "comuna" | null;
+};
+
+/** Ventas del barrio (o comuna) dentro del presupuesto, con quién las tiene. */
+export function useInmueblesCumplen(barrioId: number | null, presupuestoCop: number) {
+  return useQuery<{ alcance: "barrio" | "comuna"; rango: [number, number]; items: InmuebleCumple[] }>({
+    queryKey: ["inmuebles-cumplen", barrioId, presupuestoCop],
+    queryFn: () => apiFetch(`${API_BASE_URL}/calculadora/inmuebles-cumplen?barrio_id=${barrioId}&presupuesto_cop=${presupuestoCop}`),
+    enabled: barrioId != null && presupuestoCop > 0,
+    staleTime: 5 * 60 * 1000,
+    placeholderData: (p) => p,
+  });
+}
 
 export function useSimular() {
   return useMutation({

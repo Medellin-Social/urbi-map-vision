@@ -10,10 +10,20 @@ from pydantic import BaseModel
 from api.db import get_pool
 from api.dependencies import get_current_user, get_optional_user, require_agente
 from api.routers.listings import _gate_market_fields
+from api.services.avaluo_catastral import (
+    avaluo_lateral_sql, avaluo_select_sql, completar_avaluo_predial,
+)
 
 router = APIRouter()
 
 _USD = 4200  # fallback rate — real rate loaded from parametros at startup
+
+# Avalúo catastral: misma fórmula que el detalle del listing.
+_AVALUO_SELECT = avaluo_select_sql("l.area_m2")
+_AVALUO_JOIN = avaluo_lateral_sql(
+    tipo="l.tipo_inmueble", area="l.area_m2", barrio_id="l.barrio_id",
+    antig="COALESCE(pl.antiguedad_anios::text, NULLIF(l.antiguedad, ''))",
+)
 
 
 class ComparacionCreate(BaseModel):
@@ -191,9 +201,11 @@ async def batch_listings(
                      AND (m.arr_mediana - l.precio_cop)::float8 / m.arr_mediana > 0.10 THEN TRUE
                 ELSE FALSE
             END AS buena_oferta,
+            -- Ganancia anual si lo arrienda: renta estimada de ESTE inmueble (misma
+            -- regla que el detalle: comparables exactos, si no $/m² de la zona × área).
             CASE
-                WHEN l.tipo_operacion = 'venta' AND l.precio_cop > 0 AND m.arr_mediana > 0
-                THEN round(((m.arr_mediana * 12)::float8 / l.precio_cop * 100)::numeric, 2)::float8
+                WHEN l.tipo_operacion = 'venta' AND l.precio_cop > 0 AND rz.m2 > 0 AND l.area_m2 > 0
+                THEN round((rz.m2 * l.area_m2 * 12 / l.precio_cop * 100)::numeric, 2)::float8
                 ELSE NULL
             END AS yield_estimado,
             m.m2_mediana::int AS precio_m2_mediana_barrio,
@@ -263,13 +275,9 @@ async def batch_listings(
             CASE WHEN cp.n_b >= 5 THEN round(cp.q_b[3] * l.area_m2) WHEN cp.n_c >= 5 THEN round(cp.q_c[3] * l.area_m2) END::bigint AS valor_comps_p75,
             CASE WHEN cp.n_b >= 5 THEN cp.n_b WHEN cp.n_c >= 5 THEN cp.n_c END AS n_comps,
             CASE WHEN cp.n_b >= 5 THEN 'barrio' WHEN cp.n_c >= 5 THEN 'comuna' END AS comps_nivel,
-            -- Avalúo catastral efectivo (Medellín; misma fórmula que el detalle).
-            CASE
-                WHEN l.tipo_inmueble = 'casa' AND cat.n_casa >= 20 AND l.area_m2 > 0
-                    THEN round((cat.avaluo_m2_casa_constru + cat.avaluo_lote_casa / l.area_m2)::numeric)
-                WHEN l.tipo_inmueble = 'apartamento' AND cat.n_apto >= 20
-                    THEN round(cat.avaluo_m2_apto::numeric)
-            END::bigint AS avaluo_m2_catastro,
+            -- Avalúo catastral estimado (Medellín; misma fórmula que el detalle:
+            -- api/services/avaluo_catastral.py).
+            {_AVALUO_SELECT},
             -- Interés en la plataforma.
             (SELECT COUNT(*)::int FROM raw.favoritos_listings f WHERE f.url = l.url) AS favoritos_count,
             (SELECT COUNT(*)::int FROM public.user_events ue
@@ -326,15 +334,7 @@ async def batch_listings(
         LEFT JOIN public.listing_link_health llh ON llh.url = l.url
         LEFT JOIN public.agent ag ON ag.id = pl.agent_id AND NOT COALESCE(pl.directo_dueno, FALSE)
         LEFT JOIN analytics.barrios_cd bcd ON bcd.barrio_id = l.barrio_id
-        LEFT JOIN (
-            SELECT cd_comuna,
-                   MAX(n_apto) AS n_apto, MAX(avaluo_m2_apto) AS avaluo_m2_apto,
-                   MAX(n_casa) AS n_casa, MAX(avaluo_m2_casa_constru) AS avaluo_m2_casa_constru,
-                   MAX(avaluo_lote_casa) AS avaluo_lote_casa
-            FROM analytics.listings_vs_catastro
-            WHERE cd_comuna IS NOT NULL
-            GROUP BY cd_comuna
-        ) cat ON cat.cd_comuna = bcd.cd_comuna
+        {_AVALUO_JOIN}
         LEFT JOIN analytics.barrios_trafico_perfil tp  ON tp.barrio_id = l.barrio_id
         LEFT JOIN analytics.barrios_verde          vd  ON vd.barrio_id = l.barrio_id
         LEFT JOIN analytics.barrios_airbnb_real    ab  ON ab.barrio_id = l.barrio_id
@@ -361,6 +361,38 @@ async def batch_listings(
               AND ((s.tipo_operacion = 'venta' AND s.precio_cop::float8 / s.area_m2 BETWEEN 500000 AND 50000000)
                 OR (s.tipo_operacion = 'arriendo' AND s.precio_cop BETWEEN 300000 AND 50000000))
         ) cp ON TRUE
+        -- Renta $/m² de este inmueble (solo ventas), sin amoblados: comparables exactos
+        -- (hab/baños, área ±20%) con >=5; si no, zona (área ±35%); barrio y luego comuna.
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(
+                CASE WHEN COUNT(*) FILTER (WHERE x.exacto AND x.mb) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) FILTER (WHERE x.exacto AND x.mb) END,
+                CASE WHEN COUNT(*) FILTER (WHERE x.exacto) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) FILTER (WHERE x.exacto) END,
+                CASE WHEN COUNT(*) FILTER (WHERE x.mb) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) FILTER (WHERE x.mb) END,
+                CASE WHEN COUNT(*) >= 5
+                     THEN PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY x.m2) END
+            ) AS m2
+            FROM (
+                SELECT s.precio_cop::float8 / s.area_m2 AS m2,
+                       (s.barrio_id = l.barrio_id) AS mb,
+                       (s.area_m2 BETWEEN l.area_m2 * 0.8 AND l.area_m2 * 1.2
+                        AND (l.habitaciones IS NULL OR NULLIF(s.habitaciones, -1) = l.habitaciones)
+                        AND (l.banos IS NULL OR s.banos = l.banos)) AS exacto
+                FROM staging.stg_listings_unificado s
+                WHERE l.tipo_operacion = 'venta' AND l.area_m2 > 0
+                  AND s.barrio_id IN (
+                      SELECT l.barrio_id
+                      UNION
+                      SELECT b2.barrio_id FROM analytics.barrios_cd b2 WHERE b2.cd_comuna = bcd.cd_comuna)
+                  AND s.tipo_operacion = 'arriendo'
+                  AND s.tipo_inmueble IS NOT DISTINCT FROM l.tipo_inmueble
+                  AND s.area_m2 BETWEEN l.area_m2 * 0.65 AND l.area_m2 * 1.35
+                  AND s.precio_cop BETWEEN 300000 AND 50000000
+                  AND NOT COALESCE(s.amoblado, FALSE)
+            ) x
+        ) rz ON TRUE
         """,
         int_ids,
         uuid_ids,
@@ -375,5 +407,6 @@ async def batch_listings(
                     d[k] = json.loads(d[k])
                 except ValueError:
                     d[k] = None
+        completar_avaluo_predial(d)
         out.append(_gate_market_fields(d, current_user))
     return out

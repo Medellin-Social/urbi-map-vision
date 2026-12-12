@@ -146,7 +146,7 @@ function SimuladorPage() {
   // Zone/barrio
   const [comunaKey, setComunaKey] = useState<string | null>(null);
   const [barrioId, setBarrioId] = useState<number>(search.barrio ?? 0);
-  const { data: comunasData } = useBarriosComunas();
+  const { data: comunasData } = useBarriosComunas({ soloMapa: true });
   const { data: barriosDeComunaData, isLoading: isComunaLoading } = useBarriosPorComuna(comunaKey);
 
   // Budget
@@ -707,7 +707,7 @@ function SimuladorPage() {
                       )}
 
                       {/* Predial */}
-                      <GastoField label="Impuesto predial (M COP/año — vacío = 0.5% estimado)">
+                      <GastoField label="Impuesto predial (M COP/año — vacío = estimado con el catastro)">
                         <input
                           type="text" inputMode="numeric" placeholder={`${(presupuesto * 0.005).toFixed(1)}M estimado`}
                           value={predialStr}

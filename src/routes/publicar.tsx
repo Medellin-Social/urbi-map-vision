@@ -249,6 +249,7 @@ function InfoDot({ text }: { text: string }) {
       <button
         type="button"
         aria-label="Por qué pedimos esto"
+        data-tour="publicar-info"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
         style={{
           width: 15, height: 15, borderRadius: "50%", display: "grid", placeItems: "center",
@@ -375,7 +376,7 @@ function MasDetalles({ title, children }: { title: string; children: React.React
   if (esAgente) return <>{children}</>;
   return (
     <details style={{ border: `1px solid ${K.line}`, borderRadius: 10, padding: "10px 14px" }}>
-      <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: K.teal, minHeight: 28, display: "flex", alignItems: "center" }}>
+      <summary data-tour="publicar-mas-detalles" style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: K.teal, minHeight: 28, display: "flex", alignItems: "center" }}>
         {title}
       </summary>
       <div style={{ display: "grid", gap: 14, marginTop: 12 }}>{children}</div>
@@ -630,7 +631,9 @@ function Step1({
     <div style={{ display: "grid", gap: 28 }}>
       <Section title="¿Qué vas a publicar?" subtitle="Lo primero que filtran los interesados.">
         <Field label="Tipo de operación" required info="Define si tu inmueble se busca para comprar o para arrendar — es el primer filtro que usan los interesados.">
-          <Chips options={TIPOS_OP} value={data.tipo_operacion} onSelect={(v) => setData({ tipo_operacion: v })} />
+          <div data-tour="publicar-operacion">
+            <Chips options={TIPOS_OP} value={data.tipo_operacion} onSelect={(v) => setData({ tipo_operacion: v })} />
+          </div>
         </Field>
         <Field label="Tipo de inmueble" required info="Determina qué compradores lo ven y con qué propiedades se compara para estimar su precio.">
           <Chips options={TIPOS_IN} value={data.tipo_inmueble} onSelect={(v) => setData(v === "apartaestudio" ? { tipo_inmueble: v, habitaciones: "" } : { tipo_inmueble: v })} />
@@ -1487,7 +1490,7 @@ function Step4({
       {/* Agente: la parte legal es opcional y va plegada (él hace la revisión). */}
       {esAgente && (
         <details style={{ border: `1px solid ${K.line}`, borderRadius: 10, padding: "10px 14px" }}>
-          <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: K.teal, minHeight: 28, display: "flex", alignItems: "center" }}>
+          <summary data-tour="publicar-legal-opcional" style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: K.teal, minHeight: 28, display: "flex", alignItems: "center" }}>
             + Información legal (opcional)
           </summary>
           <div style={{ marginTop: 12 }}>
@@ -2143,7 +2146,7 @@ function PublicarPage() {
 
   return (
     <div style={{ background: K.paper, minHeight: "100dvh", padding: "0 0 60px" }}>
-      <PublicarTourModal />
+      <PublicarTourModal esAgente={esAgente} />
       {/* Header */}
       <div
         style={{

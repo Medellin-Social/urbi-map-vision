@@ -1,83 +1,78 @@
 """Cross-check de plausibilidad contra catastro (Medellín).
 
-NO es verificación de identidad: raw.catastro_medellin es anonimizado y agregado
-por COMUNA (sin CBML por parcela), así que no se puede confirmar un inmueble
-puntual. Lo que sí permite: contrastar el ÁREA y el precio/m² declarados contra
-la distribución catastral de la comuna + tipo → señal "consistente" / "revisar".
+NO es verificación de identidad: raw.catastro_medellin es anonimizado y sin CBML
+por parcela, así que no se puede confirmar un inmueble puntual. Lo que sí permite:
+contrastar el precio/m² declarado contra el avalúo catastral de referencia de su
+comuna + tipología + tamaño → señal "consistente" / "revisar".
 
-Reusa la misma lógica calibrada de dbt listings_vs_catastro.sql:
-  · apto = PH (vl_av_lote=0): avalúo/m² = construcción/m².
-  · casa = predio con lote (vl_av_lote>0): construcción/m² + lote (fijo) repartido.
-  · bandas precio_m2/avaluo_m2: 5–14x = RANGO_NORMAL (catastro Medellín desactualizado).
-Comuna se resuelve por spatial join del geom del listing (robusto, sin match de nombres).
+Referencia: dbt avaluo_catastral_ref (misma fuente que el avalúo del detalle,
+api/services/avaluo_catastral.py). Bandas del ratio precio_m2/avaluo_m2
+AUTOCALIBRADAS: p05–p95 del ratio de los avisos de venta del mismo tipo
+(analytics.listings_vs_catastro), no números fijos que se descalibran al recargar
+catastro. Comuna por spatial join del geom del listing.
 """
 from __future__ import annotations
 
 from typing import Any, Optional
 
-# Guard mínimo de predios del tipo en la comuna para que la mediana sea confiable.
-_MIN_PREDIOS = 20
-# Bandas del ratio precio_m2 / avaluo_m2 (venta). Mismas que dbt listings_vs_catastro.
-_RATIO_MIN, _RATIO_MAX = 5.0, 14.0
+from api.services.avaluo_catastral import tipologia_sql
 
-_SQL = """
+_SQL = f"""
 WITH l AS (
     SELECT l.tipo_inmueble::text AS tipo, l.operacion::text AS op,
            l.area_m2::float8 AS area, l.precio::float8 AS precio,
+           l.antiguedad_anios::text AS antig,
            (SELECT b.comuna FROM raw.barrios b
             WHERE b.geometry IS NOT NULL AND ST_Contains(b.geometry, l.geom) LIMIT 1) AS comuna
     FROM listing l WHERE l.id = $1
 ),
-cat AS (
-    SELECT
-        count(*) FILTER (WHERE coalesce(c.vl_av_lote,0)=0) AS n_apto,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY c.vl_av_constru/c.nm_ar_constru)
-            FILTER (WHERE coalesce(c.vl_av_lote,0)=0) AS avm2_apto,
-        count(*) FILTER (WHERE coalesce(c.vl_av_lote,0)>0) AS n_casa,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY c.vl_av_constru/c.nm_ar_constru)
-            FILTER (WHERE coalesce(c.vl_av_lote,0)>0) AS avm2_casa_constru,
-        percentile_cont(0.5) WITHIN GROUP (ORDER BY c.vl_av_lote)
-            FILTER (WHERE coalesce(c.vl_av_lote,0)>0) AS av_lote_casa
-    FROM raw.catastro_medellin c, l
-    WHERE c.cd_vig_pred = 'S' AND c.cd_ind_ru_ur = 'U' AND c.vl_avaluo_total > 0
-      AND c.nm_ar_constru BETWEEN 30 AND 400
-      AND c.ds_uso_tipo ILIKE '%residencial%'
-      AND c.ds_uso_tipo NOT ILIKE '%parqueadero%'
-      AND c.ds_uso_tipo NOT ILIKE '%lote%'
-      AND l.comuna IS NOT NULL AND UPPER(c.ds_comuna) = UPPER(l.comuna)
+ref AS (
+    SELECT r.avaluo_m2_p50 AS av_m2, r.n_predios
+    FROM l
+    JOIN analytics.avaluo_catastral_ref r ON upper(r.ds_comuna) = upper(l.comuna)
+    WHERE l.area BETWEEN 25 AND 500
+      AND r.tipo_cat IN ({tipologia_sql("l.tipo", "l.antig")},
+                         CASE WHEN l.tipo = 'casa' THEN 'casa' ELSE 'apto' END)
+      AND r.banda IN (width_bucket(l.area, ARRAY[50, 70, 90, 120, 160, 250]::float8[]), -1)
+    ORDER BY (r.tipo_cat <> {tipologia_sql("l.tipo", "l.antig")}), (r.banda = -1)
+    LIMIT 1
+),
+bandas AS (
+    SELECT percentile_cont(0.05) WITHIN GROUP (ORDER BY v.ratio_mercado_catastro) AS r_min,
+           percentile_cont(0.95) WITHIN GROUP (ORDER BY v.ratio_mercado_catastro) AS r_max
+    FROM analytics.listings_vs_catastro v, l
+    WHERE v.ratio_mercado_catastro IS NOT NULL AND v.tipo_inmueble = l.tipo
 )
-SELECT l.tipo, l.op, l.area, l.precio, l.comuna, cat.*
-FROM l LEFT JOIN cat ON TRUE
+SELECT l.tipo, l.op, l.area, l.precio, l.comuna, ref.av_m2, ref.n_predios,
+       bandas.r_min, bandas.r_max
+FROM l LEFT JOIN ref ON TRUE LEFT JOIN bandas ON TRUE
 """
 
 
 def _verdict(r: Any) -> dict:
-    """Señal de plausibilidad = ratio precio/m² vs avalúo catastral de la comuna+tipo.
+    """Señal de plausibilidad = ratio precio/m² vs avalúo catastral de referencia.
 
     Solo venta: el avalúo catastral es de venta, no sirve para contrastar arriendo.
-    El área catastral NO se usa — su distribución no refleja los inmuebles reales
-    (p05 El Poblado apto = 122 m², tacharía aptos normales de 70-90 m²).
     """
     tipo, comuna, area, precio = r["tipo"], r["comuna"], r["area"], r["precio"]
     if tipo not in ("apartamento", "casa") or not comuna:
         return {"estado": "sin_datos", "motivo": "Sin cobertura catastral (tipo u otra ciudad)"}
     if r["op"] != "venta":
         return {"estado": "sin_datos", "motivo": "El avalúo catastral solo contrasta ventas"}
-    es_apto = tipo == "apartamento"
-    n = r["n_apto"] if es_apto else r["n_casa"]
-    if not n or n < _MIN_PREDIOS:
-        return {"estado": "sin_datos", "motivo": f"Pocos predios catastrales en {comuna.title()}"}
-
-    av_m2 = (r["avm2_apto"] if es_apto
-             else (r["avm2_casa_constru"] or 0) + (r["av_lote_casa"] or 0) / area if area else None)
-    if not area or not precio or not av_m2 or av_m2 <= 0:
+    av_m2 = r["av_m2"]
+    if not av_m2 or av_m2 <= 0:
+        return {"estado": "sin_datos", "motivo": f"Pocos predios catastrales comparables en {comuna.title()}"}
+    if not area or not precio:
         return {"estado": "sin_datos", "motivo": "Faltan área o precio para contrastar"}
+    r_min, r_max = r["r_min"], r["r_max"]
+    if r_min is None or r_max is None:
+        return {"estado": "sin_datos", "motivo": "Sin distribución de referencia de la ciudad"}
 
     ratio = round((precio / area) / av_m2, 1)
-    if ratio > _RATIO_MAX:
-        estado, problema = "revisar", f"precio/m² {ratio}× el avalúo catastral (muy por encima del rango de la zona)"
-    elif ratio < _RATIO_MIN:
-        estado, problema = "revisar", f"precio/m² {ratio}× el avalúo catastral (muy por debajo del rango de la zona)"
+    if ratio > r_max:
+        estado, problema = "revisar", f"precio/m² {ratio}× el avalúo catastral (por encima de casi todos los avisos de la ciudad)"
+    elif ratio < r_min:
+        estado, problema = "revisar", f"precio/m² {ratio}× el avalúo catastral (por debajo de casi todos los avisos de la ciudad)"
     else:
         estado, problema = "consistente", None
     return {
@@ -100,23 +95,16 @@ async def plausibilidad_catastro(pool: Any, listing_id: str) -> Optional[dict]:
 
 def _demo() -> None:
     """Self-check de _verdict (lógica pura, sin DB)."""
-    base = dict(tipo="apartamento", op="venta", area=100.0, precio=670_000_000.0,
-                comuna="El Poblado", n_apto=500, avm2_apto=895_428.0,
-                n_casa=300, avm2_casa_constru=600_000.0, av_lote_casa=50_000_000.0)
-    # 670M/100m² = 6.7M/m² ÷ 895k ≈ 7.5× → RANGO_NORMAL
+    base = dict(tipo="apartamento", op="venta", area=100.0, precio=900_000_000.0,
+                comuna="El Poblado", av_m2=3_800_000.0, n_predios=500, r_min=1.3, r_max=4.5)
+    # 9M/m² ÷ 3.8M ≈ 2.4× → dentro de p05–p95
     assert _verdict({**base})["estado"] == "consistente"
-    # precio x10 → >14× → revisar
-    assert _verdict({**base, "precio": 9_000_000_000.0})["estado"] == "revisar"
-    # precio muy bajo → <5× → revisar
+    assert _verdict({**base, "precio": 3_000_000_000.0})["estado"] == "revisar"
     assert _verdict({**base, "precio": 300_000_000.0})["estado"] == "revisar"
-    # arriendo → sin_datos (avalúo no contrasta renta)
     assert _verdict({**base, "op": "arriendo"})["estado"] == "sin_datos"
-    # otra ciudad (sin comuna) → sin_datos
     assert _verdict({**base, "comuna": None})["estado"] == "sin_datos"
-    # pocos predios → sin_datos
-    assert _verdict({**base, "n_apto": 5})["estado"] == "sin_datos"
-    # casa usa construcción + lote repartido
-    assert _verdict({**base, "tipo": "casa", "precio": 1_200_000_000.0})["estado"] in ("consistente", "revisar")
+    assert _verdict({**base, "av_m2": None})["estado"] == "sin_datos"
+    assert _verdict({**base, "r_min": None})["estado"] == "sin_datos"
     print("catastro_plausibilidad _demo OK")
 
 

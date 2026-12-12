@@ -227,10 +227,6 @@ class Valorizacion(BaseModel):
     tendencia: Optional[str] = None
 
 
-# Mediana de (precio_m2_mercado / avaluo_m2_catastro) a nivel commune, Medellín 2026.
-# Actualizar anualmente cuando se recargue catastro.
-_CIUDAD_RATIO_MEDIANA: float = 58.8
-
 
 class CatastroComuna(BaseModel):
     total_predios: Optional[int] = None
@@ -523,6 +519,7 @@ _BARRIO_SQL = """
         cat.pct_apartamento                 AS cat_pct_apartamento,
         cat.area_mediana_apto_m2            AS cat_area_mediana_m2,
         cat.avaluo_m2                       AS cat_avaluo_m2,
+        cat.ratio_ciudad                    AS cat_ratio_ciudad,
         -- mercado real (compraventas SNR/ORIPS) a nivel municipio
         mr.anio_dato,
         mr.n_transacciones_anual,
@@ -556,8 +553,13 @@ _BARRIO_SQL = """
     LEFT JOIN analytics.score_mediano_plazo       sm  ON b.id = sm.barrio_id
     LEFT JOIN analytics.barrios_airbnb_real       ab  ON b.id = ab.barrio_id
     LEFT JOIN analytics.barrios_amenities         am  ON b.id = am.barrio_id
-    LEFT JOIN analytics.catastro_comunas_stats cat
-           ON UPPER(TRIM(b.comuna)) = cat.comuna
+    -- dbt catastro_comuna_resumen (área real de la unidad; antes catastro_comunas_stats
+    -- llenada a mano por un script, ~4x bajo y sin reproducirse en prod).
+    -- Por CÓDIGO de comuna (barrios_cd), no por nombre: "LAURELES ESTADIO" ≠ "LAURELES"
+    -- dejaba a Laureles sin ficha catastral.
+    LEFT JOIN analytics.barrios_cd bcd_cat ON bcd_cat.barrio_id = b.id
+    LEFT JOIN analytics.catastro_comuna_resumen cat
+           ON cat.cd_comuna = bcd_cat.cd_comuna
     -- Población por zona (#5): comuna (Medellín) y municipio, join por nombre
     -- mayúsculas (igual que raw.icfes_municipio). Tablas de referencia migr 0081.
     LEFT JOIN raw.poblacion_comuna     pcom ON pcom.comuna    = b.comuna
@@ -865,9 +867,12 @@ def _build_catastro(row: dict, precio_m2_cop: Optional[float]) -> Optional[Catas
         if avaluo and avaluo > 0 and precio_m2_cop
         else None
     )
+    # Denominador = mediana de la ciudad (mercado/catastro), calculada en dbt
+    # (catastro_comuna_resumen.ratio_ciudad) — antes una constante a mano (58.8).
+    ratio_ciudad = _f(row, "cat_ratio_ciudad")
     ratio_vs_ciudad = (
-        round(ratio / _CIUDAD_RATIO_MEDIANA, 2)
-        if ratio is not None
+        round(ratio / ratio_ciudad, 2)
+        if ratio is not None and ratio_ciudad
         else None
     )
     return CatastroComuna(
@@ -1094,7 +1099,13 @@ _VALLE_ABURRA_SQL = (
 
 
 @router.get("/comunas", response_model=list[ComunaItem])
-async def list_comunas():
+async def list_comunas(solo_mapa: bool = False):
+    # solo_mapa: oculta municipios sin barrios cargados. Hoy Caldas, Copacabana,
+    # Girardota y Barbosa son UN polígono genérico del municipio (no salen en el
+    # mapa); cuando se carguen sus barrios aparecen solos. Lo usan los selectores
+    # del realtor (comparador/simulador) y el simulador público; vender/estimador no.
+    extra = (" AND b.municipio IN (SELECT municipio FROM raw.barrios"
+             " GROUP BY municipio HAVING COUNT(*) > 1)") if solo_mapa else ""
     pool = get_pool()
     rows = await pool.fetch(f"""
         SELECT
@@ -1103,7 +1114,7 @@ async def list_comunas():
             b.municipio,
             COUNT(*)::int AS n_barrios
         FROM raw.barrios b
-        WHERE b.excluir_inversion = FALSE AND {_VALLE_ABURRA_SQL}
+        WHERE b.excluir_inversion = FALSE AND {_VALLE_ABURRA_SQL}{extra}
         GROUP BY b.comuna, b.municipio
         ORDER BY b.municipio, label
     """)

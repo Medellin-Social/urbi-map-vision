@@ -66,7 +66,9 @@ function matchCase(matched: string, es: string, en: string): string {
 // exactly "Local"; English "local" always lives inside a longer string.
 // "Hola" also joins this set: the greeting rule "Hola"→"Hi" otherwise corrupts the
 // support email "hola@medellin.social" (→ "hi@medellin.social") anywhere it renders.
-const WHOLE_NODE_ONLY = new Set(["Local", "Hola"]);
+// Palabras sueltas que solo se traducen si son TODO el nodo (no dentro de una frase):
+// "Frío/Tibio/Caliente" del termómetro de mercado no deben tocar "aire frío", etc.
+const WHOLE_NODE_ONLY = new Set(["Local", "Hola", "Caliente", "Tibio", "Frío"]);
 let PHRASE_REGEXES: Array<{ re: RegExp; es: string; en: string }> = [];
 let dictReady = false;
 let dictPromise: Promise<void> | null = null;

@@ -146,8 +146,10 @@ async def test_business_pro_y_deal(client, ghl_env, datos):
     r = await _hook(client, {"object_type": "plan", "producto": "business_pro", "tienda_id": datos["tid"],
                              "email": datos["email"], "pago_ref": f"bp-{tag}"})
     assert r.status_code == 200, r.text
-    row = await p.fetchrow("SELECT plan, featured_badge FROM tiendas WHERE id = $1", datos["tid"])
+    row = await p.fetchrow("SELECT plan, featured_badge, destacado, destacado_nivel FROM tiendas WHERE id = $1", datos["tid"])
     assert row["plan"] == "featured" and row["featured_badge"] is True
+    # Business Pro se ve en la página: sale en "Servicios destacados" (sin barrio → toda la ciudad).
+    assert row["destacado"] is True and row["destacado_nivel"] == "ciudad"
     for i in range(2):  # cada deal pagado es un cupo nuevo
         assert (await _hook(client, {"object_type": "plan", "producto": "deal", "email": datos["email"],
                                      "pago_ref": f"deal{i}-{tag}"})).status_code == 200
@@ -191,6 +193,29 @@ async def test_vencer_baja_negocio_a_free(client, ghl_env, datos):
         r = await svc.vencer(conn)
     assert r["suscripciones"] >= 1
     assert await p.fetchval("SELECT plan FROM tiendas WHERE id = $1", datos["tid"]) == "free"
+
+
+@pytest.mark.require_db
+@pytest.mark.asyncio
+async def test_business_pro_destaca_en_su_comuna_y_al_vencer_deja_de_destacar(client, ghl_env, datos):
+    from api.services import planes_pago_service as svc
+    p = datos["pool"]
+    barrio = await p.fetchval(
+        "SELECT b.id FROM raw.barrios b JOIN analytics.barrios_cd c ON c.barrio_id = b.id "
+        "WHERE b.municipio = 'MEDELLIN' ORDER BY b.id LIMIT 1")
+    if barrio is None:
+        pytest.skip("sin barrios de Medellín con comuna en esta DB")
+    await p.execute("UPDATE tiendas SET barrio_id = $2 WHERE id = $1", datos["tid"], barrio)
+    cd = await p.fetchval("SELECT cd_comuna::text FROM analytics.barrios_cd WHERE barrio_id = $1", barrio)
+    assert (await _hook(client, {"object_type": "plan", "producto": "business_pro", "tienda_id": datos["tid"],
+                                 "email": datos["email"], "pago_ref": f"bpc-{datos['tag']}"})).status_code == 200
+    row = await p.fetchrow("SELECT destacado, destacado_nivel, destacado_zona_codigo FROM tiendas WHERE id = $1", datos["tid"])
+    assert (row["destacado"], row["destacado_nivel"], row["destacado_zona_codigo"]) == (True, "comuna", cd)
+    await p.execute("UPDATE suscripciones_negocio SET fecha_fin = CURRENT_DATE - 1 WHERE tienda_id = $1", datos["tid"])
+    async with p.acquire() as conn:
+        await svc.vencer(conn)
+    row = await p.fetchrow("SELECT plan, destacado, destacado_nivel FROM tiendas WHERE id = $1", datos["tid"])
+    assert (row["plan"], row["destacado"], row["destacado_nivel"]) == ("free", False, None)
 
 
 @pytest.mark.require_db

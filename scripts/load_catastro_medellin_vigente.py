@@ -54,6 +54,11 @@ GROUP BY ds_comuna
 ORDER BY predios DESC;
 """
 
+# OBSOLETO (2026-12): la API ya NO lee analytics.catastro_comunas_stats. El resumen
+# por comuna y el avalúo/m² salen de dbt (catastro_comuna_resumen,
+# avaluo_catastral_ref), que usan el área REAL de la unidad (area_desenglobe):
+# nm_ar_constru es el área del edificio entero en PH y hundía el avalúo ~4x.
+# Este paso se conserva solo por compatibilidad; no corregir aquí.
 # Se ejecuta en UNA transacción (DELETE + INSERT, rollback si falla) — antes era
 # TRUNCATE y un fallo a medias dejaba la tabla vacía.
 # Reconstruye analytics.catastro_comunas_stats (lo lee barrios.py para el ratio

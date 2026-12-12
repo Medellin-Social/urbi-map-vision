@@ -218,7 +218,7 @@ function AgenteRegistroPage() {
                 </label>
                 <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
                   <legend style={{ ...label, marginBottom: 2 }}>{t("Idiomas", "Languages")}</legend>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <div data-tour="registro-idiomas" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {IDIOMAS.map((v) => {
                       const on = idiomas.includes(v);
                       return (
@@ -231,7 +231,7 @@ function AgenteRegistroPage() {
                 </fieldset>
                 <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
                   <legend style={{ ...label, marginBottom: 2 }}>{t("Especialidades", "Specialties")}</legend>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <div data-tour="registro-especialidades" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                     {ESPECIALIDADES.map(([v, lab]) => {
                       const on = especialidades.includes(v);
                       return (
