@@ -981,7 +981,8 @@ function MapPageInner() {
           z-index propio: el canvas del mapa (absolute, z-0) pinta por encima de
           elementos static sin esto — el ticker quedaba tapado. */}
       <div ref={headerRef} style={{ position: "relative", zIndex: 41 }}>
-        <ComunidadNavbar hideTicker compact />
+        {/* Escritorio: masthead grande con el logo (igual que el login). Celular: compacto. */}
+        <ComunidadNavbar hideTicker compact={isMobile} />
       </div>
       <MapFilterBar
         activeTab={activeTab}
