@@ -90,6 +90,9 @@ type Props = {
   // Click en un barrio de OTRA comuna/municipio que la zona activa → se sube a nivel
   // comuna (no se selecciona el barrio). Solo dentro de la misma zona se cambia de barrio.
   onZoneSwitch?: (cd: number | null, nombre: string, municipio: string | null) => void;
+  // Zoom-out del USUARIO (pinch/rueda/botón −) amplía la zona un nivel:
+  // "barrio" → vuelve a toda la comuna; "comuna" → toda la ciudad.
+  onZoomOutZone?: (from: "barrio" | "comuna") => void;
   onBarrioClick?: (id: number, nombre: string, lat: number, lng: number, cdComuna: number | null, municipio: string | null) => void;
   // "Volver a la comuna" desde un barrio: re-encuadra la zona activa (la cámara quedaba en el barrio).
   fitZoneRef?: React.MutableRefObject<(() => void) | null>;
@@ -245,6 +248,7 @@ export function MapView({
   activeBarrioName,
   onBarrioClick,
   onZoneSwitch,
+  onZoomOutZone,
   flyToBarriosRef,
   fitZoneRef,
   cooperativeGestures = false,
@@ -315,6 +319,8 @@ export function MapView({
   useEffect(() => { onBarrioClickRef.current = onBarrioClick; }, [onBarrioClick]);
   const onZoneSwitchRef = useRef(onZoneSwitch);
   useEffect(() => { onZoneSwitchRef.current = onZoneSwitch; }, [onZoneSwitch]);
+  const onZoomOutZoneRef = useRef(onZoomOutZone);
+  useEffect(() => { onZoomOutZoneRef.current = onZoomOutZone; }, [onZoomOutZone]);
   const zoneRef = useRef<{ cd: number | null; municipio: string | null }>({ cd: null, municipio: null });
   zoneRef.current = { cd: mlsCdComuna ?? null, municipio: mlsMunicipio ?? null };
   const bottomInsetRef = useRef(bottomInset);
@@ -1431,6 +1437,35 @@ export function MapView({
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current || mapView !== "zonas") return;
     const onZoomEnd = () => { setShowVolverValle(map.getZoom() > VOLVER_VALLE_ZOOM); };
+    map.on("zoomend", onZoomEnd);
+    return () => { map.off("zoomend", onZoomEnd); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapView, mapLoaded]);
+
+  // ── Vista 2: zoom-out del usuario amplía la zona (barrio → comuna → ciudad) ──
+  // 7901e44 quitó toda zona derivada de la cámara (el auto-select al ACERCAR molestaba).
+  // Alejarse sí debe soltar el filtro: si te alejas mucho de un barrio vuelves a toda la
+  // comuna, y alejándote hasta el valle, a toda la ciudad. Solo gestos del usuario
+  // (e.originalEvent): los flyTo/fitBounds programáticos nunca cambian la zona.
+  const ZOOM_OUT_BARRIO = 12.5;  // los barrios se abren ~15-16; la comuna ~12
+  const ZOOM_OUT_COMUNA = 10.8;  // por debajo ya se ve el valle completo
+  const zoneNow = {
+    barrio: mlsBarrioId != null || !!activeBarrioName,  // barrio elegido o chip de barrio en la comuna
+    zona: mlsCdComuna != null || !!mlsMunicipio,
+  };
+  const zoneRef = useRef(zoneNow);
+  zoneRef.current = zoneNow;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current || mapView !== "listings") return;
+    const onZoomEnd = (e: { originalEvent?: unknown }) => {
+      if (!e.originalEvent) return;
+      const z = map.getZoom();
+      const { barrio, zona } = zoneRef.current;
+      // Un solo alejón hasta el valle desde un barrio → directo a toda la ciudad.
+      if ((barrio || zona) && z < ZOOM_OUT_COMUNA) onZoomOutZoneRef.current?.("comuna");
+      else if (barrio && z < ZOOM_OUT_BARRIO) onZoomOutZoneRef.current?.("barrio");
+    };
     map.on("zoomend", onZoomEnd);
     return () => { map.off("zoomend", onZoomEnd); };
   // eslint-disable-next-line react-hooks/exhaustive-deps

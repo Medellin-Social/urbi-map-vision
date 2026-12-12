@@ -875,6 +875,12 @@ function MapPageInner() {
             setActiveBarrioInComune(null);
             track('comuna_click', { metadata: { cd_comuna: cd ?? undefined, nombre, origen: 'map_barrio_fuera' } });
           }}
+          onZoomOutZone={(from) => {
+            // Alejarse = soltar el filtro de zona un nivel (sin mover la cámara: el
+            // usuario ya está encuadrando). Barrio → toda la comuna; comuna → ciudad.
+            if (from === "barrio") { setMlsBarrio(null); setActiveBarrioInComune(null); }
+            else handleComunaSelect(null, null);
+          }}
           paused={segmentoGate !== "done" && !isListingDeepLink}
           onReady={() => setMapReady(true)}
           highlightedListingId={highlightedListingId}
