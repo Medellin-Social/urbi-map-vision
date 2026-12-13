@@ -13,6 +13,12 @@ const FILES = [
   "components/listing-popup/ListingPopup.tsx",
   // LNG-22: pages outside the map
   "routes/realtor/dashboard.tsx",
+  "routes/realtor/-InboxTab.tsx",
+  "routes/realtor/-EditorFicha.tsx",
+  "routes/realtor/-AgendaTab.tsx",
+  "routes/realtor/-ListingsTab.tsx",
+  "routes/realtor/-ResultadosTab.tsx",
+  "routes/realtor/-atoms.tsx",
   "routes/realtor/-ui.tsx",
   "routes/realtor/_kit.tsx",
   "routes/realtor/ResumenTab.tsx",
