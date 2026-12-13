@@ -14,6 +14,6 @@ def test_directorio_expone_email_y_telefono():
 def test_sql_del_directorio_selecciona_email():
     """El modelo exige email: si el SELECT no lo trae, /agentes y /similares dan 500 (visto en DEV 2026-12-11)."""
     import inspect
-    from api.routers import listings
-    src = inspect.getsource(listings)
+    from api.routers import listings_agentes
+    src = inspect.getsource(listings_agentes)
     assert src.count("a.telefono, a.email,\n") >= 2  # directorio + similares
