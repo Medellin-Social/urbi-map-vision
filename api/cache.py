@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -508,6 +509,76 @@ async def _create_listing_filter_indexes(conn: Any, table: str) -> None:
 # Clave del advisory lock de sesión: un solo refresh a la vez en todo el cluster.
 _REFRESH_LOCK_KEY = 7_406_201
 
+# ── Rebuild solo si cambió la fuente ──────────────────────────────────────────
+# El rebuild de stg_listings_unificado + barrios_medianas + listings_georef lee
+# COMPLETAS raw.listings_metrocuadrado/fincaraiz (2 seq scans c/u por refresh). Corría
+# cada hora aunque los scrapers escriben pocas veces al día: ~700M tuplas leídas en
+# prod (pg_stat_user_tables, dic 2026). Ahora se calcula una "huella" barata de las
+# tablas fuente (contadores ins/upd/del de pg_stat_user_tables + relfilenode, que
+# cambia con TRUNCATE) y del SQL del rebuild; si coincide con la del último rebuild
+# exitoso (guardada como COMMENT en las 3 tablas destino) se salta el rebuild.
+# Seguro por construcción: cualquier escritura, TRUNCATE, recreación de una tabla
+# destino (dbt/migración borra el COMMENT) o cambio del SQL en un deploy → rebuild.
+# Además se fuerza un rebuild si el último tiene más de _REBUILD_MAX_AGE segundos.
+_REFRESH_SOURCES = (
+    "raw.listings_metrocuadrado", "raw.listings_fincaraiz", "raw.listings_habi",
+    "raw.listings_casadolcecasa", "raw.listings_premium", "raw.listings_renta_media",
+    "raw.barrios", "raw.estratos_manzana", "raw.pot_usos_medellin",
+    "public.listing", "public.listing_media", "analytics.barrios_cd",
+)
+_REFRESH_TARGETS = (
+    "staging.stg_listings_unificado", "analytics.barrios_medianas", "analytics.listings_georef",
+)
+_REBUILD_MAX_AGE = 24 * 3600
+_MARCA = "cache_refresh v1"
+
+_HUELLA_SQL = """
+SELECT string_agg(
+         t.name || ':' || COALESCE(pg_relation_filenode(to_regclass(t.name))::text, '-') || ':'
+         || COALESCE(s.n_tup_ins, 0) || ':' || COALESCE(s.n_tup_upd, 0) || ':' || COALESCE(s.n_tup_del, 0),
+         ',' ORDER BY t.name)
+FROM unnest($1::text[]) AS t(name)
+LEFT JOIN pg_stat_user_tables s ON s.relid = to_regclass(t.name)
+"""
+
+
+async def _huella_fuentes(conn: Any, sql_rebuild: str) -> str:
+    """Huella de las tablas fuente + del SQL del rebuild (un deploy que cambia el SQL rehace)."""
+    import hashlib
+
+    stats = await conn.fetchval(_HUELLA_SQL, list(_REFRESH_SOURCES))
+    return hashlib.md5(f"{stats}|{sql_rebuild}".encode()).hexdigest()
+
+
+def _parse_marca(comentario: str | None) -> tuple[str, float] | None:
+    """'cache_refresh v1 huella=<md5> ts=<epoch>' → (huella, ts)."""
+    if not comentario or not comentario.startswith(_MARCA + " "):
+        return None
+    try:
+        kv = dict(p.split("=", 1) for p in comentario[len(_MARCA) + 1:].split())
+        return kv["huella"], float(kv["ts"])
+    except (KeyError, ValueError):
+        return None
+
+
+async def _rebuild_al_dia(conn: Any, huella: str, ahora: float) -> bool:
+    """True si las 3 tablas destino llevan la marca de esta huella y no está vencida."""
+    rows = await conn.fetch(
+        "SELECT t.name, obj_description(to_regclass(t.name), 'pg_class') AS c "
+        "FROM unnest($1::text[]) AS t(name)", list(_REFRESH_TARGETS))
+    for r in rows:
+        m = _parse_marca(r["c"])
+        if m is None or m[0] != huella or ahora - m[1] > _REBUILD_MAX_AGE:
+            return False
+    return len(rows) == len(_REFRESH_TARGETS)
+
+
+async def _marcar_rebuild(conn: Any, huella: str, ahora: float) -> None:
+    # COMMENT toma ShareUpdateExclusiveLock: no bloquea lecturas ni escrituras.
+    marca = f"{_MARCA} huella={huella} ts={int(ahora)}"
+    for t in _REFRESH_TARGETS:
+        await conn.execute(f"COMMENT ON TABLE {t} IS '{marca}'")
+
 
 async def refresh_listings_cache(pool: Any) -> None:
     """Refresca el cache con exclusión entre workers/instancias.
@@ -550,6 +621,12 @@ async def _refresh_listings_cache_impl(pool: Any) -> None:
                 "SELECT EXISTS(SELECT 1 FROM information_schema.tables "
                 "WHERE table_schema='staging' AND table_name='stg_listings_unificado')"
             )
+            ahora = time.time()
+            huella = await _huella_fuentes(
+                conn, _REFRESH_STG_LISTINGS + _INSERT_BARRIOS_MEDIANAS + _INSERT_LISTINGS_GEOREF)
+            if stg_exists and await _rebuild_al_dia(conn, huella, ahora):
+                logger.info("[cache] fuentes sin cambios desde el último rebuild — se omite stg/medianas/georef")
+                stg_exists = None  # ni rebuild ni el warning de "missing"
             if stg_exists:
                 # verificado: flag del modelo unificado (listing). Solo las filas
                 # '_ls' lo llevan; el resto de fuentes queda FALSE. ADD COLUMN
@@ -663,7 +740,10 @@ async def _refresh_listings_cache_impl(pool: Any) -> None:
                     )
                 await conn.execute("DROP TABLE analytics.listings_georef_old")
                 logger.info("[cache] listings_georef refreshed (swap)")
-            else:
+                # Solo tras el éxito de los 3 swaps: si algo falló arriba, no hay marca
+                # y el próximo ciclo vuelve a intentar el rebuild completo.
+                await _marcar_rebuild(conn, huella, ahora)
+            elif stg_exists is False:
                 logger.warning("[cache] stg_listings_unificado missing — skipping stg-dependent refreshes")
 
             # barrios_contexto: upsert from analytics tables — no stg dependency
