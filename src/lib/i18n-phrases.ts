@@ -1,6 +1,18 @@
 /* Spanish -> English dictionary. Loaded lazily (dynamic import) only when the UI language is EN.
  * Order matters: longer phrases first to avoid partial replacements. */
 export const PHRASES: Array<[string, string]> = [
+  // ── Literales sin traducción detectados por i18n.scan (dic 2026) ──
+  ["Si aplica (no cuentan para el sello)", "If applicable (they don't count toward the badge)"],
+  ["Supuestos del cálculo", "Calculation assumptions"],
+  ["Plata que pusiste", "Money you put in"],
+  ["Cómo lo paga", "How they pay"],
+  ["Cada casilla es la", "Each cell is the"],
+  ["rentabilidad anual", "annual return"],
+  ["Parámetros", "Parameters"],
+  ["Hay margen para negociar", "There's room to negotiate"],
+  ["Sin ventaja clara", "No clear advantage"],
+  ["Solo en uno", "Only on one"],
+  ["Nadie aún", "Nobody yet"],
   // ── Termómetro del mercado (TermometroMercado) ──
   ["Ventas reales registradas (SNR) frente a avisos publicados, a nivel municipio.", "Recorded sales (SNR) vs. active listings, at municipality level."],
   ["Se vende rápido: hay más compradores que oferta.", "Homes sell fast: more buyers than supply."],
