@@ -219,7 +219,8 @@ describe("admin panel gate never renders blank", () => {
 
 describe("desktop price filter has typed min/max beside the slider", () => {
   it("PrecioPanel receives the same debounced parsePriceInput fields as the mobile sheet", () => {
-    const m = src("components/MapFilterBar.tsx");
+    // MapFilterBar se partió (dic 2026): el panel y el hook viven en components/map-filter/.
+    const m = ["components/MapFilterBar.tsx", "components/map-filter/FilterPanels.tsx", "components/map-filter/filterHelpers.tsx"].map(src).join("\n");
     expect(m).toContain("minField={precioMinField} maxField={precioMaxField}");
     expect(m).toContain('aria-label={aria}');
     // one shared hook (parsePriceInput + debounce) feeds both surfaces

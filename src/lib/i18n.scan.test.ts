@@ -8,6 +8,8 @@ import { translateString, __i18nInternals } from "./i18n";
 // Spanglish regressions like "Precio mínimo" -> "Price mínimo".
 const FILES = [
   "components/MapFilterBar.tsx",
+  "components/map-filter/filterHelpers.tsx",
+  "components/map-filter/FilterPanels.tsx",
   "components/MLSPanel.tsx",
   "components/ListingMiniPopup.tsx",
   "components/listing-popup/ListingPopup.tsx",
