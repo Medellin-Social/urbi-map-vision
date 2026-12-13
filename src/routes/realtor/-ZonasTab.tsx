@@ -139,7 +139,9 @@ export function ZonasCompraTab() {
                 >
                   <div className="text-[14px] font-bold" style={{ color: C.ink }}>{n === "comuna" ? "Comuna" : "Barrio"}</div>
                   <div className="text-[12px] tabular-nums" style={{ color: on ? TONE.brand.fg : C.muted }}>
-                    desde {formatCOP(precioDesde(n))}/mes
+                    {precioDesde(n) > 0
+                      ? <>desde {formatCOP(precioDesde(n))}/mes</>
+                      : disp.isLoading ? "…" : "Precio: consúltanos"}
                   </div>
                 </button>
               );

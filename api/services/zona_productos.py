@@ -6,8 +6,11 @@ Son productos distintos y se muestran separados en /planes y en el panel del rea
    barrio/comuna. Precio = ``zona_sponsor_service.precio_para_nivel`` (base por
    comuna/barrio × multiplicador del nivel A/B/C/D).
 2. Realtor Preferido (``realtor_preferido_slot``): hasta 4 por barrio / 8 por comuna
-   en rotación fija. Precio = tabla ``realtor_preferido_precio`` (columna ``moneda``,
-   hoy USD) por nivel A/B/C/D.
+   en rotación fija. Precio = tabla ``realtor_preferido_precio`` por nivel A/B/C/D, en
+   USD. Solo cuentan las filas confirmadas (``es_ejemplo = FALSE``, ``moneda = 'USD'``):
+   los estimados de 0160 esperan confirmación de Ken y no se anuncian como precio. Si
+   alguna zona a la venta solo tiene precio estimado, ``por_confirmar`` lo avisa y el
+   front muestra "consúltanos" para esas zonas.
 
 Aquí NO se inventa ningún precio: se leen las mismas fuentes que usan los checkouts.
 El rango "desde/hasta" se calcula sobre los niveles que de verdad tienen las zonas a
@@ -27,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 ZONAS = ("barrio", "comuna")
 MONEDA_PATROCINIO = "COP"  # precio_para_nivel trabaja en pesos (PRECIO_BARRIO/PRECIO_COMUNA)
+MONEDA_PREFERIDO = "USD"   # 0138: "Ken habló en dólares"
 
 
 def rango(precios: Iterable[tuple[float, str]]) -> dict | None:
@@ -98,16 +102,22 @@ async def resumen_productos(conn) -> dict:
     niv_pref = await _niveles_presentes(conn, _catalogo_preferido(_MUNICIPIO_A_PSEUDO_COMUNA.values()))
     try:
         prows = await conn.fetch(
-            "SELECT zona_nivel, nivel, precio_mensual, moneda FROM realtor_preferido_precio"
+            "SELECT zona_nivel, nivel, precio_mensual, moneda, es_ejemplo FROM realtor_preferido_precio"
         )
     except Exception:  # env sin 0138 (columna moneda): sin moneda no se muestra precio
         logger.warning("zona_productos: realtor_preferido_precio sin columna moneda", exc_info=True)
         prows = []
-    tabla = {(r["zona_nivel"], r["nivel"]): (r["precio_mensual"], r["moneda"]) for r in prows}
+    # Solo precios confirmados y en USD; los estimados/ejemplo no se anuncian.
+    tabla = {
+        (r["zona_nivel"], r["nivel"]): (r["precio_mensual"], r["moneda"])
+        for r in prows
+        if not r["es_ejemplo"] and r["moneda"] == MONEDA_PREFERIDO and (r["precio_mensual"] or 0) > 0
+    }
     preferido = {
         z: rango(tabla[(z, n)] for n in niv_pref.get(z, ()) if (z, n) in tabla)
         for z in ZONAS
     }
+    por_confirmar = {z: any((z, n) not in tabla for n in niv_pref.get(z, ())) for z in ZONAS}
 
     return {
         "patrocinio_exclusivo": {
@@ -117,5 +127,6 @@ async def resumen_productos(conn) -> dict:
         "realtor_preferido": {
             "cupos_por_zona": dict(preferido_svc.CAPACIDAD),
             "precio_mensual": preferido,
+            "por_confirmar": por_confirmar,
         },
     }

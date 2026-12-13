@@ -5,6 +5,7 @@ export const PHRASES: Array<[string, string]> = [
   ["El pago en línea de esta zona aún no está activo. Escríbenos a hola@medellin.social.", "Online payment for this zone isn't active yet. Email us at hola@medellin.social."],
   ["Una zona = un solo patrocinador (exclusiva). Precio en pesos (COP), pago mensual recurrente.", "One zone = one sponsor (exclusive). Price in Colombian pesos (COP), recurring monthly payment."],
   ["Comprar patrocinio exclusivo", "Buy exclusive sponsorship"],
+  ["Precio: consúltanos", "Price: contact us"],
   ["Elegir zona exclusiva", "Choose an exclusive zone"],
   ["Ver cupos de Preferido", "See Preferred Realtor spots"],
   ["Mis zonas", "My zones"],

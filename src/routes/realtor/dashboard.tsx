@@ -38,10 +38,11 @@ import { GoToSection, Section, TourReplayButton, horaVisita, slaVencido } from "
 export const Route = createFileRoute("/realtor/dashboard")({
   errorComponent: RouteError,
   pendingComponent: RoutePending,
-  beforeLoad: () => {
+  beforeLoad: ({ location }) => {
     if (typeof window === "undefined") return;
     const raw = localStorage.getItem("medellin-social.user");
-    if (!raw) throw redirect({ to: "/login" });
+    // Conserva el destino (p.ej. ?tab=zonas desde /planes) para volver tras el login.
+    if (!raw) throw redirect({ to: "/login", search: { redirect: location.href } as never });
   },
   component: RealtorDashboardPage,
   head: () => seo({ title: "Panel del agente · Medellín Social", description: "Tus leads, zonas y propiedades.", noindex: true }),

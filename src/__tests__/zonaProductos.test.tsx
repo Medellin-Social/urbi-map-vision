@@ -73,6 +73,17 @@ describe("ZonaProductos: dos productos de zona, cada uno con su moneda", () => {
     expect(apiFetch).toHaveBeenCalledWith(expect.stringMatching(/\/zonas\/productos$/), { skipAuth: true });
   });
 
+  it("avisa cuando hay zonas con precio por confirmar (estimados no se anuncian)", async () => {
+    apiFetch.mockResolvedValue({
+      ...DATA,
+      realtor_preferido: { ...DATA.realtor_preferido, por_confirmar: { barrio: true, comuna: false } },
+    });
+    renderIt();
+    const nota = await screen.findByTestId("producto-preferido-por-confirmar");
+    expect(nota.textContent).toMatch(/precio confirmado/);
+    expect(screen.queryByTestId("producto-exclusivo-por-confirmar")).toBeNull();
+  });
+
   it("si el API falla, no muestra precios inventados", async () => {
     apiFetch.mockRejectedValue(new Error("Error 500"));
     renderIt();

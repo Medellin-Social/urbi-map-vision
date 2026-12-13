@@ -18,6 +18,8 @@ export type RangoPrecio = { desde: number; hasta: number; moneda: string } | nul
 type Producto = {
   cupos_por_zona: { barrio: number; comuna: number };
   precio_mensual: { barrio: RangoPrecio; comuna: RangoPrecio };
+  /** Zonas a la venta cuyo nivel aún no tiene precio confirmado (solo Preferido). */
+  por_confirmar?: { barrio: boolean; comuna: boolean };
 };
 export type ZonaProductosOut = { patrocinio_exclusivo: Producto; realtor_preferido: Producto };
 
@@ -152,7 +154,13 @@ function Tarjeta({ testid, nombre, diferencia, cupos, producto, isLoading, acent
           );
         })}
       </dl>
-      {cupos && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{cupos} · {t("el precio depende de la demanda de la zona", "price depends on the zone's demand")}</p>}
+      {cupos && <p style={{ margin: 0, fontSize: 12.5, color: K.muted }}>{cupos} · {t("el precio depende de la demanda de la zona y está sujeto a disponibilidad", "price depends on the zone's demand and is subject to availability")}</p>}
+      {producto?.por_confirmar && (producto.por_confirmar.barrio || producto.por_confirmar.comuna) && (
+        <p data-testid={`${testid}-por-confirmar`} style={{ margin: 0, fontSize: 12.5, color: K.muted }}>
+          {t("Algunas zonas aún no tienen precio confirmado:", "Some zones don't have a confirmed price yet:")}{" "}
+          <a href={CONTACTO} style={{ color: acento }}>{t("Consúltanos", "Contact us")}</a>
+        </p>
+      )}
       {cta && (
         <a href={cta.href} className="pk-btn" style={{ marginTop: "auto", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 44, borderRadius: 6, background: acento, color: "#fff", fontWeight: 600, fontSize: 14, textDecoration: "none", padding: "0 16px" }}>
           {cta.label} <ArrowRight size={15} aria-hidden />

@@ -43,10 +43,13 @@ class _Conn:
 
 
 PRECIOS = [
-    {"zona_nivel": "barrio", "nivel": "A", "precio_mensual": 1500, "moneda": "USD"},
-    {"zona_nivel": "barrio", "nivel": "C", "precio_mensual": 750, "moneda": "USD"},
-    {"zona_nivel": "comuna", "nivel": "B", "precio_mensual": 2995, "moneda": "USD"},
-    {"zona_nivel": "comuna", "nivel": "D", "precio_mensual": 995, "moneda": "USD"},
+    {"zona_nivel": "barrio", "nivel": "A", "precio_mensual": 1500, "moneda": "USD", "es_ejemplo": False},
+    {"zona_nivel": "barrio", "nivel": "C", "precio_mensual": 750, "moneda": "USD", "es_ejemplo": False},
+    {"zona_nivel": "comuna", "nivel": "B", "precio_mensual": 2995, "moneda": "USD", "es_ejemplo": False},
+    {"zona_nivel": "comuna", "nivel": "D", "precio_mensual": 995, "moneda": "USD", "es_ejemplo": False},
+    # estimado (0160) y fila vieja en COP: nunca se anuncian
+    {"zona_nivel": "barrio", "nivel": "D", "precio_mensual": 500, "moneda": "USD", "es_ejemplo": True},
+    {"zona_nivel": "barrio", "nivel": "B", "precio_mensual": 900000, "moneda": "COP", "es_ejemplo": False},
 ]
 
 
@@ -69,6 +72,18 @@ async def test_resumen_usa_las_fuentes_de_verdad():
     assert pref["cupos_por_zona"] == {"barrio": 4, "comuna": 8}
     assert pref["precio_mensual"]["barrio"] == {"desde": 750, "hasta": 1500, "moneda": "USD"}
     assert pref["precio_mensual"]["comuna"] == {"desde": 995, "hasta": 2995, "moneda": "USD"}
+    assert pref["por_confirmar"] == {"barrio": False, "comuna": False}
+
+
+async def test_preferido_ignora_estimados_y_otras_monedas():
+    conn = _Conn(
+        niveles={"patrocinio": [("barrio", "C")], "preferido": [("barrio", "A"), ("barrio", "B"), ("barrio", "D")]},
+        precios=PRECIOS,
+    )
+    pref = (await zp.resumen_productos(conn))["realtor_preferido"]
+    # D (estimado, $500) y B (COP) no cuentan: el rango es solo el confirmado de A.
+    assert pref["precio_mensual"]["barrio"] == {"desde": 1500, "hasta": 1500, "moneda": "USD"}
+    assert pref["por_confirmar"]["barrio"] is True
 
 
 async def test_preferido_sin_precio_en_tabla_es_none():
