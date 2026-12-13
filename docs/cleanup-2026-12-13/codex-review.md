@@ -1,0 +1,27 @@
+## Findings
+
+### High
+
+- **[.github/workflows/ci.yml:57](/srv/medellin-social/cleanup/.github/workflows/ci.yml:57) — The expanded Python gate will fail during collection on a clean runner.** `tests/test_rss_scraper_filtro.py` imports `rss_scraper`, which requires `feedparser` and `beautifulsoup4`. The job installs API dependencies only. Install the scraper test dependencies in this job and include their requirements file in the pip cache key, or run the scraper tests in a separate job with their dependencies.
+
+### Medium
+
+- **[api/services/zona_productos.py:101](/srv/medellin-social/cleanup/api/services/zona_productos.py:101) — Preferred Realtor ranges advertise provisional prices as confirmed.** Migration `0160` seeds estimated USD rates with `es_ejemplo = TRUE`, including the $500 barrio D and $995 comuna D monthly rates. Those can become the advertised minimums. A set containing only COP rows also passes the current single-currency check. Build the advertised range from confirmed USD rows and label it as covering confirmed prices. Show “Consúltanos” for unconfirmed or unpriced tiers in the zone picker.
+- **[api/cache.py:535](/srv/medellin-social/cleanup/api/cache.py:535) — Equal statistics can hide source changes until the 24-hour rebuild.** The fingerprint treats missing counters as zero and has no reset generation. For example, after a per-table statistics reset, a new batch can bring the counters back to their previously recorded values while the table’s filenode stays the same. Use a transactional change generation for the source relations and fall back to rebuilding when a source cannot provide a reliable generation.
+- **[api/cache.py:564](/srv/medellin-social/cleanup/api/cache.py:564) — In-place target refreshes leave the success marker intact.** The repository’s [manual georef refresh](/srv/medellin-social/cleanup/scripts/sql/refresh_listings_georef.sql:11) truncates and repopulates `analytics.listings_georef` without clearing its comment. With unchanged sources, the hourly job can accept the replacement rows for up to 24 hours. Store and verify each target’s filenode and clear the marker in any script that rewrites a target in place.
+- **[alembic/versions/0179_indices_seq_scans.py:33](/srv/medellin-social/cleanup/alembic/versions/0179_indices_seq_scans.py:33) — A retry can silently keep an invalid index.** A failed concurrent build can leave an index with `pg_index.indisvalid = false`. `IF NOT EXISTS` then skips that index on retry, allowing Alembic to record the revision while the planner still cannot use it. Check validity by schema and name, drop invalid remnants concurrently, and recreate them.
+- **[api/routers/listings_propios.py:1136](/srv/medellin-social/cleanup/api/routers/listings_propios.py:1136) — Solicitud emails still link to the deleted page.** `/conectar-agente` still submits to the endpoint that sends this email. Restore a compatibility route for `/solicitudes` that opens a view capable of accepting or rejecting legacy requests, and point new emails to that view.
+
+### Low
+
+- **[api/services/zona_productos.py:92](/srv/medellin-social/cleanup/api/services/zona_productos.py:92) — The advertised minimum can come from a zone nobody can buy.** Both ranges use the full catalog, including occupied exclusive zones and full Preferred zones. Label the figures as catalog ranges subject to availability, or calculate them from purchasable zones using the same availability rules as checkout.
+- **[src/routes/realtor/-ZonasTab.tsx:142](/srv/medellin-social/cleanup/src/routes/realtor/-ZonasTab.tsx:142) — The exclusive purchase form can show “desde $0 COP/mes.”** `precioDesde` returns zero while the catalog loads, after a fetch failure, or when it contains no positive prices. Render a loading state while the request is pending and a “Consúltanos” link when no price is available.
+- **[src/routes/realtor/dashboard.tsx:44](/srv/medellin-social/cleanup/src/routes/realtor/dashboard.tsx:44) — The new exclusive-purchase CTA loses its destination at login.** The CTA opens `/realtor/dashboard?tab=zonas`, but the unauthenticated redirect drops that URL. Pass it through the login route’s existing `redirect` parameter so sign-in resumes at **Mis zonas**.
+
+## Checked with no problems found
+
+- Reviewed the dashboard, `ListingDrawer`, `MapFilterBar`, comparador, login, and FastAPI listings splits. Found no new import cycle, module initialization issue, dropped handler body, or remaining in-repo consumer of a moved export. `/agentes*` is mounted before `/{listing_id}`, with `/agentes/buscar` before `/agentes/{agent_id}`.
+- The shared cards show two distinct products. Exclusive sponsorship uses `precio_para_nivel` and the analytics tiers in COP. Preferred reads `realtor_preferido_precio`. The shared cards include the contact fallback, and the checkout destinations are wired to the correct products.
+- The cache retains its nonblocking session advisory lock and releases it in `finally`. Migration `0179` places concurrent DDL in autocommit blocks in both directions.
+- Found no live references to the deleted `AgentCard.tsx`, `PopupPriceHistory.tsx`, or the 22 removed `API_ENDPOINTS` keys. The agent directory uses the separate `AgentCard` in `agenteShared.tsx`.
+- Local TypeScript checking passed. ESLint reported zero errors and 125 warnings under the new gate. Review was read-only, with no network or database connections.
