@@ -11,7 +11,6 @@ const FILES = [
   "components/MLSPanel.tsx",
   "components/ListingMiniPopup.tsx",
   "components/listing-popup/ListingPopup.tsx",
-  "components/listing-popup/PopupPriceHistory.tsx",
   // LNG-22: pages outside the map
   "routes/realtor/dashboard.tsx",
   "routes/realtor/-ui.tsx",

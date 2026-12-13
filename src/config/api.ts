@@ -45,7 +45,6 @@ export const API_ENDPOINTS = {
   listingSimilares: (id: number) => `${API_BASE_URL}/listings/${id}/similares`,
   listingEntorno: (id: number) => `${API_BASE_URL}/listings/${id}/entorno`,
   listingAgente: (id: number) => `${API_BASE_URL}/listings/${id}/agente`,
-  agentesDirectorio: `${API_BASE_URL}/listings/agentes`,
   agentesBuscar: (qs: string) => `${API_BASE_URL}/listings/agentes/buscar${qs ? `?${qs}` : ""}`,
   agentePerfil: (id: string) => `${API_BASE_URL}/listings/agentes/${id}`,
   agenteResenas: (id: string) => `${API_BASE_URL}/listings/agentes/${id}/resenas`,
@@ -59,8 +58,6 @@ export const API_ENDPOINTS = {
   visitas: `${API_BASE_URL}/visitas`,
   realtorPreferidoSiguiente: (zonaNivel: string, zonaCodigo: string | number, fallback = true) =>
     `${API_BASE_URL}/realtor-preferido/siguiente?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}${fallback ? "" : "&fallback=false"}`,
-  realtorsZona: (zonaNivel: string, zonaCodigo: string | number) =>
-    `${API_BASE_URL}/realtor-preferido/zona-realtors?zona_nivel=${zonaNivel}&zona_codigo=${encodeURIComponent(String(zonaCodigo))}`,
   track: `${API_BASE_URL}/track`,
   trackImpressions: `${API_BASE_URL}/track/impressions`,
 
@@ -68,7 +65,6 @@ export const API_ENDPOINTS = {
   onboarding: `${API_BASE_URL}/usuario/onboarding`,
   perfil: `${API_BASE_URL}/usuario/perfil`,
   authPerfil: `${API_BASE_URL}/auth/perfil`,
-  configMapa: `${API_BASE_URL}/usuario/configuracion_mapa`,
   suscribirse: `${API_BASE_URL}/usuario/suscribirse`,
 
   // Admin
@@ -79,7 +75,6 @@ export const API_ENDPOINTS = {
   adminLead: (id: number) => `${API_BASE_URL}/admin/leads/${id}`,
   adminEventos: `${API_BASE_URL}/admin/eventos`,
   adminEventoEditar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}`,
-  adminActividad: `${API_BASE_URL}/admin/actividad`,
   adminAuditLog: `${API_BASE_URL}/admin/audit-log`,
   adminTiendas: `${API_BASE_URL}/admin/tiendas`,
   adminTiendaEditar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}`,
@@ -96,19 +91,13 @@ export const API_ENDPOINTS = {
   scoreThresholds: `${API_BASE_URL}/stats/score-thresholds`,
 
   // Comunidad
-  comunidadEventos: (barrioId: number) => `${API_BASE_URL}/comunidad/${barrioId}/eventos`,
   crearEvento: `${API_BASE_URL}/comunidad/eventos`,
   importarEvento: `${API_BASE_URL}/comunidad/eventos/importar`,
   crearNegocio: `${API_BASE_URL}/business/mi-negocio`,
-  comunidadTiendas: (barrioId: number) => `${API_BASE_URL}/comunidad/${barrioId}/tiendas`,
   ticker: (ciudadId = 1) => `${API_BASE_URL}/comunidad/ticker?ciudad_id=${ciudadId}`,
-  todosEventos: `${API_BASE_URL}/comunidad/todos/eventos?limit=20`,
-  todosTiendas: `${API_BASE_URL}/comunidad/todos/tiendas?limit=4`,
-  comunasTiendasCounts: `${API_BASE_URL}/comunidad/comunas/tiendas-counts`,
 
   // Comunas (MLS visual layer)
   comunasGeoJSON: `${API_BASE_URL}/comunas/geojson`,
-  comunasBarrios: (nombre: string) => `${API_BASE_URL}/comunas/${encodeURIComponent(nombre)}/barrios`,
   comunasBarriosByCd: (cd: number) => `${API_BASE_URL}/comunas/cd/${cd}/barrios`,
 
   // Verificación de agentes (tabla `agent` UUID, 0045)
@@ -135,16 +124,12 @@ export const API_ENDPOINTS = {
   adminEventoAprobar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}/aprobar`,
   adminTiendasPendientes: `${API_BASE_URL}/admin/tiendas/pendientes`,
   adminTiendaAprobar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}/aprobar`,
-  adminLinkHealthSummary: `${API_BASE_URL}/admin/link-health/summary`,
 
   // Consola — embajadores & afiliados (gestión: listar, ver, activar/desactivar)
   adminEmbajadores: `${API_BASE_URL}/admin/embajadores`,
   adminEmbajador: (id: number) => `${API_BASE_URL}/admin/embajadores/${id}`,
-  adminEmbajadoresAssurance: `${API_BASE_URL}/admin/embajadores/assurance`,
-  adminEmbajadoresComisiones: `${API_BASE_URL}/admin/embajadores/comisiones`,
   adminAfiliados: `${API_BASE_URL}/admin/afiliados`,
   adminAfiliado: (id: number) => `${API_BASE_URL}/admin/afiliados/${id}`,
-  adminAfiliadosComisiones: `${API_BASE_URL}/admin/afiliados/comisiones`,
   // Compra de zonas (realtor self-serve)
   // Público: los dos productos de zona (patrocinio exclusivo COP + Preferido) con su moneda
   zonasProductos: `${API_BASE_URL}/zonas/productos`,
@@ -164,7 +149,6 @@ export const API_ENDPOINTS = {
   listingsPropios: `${API_BASE_URL}/listings-propios/`,
   listingsPropiosMe: `${API_BASE_URL}/listings-propios/me`,
   listingsPropiosMis: `${API_BASE_URL}/listings-propios/mis-listings`,
-  listingsPropiosById: (id: number) => `${API_BASE_URL}/listings-propios/${id}`,
   listingsPropiosBarriosForm: `${API_BASE_URL}/listings-propios/barrios-form`,
   listingsPropiosOtpEnviar: `${API_BASE_URL}/listings-propios/verificar-telefono/enviar`,
   listingsPropiosOtpConfirmar: `${API_BASE_URL}/listings-propios/verificar-telefono/confirmar`,
@@ -175,14 +159,9 @@ export const API_ENDPOINTS = {
 
   // Alertas de precio
   alertasCrear: `${API_BASE_URL}/alertas`,
-  alertasMis: `${API_BASE_URL}/alertas/mis`,
-  alertaDesactivar: (id: number) => `${API_BASE_URL}/alertas/${id}`,
 
   // Suscripciones
-  suscripcionesPlanes: `${API_BASE_URL}/suscripciones/planes`,
-  suscripcionesIniciar: `${API_BASE_URL}/suscripciones/iniciar`,
   suscripcionesMiPlan: `${API_BASE_URL}/suscripciones/mi-plan`,
-  suscripcionesCancelar: `${API_BASE_URL}/suscripciones/cancelar`,
   agenteRegistro: `${API_BASE_URL}/suscripciones/agente/registro`,
 
   // Programa de agentes (registro pagado, certificación, cobertura de anuncios)
