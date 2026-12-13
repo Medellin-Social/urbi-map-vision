@@ -12,6 +12,7 @@ import { K } from "@/design/tokens";
 import { ArrowRight } from "lucide-react";
 import { CheckIcon, PK_MAX, PlanHero, PlanStyles, TriBar } from "@/components/planes/PlanKit";
 import { ZonaPicker, type Nivel, type ZonasOut } from "@/components/planes/ZonaPicker";
+import { ZonaProductos } from "@/components/planes/ZonaProductos";
 
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
 
@@ -154,6 +155,12 @@ function RealtorPreferidoPage() {
               </div>
             </section>
           </div>
+
+          {/* No confundir con el patrocinio exclusivo (otro producto, otra moneda). */}
+          <ZonaProductos
+            ctaExclusivo={{ href: "/realtor/dashboard?tab=zonas", label: t("Comprar en mi panel", "Buy in my dashboard") }}
+            ctaPreferido={{ href: "#zona", label: t("Elegir mi zona", "Choose my zone") }}
+          />
 
           <section>
             <h2 style={h2}>{t("Frente a un portal de avisos", "Versus a listings portal")}</h2>

@@ -146,6 +146,8 @@ export const API_ENDPOINTS = {
   adminAfiliado: (id: number) => `${API_BASE_URL}/admin/afiliados/${id}`,
   adminAfiliadosComisiones: `${API_BASE_URL}/admin/afiliados/comisiones`,
   // Compra de zonas (realtor self-serve)
+  // Público: los dos productos de zona (patrocinio exclusivo COP + Preferido) con su moneda
+  zonasProductos: `${API_BASE_URL}/zonas/productos`,
   zonasDisponibles: `${API_BASE_URL}/zonas/disponibles`,
   zonasCheckout: `${API_BASE_URL}/zonas/checkout`,
   zonasConfirmarSimulado: `${API_BASE_URL}/zonas/confirmar-simulado`,

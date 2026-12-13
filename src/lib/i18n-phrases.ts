@@ -1,6 +1,13 @@
 /* Spanish -> English dictionary. Loaded lazily (dynamic import) only when the UI language is EN.
  * Order matters: longer phrases first to avoid partial replacements. */
 export const PHRASES: Array<[string, string]> = [
+  // ── Panel › Cuenta › Mis zonas (dos productos de zona, dic 2026) ──
+  ["El pago en línea de esta zona aún no está activo. Escríbenos a hola@medellin.social.", "Online payment for this zone isn't active yet. Email us at hola@medellin.social."],
+  ["Una zona = un solo patrocinador (exclusiva). Precio en pesos (COP), pago mensual recurrente.", "One zone = one sponsor (exclusive). Price in Colombian pesos (COP), recurring monthly payment."],
+  ["Comprar patrocinio exclusivo", "Buy exclusive sponsorship"],
+  ["Elegir zona exclusiva", "Choose an exclusive zone"],
+  ["Ver cupos de Preferido", "See Preferred Realtor spots"],
+  ["Mis zonas", "My zones"],
   // ── Literales sin traducción detectados por i18n.scan (dic 2026) ──
   ["Si aplica (no cuentan para el sello)", "If applicable (they don't count toward the badge)"],
   ["Supuestos del cálculo", "Calculation assumptions"],

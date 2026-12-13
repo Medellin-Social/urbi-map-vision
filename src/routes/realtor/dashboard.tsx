@@ -39,7 +39,7 @@ import { CalendarioVisitas, googleCalendarUrl } from "./-CalendarioVisitas";
 import { AccesoInfo, FichaInmueble, filasDeclaradas } from "@/components/FichaInmueble";
 import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, inputCls, useModalA11y, type Tone } from "./-ui";
-import { ZonasCompraTab } from "./-ZonasTab";
+import { MisZonasTab, ZonasCompraTab } from "./-ZonasTab";
 import { formatCOP } from "@/lib/format";
 import { Name } from "@/lib/i18n";
 import { auth } from "@/lib/auth";
@@ -164,6 +164,7 @@ const TAB_TO_SECTION: Record<string, Section> = {
   resultados: "inicio", inteligencia: "inicio",  // Mercado oculto → viejos deep-links caen en Inicio
   simulador: "herramientas", comparador: "herramientas",
   config: "cuenta", servicios: "cuenta",  // viejos deep-links de Servicios → Cuenta
+  zonas: "cuenta",  // /planes → "Comprar en mi panel" (Cuenta › Mis zonas)
 };
 
 // El viejo ?tab= también fija el sub-tab de la sección (p.ej. /realtor/dashboard?tab=comparador
@@ -4201,7 +4202,11 @@ function relativeTime(iso: string): string {
 
 // ── Sección: Cuenta (Cuenta + Favoritos, reusadas de /perfil) ─────────────────
 function CuentaSection() {
-  const [sub, setSub] = useState<"cuenta" | "favoritos">("cuenta");
+  const [sub, setSub] = useState<"cuenta" | "zonas" | "favoritos">("cuenta");
+  // ?tab=zonas (link de /planes) abre Mis zonas. Post-mount: SSR y cliente coinciden.
+  useEffect(() => {
+    if (tabParam() === "zonas") setSub("zonas");
+  }, []);
   // Usuario de auth (no el perfil de realtor): CuentaTab/FavoritosTab operan
   // sobre la cuenta logueada. Mismo patrón de sync que /perfil.
   const [user, setUser] = useState(() => auth.get());
@@ -4221,11 +4226,13 @@ function CuentaSection() {
           onChange={setSub}
           options={[
             { v: "cuenta", label: "Cuenta" },
+            { v: "zonas", label: "Mis zonas" },
             { v: "favoritos", label: "Favoritos" },
           ]}
         />
       </div>
       {sub === "cuenta" && <CuentaTab user={user} />}
+      {sub === "zonas" && <MisZonasTab />}
       {sub === "favoritos" && <FavoritosTab user={user} />}
     </section>
   );

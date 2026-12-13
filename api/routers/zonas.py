@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from api.db import get_pool
 from api.dependencies import get_current_user
+from api.limiter import limiter
+from api.services.zona_productos import resumen_productos
 from api.utils import ghl_client
+from api.utils.ttl_cache import TTLCache
 from api.services.zona_sponsor_service import (
     ZonaOcupadaError, get_or_create_agency, precio_para_nivel, precio_zona, procesar_pago_zona,
     zona_ocupada_por_otro,
@@ -61,6 +64,25 @@ async def _agente_activo(user: dict, pool) -> str:
     if row["estado"] != "activo":
         raise HTTPException(status_code=403, detail="Tu cuenta de agente no está activa")
     return str(row["id"])
+
+
+# Precios por nivel: cambian solo con una migración o con el dbt semanal de niveles.
+_productos_cache = TTLCache(ttl=300, maxsize=1)
+
+
+@router.get("/productos")
+@limiter.limit("60/minute")
+async def productos(request: Request, pool=Depends(get_pool)):
+    """Público (/planes y panel del realtor): los DOS productos de zona con su moneda y
+    rango de precio mensual — patrocinio exclusivo (COP) y Realtor Preferido (tabla
+    realtor_preferido_precio). Rango None = sin dato → el front dice "Consúltanos"."""
+    cached = _productos_cache.get("v1")
+    if cached is not None:
+        return cached
+    async with pool.acquire() as conn:
+        out = await resumen_productos(conn)
+    _productos_cache.set("v1", out)
+    return out
 
 
 @router.get("/disponibles")

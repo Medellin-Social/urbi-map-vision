@@ -1,4 +1,4 @@
-// Compra del patrocinio exclusivo de zona (self-serve, precio en COP).
+// Cuenta › Mis zonas: los dos productos de zona + compra del patrocinio exclusivo (COP).
 // Movido desde dashboard.tsx (split mecánico). Prefijo "-": no es ruta.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,8 +9,27 @@ import { API_ENDPOINTS } from "@/config/api";
 import { formatCOP } from "@/lib/format";
 import { Name } from "@/lib/i18n";
 import { useRealtorPerfil } from "@/hooks/useRealtorDashboard";
+import { ZonaProductos } from "@/components/planes/ZonaProductos";
 import { C } from "./_kit";
 import { IconChip, Panel, TONE, inputCls, useModalA11y } from "./-ui";
+
+// ── Cuenta › Mis zonas ─────────────────────────────────────────────────────────
+// Arriba, los DOS productos de zona lado a lado (moneda y diferencia claras) para que
+// el realtor no los confunda; abajo, la compra del patrocinio exclusivo (COP). El
+// Preferido (USD) se compra en /planes/featured-realtor.
+export function MisZonasTab() {
+  return (
+    <div className="space-y-6">
+      <ZonaProductos
+        ctaExclusivo={{ href: "#comprar-zona", label: "Elegir zona exclusiva" }}
+        ctaPreferido={{ href: "/planes/featured-realtor#zona", label: "Ver cupos de Preferido" }}
+      />
+      <div id="comprar-zona" className="scroll-mt-32">
+        <ZonasCompraTab />
+      </div>
+    </div>
+  );
+}
 
 // ── Zonas: comprar patrocinio (self-serve) ────────────────────────────────────
 // El precio es POR ZONA (varía por nivel A/B/C/D): cada comuna/barrio trae su
@@ -52,7 +71,12 @@ export function ZonasCompraTab() {
     },
     onError: (e) => {
       setConfirmando(false);
-      toast.error(/409/.test(String((e as Error).message)) ? "Esa zona ya tiene patrocinador" : "No se pudo completar la compra");
+      const m = String((e as Error).message);
+      // Sin link de pago configurado el backend cae a "simulado", que en prod está
+      // deshabilitado (403): decirlo claro en vez de un error genérico.
+      toast.error(/409|ya tiene patrocinador/i.test(m) ? "Esa zona ya tiene patrocinador"
+        : /deshabilitada|403/i.test(m) ? "El pago en línea de esta zona aún no está activo. Escríbenos a hola@medellin.social."
+        : "No se pudo completar la compra");
     },
   });
 
@@ -98,7 +122,7 @@ export function ZonasCompraTab() {
           )}
         </Panel>
 
-        <Panel icon={Plus} tone="info" title="Comprar nueva zona" subtitle="Una zona = un solo patrocinador (exclusiva). Pago mensual recurrente.">
+        <Panel icon={Plus} tone="info" title="Comprar patrocinio exclusivo" subtitle="Una zona = un solo patrocinador (exclusiva). Precio en pesos (COP), pago mensual recurrente.">
           <div className="mb-1 text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>1 · Nivel</div>
           <div className="mb-5 grid grid-cols-2 gap-2 sm:max-w-md">
             {(["comuna", "barrio"] as const).map((n) => {
