@@ -154,8 +154,6 @@ export const API_ENDPOINTS = {
   listingsPropiosOtpConfirmar: `${API_BASE_URL}/listings-propios/verificar-telefono/confirmar`,
   listingsPropiosAgentes: `${API_BASE_URL}/listings-propios/agentes-para-contactar`,
   listingsPropiosSolicitudes: `${API_BASE_URL}/listings-propios/solicitudes`,
-  listingsPropiosSolicitudesPendientes: `${API_BASE_URL}/listings-propios/solicitudes/pendientes`,
-  listingsPropiosSolicitudById: (id: number) => `${API_BASE_URL}/listings-propios/solicitudes/${id}`,
 
   // Alertas de precio
   alertasCrear: `${API_BASE_URL}/alertas`,

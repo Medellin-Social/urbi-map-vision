@@ -35,7 +35,6 @@ import { Route as RealEstateRouteImport } from './routes/real-estate'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SimuladorRouteImport } from './routes/simulador'
-import { Route as SolicitudesRouteImport } from './routes/solicitudes'
 import { Route as StoresRouteImport } from './routes/stores'
 import { Route as SuscribirseRouteImport } from './routes/suscribirse'
 import { Route as TerminosRouteImport } from './routes/terminos'
@@ -200,11 +199,6 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SimuladorRoute = SimuladorRouteImport.update({
   id: '/simulador',
   path: '/simulador',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SolicitudesRoute = SolicitudesRouteImport.update({
-  id: '/solicitudes',
-  path: '/solicitudes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StoresRoute = StoresRouteImport.update({
@@ -411,7 +405,6 @@ export interface FileRoutesByFullPath {
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/simulador': typeof SimuladorRoute
-  '/solicitudes': typeof SolicitudesRoute
   '/stores': typeof StoresRoute
   '/suscribirse': typeof SuscribirseRoute
   '/terminos': typeof TerminosRoute
@@ -475,7 +468,6 @@ export interface FileRoutesByTo {
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/simulador': typeof SimuladorRoute
-  '/solicitudes': typeof SolicitudesRoute
   '/stores': typeof StoresRoute
   '/suscribirse': typeof SuscribirseRoute
   '/terminos': typeof TerminosRoute
@@ -540,7 +532,6 @@ export interface FileRoutesById {
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/simulador': typeof SimuladorRoute
-  '/solicitudes': typeof SolicitudesRoute
   '/stores': typeof StoresRoute
   '/suscribirse': typeof SuscribirseRoute
   '/terminos': typeof TerminosRoute
@@ -606,7 +597,6 @@ export interface FileRouteTypes {
     | '/register'
     | '/reset-password'
     | '/simulador'
-    | '/solicitudes'
     | '/stores'
     | '/suscribirse'
     | '/terminos'
@@ -670,7 +660,6 @@ export interface FileRouteTypes {
     | '/register'
     | '/reset-password'
     | '/simulador'
-    | '/solicitudes'
     | '/stores'
     | '/suscribirse'
     | '/terminos'
@@ -734,7 +723,6 @@ export interface FileRouteTypes {
     | '/register'
     | '/reset-password'
     | '/simulador'
-    | '/solicitudes'
     | '/stores'
     | '/suscribirse'
     | '/terminos'
@@ -799,7 +787,6 @@ export interface RootRouteChildren {
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SimuladorRoute: typeof SimuladorRoute
-  SolicitudesRoute: typeof SolicitudesRoute
   StoresRoute: typeof StoresRoute
   SuscribirseRoute: typeof SuscribirseRoute
   TerminosRoute: typeof TerminosRoute
@@ -1019,13 +1006,6 @@ declare module '@tanstack/react-router' {
       path: '/simulador'
       fullPath: '/simulador'
       preLoaderRoute: typeof SimuladorRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/solicitudes': {
-      id: '/solicitudes'
-      path: '/solicitudes'
-      fullPath: '/solicitudes'
-      preLoaderRoute: typeof SolicitudesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stores': {
@@ -1303,7 +1283,6 @@ const rootRouteChildren: RootRouteChildren = {
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SimuladorRoute: SimuladorRoute,
-  SolicitudesRoute: SolicitudesRoute,
   StoresRoute: StoresRoute,
   SuscribirseRoute: SuscribirseRoute,
   TerminosRoute: TerminosRoute,
