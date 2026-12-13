@@ -242,8 +242,8 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
     if emb["barrio_id"] is not None:
         try:
             barrio_nombre = await conn.fetchval("SELECT nombre FROM raw.barrios WHERE id = $1", emb["barrio_id"])
-        except Exception:
-            pass
+        except Exception as e:  # el panel sigue sin el nombre, pero el fallo queda en el log
+            logger.warning("embajador.panel: no se pudo leer el barrio %s: %s", emb["barrio_id"], e)
     total = sum(1 for r in directos if r["es_atribucion"])
     pagados = len({r["referido_usuario_id"] for r in directos if r["estado"] == "pagado"})
     return {

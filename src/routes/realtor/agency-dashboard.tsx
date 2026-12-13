@@ -89,10 +89,11 @@ function useAgencyMe() {
   });
 }
 
-function useAgencyInbox() {
+function useAgencyInbox(enabled = true) {
   return useQuery<InboxData>({
     queryKey: ["agency", "inbox"],
     queryFn: () => apiFetch<InboxData>(`${API_BASE_URL}/agency/inbox`),
+    enabled,
   });
 }
 
@@ -165,8 +166,13 @@ function AgencyDashboardPage() {
   const { data, isLoading, isError, error } = useAgencyMe();
 
   const noEsOwner = isError && /no es owner/i.test(String((error as Error)?.message ?? ""));
+  const sinAgencia = !isLoading && noEsOwner;
+  // Hook antes del return temprano (rules-of-hooks): se llamaba después y React
+  // rompía al pasar de "sin agencia" a "con agencia". `enabled` conserva el
+  // comportamiento: sin agencia no se pide el inbox.
+  const { data: inboxData } = useAgencyInbox(!sinAgencia);
 
-  if (!isLoading && noEsOwner) {
+  if (sinAgencia) {
     return (
       <div className="paper-theme grid min-h-screen place-items-center bg-background px-4">
         <div className="max-w-sm text-center">
@@ -185,7 +191,6 @@ function AgencyDashboardPage() {
     );
   }
 
-  const { data: inboxData } = useAgencyInbox();
   const sinAsignar = inboxData?.visitas.filter((v) => !v.agent_id && v.estado === "pendiente").length ?? 0;
 
   return (

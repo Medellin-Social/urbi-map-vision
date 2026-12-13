@@ -65,19 +65,19 @@ export function useComparadorStore() {
     if (_listings.length >= MAX_COMPARADOR) return;
     if (_listings.some((l) => l.id === listing.id)) return;
     _listings = [..._listings, toCompItem(listing)];
-    try { localStorage.setItem(LS_KEY, JSON.stringify(_listings)); } catch {}
+    try { localStorage.setItem(LS_KEY, JSON.stringify(_listings)); } catch { /* localStorage no disponible o dato corrupto: se usa el default */ }
     notifyAll();
   }, []);
 
   const removeListing = useCallback((id: number) => {
     _listings = _listings.filter((l) => l.id !== id);
-    try { localStorage.setItem(LS_KEY, JSON.stringify(_listings)); } catch {}
+    try { localStorage.setItem(LS_KEY, JSON.stringify(_listings)); } catch { /* localStorage no disponible o dato corrupto: se usa el default */ }
     notifyAll();
   }, []);
 
   const clearAll = useCallback(() => {
     _listings = [];
-    try { localStorage.removeItem(LS_KEY); } catch {}
+    try { localStorage.removeItem(LS_KEY); } catch { /* localStorage no disponible o dato corrupto: se usa el default */ }
     notifyAll();
   }, []);
 

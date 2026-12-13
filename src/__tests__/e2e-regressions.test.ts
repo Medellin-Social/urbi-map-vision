@@ -35,7 +35,7 @@ describe("copyText never throws", () => {
     const orig = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("denied")) } });
     await expect(copyText("x")).resolves.toBeTypeOf("boolean");
-    if (orig) Object.defineProperty(navigator, "clipboard", orig); else delete (navigator as any).clipboard;
+    if (orig) Object.defineProperty(navigator, "clipboard", orig); else delete (navigator as { clipboard?: unknown }).clipboard;
   });
   it("works when clipboard API is missing", async () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });

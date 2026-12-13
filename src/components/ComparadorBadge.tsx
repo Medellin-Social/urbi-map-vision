@@ -199,11 +199,11 @@ export function ComparadorBadge({ guided = false, onSalir }: { guided?: boolean;
     if (guided) {
       // De vuelta al comparador del dashboard: abre en "Por listing › Cualquier listing"
       // con la comparación lista (lee el mismo store).
-      navigate({ to: "/realtor/dashboard", search: { section: "herramientas", tab: "comparador" } as any });
+      navigate({ to: "/realtor/dashboard", search: { section: "herramientas", tab: "comparador" } as never });
       return;
     }
     const ids = listings.map((l) => l.id).join(",");
-    navigate({ to: "/comparador", search: { listings: ids } as any });
+    navigate({ to: "/comparador", search: { listings: ids } as never });
   }
 
   if (guided) {

@@ -64,7 +64,7 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
   const cap = data?.capacidad?.[nivel] ?? (nivel === "barrio" ? 4 : 8);
   const lista = useMemo(() => {
     const f = q.trim().toLowerCase();
-    let rows = f ? all.filter((z) => z.nombre.toLowerCase().includes(f)) : all.slice();
+    const rows = f ? all.filter((z) => z.nombre.toLowerCase().includes(f)) : all.slice();
     if (sort === "name") rows.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
     if (sort === "spots") rows.sort((a, b) => b.cupos - a.cupos);
     return rows.slice(0, 80);

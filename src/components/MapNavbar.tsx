@@ -153,7 +153,7 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
               ))}
 
               {menuTabs.map((tab) => (
-                <button key={tab.id} onClick={() => { setMenuOpen(false); navigate({ to: tab.route as any }); }} style={itemStyle}>
+                <button key={tab.id} onClick={() => { setMenuOpen(false); navigate({ to: tab.route as never }); }} style={itemStyle}>
                   {tab.label}
                 </button>
               ))}
@@ -216,7 +216,7 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
       return (
         <button
           key={tab.id}
-          onClick={() => navigate({ to: tab.route as any })}
+          onClick={() => navigate({ to: tab.route as never })}
           style={{
             background: "none", border: "none", padding: "0 11px",
             borderBottom: active ? `2px solid ${C.teal}` : "2px solid transparent",

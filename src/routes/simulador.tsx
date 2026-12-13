@@ -825,7 +825,7 @@ function SimuladorPage() {
         )}
 
         {/* ── HISTORIAL ────────────────────────────────────────────────────── */}
-        <SimuladorHistorialSection onLoad={handleLoadHistorial as any} />
+        <SimuladorHistorialSection onLoad={handleLoadHistorial} />
       </main>
     </div>
   );
@@ -1120,7 +1120,7 @@ function ProyeccionChart({ r, horizonte, presupuestoMill: _presupuestoMill }: { 
           <LineChart
             data={puntos}
             margin={{ top: 8, right: 12, bottom: 0, left: 16 }}
-            onMouseMove={(e: any) => { if (e?.activeTooltipIndex !== undefined) setActiveIdx(e.activeTooltipIndex); }}
+            onMouseMove={(e: { activeTooltipIndex?: number } | null) => { if (e?.activeTooltipIndex !== undefined) setActiveIdx(e.activeTooltipIndex); }}
             onMouseLeave={() => setActiveIdx(null)}
           >
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(107,91,69,0.12)" vertical={false} />
@@ -1314,7 +1314,7 @@ function AlternativasSection({
                 Simular →
               </button>
               <button
-                onClick={() => navigate({ to: "/map", search: { listing: alt.id } as any })}
+                onClick={() => navigate({ to: "/map", search: { listing: alt.id } as never })}
                 className="rounded-lg border border-border bg-background/40 px-3 py-1.5 text-[11px] text-[#5B5F5C] transition hover:text-[#111418]"
               >
                 Ver listing
@@ -1412,8 +1412,8 @@ function SimuladorHistorialSection({
           )}
           <div className="mt-3 divide-y" style={{ borderColor: "#E5E0D5" }}>
             {items.map((item) => {
-              const yield_ = (item.resultados as any)?.yield_bruto ?? null;
-              const roi = (item.resultados as any)?.roi_total_pct ?? null;
+              const yield_ = (item.resultados as { yield_bruto?: number | null } | null)?.yield_bruto ?? null;
+              const roi = (item.resultados as { roi_total_pct?: number | null } | null)?.roi_total_pct ?? null;
               return (
                 <div key={item.id} className="flex items-center justify-between py-3">
                   <div className="min-w-0 flex-1">

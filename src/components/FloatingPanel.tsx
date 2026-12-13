@@ -72,7 +72,7 @@ function readPanelSize(): { width: number; height: number } {
         height: Math.max(PANEL_MIN_H, Math.min(panelMaxH(), p.height)),
       };
     }
-  } catch {}
+  } catch { /* localStorage no disponible o dato corrupto: se usa el default */ }
   return { width: 380, height: 520 };
 }
 
@@ -87,7 +87,7 @@ function readPanelPos(width: number): { left: number; top: number } {
         top: Math.max(70, Math.min(window.innerHeight - 200, p.top)),
       };
     }
-  } catch {}
+  } catch { /* localStorage no disponible o dato corrupto: se usa el default */ }
   return { left: Math.max(0, window.innerWidth - width - 20), top: 80 };
 }
 

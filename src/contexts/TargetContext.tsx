@@ -24,13 +24,13 @@ export function TargetProvider({ children }: { children: ReactNode }) {
     try {
       const v = localStorage.getItem(LS_KEY)
       if (v && TARGET_OPTIONS.some(o => o.value === v)) return v as Target
-    } catch {}
+    } catch { /* localStorage no disponible: default */ }
     return 'investor'
   })
 
   const setTarget = (t: Target) => {
     setTargetState(t)
-    try { localStorage.setItem(LS_KEY, t) } catch {}
+    try { localStorage.setItem(LS_KEY, t) } catch { /* localStorage no disponible: default */ }
   }
 
   return <Ctx.Provider value={{ target, setTarget }}>{children}</Ctx.Provider>
