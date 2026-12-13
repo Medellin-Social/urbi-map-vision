@@ -1,4 +1,4 @@
-# CI en cada push/PR: tests del API + build del frontend. Gate antes de desplegar.
+# CI en cada push/PR: tests del API, typecheck + lint + build + tests del frontend. Gate antes de desplegar.
 name: CI
 
 on:
@@ -55,8 +55,9 @@ jobs:
           cache: pip
           cache-dependency-path: api/requirements.txt
       - run: pip install -r api/requirements.txt pytest pytest-asyncio
-      - name: Tests del API (sin los que requieren DB)
-        run: python -m pytest api/tests -q --ignore=api/tests/test_link_checker.py
+      - name: Tests del API y de tests/ (sin los que requieren DB)
+        # tests/ va después de api/tests: su conftest pone el JWT_SECRET de prueba.
+        run: python -m pytest api/tests tests -q --ignore=api/tests/test_link_checker.py
 
   db-desde-cero:
     # B-15: una DB vacía debe llegar a `head` solo con alembic (lo que prod necesita para
@@ -91,7 +92,7 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -99,6 +100,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Lint
+        # prettier/prettier apagado aquí: el repo aún no está formateado entero (~1.3K
+        # avisos solo de formato). Cuando se haga el commit de formato, quitar el --rule.
+        run: |
+          npx eslint . --rule 'prettier/prettier: off' --max-warnings=-1
       - name: Build
         run: npm run build
       - name: Tests frontend
