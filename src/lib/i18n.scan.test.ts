@@ -35,6 +35,10 @@ const FILES = [
   "components/ComparadorBadge.tsx",
   "components/ReclamarListingModal.tsx",
   "components/ListingDrawer.tsx",
+  "components/listing-drawer/FichaSecciones.tsx",
+  "components/listing-drawer/Entorno.tsx",
+  "components/listing-drawer/ScheduleVisitModal.tsx",
+  "components/listing-drawer/RealtorCards.tsx",
 ];
 
 const SPANISH_HINT = /[áéíóúñ¿¡Ñ]|(?:^|\s)(?:el|la|los|las|de|del|para|con|sin|por|más|tu|un|una|que|en|al|este|esta)(?:\s|$)/i;

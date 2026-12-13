@@ -4,7 +4,7 @@ import { useImpression } from "@/lib/impressions";
 import { motion, AnimatePresence } from "framer-motion";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ArrowLeft, Plus, Check, Heart, Phone, X } from "@/lib/icons";
-import { ScheduleVisitModal } from "@/components/ListingDrawer";
+import { ScheduleVisitModal } from "@/components/listing-drawer/ScheduleVisitModal";
 
 // Línea central de contacto (misma que usa el drawer para "Contactar" por WhatsApp).
 const MS_TEL = "+573122502394";
