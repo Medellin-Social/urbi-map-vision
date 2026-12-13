@@ -19,6 +19,7 @@ Medido en una copia de prod (dump 2026-12-11, EXPLAIN ANALYZE en docs/cleanup-20
 CONCURRENTLY (fuera de la transacción) para no bloquear escrituras de los scrapers ni
 del link checker durante el deploy.
 """
+import sqlalchemy as sa
 from alembic import op
 
 revision = "0179"
@@ -26,20 +27,28 @@ down_revision = "0178"
 branch_labels = None
 depends_on = None
 
+_INDICES = (
+    ("raw", "idx_fc_fecha_scraping", "ON raw.listings_fincaraiz (fecha_scraping)"),
+    ("public", "ix_llh_gone", "ON public.listing_link_health (url) WHERE url_status = 'gone'"),
+)
+
 
 def upgrade() -> None:
     with op.get_context().autocommit_block():
-        op.execute(
-            "CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_fc_fecha_scraping "
-            "ON raw.listings_fincaraiz (fecha_scraping)"
-        )
-        op.execute(
-            "CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_llh_gone "
-            "ON public.listing_link_health (url) WHERE url_status = 'gone'"
-        )
+        bind = op.get_bind()
+        for schema, nombre, definicion in _INDICES:
+            # Un CREATE INDEX CONCURRENTLY que falló deja el índice INVALID; IF NOT EXISTS
+            # lo daría por bueno en el reintento. Se borra y se vuelve a crear.
+            valido = bind.execute(sa.text(
+                "SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+                "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = :s AND c.relname = :n"
+            ), {"s": schema, "n": nombre}).scalar()
+            if valido is False:
+                op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {schema}.{nombre}")
+            op.execute(f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {nombre} {definicion}")
 
 
 def downgrade() -> None:
     with op.get_context().autocommit_block():
-        op.execute("DROP INDEX CONCURRENTLY IF EXISTS public.ix_llh_gone")
-        op.execute("DROP INDEX CONCURRENTLY IF EXISTS raw.idx_fc_fecha_scraping")
+        for schema, nombre, _ in _INDICES:
+            op.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {schema}.{nombre}")

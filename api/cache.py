@@ -530,15 +530,18 @@ _REFRESH_TARGETS = (
     "staging.stg_listings_unificado", "analytics.barrios_medianas", "analytics.listings_georef",
 )
 _REBUILD_MAX_AGE = 24 * 3600
-_MARCA = "cache_refresh v1"
+_MARCA = "cache_refresh v2"
 
 _HUELLA_SQL = """
-SELECT string_agg(
-         t.name || ':' || COALESCE(pg_relation_filenode(to_regclass(t.name))::text, '-') || ':'
-         || COALESCE(s.n_tup_ins, 0) || ':' || COALESCE(s.n_tup_upd, 0) || ':' || COALESCE(s.n_tup_del, 0),
-         ',' ORDER BY t.name)
-FROM unnest($1::text[]) AS t(name)
-LEFT JOIN pg_stat_user_tables s ON s.relid = to_regclass(t.name)
+SELECT (SELECT string_agg(
+          t.name || ':' || COALESCE(pg_relation_filenode(to_regclass(t.name))::text, '-') || ':'
+          || COALESCE(s.n_tup_ins, 0) || ':' || COALESCE(s.n_tup_upd, 0) || ':' || COALESCE(s.n_tup_del, 0),
+          ',' ORDER BY t.name)
+        FROM unnest($1::text[]) AS t(name)
+        LEFT JOIN pg_stat_user_tables s ON s.relid = to_regclass(t.name))
+       -- un reset de estadísticas de la DB cambia la huella (los contadores vuelven a 0)
+       || '|' || COALESCE((SELECT stats_reset::text FROM pg_stat_database
+                           WHERE datname = current_database()), '-')
 """
 
 
@@ -550,33 +553,36 @@ async def _huella_fuentes(conn: Any, sql_rebuild: str) -> str:
     return hashlib.md5(f"{stats}|{sql_rebuild}".encode()).hexdigest()
 
 
-def _parse_marca(comentario: str | None) -> tuple[str, float] | None:
-    """'cache_refresh v1 huella=<md5> ts=<epoch>' → (huella, ts)."""
+def _parse_marca(comentario: str | None) -> tuple[str, float, str | None] | None:
+    """'cache_refresh v2 huella=<md5> ts=<epoch> fn=<filenode>' → (huella, ts, fn)."""
     if not comentario or not comentario.startswith(_MARCA + " "):
         return None
     try:
         kv = dict(p.split("=", 1) for p in comentario[len(_MARCA) + 1:].split())
-        return kv["huella"], float(kv["ts"])
+        return kv["huella"], float(kv["ts"]), kv.get("fn")
     except (KeyError, ValueError):
         return None
 
 
 async def _rebuild_al_dia(conn: Any, huella: str, ahora: float) -> bool:
-    """True si las 3 tablas destino llevan la marca de esta huella y no está vencida."""
+    """True si las 3 tablas destino llevan la marca de esta huella, no está vencida y la
+    tabla es la misma que se marcó (un TRUNCATE/recarga a mano cambia el filenode)."""
     rows = await conn.fetch(
-        "SELECT t.name, obj_description(to_regclass(t.name), 'pg_class') AS c "
+        "SELECT t.name, obj_description(to_regclass(t.name), 'pg_class') AS c, "
+        "pg_relation_filenode(to_regclass(t.name))::text AS fn "
         "FROM unnest($1::text[]) AS t(name)", list(_REFRESH_TARGETS))
     for r in rows:
         m = _parse_marca(r["c"])
-        if m is None or m[0] != huella or ahora - m[1] > _REBUILD_MAX_AGE:
+        if m is None or m[0] != huella or ahora - m[1] > _REBUILD_MAX_AGE or m[2] != r["fn"]:
             return False
     return len(rows) == len(_REFRESH_TARGETS)
 
 
 async def _marcar_rebuild(conn: Any, huella: str, ahora: float) -> None:
     # COMMENT toma ShareUpdateExclusiveLock: no bloquea lecturas ni escrituras.
-    marca = f"{_MARCA} huella={huella} ts={int(ahora)}"
     for t in _REFRESH_TARGETS:
+        fn = await conn.fetchval("SELECT pg_relation_filenode(to_regclass($1))::text", t)
+        marca = f"{_MARCA} huella={huella} ts={int(ahora)} fn={fn}"
         await conn.execute(f"COMMENT ON TABLE {t} IS '{marca}'")
 
 
