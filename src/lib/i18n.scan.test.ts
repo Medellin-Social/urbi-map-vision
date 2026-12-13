@@ -37,6 +37,7 @@ const FILES = [
   "routes/listing.$id.tsx",
   "routes/vender.tsx",
   "routes/comparador.tsx",
+  "components/comparador/ComparadorInmuebles.tsx",
   "components/comunidad/BarrioContext.tsx",
   "components/comunidad/ComunidadNavbar.tsx",
   "components/HomeTourModal.tsx",

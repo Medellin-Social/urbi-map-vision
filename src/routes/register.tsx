@@ -2,7 +2,7 @@ import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useRegister } from "@/hooks/useAuth";
-import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "./login";
+import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "@/components/auth/AuthShell";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { ConsentFields } from "@/components/ConsentFields";
 import { useT } from "@/lib/i18n";

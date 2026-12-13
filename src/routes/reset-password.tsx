@@ -4,7 +4,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
-import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "./login";
+import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "@/components/auth/AuthShell";
 
 const searchSchema = z.object({
   token: z.string().optional(),

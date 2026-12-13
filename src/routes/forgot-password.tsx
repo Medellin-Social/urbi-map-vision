@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
-import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "./login";
+import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "@/components/auth/AuthShell";
 import { useT } from "@/lib/i18n";
 
 export const Route = createFileRoute("/forgot-password")({

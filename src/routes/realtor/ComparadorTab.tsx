@@ -9,7 +9,7 @@ import { useMisListings, useCrearVista } from "@/hooks/useRealtorDashboard";
 import { useComparadorStore } from "@/hooks/useComparadorStore";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
-import { TabInmuebles, ComparisonTable, TableRow, SectionHeader, type ComparadorListing } from "@/routes/comparador";
+import { TabInmuebles, ComparisonTable, TableRow, SectionHeader, type ComparadorListing } from "@/components/comparador/ComparadorInmuebles";
 import type { Neighborhood } from "@/lib/adapters";
 import { C, fmtCOP, fmtCOPd, Card } from "./_kit";
 import { VistasTabla } from "./-VistasTabla";
