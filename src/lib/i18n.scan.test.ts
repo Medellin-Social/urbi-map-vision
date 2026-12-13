@@ -17,6 +17,7 @@ const FILES = [
   "routes/realtor/-ui.tsx",
   "routes/realtor/_kit.tsx",
   "routes/realtor/ResumenTab.tsx",
+  "routes/realtor/-ZonasTab.tsx",
   "routes/realtor/ComparadorTab.tsx",
   "routes/realtor/SimuladorTab.tsx",
   "routes/publicar.tsx",

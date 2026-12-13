@@ -3,7 +3,7 @@
 // con piezas más expresivas: KPI con ícono, paneles con encabezado, pills por tono.
 // Prefijo "-": el router de TanStack ignora este archivo (no es ruta).
 // Sin textos en español aquí: todo el copy vive en dashboard.tsx (escaneado por i18n).
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { useEffect, useRef, type ComponentType, type ReactNode, type SVGProps } from "react";
 import { C } from "./_kit";
 
 type IconT = ComponentType<SVGProps<SVGSVGElement> & { className?: string }>;
@@ -252,4 +252,40 @@ export function FilterTabs<T extends string>({ value, onChange, options, label }
       })}
     </div>
   );
+}
+
+// Clase de inputs del panel (movida desde dashboard.tsx al partirlo).
+export const inputCls =
+  "rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-2 focus:ring-primary/20 w-full";
+
+
+export function useModalA11y(onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const focusables = () => {
+      const el = ref.current;
+      if (!el) return [] as HTMLElement[];
+      return Array.from(
+        el.querySelectorAll<HTMLElement>(
+          'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((x) => x.offsetParent !== null);
+    };
+    focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); closeRef.current(); return; }
+      if (e.key !== "Tab") return;
+      const f = focusables();
+      if (f.length === 0) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); prev?.focus?.(); };
+  }, []);
+  return ref;
 }
