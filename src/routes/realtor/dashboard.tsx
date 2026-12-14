@@ -22,7 +22,7 @@ import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
 import { C } from "./_kit";
 import { FilterTabs, KpiCard, KpiGrid, PageHeader, Panel, Pill, TONE } from "./-ui";
-import { MisZonasTab, ZonasCompraTab } from "./-ZonasTab";
+import { MisZonasTab } from "./-ZonasTab";
 import { Name } from "@/lib/i18n";
 import { auth } from "@/lib/auth";
 import { CuentaTab, FavoritosTab } from "@/components/perfil/account-tabs";
@@ -104,6 +104,7 @@ const TAB_TO_SECTION: Record<string, Section> = {
   resultados: "inicio", inteligencia: "inicio",  // Mercado oculto → viejos deep-links caen en Inicio
   simulador: "herramientas", comparador: "herramientas",
   config: "cuenta", servicios: "cuenta",  // viejos deep-links de Servicios → Cuenta
+  perfil: "cuenta", horario: "cuenta",  // Cuenta › Perfil público / Horario de visitas
   zonas: "cuenta",  // /planes → "Comprar en mi panel" (Cuenta › Mis zonas)
 };
 
@@ -666,15 +667,18 @@ function HerramientasSection() {
   );
 }
 
-// ── Horario / disponibilidad del agente (slots de visita, sin Google) ─────────
-// ══ TAB 6: Configuración — horario de visitas + zonas patrocinadas ═════════════
 
-// ── Sección: Cuenta (Cuenta + Favoritos, reusadas de /perfil) ─────────────────
+// ── Sección: Cuenta (Cuenta, Perfil público, Horario de visitas, Mis zonas, Favoritos) ──
+type CuentaSub = "cuenta" | "perfil" | "horario" | "zonas" | "favoritos";
+const CUENTA_SUBS: CuentaSub[] = ["cuenta", "perfil", "horario", "zonas", "favoritos"];
+
 function CuentaSection() {
-  const [sub, setSub] = useState<"cuenta" | "zonas" | "favoritos">("cuenta");
+  const [sub, setSub] = useState<CuentaSub>("cuenta");
   // ?tab=zonas (link de /planes) abre Mis zonas. Post-mount: SSR y cliente coinciden.
   useEffect(() => {
-    if (tabParam() === "zonas") setSub("zonas");
+    // ?tab=perfil / ?tab=horario abren el perfil público y el horario de visitas.
+    const t = tabParam() as CuentaSub;
+    if (CUENTA_SUBS.includes(t) && t !== "cuenta") setSub(t);
   }, []);
   // Usuario de auth (no el perfil de realtor): CuentaTab/FavoritosTab operan
   // sobre la cuenta logueada. Mismo patrón de sync que /perfil.
@@ -695,40 +699,18 @@ function CuentaSection() {
           onChange={setSub}
           options={[
             { v: "cuenta", label: "Cuenta" },
+            { v: "perfil", label: "Perfil público" },
+            { v: "horario", label: "Horario de visitas" },
             { v: "zonas", label: "Mis zonas" },
             { v: "favoritos", label: "Favoritos" },
           ]}
         />
       </div>
       {sub === "cuenta" && <CuentaTab user={user} />}
-      {sub === "zonas" && <MisZonasTab />}
-      {sub === "favoritos" && <FavoritosTab user={user} />}
-    </section>
-  );
-}
-
-type ConfigSub = "perfil" | "horario" | "zonas";
-
-function ConfiguracionTab() {
-  const [sub, setSub] = useState<ConfigSub>("perfil");
-
-  return (
-    <section>
-      <div className="mb-5">
-        <FilterTabs
-          label="Configuración"
-          value={sub}
-          onChange={setSub}
-          options={[
-            { v: "perfil", label: "Perfil público" },
-            { v: "horario", label: "Horario de visitas" },
-            { v: "zonas", label: "Zonas patrocinadas" },
-          ]}
-        />
-      </div>
       {sub === "perfil" && <PerfilTab />}
       {sub === "horario" && <DisponibilidadTab />}
-      {sub === "zonas" && <ZonasCompraTab />}
+      {sub === "zonas" && <MisZonasTab />}
+      {sub === "favoritos" && <FavoritosTab user={user} />}
     </section>
   );
 }
