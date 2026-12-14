@@ -44,7 +44,10 @@ _lock = asyncio.Lock()
 
 
 def _cfg() -> tuple[str, str, str]:
-    return (os.getenv("GHL_PRIVATE_TOKEN", ""), os.getenv("GHL_LOCATION_ID", ""),
+    # GHL_BLOG_* = credencial solo-lectura del blog; permite mostrar el blog sin
+    # activar la sincronización de leads (que usa GHL_PRIVATE_TOKEN/GHL_LOCATION_ID).
+    return (os.getenv("GHL_BLOG_TOKEN") or os.getenv("GHL_PRIVATE_TOKEN", ""),
+            os.getenv("GHL_BLOG_LOCATION_ID") or os.getenv("GHL_LOCATION_ID", ""),
             os.getenv("GHL_BLOG_ID", _DEFAULT_BLOG_ID))
 
 

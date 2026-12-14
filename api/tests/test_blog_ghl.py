@@ -71,7 +71,8 @@ def test_detail_404_for_draft_and_bad_slug(fake_ghl):
 
 def test_unconfigured_returns_empty(monkeypatch):
     blog_ghl._cache.clear()
-    monkeypatch.delenv("GHL_PRIVATE_TOKEN", raising=False)
+    for k in ("GHL_PRIVATE_TOKEN", "GHL_BLOG_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
     assert asyncio.run(blog_ghl.list_posts(limit=5, tag=None, lang='es')) == {"posts": []}
 
 
@@ -154,3 +155,13 @@ def test_key_needs_both_suffix_and_tag_and_tag_filter_spans_versions(monkeypatch
     assert asyncio.run(blog_ghl.get_post("festival-de-flores-es", lang="en"))["title"] == "Lores EN (slug ends -es)"
     # el ES no trae el tag del barrio, pero el artículo sí aparece en español
     assert [p["title"] for p in asyncio.run(blog_ghl.list_posts(limit=30, tag="belen", lang="es"))["posts"]] == ["X ES"]
+
+
+def test_blog_only_credentials(monkeypatch):
+    monkeypatch.delenv("GHL_PRIVATE_TOKEN", raising=False)
+    monkeypatch.delenv("GHL_LOCATION_ID", raising=False)
+    monkeypatch.setenv("GHL_BLOG_TOKEN", "blog-tok")
+    monkeypatch.setenv("GHL_BLOG_LOCATION_ID", "blog-loc")
+    from api.routers import blog_ghl
+    tok, loc, _ = blog_ghl._cfg()
+    assert (tok, loc) == ("blog-tok", "blog-loc")
