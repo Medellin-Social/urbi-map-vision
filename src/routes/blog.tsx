@@ -8,6 +8,8 @@ import { API_BASE_URL } from '@/config/api'
 import { BARRIOS } from '@/components/comunidad/BarrioContext'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useNoticias } from '@/hooks/useNoticias'
+import { useBlogFeatures } from '@/hooks/useBlogFeatures'
+import { BlogFeatureCard } from '@/components/comunidad/BlogFeatureCard'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { K as TOKENS } from "@/design/tokens";
 
@@ -47,6 +49,7 @@ function BlogPage() {
   const isMobile = useIsMobile()
   const { data: noticias = [], isLoading: noticiasLoading } = useNoticias(12)
   const { data: posts = [] } = usePosts()
+  const { data: features = [] } = useBlogFeatures(30)
 
   // Form
   const [nombre, setNombre] = useState('')
@@ -105,6 +108,9 @@ function BlogPage() {
   const subNav = (
     <div style={{ background: K.paper, borderBottom: `1px solid ${K.line}`, padding: '0 26px' }}>
       <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', gap: 24, alignItems: 'center', height: 44 }}>
+        {features.length > 0 && (
+          <a href="#features" style={{ color: K.muted, fontSize: '.85rem', textDecoration: 'none', fontWeight: 500 }}>Features</a>
+        )}
         <a href="#noticias" style={{ color: K.muted, fontSize: '.85rem', textDecoration: 'none', fontWeight: 500 }}>Noticias</a>
         <a href="#comunidad" style={{ color: K.muted, fontSize: '.85rem', textDecoration: 'none', fontWeight: 500 }}>De la comunidad</a>
         <a href="#publicar" style={{
@@ -140,6 +146,23 @@ function BlogPage() {
           </p>
         </div>
       </section>
+
+      {/* FEATURES — artículos editoriales del blog de GHL (solo publicados) */}
+      {features.length > 0 && (
+        <section id="features" className="section-padding" style={{ padding: isMobile ? '32px 16px' : '56px 26px', borderBottom: `1px solid ${K.line}` }}>
+          <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+            <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.5rem,3vw,2rem)', color: K.ink, margin: '0 0 6px' }}>
+              Medellín, comuna por comuna
+            </h2>
+            <p style={{ color: K.muted, fontSize: '.96rem', margin: '0 0 24px' }}>
+              Historias de cada comuna, en inglés, para quien llega y para quien siempre ha estado.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+              {features.map((f) => <BlogFeatureCard key={f.slug} post={f} />)}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* NOTICIAS */}
       <section id="noticias" className="section-padding" style={{ padding: isMobile ? '32px 16px' : '56px 26px', borderBottom: `1px solid ${K.line}` }}>

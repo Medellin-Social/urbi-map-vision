@@ -24,7 +24,7 @@ from api.utils.anti_scrape import AntiScrapeMiddleware
 from api.utils.global_limit import GlobalRateLimitMiddleware
 from api.utils.session_cookie import SessionCookieMiddleware
 from api.dependencies import auth_cookie_mode
-from api.routers import admin, admin_agentes, admin_aplicaciones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, moderacion, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, realtor_resultados, stats, suscripciones, tracking, trm, usuario, visitas, zonas
+from api.routers import admin, admin_agentes, admin_aplicaciones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, blog_ghl, business, calculadora, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, moderacion, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, realtor_resultados, stats, suscripciones, tracking, trm, usuario, visitas, zonas
 import logging
 
 log = logging.getLogger(__name__)
@@ -246,6 +246,7 @@ app.include_router(tracking.router,      prefix="/api/v1/track",           tags=
 app.include_router(admin.router,         prefix="/api/v1/admin",           tags=["admin"])
 app.include_router(comunidad.router,     prefix="/api/v1/comunidad",        tags=["comunidad"])
 app.include_router(comunidad_posts.router, prefix="/api/v1/comunidad/posts", tags=["comunidad-posts"])
+app.include_router(blog_ghl.router,       prefix="/api/v1/blog",             tags=["blog"])
 app.include_router(barrio_page.router,   prefix="/api/v1/comunidad/barrio-page", tags=["barrio-page"])
 app.include_router(comunas.router,       prefix="/api/v1/comunas",           tags=["comunas"])
 app.include_router(business.router,      prefix="/api/v1/business",          tags=["business"])
