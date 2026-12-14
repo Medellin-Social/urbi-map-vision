@@ -46,23 +46,26 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 }
 
 // Hero (Ken, 21-nov): titular fijo + beneficios rotando con crossfade y zoom lento.
-const IMG_HOME = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1800&q=80'
 
-// Slider del hero (Ken): fotos a pantalla completa, sin marco. Licencias libres (Wikimedia Commons); créditos en el pie del hero.
+// Slider del hero (Ken): fotos a pantalla completa, sin marco. 13-dic: se quitó la foto del edificio; solo cultura callejera, deporte y color. Licencias libres (Wikimedia Commons); créditos en el pie del hero.
 const HERO_SLIDES = [
+  { src: '/hero/comuna13-breakdance.jpg',    pos: 'center 55%', kb: 'heroKbA', credit: 'Breakdance en la Comuna 13 — © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024_(4).jpg' },
+  { src: '/hero/feria-flores-silleta.jpg',   pos: 'center 40%', kb: 'heroKbB', credit: 'Desfile de Silleteros — © Iván Erre Jota, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:DESFILE_DE_SILLETEROS_-_2014_-_Flickr_-_%5EIv%C3%A1n_Erre_Jota.jpg' },
+  { src: '/hero/skatepark-patinadora.jpg',   pos: 'center 60%', kb: 'heroKbC', credit: 'Skatepark en Medellín — © Humano Salvaje, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:A_rodar_para_avanzar_-9M_de_2021_(51203239487).jpg' },
   { src: '/hero/comuna13-colibries.jpg',     pos: 'center 45%', kb: 'heroKbA', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_06.jpg' },
-  { src: '/hero/medellin-noche.jpg',         pos: 'center 55%', kb: 'heroKbB', credit: 'Metrocable de noche — © JoranL, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Metrocable_in_Medell%C3%ADn_by_night.jpg' },
-  { src: '/hero/comuna13-colibri-noche.jpg', pos: 'center 40%', kb: 'heroKbC', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_09.jpg' },
+  { src: '/hero/comuna13-baile-colores.jpg', pos: 'center 35%', kb: 'heroKbB', credit: 'Comuna 13 — © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024.jpg' },
+  { src: '/hero/medellin-noche.jpg',         pos: 'center 55%', kb: 'heroKbC', credit: 'Metrocable de noche — © JoranL, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Metrocable_in_Medell%C3%ADn_by_night.jpg' },
+  { src: '/hero/comuna13-colibri-noche.jpg', pos: 'center 40%', kb: 'heroKbA', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_09.jpg' },
 ]
-const BENEFITS: { es: string; en: string; img: number }[] = [
-  { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city', img: 0 },
-  { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd', img: 0 },
-  { es: 'La búsqueda más completa de eventos e inmuebles', en: 'The most complete search for events and real estate', img: 0 },
-  { es: 'Encontrá dónde comprar o arrendar: todas las plataformas en una sola búsqueda', en: 'Find a place to buy or rent, from every platform in one search', img: 1 },
-  { es: 'Publicá tu inmueble en venta o arriendo', en: 'List your property for sale or rent', img: 1 },
-  { es: 'Ofertas exclusivas por barrio, solo para suscriptores', en: 'Exclusive barrio offers, for subscribers only', img: 0 },
-  { es: 'Mostrá tu negocio como destacado', en: 'Showcase your business as featured', img: 0 },
-  { es: 'Publicá tus historias y construí tu comunidad', en: 'Publish your stories and build your community', img: 0 },
+const BENEFITS: { es: string; en: string }[] = [
+  { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city' },
+  { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd' },
+  { es: 'La búsqueda más completa de eventos e inmuebles', en: 'The most complete search for events and real estate' },
+  { es: 'Encontrá dónde comprar o arrendar: todas las plataformas en una sola búsqueda', en: 'Find a place to buy or rent, from every platform in one search' },
+  { es: 'Publicá tu inmueble en venta o arriendo', en: 'List your property for sale or rent' },
+  { es: 'Ofertas exclusivas por barrio, solo para suscriptores', en: 'Exclusive barrio offers, for subscribers only' },
+  { es: 'Mostrá tu negocio como destacado', en: 'Showcase your business as featured' },
+  { es: 'Publicá tus historias y construí tu comunidad', en: 'Publish your stories and build your community' },
 ]
 
 /** Botón de "Explora tu barrio". Navega dentro de la app (sin recargar) y precarga:
@@ -141,15 +144,11 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
       }}>
         {HERO_SLIDES.map((sl, k) => (
           <div key={sl.src} className="hero-bg" aria-hidden style={{
-            position: 'absolute', inset: 0, opacity: b.img === 0 && k === slide ? 1 : 0,
+            position: 'absolute', inset: 0, opacity: k === slide ? 1 : 0,
             backgroundImage: `url('${sl.src}')`, backgroundSize: 'cover', backgroundPosition: sl.pos,
             animation: reduced ? 'none' : `${sl.kb} 9s ease-out forwards`,
           }} />
         ))}
-        <div className="hero-bg" aria-hidden style={{
-          position: 'absolute', inset: 0, opacity: b.img === 1 ? 1 : 0,
-          backgroundImage: `url('${IMG_HOME}')`, backgroundSize: 'cover', backgroundPosition: 'center 40%',
-        }} />
         <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8,10,14,.78) 0%, rgba(8,10,14,.35) 48%, rgba(8,10,14,0) 75%), linear-gradient(180deg, rgba(8,10,14,.35) 0%, rgba(8,10,14,0) 28%, rgba(8,10,14,0) 55%, rgba(8,10,14,.82) 100%)' }} />
         <div style={{ display: 'flex', height: 5, position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 2 }} aria-hidden>
           <div style={{ flex: 2, background: K.amarillo }} /><div style={{ flex: 1, background: K.azul }} /><div style={{ flex: 1, background: K.rojo }} />
@@ -192,7 +191,7 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
               </button>
             ))}
           </div>
-          {b.img === 0 && HERO_SLIDES[slide].credit && (
+          {HERO_SLIDES[slide].credit && (
             <a href={HERO_SLIDES[slide].href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, color: 'rgba(255,255,255,.65)', textDecoration: 'none', maxWidth: isMobile ? 190 : 340, textAlign: 'right' }}>{HERO_SLIDES[slide].credit}</a>
           )}
         </div>
