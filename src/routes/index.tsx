@@ -595,7 +595,10 @@ function HomeContent() {
       <section className="section-padding" style={{ padding: '72px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <div data-tour="home-realestate" className="real-estate-grid" style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', background: K.paper, borderRadius: 20, overflow: 'hidden', boxShadow: '0 8px 40px rgba(20,32,29,.12)' }}>
-            <div style={{ minHeight: 340, backgroundImage: `url('https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=900&q=80'), linear-gradient(145deg, #0D1F1A 0%, #1A2B22 100%)`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+            {/* 14-dic: casas de colores de San Javier (Comuna 13) en vez del edificio gris. */}
+            <div style={{ position: 'relative', minHeight: 340, backgroundImage: `url('/hero/san-javier-casas.jpg'), linear-gradient(145deg, #0D1F1A 0%, #1A2B22 100%)`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
+              <a href="https://commons.wikimedia.org/wiki/File:Medell%C3%ADn,_San_Javier,_2023-07_CN-04.jpg" target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', left: 10, bottom: 8, fontSize: 10, color: 'rgba(255,255,255,.85)', textShadow: '0 1px 2px rgba(0,0,0,.6)', textDecoration: 'none' }}>San Javier — © Steffen Schmitz, CC BY-SA 4.0</a>
+            </div>
             <div style={{ padding: 'clamp(24px, 5vw, 48px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', background: K.paper }}>
               <span style={{ display: 'inline-block', fontFamily: K.manrope, background: K.coralLight, color: K.coral, fontWeight: 800, fontSize: '.68rem', letterSpacing: '1.4px', textTransform: 'uppercase', padding: '6px 13px', borderRadius: 999, alignSelf: 'flex-start', marginBottom: 16 }}>
                 {t('Inversión Inmobiliaria', 'Real Estate Investment')}
