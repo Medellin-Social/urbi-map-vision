@@ -3501,6 +3501,9 @@ export const PHRASES: Array<[string, string]> = [
   ["Estima el precio de tu propiedad gratis", "Estimate your property's price for free"],
 
   // — blog —
+  ["Features", "Features"],
+  ["Medellín, comuna por comuna", "Medellín, comuna by comuna"],
+  ["Historias de cada comuna, en inglés, para quien llega y para quien siempre ha estado.", "Stories from every comuna, for newcomers and lifelong locals alike."],
   ["Un titular que enganche", "A catchy headline"],
   ["Escribe lo que quieres contarle al barrio…", "Write what you want to tell the neighborhood…"],
   ["De la comunidad", "From the community"],
