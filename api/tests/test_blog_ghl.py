@@ -127,3 +127,30 @@ def test_bilingual_pick_and_fallback(monkeypatch):
     assert asyncio.run(blog_ghl.get_post("feature-comuna-3-manrique", lang="es"))["html"] == "<p>es</p>"
     assert asyncio.run(blog_ghl.get_post("feature-comuna-3-manrique-es", lang="en"))["html"] == "<p>en</p>"
     assert asyncio.run(blog_ghl.get_post("feature-comuna-3-manrique", lang="en"))["languages"] == ["en", "es"]
+
+
+def test_key_needs_both_suffix_and_tag_and_tag_filter_spans_versions(monkeypatch):
+    blog_ghl._cache.clear()
+    monkeypatch.setenv("GHL_PRIVATE_TOKEN", "t")
+    monkeypatch.setenv("GHL_LOCATION_ID", "loc")
+    posts = {
+        "a": {"_id": "a", "status": "PUBLISHED", "urlSlug": "festival-de-flores", "title": "Flores",
+              "publishedAt": "2026-12-01T00:00:00Z", "tags": [], "rawHTML": ""},
+        "b": {"_id": "b", "status": "PUBLISHED", "urlSlug": "festival-de-flores-es", "title": "Lores EN (slug ends -es)",
+              "publishedAt": "2026-12-02T00:00:00Z", "tags": [], "rawHTML": ""},
+        "c": {"_id": "c", "status": "PUBLISHED", "urlSlug": "feature-x", "title": "X EN",
+              "publishedAt": "2026-12-03T00:00:00Z", "tags": ["belen"], "rawHTML": ""},
+        "d": {"_id": "d", "status": "PUBLISHED", "urlSlug": "feature-x-es", "title": "X ES",
+              "publishedAt": "2026-12-03T00:00:00Z", "tags": ["lang-es"], "rawHTML": ""},
+    }
+
+    async def fake_get(client, path, params):
+        if path == "/blogs/posts/all":
+            return {"blogs": [{"_id": k} for k in posts]}
+        return {"blogPost": posts[path.rsplit("/", 1)[1]]}
+    monkeypatch.setattr(blog_ghl, "_get", fake_get)
+    titles = [p["title"] for p in asyncio.run(blog_ghl.list_posts(limit=30, tag=None, lang="en"))["posts"]]
+    assert "Flores" in titles and "Lores EN (slug ends -es)" in titles  # no se fusionan
+    assert asyncio.run(blog_ghl.get_post("festival-de-flores-es", lang="en"))["title"] == "Lores EN (slug ends -es)"
+    # el ES no trae el tag del barrio, pero el artículo sí aparece en español
+    assert [p["title"] for p in asyncio.run(blog_ghl.list_posts(limit=30, tag="belen", lang="es"))["posts"]] == ["X ES"]
