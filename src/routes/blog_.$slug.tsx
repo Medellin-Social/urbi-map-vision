@@ -62,6 +62,11 @@ function BlogArticle() {
                 {new Date(post.published_at).toLocaleDateString(post.lang === 'es' ? 'es-CO' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
             )}
+            {post.lang !== lang && (
+              <p style={{ background: K.surface, borderRadius: 10, padding: '10px 14px', fontSize: '.9rem', color: K.muted, margin: '0 0 24px', fontFamily: K.sans }}>
+                {t('Este artículo todavía solo está disponible en inglés.', 'This article is only available in Spanish for now.')}
+              </p>
+            )}
             <div className="ms-article" dangerouslySetInnerHTML={{ __html: post.html }} />
           </div>
         )}

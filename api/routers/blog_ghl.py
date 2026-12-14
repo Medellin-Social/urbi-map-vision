@@ -145,16 +145,15 @@ async def _get(client: httpx.AsyncClient, path: str, params: dict) -> dict:
     return r.json()
 
 
-def _key(slug: str) -> str:
-    return slug[:-3] if slug.endswith("-es") else slug
-
-
 def _summary(p: dict) -> dict:
     tags = p.get("tags") or []
     slug = p.get("urlSlug") or ""
+    lang = "es" if "lang-es" in tags else "en"
+    # El "-es" solo se quita si el post además es español (tag): un slug inglés que
+    # termine en "-es" no se fusiona con otro artículo.
     return {
-        "key": _key(slug),
-        "lang": "es" if "lang-es" in tags else "en",
+        "key": slug[:-3] if lang == "es" and slug.endswith("-es") else slug,
+        "lang": lang,
         "id": p.get("_id"),
         "slug": p.get("urlSlug"),
         "title": p.get("title") or "",
@@ -228,9 +227,11 @@ def _pick(posts: list[dict], lang: str) -> list[dict]:
 async def list_posts(limit: int = Query(30, ge=1, le=100),
                      tag: Optional[str] = Query(None, max_length=120),
                      lang: str = Query("es", pattern="^(es|en)$")) -> dict:
-    posts = _pick(await _load_published(), lang)
-    if tag:
-        posts = [p for p in posts if tag in p["tags"]]
+    posts = await _load_published()
+    if tag:  # el tag de cualquier versión cuenta para el artículo entero
+        keys = {p["key"] for p in posts if tag in p["tags"]}
+        posts = [p for p in posts if p["key"] in keys]
+    posts = _pick(posts, lang)
     return {"posts": [{k: v for k, v in p.items() if k != "html"} for p in posts[:limit]]}
 
 
@@ -238,7 +239,9 @@ async def list_posts(limit: int = Query(30, ge=1, le=100),
 async def get_post(slug: str, lang: str = Query("es", pattern="^(es|en)$")) -> dict:
     if not _SLUG_RE.match(slug):
         raise HTTPException(status_code=404, detail="Post no encontrado")
-    versions = [p for p in await _load_published() if p["key"] == _key(slug)]
+    posts = await _load_published()
+    key = next((p["key"] for p in posts if p["slug"] == slug or p["key"] == slug), None)
+    versions = [p for p in posts if p["key"] == key] if key else []
     if not versions:
         raise HTTPException(status_code=404, detail="Post no encontrado")
     chosen = next((p for p in versions if p["lang"] == lang), versions[0])
