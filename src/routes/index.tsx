@@ -47,16 +47,16 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 
 // Hero (Ken, 21-nov): titular fijo + beneficios rotando con crossfade y zoom lento.
 
-// Slider del hero (Ken): fotos a pantalla completa, sin marco. 14-dic: mezcla de ciudad elegante (skyline, Poblado) y cultura callejera (Comuna 13, flores, skate), para locales y turistas. Licencias libres (Wikimedia Commons); créditos en el pie del hero.
+// Slider del hero (Ken): fotos a pantalla completa, sin marco. 14-dic v3: fotos reales con gente, mezcla elegante (rooftop, Provenza, atardecer) y calle (Comuna 13, conciertos, estadio, festival), para locales y turistas. Licencias libres (Pexels / Wikimedia Commons); créditos en el pie del hero.
 const HERO_SLIDES = [
-  { src: '/hero/medellin-noche-dorada.jpg',  pos: 'center 55%', kb: 'heroKbA', credit: 'Medellín de noche — Clive Kim / Pexels', href: 'https://www.pexels.com/photo/illuminated-city-during-night-time-4150119/' },
-  { src: '/hero/comuna13-breakdance.jpg',    pos: 'center 55%', kb: 'heroKbB', credit: 'Breakdance en la Comuna 13 — © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024_(4).jpg' },
-  { src: '/hero/coltejer-atardecer.jpg',     pos: 'center 60%', kb: 'heroKbC', credit: 'Edificio Coltejer al atardecer — Pexels', href: 'https://www.pexels.com/photo/skyline-of-medellin-colombia-with-the-view-of-coltejer-building-12127531/' },
-  { src: '/hero/feria-flores-silleta.jpg',   pos: 'center 40%', kb: 'heroKbA', credit: 'Desfile de Silleteros — © Iván Erre Jota, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:DESFILE_DE_SILLETEROS_-_2014_-_Flickr_-_%5EIv%C3%A1n_Erre_Jota.jpg' },
-  { src: '/hero/poblado-noche.jpg',          pos: 'center 50%', kb: 'heroKbB', credit: 'El Poblado de noche — Felipe Jiménez / Pexels', href: 'https://www.pexels.com/photo/nighttime-aerial-view-of-city-skyline-with-illuminated-buildings-41100067/' },
-  { src: '/hero/comuna13-colibries.jpg',     pos: 'center 45%', kb: 'heroKbC', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_06.jpg' },
-  { src: '/hero/skyline-montanas.jpg',       pos: 'center 65%', kb: 'heroKbA', credit: 'Medellín y sus montañas — Pexels', href: 'https://www.pexels.com/photo/panoramic-view-of-medellin-cityscape-and-mountains-38091413/' },
-  { src: '/hero/skatepark-patinadora.jpg',   pos: 'center 60%', kb: 'heroKbB', credit: 'Skatepark en Medellín — © Humano Salvaje, CC BY-SA 2.0', href: 'https://commons.wikimedia.org/wiki/File:A_rodar_para_avanzar_-9M_de_2021_(51203239487).jpg' },
+  { src: '/hero/rooftop-coctel.jpg',       pos: 'center 40%', kb: 'heroKbA', credit: 'Rooftop bar — Luis Morales Torres / Pexels', href: 'https://www.pexels.com/photo/bartender-preparing-cocktails-for-young-adults-29783623/' },
+  { src: '/hero/comuna13-breakdance.jpg',  pos: 'center 55%', kb: 'heroKbB', credit: 'Breakdance en la Comuna 13 — © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024_(4).jpg' },
+  { src: '/hero/atardecer-valle.jpg',      pos: 'center 55%', kb: 'heroKbC', credit: 'Atardecer sobre Medellín — César Gaviria / Pexels', href: 'https://www.pexels.com/photo/clouds-over-medellin-at-sunset-16637471/' },
+  { src: '/hero/concierto-noche.jpg',      pos: 'center 40%', kb: 'heroKbA', credit: 'Concierto en Medellín — Adrian Camilo / Pexels', href: 'https://www.pexels.com/photo/friends-during-concert-15130393/' },
+  { src: '/hero/provenza-noche.jpg',       pos: 'center 60%', kb: 'heroKbB', credit: 'Provenza de noche — © Xemenendura, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Provenza,_Medell%C3%ADn.jpg' },
+  { src: '/hero/estadio-humo.jpg',         pos: 'center 50%', kb: 'heroKbC', credit: 'Estadio en Medellín — Jose David Cortes / Pexels', href: 'https://www.pexels.com/photo/aerial-view-of-stadium-with-blue-and-red-smoke-13830794/' },
+  { src: '/hero/festival-aire-libre.jpg',  pos: 'center 45%', kb: 'heroKbA', credit: 'Festival al aire libre — Pexels', href: 'https://www.pexels.com/photo/outdoor-festival-with-people-socializing-34766307/' },
+  { src: '/hero/metrocable.jpg',           pos: 'center 42%', kb: 'heroKbB', credit: 'Metrocable — Pexels', href: 'https://www.pexels.com/photo/cable-car-in-medellin-19480422/' },
 ]
 const BENEFITS: { es: string; en: string }[] = [
   { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city' },
@@ -597,9 +597,9 @@ function HomeContent() {
       <section className="section-padding" style={{ padding: '72px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <div data-tour="home-realestate" className="real-estate-grid" style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', background: K.paper, borderRadius: 20, overflow: 'hidden', boxShadow: '0 8px 40px rgba(20,32,29,.12)' }}>
-            {/* 14-dic: skyline con torres residenciales en vez del edificio gris. */}
-            <div style={{ position: 'relative', minHeight: 340, backgroundImage: `url('/hero/skyline-torres.jpg'), linear-gradient(145deg, #0D1F1A 0%, #1A2B22 100%)`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
-              <a href="https://www.pexels.com/photo/panoramic-view-of-medellin-city-skyline-39068368/" target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', left: 10, bottom: 8, fontSize: 10, color: 'rgba(255,255,255,.85)', textShadow: '0 1px 2px rgba(0,0,0,.6)', textDecoration: 'none' }}>Medellín — Pexels</a>
+            {/* 14-dic: café con plantas en Medellín en vez del edificio gris. */}
+            <div style={{ position: 'relative', minHeight: 340, backgroundImage: `url('/hero/cafe-plantas.jpg'), linear-gradient(145deg, #0D1F1A 0%, #1A2B22 100%)`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
+              <a href="https://www.pexels.com/photo/cozy-indoor-cafe-with-plants-and-socializing-31956081/" target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', left: 10, bottom: 8, fontSize: 10, color: 'rgba(255,255,255,.85)', textShadow: '0 1px 2px rgba(0,0,0,.6)', textDecoration: 'none' }}>Medellín — Pexels</a>
             </div>
             <div style={{ padding: 'clamp(24px, 5vw, 48px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', background: K.paper }}>
               <span style={{ display: 'inline-block', fontFamily: K.manrope, background: K.coralLight, color: K.coral, fontWeight: 800, fontSize: '.68rem', letterSpacing: '1.4px', textTransform: 'uppercase', padding: '6px 13px', borderRadius: 999, alignSelf: 'flex-start', marginBottom: 16 }}>
