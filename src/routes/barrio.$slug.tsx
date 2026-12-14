@@ -289,7 +289,7 @@ function BarrioPage({ slug }: { slug: string }) {
         <Section id="historia-comuna" kicker={t('Conoce la comuna', 'Meet the comuna')} title={t(`La historia de ${b.nombre}`, `The story of ${b.nombre}`)}
           action={<a href="/blog#features" style={{ ...pill('#fff', K.ink), border: `1px solid ${K.line}` }}>{t('Todas las comunas →', 'All comunas →')}</a>}>
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-            {features.map((f) => <BlogFeatureCard key={f.slug} post={f} />)}
+            {features.map((f) => <BlogFeatureCard key={f.key} post={f} />)}
           </div>
         </Section>
       )}

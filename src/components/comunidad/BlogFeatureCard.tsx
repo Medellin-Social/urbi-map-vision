@@ -2,10 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { K } from '@/design/tokens'
 import type { BlogFeature } from '@/hooks/useBlogFeatures'
 
-// Tarjeta de un artículo editorial del blog (inglés: se excluye de la traducción del DOM).
+// Tarjeta de un artículo editorial del blog. El texto ya llega en el idioma activo desde la
+// API (versión ES/EN escrita, no traducción automática): se excluye de la traducción del DOM.
 export function BlogFeatureCard({ post, compact = false }: { post: BlogFeature; compact?: boolean }) {
   return (
-    <Link to="/blog/$slug" params={{ slug: post.slug }} data-i18n-skip style={{
+    <Link to="/blog/$slug" params={{ slug: post.key }} data-i18n-skip lang={post.lang} style={{
       display: 'block', background: K.paper, borderRadius: 14, overflow: 'hidden', textDecoration: 'none',
       border: `1px solid ${K.line}`, boxShadow: '0 4px 16px rgba(20,32,29,.06)',
     }}>
