@@ -25,7 +25,8 @@ export function useBlogFeatures(limit = 30, tag?: string) {
       const sp = new URLSearchParams({ limit: String(limit) })
       if (tag) sp.set('tag', tag)
       const res = await fetch(`${API_BASE_URL}/blog/posts?${sp}`)
-      if (!res.ok) return []
+      // Error = throw: React Query conserva los datos que ya tenía y reintenta.
+      if (!res.ok) throw new Error(`blog ${res.status}`)
       const data = await res.json()
       return data.posts ?? []
     },
