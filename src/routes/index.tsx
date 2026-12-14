@@ -155,11 +155,12 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
           <div style={{ flex: 2, background: K.amarillo }} /><div style={{ flex: 1, background: K.azul }} /><div style={{ flex: 1, background: K.rojo }} />
         </div>
         <div style={{ position: 'relative', padding: isMobile ? '28px 20px 100px' : '72px max(26px, 6vw) 90px', color: '#fff', maxWidth: 940 }}>
-          <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.3rem, 7.4vw, 5.6rem)', lineHeight: .96, letterSpacing: '-2.5px', margin: '0 0 16px', textShadow: '0 4px 40px rgba(0,0,0,.45)' }}>
-            {t('Un solo lugar para locales y turistas en Medellín.', 'One place for locals and tourists in Medellín.')}
+          <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.1rem, 6vw, 4.6rem)', lineHeight: 1, letterSpacing: '-2px', margin: '0 0 16px', textShadow: '0 4px 40px rgba(0,0,0,.45)' }}>
+            {/* Ken, 14-dic: titular = el lema; secundario = "Experience Medellín, one neighborhood at a time". */}
+            {t('Convertimos a los locales en turistas y a los turistas en locales.', 'Turning locals into tourists and tourists into locals.')}
           </h1>
           <p style={{ fontSize: isMobile ? '1.02rem' : '1.2rem', lineHeight: 1.5, color: 'rgba(255,255,255,.88)', margin: '0 0 18px', maxWidth: 640, fontStyle: 'italic' }}>
-            {t('Convertimos a los locales en turistas y a los turistas en locales.', 'We turn locals into tourists and tourists into locals.')}
+            {t('Viví Medellín, un barrio a la vez.', 'Experience Medellín, one neighborhood at a time.')}
           </p>
           <p aria-live="polite" style={{ minHeight: isMobile ? '3.2em' : '1.6em', margin: '0 0 20px', fontWeight: 800, fontSize: isMobile ? '1.1rem' : '1.4rem', color: K.amarillo }}>
             <span key={i} className="hero-benefit" style={{ display: 'inline-block' }}>{t(b.es, b.en)}</span>
