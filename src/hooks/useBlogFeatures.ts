@@ -1,10 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { API_BASE_URL } from '@/config/api'
+import { useLang } from '@/lib/i18n'
 
 // Artículos editoriales del blog de GHL ("Medellín Social"), servidos por /api/v1/blog.
 // Solo llegan posts PUBLISHED; los programados aparecen solos cuando GHL los publica.
+// Bilingüe: la API devuelve la versión del idioma activo (o la otra si aún no existe);
+// `key` es el slug canónico (sin "-es") y es la URL en ambos idiomas.
 export interface BlogFeature {
   id: string
+  key: string
+  lang: 'es' | 'en'
   slug: string
   title: string
   description: string
@@ -16,13 +21,15 @@ export interface BlogFeature {
 
 export interface BlogFeatureFull extends BlogFeature {
   html: string
+  languages: string[]
 }
 
 export function useBlogFeatures(limit = 30, tag?: string) {
+  const { lang } = useLang()
   return useQuery<BlogFeature[]>({
-    queryKey: ['blog-features', limit, tag ?? null],
+    queryKey: ['blog-features', limit, tag ?? null, lang],
     queryFn: async () => {
-      const sp = new URLSearchParams({ limit: String(limit) })
+      const sp = new URLSearchParams({ limit: String(limit), lang })
       if (tag) sp.set('tag', tag)
       const res = await fetch(`${API_BASE_URL}/blog/posts?${sp}`)
       // Error = throw: React Query conserva los datos que ya tenía y reintenta.
@@ -35,10 +42,11 @@ export function useBlogFeatures(limit = 30, tag?: string) {
 }
 
 export function useBlogFeature(slug: string) {
+  const { lang } = useLang()
   return useQuery<BlogFeatureFull | null>({
-    queryKey: ['blog-feature', slug],
+    queryKey: ['blog-feature', slug, lang],
     queryFn: async () => {
-      const res = await fetch(`${API_BASE_URL}/blog/posts/${encodeURIComponent(slug)}`)
+      const res = await fetch(`${API_BASE_URL}/blog/posts/${encodeURIComponent(slug)}?lang=${lang}`)
       if (res.status === 404) return null
       if (!res.ok) throw new Error(`blog ${res.status}`)
       return res.json()

@@ -4,17 +4,18 @@ import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { BlogFeatureCard } from '@/components/comunidad/BlogFeatureCard'
 import { useBlogFeature, useBlogFeatures } from '@/hooks/useBlogFeatures'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { useT } from '@/lib/i18n'
+import { useLang, useT } from '@/lib/i18n'
 import { seo } from '@/lib/seo'
 import { K } from '@/design/tokens'
 
 // Artículo editorial del blog de GHL (ver api/routers/blog_ghl.py). El HTML ya llega
-// saneado por la API (allowlist); los artículos están en inglés y no se traducen.
+// saneado por la API (allowlist) y en el idioma activo (gemelo ES/EN escrito); la misma URL
+// sirve ambos idiomas, así que no pasa por la traducción automática del DOM.
 export const Route = createFileRoute('/blog_/$slug')({
   component: BlogArticle,
   head: ({ params }) => seo({
     title: `${params.slug.replace(/^feature-/, '').replace(/-/g, ' ')} · Medellín Social`,
-    description: 'Feature stories about Medellín, one comuna at a time.',
+    description: 'Medellín, comuna por comuna · Medellín, one comuna at a time.',
     path: `/blog/${params.slug}`,
   }),
 })
@@ -22,6 +23,7 @@ export const Route = createFileRoute('/blog_/$slug')({
 function BlogArticle() {
   const { slug } = Route.useParams()
   const t = useT()
+  const { lang } = useLang()
   const isMobile = useIsMobile()
   const { data: post, isLoading, isError } = useBlogFeature(slug)
   const { data: more = [] } = useBlogFeatures(4)
@@ -30,7 +32,7 @@ function BlogArticle() {
     if (post?.title) document.title = `${post.title} · Medellín Social`
   }, [post?.title])
 
-  const others = more.filter((p) => p.slug !== slug).slice(0, 3)
+  const others = more.filter((p) => p.key !== post?.key && p.slug !== slug).slice(0, 3)
 
   return (
     <ComunidadLayout>
@@ -50,14 +52,14 @@ function BlogArticle() {
         )}
 
         {post && (
-          <div data-i18n-skip lang="en">
+          <div data-i18n-skip lang={post.lang}>
             <h1 style={{
               fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2rem,5vw,3rem)', color: K.ink,
               lineHeight: 1.08, letterSpacing: '-.5px', margin: '20px 0 14px',
             }}>{post.title}</h1>
             {post.published_at && (
               <p style={{ color: K.muted, fontSize: '.85rem', margin: '0 0 28px' }}>
-                {new Date(post.published_at).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
+                {new Date(post.published_at).toLocaleDateString(post.lang === 'es' ? 'es-CO' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
             )}
             <div className="ms-article" dangerouslySetInnerHTML={{ __html: post.html }} />
@@ -72,7 +74,7 @@ function BlogArticle() {
               {t('Sigue leyendo', 'Keep reading')}
             </h2>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: 18 }}>
-              {others.map((p) => <BlogFeatureCard key={p.slug} post={p} compact />)}
+              {others.map((p) => <BlogFeatureCard key={p.key} post={p} compact />)}
             </div>
           </div>
         </section>

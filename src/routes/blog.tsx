@@ -155,10 +155,10 @@ function BlogPage() {
               Medellín, comuna por comuna
             </h2>
             <p style={{ color: K.muted, fontSize: '.96rem', margin: '0 0 24px' }}>
-              Historias de cada comuna, en inglés, para quien llega y para quien siempre ha estado.
+              Historias de cada comuna, para quien llega y para quien siempre ha estado.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-              {features.map((f) => <BlogFeatureCard key={f.slug} post={f} />)}
+              {features.map((f) => <BlogFeatureCard key={f.key} post={f} />)}
             </div>
           </div>
         </section>

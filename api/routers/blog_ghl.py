@@ -4,6 +4,10 @@ Fuente: blog de GHL (Sites > Blogs) de la sub-cuenta GHL_LOCATION_ID. Solo se ex
 posts con status PUBLISHED: los SCHEDULED aparecen solos cuando GHL los publica (cache
 de 10 min), los DRAFT nunca. Solo lectura: este router no escribe nada en GHL.
 
+Bilingüe: cada artículo puede tener un gemelo en español (mismo slug + "-es", tag
+"lang-es"). La API agrupa por `key` (slug sin "-es") y entrega la versión del idioma pedido,
+o la otra si aún no existe; así la URL /blog/<slug> es la misma en ambos idiomas.
+
 El HTML de GHL pasa por una allowlist (sin script/style/iframe/on*), porque se renderiza
 con dangerouslySetInnerHTML en src/routes/blog_.$slug.tsx.
 """
@@ -141,8 +145,16 @@ async def _get(client: httpx.AsyncClient, path: str, params: dict) -> dict:
     return r.json()
 
 
+def _key(slug: str) -> str:
+    return slug[:-3] if slug.endswith("-es") else slug
+
+
 def _summary(p: dict) -> dict:
+    tags = p.get("tags") or []
+    slug = p.get("urlSlug") or ""
     return {
+        "key": _key(slug),
+        "lang": "es" if "lang-es" in tags else "en",
         "id": p.get("_id"),
         "slug": p.get("urlSlug"),
         "title": p.get("title") or "",
@@ -150,7 +162,7 @@ def _summary(p: dict) -> dict:
         "image_url": _safe_url(p.get("imageUrl") or "", img=True),
         "image_alt": p.get("imageAltText") or "",
         "published_at": p.get("publishedAt") or p.get("updatedAt"),
-        "tags": p.get("tags") or [],
+        "tags": [t for t in tags if t != "lang-es"],
     }
 
 
@@ -202,20 +214,32 @@ async def _load_published() -> list[dict]:
         return posts
 
 
+def _pick(posts: list[dict], lang: str) -> list[dict]:
+    """Una versión por artículo (key): la del idioma pedido, si no la otra. Orden conservado."""
+    best: dict[str, dict] = {}
+    for p in posts:
+        cur = best.get(p["key"])
+        if cur is None or (cur["lang"] != lang and p["lang"] == lang):
+            best[p["key"]] = p
+    return [p for p in posts if best.get(p["key"]) is p]
+
+
 @router.get("/posts")
 async def list_posts(limit: int = Query(30, ge=1, le=100),
-                     tag: Optional[str] = Query(None, max_length=120)) -> dict:
-    posts = await _load_published()
+                     tag: Optional[str] = Query(None, max_length=120),
+                     lang: str = Query("es", pattern="^(es|en)$")) -> dict:
+    posts = _pick(await _load_published(), lang)
     if tag:
         posts = [p for p in posts if tag in p["tags"]]
     return {"posts": [{k: v for k, v in p.items() if k != "html"} for p in posts[:limit]]}
 
 
 @router.get("/posts/{slug}")
-async def get_post(slug: str) -> dict:
+async def get_post(slug: str, lang: str = Query("es", pattern="^(es|en)$")) -> dict:
     if not _SLUG_RE.match(slug):
         raise HTTPException(status_code=404, detail="Post no encontrado")
-    for p in await _load_published():
-        if p["slug"] == slug:
-            return p
-    raise HTTPException(status_code=404, detail="Post no encontrado")
+    versions = [p for p in await _load_published() if p["key"] == _key(slug)]
+    if not versions:
+        raise HTTPException(status_code=404, detail="Post no encontrado")
+    chosen = next((p for p in versions if p["lang"] == lang), versions[0])
+    return {**chosen, "languages": sorted({p["lang"] for p in versions})}
