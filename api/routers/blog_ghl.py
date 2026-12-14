@@ -29,6 +29,9 @@ _VERSION = "2021-07-28"
 # Id del blog "Medellín Social" en GHL (no es secreto; override por env si se recrea).
 _DEFAULT_BLOG_ID = "Cp5DzKMPgVEisdrTLjab"
 _TTL = 600  # segundos
+# Si GHL falla, se sirve la última copia buena como máximo 6 h; después, lista vacía
+# (así un post despublicado no queda visible indefinidamente durante una caída).
+_STALE_MAX = 6 * 3600
 _TIMEOUT = httpx.Timeout(15.0, connect=5.0)
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,120}$")
 
@@ -49,7 +52,9 @@ _ALLOWED_TAGS = {
     "code", "pre", "sup", "sub", "span", "div",
 }
 _VOID = {"br", "hr", "img"}
-_DROP_CONTENT = {"script", "style", "iframe", "object", "embed", "noscript", "template", "svg", "math", "form"}
+_DROP_CONTENT = {"script", "style", "iframe", "object", "noscript", "template", "svg", "math", "form"}
+# Vacíos peligrosos: se descartan sin abrir un bloque a saltar.
+_DROP_VOID = {"embed", "source", "track", "link", "meta", "base", "input"}
 _ALLOWED_ATTRS = {"a": {"href", "title"}, "img": {"src", "alt", "width", "height"},
                   "th": {"colspan", "rowspan"}, "td": {"colspan", "rowspan"}}
 
@@ -71,6 +76,8 @@ class _Sanitizer(HTMLParser):
         self.open: list[str] = []
 
     def handle_starttag(self, tag, attrs):
+        if tag in _DROP_VOID:
+            return
         if tag in _DROP_CONTENT:
             self.skip += 1
             return
@@ -94,6 +101,8 @@ class _Sanitizer(HTMLParser):
             self.open.append(tag)
 
     def handle_startendtag(self, tag, attrs):
+        if tag in _DROP_CONTENT or tag in _DROP_VOID:  # <iframe/>: nada que saltar
+            return
         self.handle_starttag(tag, attrs)
         if tag not in _VOID and self.open and self.open[-1] == tag:
             self.handle_endtag(tag)
@@ -138,7 +147,7 @@ def _summary(p: dict) -> dict:
         "slug": p.get("urlSlug"),
         "title": p.get("title") or "",
         "description": p.get("description") or "",
-        "image_url": p.get("imageUrl") or None,
+        "image_url": _safe_url(p.get("imageUrl") or "", img=True),
         "image_alt": p.get("imageAltText") or "",
         "published_at": p.get("publishedAt") or p.get("updatedAt"),
         "tags": p.get("tags") or [],
@@ -174,11 +183,11 @@ async def _load_published() -> list[dict]:
                 details = await asyncio.gather(*[
                     _get(client, f"/blogs/posts/{it['_id']}", {"locationId": location_id})
                     for it in items if it.get("_id")], return_exceptions=True)
+            failed = [d for d in details if isinstance(d, Exception)]
+            if failed:  # refresh incompleto = fallo: no pisar la copia buena
+                raise RuntimeError(f"{len(failed)} detalles fallaron: {failed[0]}")
             posts = []
             for d in details:
-                if isinstance(d, Exception):
-                    logger.warning("blog_ghl: detalle falló: %s", d)
-                    continue
                 p = d.get("blogPost") or {}
                 if p.get("status") != "PUBLISHED" or p.get("archived") or p.get("deleted"):
                     continue
@@ -188,7 +197,7 @@ async def _load_published() -> list[dict]:
             posts.sort(key=lambda x: x["published_at"] or "", reverse=True)
         except Exception as exc:  # GHL caído: servir lo último que tengamos
             logger.warning("blog_ghl: no se pudo leer el blog de GHL: %s", exc)
-            return hit[1] if hit else []
+            return hit[1] if hit and time.time() - hit[0] < _STALE_MAX else []
         _cache["published"] = (time.time(), posts)
         return posts
 

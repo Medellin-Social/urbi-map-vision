@@ -73,3 +73,28 @@ def test_unconfigured_returns_empty(monkeypatch):
     blog_ghl._cache.clear()
     monkeypatch.delenv("GHL_PRIVATE_TOKEN", raising=False)
     assert asyncio.run(blog_ghl.list_posts(limit=5, tag=None)) == {"posts": []}
+
+
+def test_sanitize_dropped_void_and_selfclosing_do_not_swallow_rest():
+    out = blog_ghl.sanitize_html('<p>a</p><embed src="x"><iframe src="https://e"/><p>b</p>')
+    assert out == "<p>a</p><p>b</p>"
+
+
+def test_featured_image_must_be_https(fake_ghl, monkeypatch):
+    assert blog_ghl._summary({"imageUrl": "javascript:x"})["image_url"] is None
+    assert blog_ghl._summary({"imageUrl": "https://cdn/x.jpg"})["image_url"] == "https://cdn/x.jpg"
+
+
+def test_failed_detail_keeps_previous_cache_and_stale_expires(fake_ghl, monkeypatch):
+    first = asyncio.run(blog_ghl.list_posts(limit=30, tag=None))["posts"]
+    ts, data = blog_ghl._cache["published"]
+    blog_ghl._cache["published"] = (ts - blog_ghl._TTL - 1, data)  # vencida
+
+    async def broken(client, path, params):
+        if path == "/blogs/posts/all":
+            return {"blogs": [{"_id": "a"}]}
+        raise RuntimeError("boom")
+    monkeypatch.setattr(blog_ghl, "_get", broken)
+    assert asyncio.run(blog_ghl.list_posts(limit=30, tag=None))["posts"] == first
+    blog_ghl._cache["published"] = (ts - blog_ghl._STALE_MAX - 1, data)  # demasiado vieja
+    assert asyncio.run(blog_ghl.list_posts(limit=30, tag=None))["posts"] == []
