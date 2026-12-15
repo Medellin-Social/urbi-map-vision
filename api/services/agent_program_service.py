@@ -75,11 +75,12 @@ async def procesar_pago(pool, agent_id: str, producto: str, pago_ref: str | None
     ref = pago_ref or f"sim-{uuid.uuid4()}"
     async with pool.acquire() as conn:
         async with conn.transaction():
+            # FOR UPDATE: dos pagos simultáneos del mismo agente no pueden contar ambos como inscripción.
             # Primer pago = inscripción ($99). Un pago posterior con otra referencia es la
             # mensualidad ($9) que GHL renueva: se registra con ese monto y no cambia la fecha.
             monto = PRODUCTOS[producto]["monto_usd"]
             if producto == "cert_cuota" and await conn.fetchval(
-                    "SELECT cert_cuota_pagada_at IS NOT NULL FROM agent WHERE id = $1::uuid", str(agent_id)):
+                    "SELECT cert_cuota_pagada_at IS NOT NULL FROM agent WHERE id = $1::uuid FOR UPDATE", str(agent_id)):
                 monto = PRODUCTOS[producto].get("mensual_usd", monto)
             nuevo = await conn.fetchval(
                 "INSERT INTO agent_program_pago (pago_ref, agent_id, producto, listing_url, monto_usd, payload) "

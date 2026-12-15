@@ -45,7 +45,7 @@ export type MiEstado = {
 
 type CheckoutOut = {
   modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string;
-  producto: Producto; monto_usd: number; recurrente: boolean;
+  producto: Producto; monto_usd: number; recurrente: boolean; mensual_usd?: number | null;
 };
 
 export type PagoResultado =
