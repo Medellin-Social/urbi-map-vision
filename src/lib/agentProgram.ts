@@ -5,10 +5,12 @@ import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { validateGhlUrl } from "@/config/ghl";
 
-// Único cobro del programa: la certificación ($99 único). El registro y vincular
-// anuncios son gratis; lo preferente de barrio/comuna se cobra en /planes.
+// Único cobro del programa: la certificación = $99 de inscripción (una vez) + $9/mes
+// (producto GHL "Certified Agent", 2026-12-15; GHL es la fuente de verdad del precio).
+// El registro y vincular anuncios son gratis; lo preferente de barrio/comuna se cobra en /planes.
 export const PRECIOS_USD = {
   cert_cuota: 99,
+  cert_mensual: 9,
 } as const;
 
 export const usd = (n: number) => `$${n} USD`;

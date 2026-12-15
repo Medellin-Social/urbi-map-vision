@@ -3,6 +3,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { HabeasCheckbox } from '@/components/ConsentFields'
 import { API_BASE_URL } from '@/config/api'
+import { PLAN_PRICES } from '@/config/ghl'
 import { BARRIOS } from '@/components/comunidad/BarrioContext'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { K as TOKENS } from "@/design/tokens";
@@ -21,6 +22,12 @@ const CATEGORIAS = [
 ]
 
 type Plan = 'hotspot' | 'featured'
+
+// Precios = productos de GHL (fuente de verdad): featured = "Featured Business" (business_pro),
+// hotspot = "Special Offer Listing" (deal). Aquí NO hay botón de pago: la solicitud crea un lead, no un
+// negocio, y el pago solo se puede aplicar a un negocio ya creado (planes_pago_service._tienda_de).
+const PRECIO_FEATURED = PLAN_PRICES.business_pro?.special ?? '$299'
+const PRECIO_OFERTA = PLAN_PRICES.deal?.special ?? '$149'
 
 const WHY_ITEMS = [
   { ico: '🏆', titulo: 'Exclusividad de categoría', desc: 'Un solo restaurante, un solo dentista, un solo gym por barrio. No compites — eres el referente.' },
@@ -51,7 +58,7 @@ const COMPARISON = {
   cols: ['Característica', 'Gratis', 'Hotspot', 'Featured ★'],
   colColors: ['', '', K.coral, K.teal],
   rows: [
-    { feat: 'Precio', free: '$0', hot: 'desde $29 USD', featured: '$99 USD/mes' },
+    { feat: 'Precio', free: '$0', hot: `${PRECIO_OFERTA} USD/mes`, featured: `${PRECIO_FEATURED} USD/mes` },
     { feat: 'Listado básico en directorio', free: '✓', hot: '✓', featured: '✓' },
     { feat: 'Deal / Oferta flash', free: '—', hot: '✓', featured: '✓' },
     { feat: 'Newsletter semanal del barrio', free: '—', hot: '✓', featured: '✓' },
@@ -230,14 +237,14 @@ function NegociosUnirsePage() {
                 <div style={{ width: 22, height: 22, borderRadius: '50%', border: `2px solid ${plan === 'hotspot' ? K.coral : K.line}`, background: plan === 'hotspot' ? K.coral : 'transparent', flexShrink: 0 }} />
               </div>
               <div style={{ marginBottom: 20 }}>
-                <span style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '2rem', color: K.coral }}>desde $29</span>
-                <span style={{ color: K.muted, fontSize: '.88rem' }}> USD por placement</span>
+                <span style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '2rem', color: K.coral }}>{PRECIO_OFERTA} USD</span>
+                <span style={{ color: K.muted, fontSize: '.88rem' }}> /mes</span>
               </div>
               {[
                 'Aparece en Hotspots & Deals del home',
                 'Incluido en newsletter semanal del barrio',
                 'Publicado en redes de Medellín Social',
-                'Sin compromiso mensual',
+                'Cancelable cuando quieras',
                 'Ideal para restaurantes, bares, spas',
               ].map(f => (
                 <div key={f} style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
@@ -284,7 +291,7 @@ function NegociosUnirsePage() {
                 <div style={{ width: 22, height: 22, borderRadius: '50%', border: `2px solid ${plan === 'featured' ? K.teal : K.line}`, background: plan === 'featured' ? K.teal : 'transparent', flexShrink: 0 }} />
               </div>
               <div style={{ marginBottom: 20 }}>
-                <span style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '2rem', color: K.amarillo }}>$99 USD</span>
+                <span style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '2rem', color: K.amarillo }}>{PRECIO_FEATURED} USD</span>
                 <span style={{ color: plan === 'featured' ? 'rgba(255,255,255,.7)' : K.muted, fontSize: '.88rem' }}> /mes</span>
                 <div style={{ fontSize: '.82rem', color: plan === 'featured' ? 'rgba(255,255,255,.6)' : K.muted, marginTop: 4 }}>
                   Cancelable cuando quieras
@@ -523,8 +530,8 @@ function NegociosUnirsePage() {
                     <div style={{ gridColumn: '1 / -1' }}>
                       <label style={labelStyle}>Plan que te interesa</label>
                       <select value={plan} onChange={e => setPlan(e.target.value as Plan)} style={{ ...inputStyle, cursor: 'pointer' }}>
-                        <option value="featured">Featured Business — $99 USD/mes (recomendado)</option>
-                        <option value="hotspot">Hotspot / Oferta especial — desde $29 USD</option>
+                        <option value="featured">Featured Business — {PRECIO_FEATURED} USD/mes (recomendado)</option>
+                        <option value="hotspot">Hotspot / Oferta especial — {PRECIO_OFERTA} USD/mes</option>
                       </select>
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>

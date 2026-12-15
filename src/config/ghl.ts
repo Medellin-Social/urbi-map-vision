@@ -14,6 +14,8 @@ export type GhlPlan =
   | "featured_realtor_b";
 
 const BASE_ALLOWED_HOSTS = ["leadconnectorhq.com", "msgsndr.com", "gohighlevel.com"];
+/** Our own GHL funnel domain (checkout pages). Matched exactly: no subdomains, not *.medellinsocial.com. */
+const EXACT_ALLOWED_HOSTS = ["pay.medellinsocial.com"];
 
 /** Extra allowed hosts (comma separated), e.g. a white-label checkout domain. */
 function extraHosts(): string[] {
@@ -33,7 +35,8 @@ export function validateGhlUrl(url: string | undefined | null, extra: string[] =
   if (u.protocol !== "https:") return null;
   if (u.username || u.password) return null;
   const host = u.hostname.toLowerCase();
-  const ok = [...BASE_ALLOWED_HOSTS, ...extra].some((h) => host === h || host.endsWith("." + h));
+  const ok = EXACT_ALLOWED_HOSTS.includes(host)
+    || [...BASE_ALLOWED_HOSTS, ...extra].some((h) => host === h || host.endsWith("." + h));
   return ok ? u.toString() : null;
 }
 
@@ -63,14 +66,17 @@ export function contactMailto(planLabel: string): string {
 }
 
 /**
- * Single source of truth for displayed prices. Only existing prices are listed;
- * Business Pro / Featured Realtor A / B have no approved price, so none is shown.
+ * Single source of truth for displayed prices. Only existing prices are listed.
+ * deal = GHL product "Special Offer Listing"; business_pro = GHL product "Featured Business".
+ * GHL is the price source of truth: these two must match the GHL product price.
+ * Featured Realtor A / B have no approved price, so none is shown.
  */
 export const PLAN_PRICES: Partial<Record<GhlPlan, { regular?: string; special: string; setup?: string }>> = {
   listing_member: { regular: "$399", special: "$149", setup: "$150" },
   featured_realtor: { regular: "$599", special: "$299", setup: "$199" },
   hot_spot: { regular: "$299", special: "$199", setup: "$49" },
-  deal: { special: "$29" },
+  deal: { special: "$149" },
+  business_pro: { special: "$299" },
 };
 
 /**

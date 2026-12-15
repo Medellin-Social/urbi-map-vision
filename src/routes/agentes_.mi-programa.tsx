@@ -70,7 +70,7 @@ function MiProgramaPage() {
             </Paso>
             <Paso hecho={e.certificado} actual={!!cert && !e.certificado}>
               <strong>{t("Agente certificado", "Certified agent")}</strong> — {e.certificado ? t("insignia activa", "badge active")
-                : cert ? t("solicitud en curso", "application in progress") : t("opcional — tarifa única, el único cobro del programa", "optional — one-time fee, the program's only charge")}
+                : cert ? t("solicitud en curso", "application in progress") : t("opcional — inscripción + mensualidad, el único cobro del programa", "optional — enrollment + monthly fee, the program's only charge")}
               <div style={{ marginTop: 6 }}>
                 <Link to="/agentes/certificacion" style={{ fontSize: 13, fontWeight: 700, color: K.teal }}>
                   {cert ? t("Ver mi certificación →", "View my certification →") : t("Solicitar certificación →", "Apply for certification →")}

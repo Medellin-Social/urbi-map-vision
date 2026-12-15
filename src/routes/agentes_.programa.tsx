@@ -111,8 +111,8 @@ function ProgramaAgentesPage() {
             <p style={txt}>{t("Ofrece a los visitantes una razón adicional para considerar tu perfil al completar la certificación de Medellín Social. Presenta tu trayectoria profesional, incluidos tus años de experiencia y transacciones realizadas, aprueba el examen en la plataforma EASE y completa la evaluación de tu trayectoria por parte de nuestro equipo.",
               "Give visitors another reason to consider your profile by completing Medellín Social certification. Submit your professional track record, including years of experience and closed transactions, pass the exam on the EASE platform and complete our team's review of your track record.")}</p>
             <Tarifa>
-              <strong style={{ color: K.ink }}>{t("Tarifa única de certificación", "One-time certification fee")}: {usd(P.cert_cuota)}</strong>
-              <span style={{ fontSize: 12, color: K.muted }}>{t("Pago único, sin cuota mensual. Es el único cobro del programa de agentes.", "One-time payment, no monthly fee. It's the agent program's only charge.")}</span>
+              <strong style={{ color: K.ink }}>{t("Certificación", "Certification")}: {usd(P.cert_cuota)} {t("de inscripción", "enrollment")} + {usd(P.cert_mensual)}{t("/mes", "/mo")}</strong>
+              <span style={{ fontSize: 12, color: K.muted }}>{t("La inscripción se cobra una sola vez; la mensualidad se renueva hasta que canceles. Es el único cobro del programa de agentes.", "Enrollment is charged once; the monthly fee renews until you cancel. It's the agent program's only charge.")}</span>
             </Tarifa>
             <p style={txt}>{t("El estado de Agente certificado se otorga después de cumplir los requisitos del examen y la evaluación de trayectoria. El pago por sí solo no concede la certificación.",
               "Certified agent status is granted after meeting the exam and track-record review requirements. Payment alone does not grant certification.")}</p>
