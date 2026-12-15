@@ -40,3 +40,11 @@ def _limpiar_caches_ttl():
     listings._VIEWPORT_CACHE.clear()
     barrios._BARRIOS_ROWS_CACHE.clear()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _sin_email_por_ghl(monkeypatch):
+    """Ningún test manda correo por GHL salvo que lo active él mismo: con
+    EMAIL_TRANSPORT=ghl y el token real en el entorno, saldría correo de verdad."""
+    monkeypatch.delenv("EMAIL_TRANSPORT", raising=False)
+

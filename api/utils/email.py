@@ -102,9 +102,12 @@ async def send_email(to: str, subject: str, html: str) -> None:
         try:
             await ghl_client.send_email(to, subject, html)
             return
-        except Exception as e:  # noqa: BLE001 - un correo no puede tumbar el request
-            logger.error("email por GHL falló para %s (%s): se intenta Gmail/SMTP",
-                         mask_email(to), e.__class__.__name__)
+        except Exception as e:  # noqa: BLE001
+            logger.error("email por GHL falló para %s (%s)", mask_email(to), e.__class__.__name__)
+            # Plan B solo si existe de verdad. Sin Gmail ni SMTP el "stub" imprimiría el
+            # link en los logs y daría el correo por enviado: mejor fallar a la vista.
+            if not is_configured() and not (_SMTP_USER and _SMTP_PASS):
+                raise
 
     if is_configured():
         await send_via_gmail_api(to, subject, html)

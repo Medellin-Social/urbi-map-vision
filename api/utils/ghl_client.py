@@ -113,7 +113,7 @@ def spawn(coro) -> None:
     task.add_done_callback(_done)
 
 
-async def _request(method: str, path: str, *, version: str = _VERSION, **kwargs) -> httpx.Response:
+async def _request(method: str, path: str, *, version: str = _VERSION, retry: bool = True, **kwargs) -> httpx.Response:
     """HTTP call to GHL with timeout + bounded retries (see _should_retry).
     Raises httpx.HTTPStatusError / httpx.TransportError after the last attempt.
     `version` overrides el header Version (Calendars usa una distinta a la default)."""
@@ -130,7 +130,7 @@ async def _request(method: str, path: str, *, version: str = _VERSION, **kwargs)
             exc = last_exc = e
         if resp is not None and resp.status_code < 400:
             return resp
-        if attempt < _MAX_ATTEMPTS and _should_retry(method, exc, resp):
+        if retry and attempt < _MAX_ATTEMPTS and _should_retry(method, exc, resp):
             delay = _RETRY_BACKOFF * (2 ** (attempt - 1))
             ra = resp.headers.get("retry-after") if resp is not None else None
             if ra and ra.isdigit():
@@ -207,9 +207,13 @@ async def send_email(to: str, subject: str, html: str) -> str:
     sender = (os.getenv("GHL_EMAIL_FROM") or "").strip()
     if sender:
         body["emailFrom"] = sender
-    resp = await _request("POST", "/conversations/messages", json=body)
-    data = resp.json()
-    return str(data.get("messageId") or data.get("emailMessageId") or "")
+    # Sin reintentos: si GHL ya aceptó el mensaje, repetir el POST lo manda dos veces.
+    resp = await _request("POST", "/conversations/messages", retry=False, json=body)
+    data = resp.json() if resp.content else {}
+    message_id = str((data or {}).get("messageId") or (data or {}).get("emailMessageId") or "")
+    if not message_id:
+        raise RuntimeError("GHL no devolvió id de mensaje: el correo no quedó confirmado")
+    return message_id
 
 
 # --- Opportunities (pipelines creados en GHL; IDs no son secretos) -------------
