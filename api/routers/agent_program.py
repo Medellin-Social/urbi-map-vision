@@ -122,7 +122,7 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), poo
     _validar_checkout(body.producto, ag, est, body.listing_url)
     p = svc.PRODUCTOS[body.producto]
     base = {"producto": body.producto, "nombre": p["nombre"], "monto_usd": p["monto_usd"],
-            "recurrente": p["recurrente"], "moneda": "USD"}
+            "recurrente": p["recurrente"], "mensual_usd": p.get("mensual_usd"), "moneda": "USD"}
     link = os.getenv(_LINK_ENV[body.producto])
     if link:
         q = {"email": ag["email"], "producto": body.producto}
