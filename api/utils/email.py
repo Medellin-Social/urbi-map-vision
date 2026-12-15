@@ -1,4 +1,9 @@
-"""Simple email sender — Gmail API (OAuth2) if configured, else plain SMTP.
+"""Simple email sender — GHL if EMAIL_TRANSPORT=ghl, else Gmail API (OAuth2) if
+configured, else plain SMTP.
+
+EMAIL_TRANSPORT=ghl sends through the GHL sub-account (GHL_PRIVATE_TOKEN +
+GHL_LOCATION_ID, sender GHL_EMAIL_FROM). If GHL rejects the message (e.g. the
+contact has email DND) it falls back to Gmail API / SMTP below.
 
 send_email() tries api.utils.gmail_api first (see that module for its env
 vars: GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN /
@@ -14,6 +19,7 @@ SMTP env vars:
 """
 from __future__ import annotations
 
+import logging
 import os
 import smtplib
 import asyncio
@@ -28,6 +34,17 @@ _SMTP_USER  = os.getenv("SMTP_USER", "")
 _SMTP_PASS  = os.getenv("SMTP_PASS", "")
 _FROM       = os.getenv("EMAIL_FROM", _SMTP_USER)
 ADMIN_EMAIL = os.getenv("ADMIN_EMAIL", "edwardgiraldo101@gmail.com")
+
+
+logger = logging.getLogger(__name__)
+
+
+def _ghl_transport_enabled() -> bool:
+    """Opt-in explícito: tener el token de GHL no basta para mandar correos por ahí."""
+    if os.getenv("EMAIL_TRANSPORT", "").strip().lower() != "ghl":
+        return False
+    from api.utils import ghl_client
+    return ghl_client.is_configured()
 
 
 def esc(value: object) -> str:
@@ -79,6 +96,15 @@ async def send_email(to: str, subject: str, html: str) -> None:
 
     subject = _one_line(subject)  # user data in subjects must not inject headers
     to = _one_line(to)
+
+    if _ghl_transport_enabled():
+        from api.utils import ghl_client
+        try:
+            await ghl_client.send_email(to, subject, html)
+            return
+        except Exception as e:  # noqa: BLE001 - un correo no puede tumbar el request
+            logger.error("email por GHL falló para %s (%s): se intenta Gmail/SMTP",
+                         mask_email(to), e.__class__.__name__)
 
     if is_configured():
         await send_via_gmail_api(to, subject, html)
