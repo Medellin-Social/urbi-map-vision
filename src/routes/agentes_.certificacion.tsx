@@ -58,8 +58,8 @@ function CertificacionPage() {
             <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: K.teal, margin: "0 0 6px" }}>{t("Programa de agentes", "Agent program")}</p>
             <h1 style={{ fontFamily: K.serif, fontSize: "clamp(1.6rem,4vw,2.2rem)", fontWeight: 900, color: K.ink, margin: "0 0 6px" }}>{t("Certificación", "Certification")}</h1>
             <p style={{ fontSize: 14, color: K.muted, margin: 0 }}>
-              {t(`Tarifa única de ${usd(P.cert_cuota)}, sin cuota mensual. Es el único cobro del programa de agentes (registrarte y vincular anuncios es gratis).`,
-                 `One-time ${usd(P.cert_cuota)} fee, no monthly charge. It's the agent program's only cost (registering and linking listings is free).`)}
+              {t(`Inscripción de ${usd(P.cert_cuota)} (una sola vez) más ${usd(P.cert_mensual)} al mes. Es el único cobro del programa de agentes (registrarte y vincular anuncios es gratis).`,
+                 `${usd(P.cert_cuota)} enrollment (charged once) plus ${usd(P.cert_mensual)} per month. It's the agent program's only cost (registering and linking listings is free).`)}
             </p>
           </div>
           {e.estado !== "activo" ? (
@@ -198,10 +198,10 @@ function Avance({ e }: { e: MiEstado }) {
         <strong>{t("Revisión de trayectoria", "Track-record review")}</strong> — {etiquetaEval(c.revision_estado, t)}
       </Paso>
       <Paso hecho={!!e.cert_cuota_pagada_at} actual={aprobada && !e.cert_cuota_pagada_at}>
-        <strong>{t("Tarifa de certificación", "Certification fee")}</strong> — {e.cert_cuota_pagada_at ? t("pagada", "paid") : `${usd(P.cert_cuota)} ${t("único", "one-time")}`}
+        <strong>{t("Tarifa de certificación", "Certification fee")}</strong> — {e.cert_cuota_pagada_at ? t("pagada", "paid") : `${usd(P.cert_cuota)} ${t("de inscripción", "enrollment")} + ${usd(P.cert_mensual)}${t("/mes", "/mo")}`}
         {!e.cert_cuota_pagada_at && (
           <div style={{ marginTop: 8 }}>
-            <BotonPago producto="cert_cuota" estado={e} label={t(`Pagar ${usd(P.cert_cuota)}`, `Pay ${usd(P.cert_cuota)}`)} testId="pagar-cert-cuota" />
+            <BotonPago producto="cert_cuota" estado={e} label={t("Ir al pago seguro", "Go to secure checkout")} testId="pagar-cert-cuota" />
           </div>
         )}
       </Paso>

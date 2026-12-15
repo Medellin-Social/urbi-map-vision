@@ -176,7 +176,7 @@ function Certificaciones() {
                 {c.examen_evidencia_url && <> · <a href={c.examen_evidencia_url} target="_blank" rel="noopener noreferrer" style={{ color: K.teal }}>{t("evidencia", "evidence")} ↗</a></>}
               </div>
               <div><strong>{t("Revisión de trayectoria", "Track-record review")}:</strong> {c.revision_estado}</div>
-              <div><strong>{t("Certificación", "Certification")}:</strong> {c.cert_cuota_pagada_at ? t("$99 pagado", "$99 paid") : t("$99 pendiente", "$99 pending")}</div>
+              <div><strong>{t("Certificación", "Certification")}:</strong> {c.cert_cuota_pagada_at ? t("inscripción pagada", "enrollment paid") : t("inscripción pendiente", "enrollment pending")}</div>
               {c.motivo && <div style={{ color: K.coral }}>{t("Motivo", "Reason")}: {c.motivo}</div>}
             </div>
             {estado === "abiertas" && (
