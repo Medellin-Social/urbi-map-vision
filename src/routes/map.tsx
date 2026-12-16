@@ -289,7 +289,8 @@ function MapPageInner() {
     tipo_inmueble: sharedFilters.tipoInmueble,
     segmento:     sharedFilters.segmento,
     ocultar_destacados: sharedFilters.ocultarDestacados,
-  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.areaMin, sharedFilters.areaMax, sharedFilters.banos, sharedFilters.antiguedad,
+    requisitos:   sharedFilters.requisitos ?? null,
+  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.requisitos, sharedFilters.areaMin, sharedFilters.areaMax, sharedFilters.banos, sharedFilters.antiguedad,
        sharedFilters.amenidades, sharedFilters.amoblado, sharedFilters.precioMin, sharedFilters.precioMax,
        sharedFilters.habitaciones, sharedFilters.tipoInmueble]);
 
@@ -308,7 +309,8 @@ function MapPageInner() {
     pisoMin:        sharedFilters.pisoMin,
     segmento:       sharedFilters.segmento,
     ocultarDestacados: sharedFilters.ocultarDestacados,
-  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.habitaciones, sharedFilters.banos, sharedFilters.areaMin, sharedFilters.areaMax,
+    requisitos:     sharedFilters.requisitos ?? null,
+  }), [sharedFilters.segmento, sharedFilters.ocultarDestacados, sharedFilters.requisitos, sharedFilters.habitaciones, sharedFilters.banos, sharedFilters.areaMin, sharedFilters.areaMax,
        sharedFilters.estrato, sharedFilters.tipoInmueble, sharedFilters.diasMercado, sharedFilters.busqueda,
        sharedFilters.amenidades, sharedFilters.estadoInmueble, sharedFilters.pisoMin]);
 
@@ -998,21 +1000,22 @@ function MapPageInner() {
       )}
 
       {/* Ver última búsqueda — al reabrir el mapa en limpio (sin filtros activos),
-          ofrece retomar la búsqueda anterior sin auto-aplicarla. */}
+          ofrece retomar la búsqueda anterior sin auto-aplicarla. Abajo y discreto:
+          arriba tapaba el carrusel de realtors de pago (top-derecha) en móvil. */}
       {lastSearch && !hasAnyFilter(sharedFilters) && !mlsBarrio && !globalSearch && activeTab !== "agent" && !listingDetailId && segmentoGate !== "open" && (
         <button
           onClick={() => restoreSearch(lastSearch)}
           title={describeSearch(lastSearch.filters)}
           style={{
-            position: "absolute", top: "calc(var(--map-header-h, 53px) + var(--filter-bar-h, 48px) + 8px)", left: "50%", transform: "translateX(-50%)",
-            zIndex: 24, background: "#FAF8F3", color: "#1e3a5f",
-            borderRadius: 999, padding: "6px 16px", fontSize: 12, fontWeight: 600,
-            border: "1px solid #1e3a5f", cursor: "pointer", whiteSpace: "nowrap",
-            maxWidth: "min(90vw, 420px)", overflow: "hidden", textOverflow: "ellipsis",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+            position: "absolute", bottom: 20, left: "50%", transform: "translateX(-50%)",
+            zIndex: 24, background: "rgba(250,248,243,0.92)", color: "#1e3a5f",
+            borderRadius: 999, padding: "5px 14px", fontSize: 11, fontWeight: 600,
+            border: "1px solid rgba(30,58,95,0.4)", cursor: "pointer", whiteSpace: "nowrap",
+            maxWidth: "min(88vw, 380px)", overflow: "hidden", textOverflow: "ellipsis",
+            boxShadow: "0 1px 4px rgba(0,0,0,0.12)", backdropFilter: "blur(4px)",
           }}
         >
-          ↩ Ver última búsqueda · <span style={{ fontWeight: 400, opacity: 0.8 }}>{describeSearch(lastSearch.filters)}</span>
+          ↩ Ver última búsqueda · <span style={{ fontWeight: 400, opacity: 0.75 }}>{describeSearch(lastSearch.filters)}</span>
         </button>
       )}
 
