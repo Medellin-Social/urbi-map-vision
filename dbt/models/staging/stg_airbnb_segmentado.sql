@@ -5,9 +5,16 @@
     )
 }}
 
-{% set usd_to_cop = 4100 %}
+-- TRM vigente de public.trm (antes 4100 fija en este modelo).
+with trm as (
 
-with source as (
+    select valor as usd_to_cop
+    from {{ source('finanzas', 'trm') }}
+    where moneda = 'USD'
+
+),
+
+source as (
 
     select
         listing_id,
@@ -19,12 +26,18 @@ with source as (
         ttm_avg_rate                                                        as ttm_avg_rate_usd,
         coalesce(
             ttm_avg_rate_native,
-            ttm_avg_rate * {{ usd_to_cop }}
+            ttm_avg_rate * trm.usd_to_cop
         )                                                                   as ttm_avg_rate_cop,
         ttm_revenue                                                         as ttm_revenue_usd,
+        -- Ingreso real de los últimos 12 meses en COP (nativo si la moneda es COP).
+        coalesce(
+            case when currency = 'COP' then ttm_revenue_native end,
+            ttm_revenue * trm.usd_to_cop
+        )                                                                   as ttm_revenue_cop,
         ttm_avg_min_nights,
         ttm_avg_length_of_stay
     from {{ source('airbnb', 'airbnb_listings_portal') }}
+    cross join trm
     where barrio_id              is not null
       and ttm_occupancy          is not null
       and ttm_avg_rate           is not null
@@ -44,6 +57,7 @@ select
     ttm_avg_rate_usd,
     ttm_avg_rate_cop,
     ttm_revenue_usd,
+    ttm_revenue_cop,
     ttm_avg_min_nights,
     ttm_avg_length_of_stay,
 

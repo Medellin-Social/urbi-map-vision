@@ -169,6 +169,9 @@ function SimuladorPage() {
   const [showGastos, setShowGastos] = useState(false);
   const [adminMes, setAdminMes] = useState<string>("");
   const [vacanciaPct, setVacanciaPct] = useState<number>(VAC_DEFAULTS.airbnb);
+  // Sin tocar el slider → la vacancia la decide el backend (0% si el ingreso es real
+  // de Airbnb, que ya descuenta noches vacías; si no, la típica de la modalidad).
+  const [vacTocada, setVacTocada] = useState(false);
   const [mantPct, setMantPct] = useState<number>(MANT_DEFAULTS.airbnb);
   const [seguroPct, setSeguroPct] = useState<number>(0.3);
   const [feePct, setFeePct] = useState<number>(15);
@@ -256,6 +259,7 @@ function SimuladorPage() {
   // Update gastos defaults when tipo changes
   useEffect(() => {
     setVacanciaPct(VAC_DEFAULTS[tipo]);
+    setVacTocada(false);
     setMantPct(MANT_DEFAULTS[tipo]);
     if (tipo !== "airbnb") setFeePct(0);
     else setFeePct(15);
@@ -273,6 +277,7 @@ function SimuladorPage() {
   function restoreDefaults() {
     setAdminMes("");
     setVacanciaPct(VAC_DEFAULTS[tipo]);
+    setVacTocada(false);
     setMantPct(MANT_DEFAULTS[tipo]);
     setSeguroPct(0.3);
     setFeePct(tipo === "airbnb" ? 15 : 0);
@@ -309,7 +314,7 @@ function SimuladorPage() {
       perfil_riesgo: "moderado",
       // Fine-grained expenses
       administracion_mes: adminVal,
-      vacancia_pct: vacanciaPct,
+      vacancia_pct: vacTocada ? vacanciaPct : null,
       mantenimiento_pct: mantPct,
       seguro_pct: seguroPct,
       fee_plataforma_pct: tipo === "airbnb" ? feePct : 0,
@@ -669,10 +674,12 @@ function SimuladorPage() {
                       </GastoField>
 
                       {/* Vacancia */}
-                      <GastoField label={`Vacancia · ${vacanciaPct}% = ~${(vacanciaPct / 100 * 12).toFixed(1)} meses/año sin arrendar`}>
+                      <GastoField label={vacTocada
+                        ? `Vacancia · ${vacanciaPct}% = ~${(vacanciaPct / 100 * 12).toFixed(1)} meses/año sin arrendar`
+                        : "Vacancia · automática (en Airbnb el ingreso ya es real)"}>
                         <input
                           type="range" min={0} max={50} step={1} value={vacanciaPct}
-                          onChange={(e) => setVacanciaPct(Number(e.target.value))}
+                          onChange={(e) => { setVacanciaPct(Number(e.target.value)); setVacTocada(true); }}
                           className="w-full accent-[#0F8A4F]"
                         />
                       </GastoField>

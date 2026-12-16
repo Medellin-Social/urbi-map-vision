@@ -21,6 +21,19 @@ _OPEX: dict[str, float] = {
     "renta_larga": 0.28,  # admin edificio ~12% + predial ~5% + seguros ~2% + mant. ~4% + vacancia ~5%
 }
 
+# Mismos gastos SIN la vacancia, para ingresos reales de Airbnb (ya traen la ocupación
+# observada; restar vacancia otra vez la contaría dos veces).
+_OPEX_SIN_VACANCIA: dict[str, float] = {
+    "airbnb":      0.18,  # plataforma 3% + limpieza 5% + suministros 10%
+    "renta_media": 0.15,  # admin parcial + predial + seguros + mant.
+}
+
+_NIVEL_TXT = {
+    "barrio": "del barrio",
+    "comuna": "de la comuna",
+    "ciudad": "de la ciudad (según el arriendo de este barrio)",
+}
+
 # Etiqueta legible por tipo para mostrar en alertas/resumen
 _OPEX_LABEL: dict[str, str] = {
     "airbnb":      "38% (plataforma + limpieza + vacancia + suministros)",
@@ -91,6 +104,11 @@ _SQL = """
         bm.ocupacion_airbnb_pct,
         bm.precio_renta_media_p50,
         bm.prima_renta_media_m2,
+        bm.yield_airbnb_pct,
+        bm.yield_airbnb_nivel,
+        bm.airbnb_n_unidades_yield,
+        bm.yield_renta_media_pct,
+        bm.yield_renta_media_nivel,
         bm.venta_apto_m2,
         bm.arriendo_apto_m2,
         sl.estrato_barrio,
@@ -326,7 +344,25 @@ def calcular(
     Raises ValueError si faltan datos críticos.
     Appends data-quality alertas in place.
     """
-    if tipo == "airbnb":
+    if tipo == "airbnb" and data.get("yield_airbnb_pct"):
+        # Ingreso = rentabilidad bruta real de aptos completos en Airbnb (ingreso de
+        # 12 meses / valor de la unidad, barrio o comuna) × presupuesto. Escala con lo
+        # que se compra, igual que el arriendo. Antes: ingreso mediano de un aviso
+        # cualquiera, igual para $200M o $2.000M.
+        ingreso_mensual = presupuesto * float(data["yield_airbnb_pct"]) / 100 / 12
+        nivel = _NIVEL_TXT.get(data.get("yield_airbnb_nivel"), _NIVEL_TXT["ciudad"])
+        alertas.append(
+            f"Ingreso Airbnb con datos reales {nivel}: aptos completos activos rinden "
+            f"{float(data['yield_airbnb_pct']):.1f}% bruto al año sobre su valor (ya descuenta las noches vacías)"
+        )
+        if data.get("zona_turistica") is False:
+            alertas.append(
+                "Barrio no clasificado como zona turística — demanda Airbnb puede ser menor"
+            )
+        alertas.append("Considera gestión profesional para Airbnb")
+        score_val = float(data.get("score_corto") or 0)
+
+    elif tipo == "airbnb":
         ingreso_anual_real = data.get("ingreso_anual_airbnb_real_cop")
         adr = float(data.get("adr_noche_cop") or 0)
         ocupacion = float(data.get("ocupacion_airbnb_pct") or 0)
@@ -369,10 +405,21 @@ def calcular(
         ingreso_mensual = _renta_larga_mes(data, alertas)
         score_val = float(data.get("score_largo") or 0)
 
-    else:  # renta_media
+    elif data.get("yield_renta_media_pct"):  # renta_media con dato REAL
+        # Rentabilidad real de aptos completos con estadías de 7–29 días (ingreso de 12
+        # meses / valor de la unidad) × presupuesto. Ya incluye las noches vacías.
+        ingreso_mensual = presupuesto * float(data["yield_renta_media_pct"]) / 100 / 12
+        nivel = _NIVEL_TXT.get(data.get("yield_renta_media_nivel"), _NIVEL_TXT["ciudad"])
+        alertas.append(
+            f"Renta media con datos reales {nivel}: aptos completos con estadías de 1–4 semanas "
+            f"rinden {float(data['yield_renta_media_pct']):.1f}% bruto al año (ya descuenta las noches vacías)"
+        )
+        score_val = float(data.get("score_mediano") or 0)
+
+    else:  # renta_media sin dato real
         # Nómadas = arriendo tradicional de ESTE tamaño × prima por m² de la renta media
-        # (avisos para nómadas vs arriendo tradicional, nivel ciudad, calculada en dbt).
-        # Antes: canon mediano de renta media tal cual, sin importar los m² comprados.
+        # (precios publicados para nómadas vs arriendo tradicional). Antes: canon
+        # mediano de renta media tal cual, sin importar los m² comprados.
         base = _renta_larga_mes(data, alertas, para="renta media")
         prima_m2 = data.get("prima_renta_media_m2")
         if prima_m2:
@@ -389,6 +436,23 @@ def calcular(
         score_val = float(data.get("score_mediano") or 0)
 
     return ingreso_mensual, score_val
+
+
+def ingreso_es_real(tipo: str, data: dict) -> bool:
+    """True si el ingreso de `calcular` sale de ingresos REALES observados (Airbnb),
+    que ya descuentan las noches vacías → no se debe restar vacancia otra vez."""
+    if tipo == "airbnb":
+        return True  # todos los caminos de Airbnb parten de ocupación/ingreso real
+    if tipo == "renta_media":
+        return bool(data.get("yield_renta_media_pct"))
+    return False
+
+
+def opex_rate(tipo: str, real: bool) -> float:
+    """Gastos como % del ingreso. Con ingreso real se quita la vacancia (ya incluida)."""
+    if real:
+        return _OPEX_SIN_VACANCIA.get(tipo, _OPEX[tipo])
+    return _OPEX[tipo]
 
 
 def _renta_larga_mes(data: dict, alertas: list[str], para: str = "arriendo") -> float:
@@ -481,8 +545,16 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
     cuota_credito_val: Optional[float] = None
     flujo_con_credito_val: Optional[float] = None
 
+    real = ingreso_es_real(req.tipo_inversion, data)
     if has_fine_grained:
-        vacancia_pct = req.vacancia_pct if req.vacancia_pct is not None else _VAC_DEFAULTS[req.tipo_inversion]
+        # Ingreso real de Airbnb ya descuenta noches vacías → vacancia por defecto 0
+        # (antes se restaba 25% encima: la vacancia se contaba dos veces).
+        if req.vacancia_pct is not None:
+            vacancia_pct = req.vacancia_pct
+        elif real:
+            vacancia_pct = 0.0
+        else:
+            vacancia_pct = _VAC_DEFAULTS[req.tipo_inversion]
         vacancia = vacancia_pct / 100
         ingreso_post_vac = ingreso_mensual * (1 - vacancia)
 
@@ -534,8 +606,7 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
             ingreso_neto=round(ingreso_neto_mes),
         )
     else:
-        opex_rate = _OPEX[req.tipo_inversion]
-        ingreso_neto_anual = ingreso_anual * (1 - opex_rate)
+        ingreso_neto_anual = ingreso_anual * (1 - opex_rate(req.tipo_inversion, real))
 
     # ── Credit calculation (new explicit params) ──────────────────────────────
     if req.con_credito:
@@ -621,7 +692,7 @@ async def simular(request: Request, req: SimulacionRequest, current_user: dict =
         permitido_c = apto_renta_corta if tipo_c == "airbnb" else True
         try:
             ing_c, _ = calcular(presupuesto, tipo_c, data, [])
-            ing_neto_c = ing_c * 12 * (1 - _OPEX[tipo_c])
+            ing_neto_c = ing_c * 12 * (1 - opex_rate(tipo_c, ingreso_es_real(tipo_c, data)))
             yn_c = round(ing_neto_c / presupuesto * 100, 1) if ing_neto_c > 0 else 0.0
             rec_c = round(presupuesto / ing_neto_c, 1) if ing_neto_c > 0 else None
             if permitido_c and yn_c > mejor_yield:

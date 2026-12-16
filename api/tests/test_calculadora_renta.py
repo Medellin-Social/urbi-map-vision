@@ -1,7 +1,7 @@
 """La renta de la calculadora escala con los m² que compra el presupuesto."""
 import pytest
 
-from api.routers.calculadora import calcular
+from api.routers.calculadora import calcular, ingreso_es_real, opex_rate
 
 
 BASE = {"arriendo_apto_m2": 40_000, "arriendo_p50": 3_000_000, "score_largo": 60, "score_mediano": 50}
@@ -30,6 +30,28 @@ def test_renta_media_usa_prima_por_m2_acotada():
     assert ing == pytest.approx(40_000 * 50 * 1.73)
     ing_tope, _ = calcular(0, "renta_media", {**BASE, "_area_m2": 50, "prima_renta_media_m2": 9}, [])
     assert ing_tope == pytest.approx(40_000 * 50 * 2.5)
+
+
+def test_airbnb_con_yield_real_escala_con_presupuesto():
+    d = {**BASE, "yield_airbnb_pct": 6.0, "yield_airbnb_nivel": "barrio", "score_corto": 40}
+    for pres in (300e6, 1200e6):
+        ing, _ = calcular(pres, "airbnb", d, [])
+        assert ing == pytest.approx(pres * 0.06 / 12)
+
+
+def test_renta_media_real_tiene_prioridad_sobre_prima():
+    d = {**BASE, "_area_m2": 50, "prima_renta_media_m2": 1.73, "yield_renta_media_pct": 5.0}
+    ing, _ = calcular(600e6, "renta_media", d, [])
+    assert ing == pytest.approx(600e6 * 0.05 / 12)
+
+
+def test_ingreso_real_no_resta_vacancia_otra_vez():
+    assert ingreso_es_real("airbnb", {}) is True
+    assert ingreso_es_real("renta_media", {"yield_renta_media_pct": 5.0}) is True
+    assert ingreso_es_real("renta_media", {}) is False
+    assert ingreso_es_real("renta_larga", {"yield_renta_media_pct": 5.0}) is False
+    assert opex_rate("airbnb", True) < opex_rate("airbnb", False)
+    assert opex_rate("renta_larga", True) == opex_rate("renta_larga", False)
 
 
 def test_renta_media_sin_prima_usa_1_4():

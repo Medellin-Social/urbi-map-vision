@@ -30,6 +30,8 @@ export const PHRASES: Array<[string, string]> = [
   ["arriendo por m² de apartamentos del barrio × los m² que compra tu presupuesto", "neighborhood apartment rent per m² × the m² your budget buys"],
   [", con la prima de renta para nómadas del barrio", ", with the neighborhood's nomad-rental premium"],
   ["Automático", "Automatic"],
+  ["Vacancia · automática (en Airbnb el ingreso ya es real)", "Vacancy · automatic (Airbnb income is already actual)"],
+  ["Tiempo vacío al año. En Airbnb el ingreso ya es real (descuenta noches vacías).", "Time vacant per year. Airbnb income is already actual (net of empty nights)."],
   // ── Puntaje: asistencia no penaliza ──
   ["La asistencia a visitas se muestra como referencia pero ", "Visit attendance is shown for reference but "],
   ["no baja tu puntaje", "doesn't lower your score"],

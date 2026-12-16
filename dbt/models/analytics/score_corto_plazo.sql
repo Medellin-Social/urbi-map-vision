@@ -50,18 +50,30 @@ base as (
 
 ),
 
+-- Cortes AUTOCALIBRADOS (p20/p40/p60/p80 de los barrios con dato). Los fijos
+-- (yield 6–15%, ocupación 30–60%) venían de datos estimados; con el yield real por
+-- unidad y la ocupación real (~35%) dejaban a casi todos en los tramos bajos.
+cortes as (
+
+    select
+        (select percentile_cont(array[0.2, 0.4, 0.6, 0.8]) within group (order by mejor_yield_airbnb)
+           from base where mejor_yield_airbnb is not null)                    as qy,
+        (select percentile_cont(array[0.2, 0.4, 0.6, 0.8]) within group (order by ocupacion_p50)
+           from base where ocupacion_p50 is not null)                         as qo
+
+),
+
 scored as (
 
     select
-        *,
+        b.*,
 
-        -- Componente 1: Yield Airbnb (40 pts)
+        -- Componente 1: Yield Airbnb (40 pts) — por quintil del Valle
         case
-            when mejor_yield_airbnb >= 15               then 40
-            when mejor_yield_airbnb >= 12               then 35
-            when mejor_yield_airbnb >= 10               then 28
-            when mejor_yield_airbnb >= 8                then 20
-            when mejor_yield_airbnb >= 6                then 12
+            when mejor_yield_airbnb >= c.qy[4]          then 40
+            when mejor_yield_airbnb >= c.qy[3]          then 30
+            when mejor_yield_airbnb >= c.qy[2]          then 20
+            when mejor_yield_airbnb >= c.qy[1]          then 12
             when mejor_yield_airbnb is not null         then 5
             else                                             0
         end                                                                    as yield_score,
@@ -84,12 +96,12 @@ scored as (
             else                                             2
         end                                                                    as listings_score,
 
-        -- Componente 3: Ocupación real (20 pts; neutro si sin datos)
+        -- Componente 3: Ocupación real (20 pts; neutro si sin datos) — por quintil
         case
-            when ocupacion_p50 >= 0.60                  then 20
-            when ocupacion_p50 >= 0.50                  then 16
-            when ocupacion_p50 >= 0.40                  then 12
-            when ocupacion_p50 >= 0.30                  then 7
+            when ocupacion_p50 >= c.qo[4]               then 20
+            when ocupacion_p50 >= c.qo[3]               then 16
+            when ocupacion_p50 >= c.qo[2]               then 12
+            when ocupacion_p50 >= c.qo[1]               then 7
             when ocupacion_p50 is not null              then 3
             else                                             8
         end                                                                    as ocupacion_score,
@@ -102,7 +114,8 @@ scored as (
             else                                             2
         end                                                                    as mall_score
 
-    from base
+    from base b
+    cross join cortes c
 
 ),
 

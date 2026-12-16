@@ -29,6 +29,12 @@ const MODS: { v: Modalidad; label: string; corto: string }[] = [
 const VAC: Record<Modalidad, number> = { airbnb: 25, renta_media: 15, renta_larga: 5 };
 const MANT: Record<Modalidad, number> = { airbnb: 1.5, renta_media: 1, renta_larga: 1 };
 
+// Vacancia que el backend aplicó de verdad (0% cuando el ingreso es real de Airbnb).
+const vacAplicada = (r: SimulacionResponse | undefined, fallback: number) => {
+  const f = r?.flujo_caja_desglose;
+  return f && f.ingreso_bruto > 0 ? Math.round((-f.vacancia / f.ingreso_bruto) * 100) : fallback;
+};
+
 type Costos = {
   // predialAnual: null = lo estima el backend con el catastro y la tarifa oficial de Medellín.
   admin: number; vacancia: number | null; mant: number | null; seguro: number; predialAnual: number | null;
@@ -141,7 +147,9 @@ export function SimuladorTab() {
 
   const reqFor = (m: Modalidad): SimulacionRequest | null => (barrioId == null || presDeb < 20 ? null : {
     barrio_id: barrioId, presupuesto_cop: presDeb * 1e6, tipo_inversion: m, horizonte_anos: 5,
-    administracion_mes: costosDeb.admin, vacancia_pct: costosDeb.vacancia ?? VAC[m],
+    // Vacancia vacía → la decide el backend: 0% si el ingreso es real de Airbnb (ya
+    // descuenta noches vacías), si no el valor típico de la modalidad.
+    administracion_mes: costosDeb.admin, vacancia_pct: costosDeb.vacancia,
     mantenimiento_pct: costosDeb.mant ?? MANT[m], seguro_pct: costosDeb.seguro,
     predial_anual: costosDeb.predialAnual,
     fee_plataforma_pct: costosDeb.fee, retencion_fuente: costosDeb.retencion, con_credito: false,
@@ -285,9 +293,10 @@ export function SimuladorTab() {
                 options={[{ v: "contado", label: "De contado" }, { v: "credito", label: "Con crédito" }]} />
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className={lbl} style={{ color: C.muted }}>Horizonte</span>
+              <span className={lbl} style={{ color: C.muted }}>Horizonte (años)</span>
+              {/* Solo el número: con "años" en cada botón no cabían 5 en celular. */}
               <Segmented value={String(horizonte)} onChange={(v) => setHorizonte(Number(v))}
-                options={[3, 5, 10, 15, 20].map((a) => ({ v: String(a), label: `${a} años` }))} />
+                options={[3, 5, 10, 15, 20].map((a) => ({ v: String(a), label: String(a) }))} />
             </div>
           </div>
 
@@ -312,7 +321,7 @@ export function SimuladorTab() {
             {verCostos && (
               <div className="mt-2 grid grid-cols-2 gap-3 rounded-xl p-3 sm:grid-cols-3 lg:grid-cols-4" style={{ background: C.soft }}>
                 <Num label="Administración" value={costos.admin} onChange={(v) => setC({ admin: v ?? 0 })} suffix="$/mes" step={10000} hint="Si la paga el dueño." />
-                <Num label="Vacancia" value={costos.vacancia} placeholder={String(VAC[modalidad])} onChange={(v) => setC({ vacancia: v })} suffix="%" step={1} hint="Tiempo vacío al año." />
+                <Num label="Vacancia" value={costos.vacancia} placeholder="Automático" onChange={(v) => setC({ vacancia: v })} suffix="%" step={1} hint="Tiempo vacío al año. En Airbnb el ingreso ya es real (descuenta noches vacías)." />
                 <Num label="Mantenimiento" value={costos.mant} placeholder={String(MANT[modalidad])} onChange={(v) => setC({ mant: v })} suffix="%/año" hint="Del valor del inmueble." />
                 <Num label="Seguro" value={costos.seguro} onChange={(v) => setC({ seguro: v ?? 0 })} suffix="%/año" />
                 <Num label="Predial" value={costos.predialAnual} placeholder="Automático" onChange={(v) => setC({ predialAnual: v })} suffix="$/año" step={10000} hint="Vacío = lo calculamos con el catastro. Si tienes la factura, pon el valor." />
@@ -482,17 +491,19 @@ export function SimuladorTab() {
                     </p>
                   ) : null;
                 })()}
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[320px] text-center text-[11.5px] tabular-nums">
+                {/* Celular: 3×3 (peor / estimado / mejor) con números más grandes; escritorio: 5×5.
+                    Filas/columnas intermedias (índices 1 y 3) se ocultan bajo sm. */}
+                <div>
+                  <table className="w-full text-center text-[13px] tabular-nums sm:text-[11.5px]">
                     <thead>
                       <tr><th />
                         <th colSpan={5} className="pb-1 text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Valorización por año →</th></tr>
                       <tr><th className="pb-1.5 text-left text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>Arriendo ↓</th>
-                        {sens.dVal.map((d) => <th key={d} className="pb-1.5 font-semibold" style={{ color: d === 0 ? C.ink : C.sub }}>{(s.valorizacionPct + d).toFixed(1)}%</th>)}</tr>
+                        {sens.dVal.map((d, j) => <th key={d} className={`pb-1.5 font-semibold ${j % 2 === 1 ? "hidden sm:table-cell" : ""}`} style={{ color: d === 0 ? C.ink : C.sub }}>{(s.valorizacionPct + d).toFixed(1)}%</th>)}</tr>
                     </thead>
                     <tbody>
                       {sens.dIng.map((di, i) => (
-                        <tr key={di}>
+                        <tr key={di} className={i % 2 === 1 ? "hidden sm:table-row" : undefined}>
                           <td className="py-0.5 pr-2 text-left font-semibold whitespace-nowrap" style={{ color: di === 0 ? C.ink : C.sub }}>{di === 0 ? "Estimado" : `${di > 0 ? "+" : "−"}${Math.abs(di)}%`}</td>
                           {sens.grid[i].map((v, j) => {
                             const base = sens.grid[2][2] ?? 0;
@@ -500,8 +511,8 @@ export function SimuladorTab() {
                             const a = Math.min(1, Math.abs(d) / 4);
                             const bg = v == null ? C.soft : d > 0.05 ? `rgba(42,120,214,${0.12 + a * 0.45})` : d < -0.05 ? `rgba(235,104,52,${0.12 + a * 0.45})` : "#ECEBE6";
                             return (
-                              <td key={j} className="p-0.5">
-                                <div className="rounded-md py-1.5" style={{ background: bg, color: C.ink, fontWeight: i === 2 && j === 2 ? 800 : 500, outline: i === 2 && j === 2 ? `2px solid ${C.ink}` : undefined }}
+                              <td key={j} className={`p-0.5 ${j % 2 === 1 ? "hidden sm:table-cell" : ""}`}>
+                                <div className="rounded-md py-2.5 sm:py-1.5" style={{ background: bg, color: C.ink, fontWeight: i === 2 && j === 2 ? 800 : 500, outline: i === 2 && j === 2 ? `2px solid ${C.ink}` : undefined }}
                                   title={`Arriendo ${di}% · valorización ${s.valorizacionPct + sens.dVal[j]}%: TIR ${pct(v)}`}>
                                   {pct(v)}
                                 </div>
@@ -513,7 +524,10 @@ export function SimuladorTab() {
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-2 text-[11px]" style={{ color: C.muted }}>Azul = rinde más que el escenario de arriba · naranja = rinde menos. Entre más intenso, más diferencia.</p>
+                <p className="mt-2 text-[11px]" style={{ color: C.muted }}>
+                  Azul = rinde más que el escenario de arriba · naranja = rinde menos. Entre más intenso, más diferencia.
+                  <span className="sm:hidden"> En el celular se ven los extremos (±20% y ±2 puntos); en el computador, todos los casos.</span>
+                </p>
               </Card>
             )}
 
@@ -540,7 +554,7 @@ export function SimuladorTab() {
                   <li>Ingreso: {modalidad === "airbnb"
                     ? "mediana de Airbnb del barrio (datos reales de la plataforma)"
                     : <>arriendo por m² de apartamentos del barrio × los m² que compra tu presupuesto{modalidad === "renta_media" ? ", con la prima de renta para nómadas del barrio" : ""}</>}.</li>
-                  <li>Vacancia {costos.vacancia ?? VAC[modalidad]}%, mantenimiento {costos.mant ?? MANT[modalidad]}%/año, seguro {costos.seguro}%, predial {costos.predialAnual != null ? `${fmtCOPd(costos.predialAnual)}/año` : "según el catastro y la tarifa oficial de Medellín"}{costos.admin ? `, administración ${fmtCOPd(costos.admin)}/mes` : ", sin administración"}.</li>
+                  <li>Vacancia {vacAplicada(r, costos.vacancia ?? VAC[modalidad])}%, mantenimiento {costos.mant ?? MANT[modalidad]}%/año, seguro {costos.seguro}%, predial {costos.predialAnual != null ? `${fmtCOPd(costos.predialAnual)}/año` : "según el catastro y la tarifa oficial de Medellín"}{costos.admin ? `, administración ${fmtCOPd(costos.admin)}/mes` : ", sin administración"}.</li>
                   <li>Valorización {pct(s.valorizacionPct)}/año ({sup.valorizacionPct != null ? "tu supuesto" : r.valorizacion.fuente_tasa}); el arriendo sube {s.alzaArriendoPct}%/año.</li>
                   <li>Gastos de compra {s.gastosCompraPct}% y comisión al vender {s.comisionVentaPct}%.</li>
                   {s.conCredito && <li>Crédito: {100 - s.cuotaInicialPct}% del precio a {s.tasaEA}% E.A. y {s.plazoAnos} años, cuota fija de {fmtCOPd(m.cuotaMes)}/mes.</li>}
@@ -556,7 +570,7 @@ export function SimuladorTab() {
               ? r.ingresos.mensual_cop / byMod.renta_larga.data.ingresos.mensual_cop : 1}
             modalidadLabel={MODS.find((x) => x.v === modalidad)?.corto ?? ""}
             costos={{
-              admin: costos.admin, vac: costos.vacancia ?? VAC[modalidad], mant: costos.mant ?? MANT[modalidad],
+              admin: costos.admin, vac: vacAplicada(r, costos.vacancia ?? VAC[modalidad]), mant: costos.mant ?? MANT[modalidad],
               // Tasa efectiva del predial de la simulación (backend: catastro + tarifa
               // oficial, o el valor que puso el realtor) para aplicarla a cada inmueble.
               seguro: costos.seguro,
