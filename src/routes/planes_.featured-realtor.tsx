@@ -88,10 +88,10 @@ function RealtorPreferidoPage() {
   ];
 
   // Programa de agentes (USD): registrarse y vincular anuncios es gratis; la certificación
-  // es el único cobro ($99 único); preferente se paga por zona y NO exige certificación.
+  // es el único cobro ($99 de inscripción + $9/mes); preferente se paga por zona y NO exige certificación.
   const TIERS = [
     { n: t("Agente registrado", "Registered agent"), p: t("Gratis", "Free"), f: [t("Perfil en el directorio", "Directory profile"), t("Tu nombre en los anuncios que inscribes", "Your name on the listings you enroll"), t("Anuncios gratis e ilimitados", "Free, unlimited listings")], hi: false },
-    { n: t("Agente certificado", "Certified agent"), p: t("$99 USD único", "$99 USD one-time"), f: [t("Examen EASE y revisión de trayectoria", "EASE exam and track-record review"), t("Insignia de certificado", "Certified badge")], hi: false },
+    { n: t("Agente certificado", "Certified agent"), p: t("$99 USD de inscripción + $9 USD/mes", "$99 USD enrollment + $9 USD/mo"), f: [t("Examen EASE y revisión de trayectoria", "EASE exam and track-record review"), t("Insignia de certificado", "Certified badge")], hi: false },
     { n: t("Agente preferente", "Preferred agent"), p: t("Por zona, mensual", "Per zone, monthly"), f: [t("Requiere registro", "Requires registration"), t("Visibilidad destacada en tu zona", "Featured visibility in your zone"), t("Leads de tu zona", "Leads from your zone")], hi: true },
   ];
 

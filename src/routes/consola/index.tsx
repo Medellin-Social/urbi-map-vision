@@ -4,10 +4,8 @@ import { Fragment, useEffect, useState, type ComponentType } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Inbox, ShieldCheck, Building2, Trophy, Star, Store, Users, User, UserSearch,
-  BarChart2, ShieldAlert, Lock, Sparkles, type IconProps,
+  BarChart2, ShieldAlert, Lock, type IconProps,
 } from "@/lib/icons";
-import { SOCI_HABILITADO } from "@/components/asistente/SociChat";
-import { AsistenteSection } from "./-asistente";
 import { apiFetch, getToken } from "@/lib/apiClient";
 import { adminGateErrorKind } from "@/lib/adminGate";
 import { API_ENDPOINTS } from "@/config/api";
@@ -36,7 +34,7 @@ export const Route = createFileRoute("/consola/")({
   component: Consola,
 });
 
-type Section = "bandeja" | "realtors" | "listings" | "programa" | "contenido" | "embajadores" | "usuarios" | "leads" | "metricas" | "seguridad" | "asistente";
+type Section = "bandeja" | "realtors" | "listings" | "programa" | "contenido" | "embajadores" | "usuarios" | "leads" | "metricas" | "seguridad";
 type NavItem = { id: Section; label: string; Icon: ComponentType<IconProps>; badge?: "total" | keyof ReturnType<typeof usePendientes>["counts"] };
 type NavGroup = { label?: string; items: NavItem[] };
 
@@ -54,11 +52,7 @@ const GROUPS: NavGroup[] = [
     { id: "leads", label: "Leads", Icon: UserSearch },
     { id: "metricas", label: "Métricas", Icon: BarChart2 },
   ] },
-  { label: "Sistema", items: [
-    { id: "seguridad", label: "Seguridad", Icon: ShieldAlert },
-    // Asistente Soci (LLM local): solo mientras está habilitado.
-    ...(SOCI_HABILITADO ? [{ id: "asistente" as const, label: "Asistente Soci", Icon: Sparkles }] : []),
-  ] },
+  { label: "Sistema", items: [{ id: "seguridad", label: "Seguridad", Icon: ShieldAlert }] },
 ];
 
 const SECTION_TITLE: Record<Section, string> = {
@@ -72,7 +66,6 @@ const SECTION_TITLE: Record<Section, string> = {
   leads: "Leads",
   metricas: "Métricas",
   seguridad: "Seguridad",
-  asistente: "Asistente Soci",
 };
 
 // Candado de entrada (capa 2) DESACTIVADO temporalmente a pedido — el código vive
@@ -141,7 +134,6 @@ function Consola() {
             </div>
           )}
           {section === "seguridad" && <SeguridadTab />}
-          {section === "asistente" && <AsistenteSection />}
         </main>
       </div>
     </div>

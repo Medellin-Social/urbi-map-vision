@@ -49,6 +49,7 @@ import { Route as AgentesMiProgramaRouteImport } from './routes/agentes_.mi-prog
 import { Route as AgentesProgramaRouteImport } from './routes/agentes_.programa'
 import { Route as AgentesRegistroRouteImport } from './routes/agentes_.registro'
 import { Route as BarrioSlugRouteImport } from './routes/barrio.$slug'
+import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
 import { Route as ConsolaIndexRouteImport } from './routes/consola/index'
 import { Route as DevFloorplanRouteImport } from './routes/dev.floorplan'
 import { Route as EmbajadorPanelRouteImport } from './routes/embajador_.panel'
@@ -272,6 +273,11 @@ const BarrioSlugRoute = BarrioSlugRouteImport.update({
   path: '/barrio/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BlogSlugRoute = BlogSlugRouteImport.update({
+  id: '/blog_/$slug',
+  path: '/blog/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConsolaIndexRoute = ConsolaIndexRouteImport.update({
   id: '/consola/',
   path: '/consola/',
@@ -425,6 +431,7 @@ export interface FileRoutesByFullPath {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
@@ -489,6 +496,7 @@ export interface FileRoutesByTo {
   '/agentes/programa': typeof AgentesProgramaRoute
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/blog/$slug': typeof BlogSlugRoute
   '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
@@ -554,6 +562,7 @@ export interface FileRoutesById {
   '/agentes_/programa': typeof AgentesProgramaRoute
   '/agentes_/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
+  '/blog_/$slug': typeof BlogSlugRoute
   '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador_/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
@@ -620,6 +629,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/blog/$slug'
     | '/dev/floorplan'
     | '/embajador/panel'
     | '/eventos/$barrio_slug'
@@ -684,6 +694,7 @@ export interface FileRouteTypes {
     | '/agentes/programa'
     | '/agentes/registro'
     | '/barrio/$slug'
+    | '/blog/$slug'
     | '/dev/floorplan'
     | '/embajador/panel'
     | '/eventos/$barrio_slug'
@@ -748,6 +759,7 @@ export interface FileRouteTypes {
     | '/agentes_/programa'
     | '/agentes_/registro'
     | '/barrio/$slug'
+    | '/blog_/$slug'
     | '/dev/floorplan'
     | '/embajador_/panel'
     | '/eventos/$barrio_slug'
@@ -813,6 +825,7 @@ export interface RootRouteChildren {
   AgentesProgramaRoute: typeof AgentesProgramaRoute
   AgentesRegistroRoute: typeof AgentesRegistroRoute
   BarrioSlugRoute: typeof BarrioSlugRoute
+  BlogSlugRoute: typeof BlogSlugRoute
   DevFloorplanRoute: typeof DevFloorplanRoute
   EmbajadorPanelRoute: typeof EmbajadorPanelRoute
   EventosBarrio_slugRoute: typeof EventosBarrio_slugRoute
@@ -1119,6 +1132,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BarrioSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/blog_/$slug': {
+      id: '/blog_/$slug'
+      path: '/blog/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof BlogSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/consola/': {
       id: '/consola/'
       path: '/consola'
@@ -1317,6 +1337,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentesProgramaRoute: AgentesProgramaRoute,
   AgentesRegistroRoute: AgentesRegistroRoute,
   BarrioSlugRoute: BarrioSlugRoute,
+  BlogSlugRoute: BlogSlugRoute,
   DevFloorplanRoute: DevFloorplanRoute,
   EmbajadorPanelRoute: EmbajadorPanelRoute,
   EventosBarrio_slugRoute: EventosBarrio_slugRoute,

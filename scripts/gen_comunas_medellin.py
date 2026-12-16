@@ -11,7 +11,8 @@ Uso:
 
 Por defecto lee la API de DEV (pública). Mismo esquema de propiedades que el archivo
 anterior (cd_comuna, nombre, municipio, slug_municipio, source) → el frontend no cambia.
-Solo comunas urbanas 1–16 (los corregimientos 50–90 se pintan como veredas).
+Regenera solo las comunas urbanas 1–16; los demás features del archivo (corregimientos
+80/90, de las veredas) se conservan tal cual y ninguna comuna se monta sobre ellos.
 """
 import argparse
 import json
@@ -60,11 +61,18 @@ def main() -> None:
     req = urllib.request.Request(f"{args.api}/barrios?fields=map", headers={"User-Agent": UA})
     barrios = json.load(urllib.request.urlopen(req, timeout=120))
 
-    # Nombres actuales de cada comuna (conservan tildes y el texto que ya usa la UI).
+    # Nombres actuales de cada comuna (conservan tildes y el texto que ya usa la UI) y
+    # los features que NO son comunas urbanas 1–16 (corregimientos 80/90 de las veredas,
+    # migración 0178): se conservan tal cual y las comunas no se montan sobre ellos.
     nombres = {}
+    otros: list[dict] = []
     if OUT.exists():
         for f in json.loads(OUT.read_text(encoding="utf-8"))["features"]:
-            nombres[f["properties"]["cd_comuna"]] = f["properties"]["nombre"]
+            cd = f["properties"]["cd_comuna"]
+            nombres[cd] = f["properties"]["nombre"]
+            if not (1 <= int(cd) <= 16):
+                otros.append(f)
+    otros_geom = unary_union([shape(f["geometry"]).buffer(0) for f in otros]) if otros else None
 
     por_comuna: dict[int, list] = defaultdict(list)
     for b in barrios:
@@ -80,8 +88,9 @@ def main() -> None:
         for cd, v in por_comuna.items()
     }
 
-    # Llenar canales entre comunas con la comuna que más borde comparte con cada canal.
-    todas = unary_union(list(comunas.values()))
+    # Llenar canales entre polígonos (comunas y corregimientos) con la comuna URBANA que
+    # más borde comparte; lo que ya cubre un corregimiento no se toca.
+    todas = unary_union(list(comunas.values()) + ([otros_geom] if otros_geom is not None else []))
     canales = todas.buffer(CANAL_GRADOS).buffer(-CANAL_GRADOS).difference(todas)
     extra: dict[int, list] = defaultdict(list)
     n_canales = 0
@@ -91,13 +100,17 @@ def main() -> None:
         borde = pieza.boundary
         contacto = {cd: borde.intersection(g.buffer(0.00002)).length for cd, g in comunas.items()}
         vecinas = [cd for cd, largo in contacto.items() if largo > 0]
-        if len(vecinas) < 2:
-            continue  # entrante del borde exterior de la ciudad: no se toca
+        toca_correg = otros_geom is not None and borde.intersection(otros_geom.buffer(0.00002)).length > 0
+        if not vecinas or len(vecinas) + (1 if toca_correg else 0) < 2:
+            continue  # entrante del borde exterior: no se toca
         extra[max(vecinas, key=lambda cd: contacto[cd])].append(pieza)
         n_canales += 1
     for cd, piezas in extra.items():
         comunas[cd] = _sin_huecos(unary_union([comunas[cd], *piezas]))
-    print(f"  canales entre comunas rellenados: {n_canales}")
+    if otros_geom is not None:
+        # Nunca montarse sobre un corregimiento (sus bordes ya se limpiaron en 0178).
+        comunas = {cd: g.difference(otros_geom) for cd, g in comunas.items()}
+    print(f"  canales rellenados: {n_canales} | corregimientos conservados: {len(otros)}")
 
     features = []
     for cd in sorted(por_comuna):
@@ -118,6 +131,7 @@ def main() -> None:
         })
         print(f"  [{cd:>2}] {nombre:<22} {len(geoms):>3} barrios")
 
+    features += otros  # corregimientos tal como estaban
     OUT.write_text(json.dumps({"type": "FeatureCollection", "features": features},
                               ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"✅ {len(features)} comunas → {OUT} ({OUT.stat().st_size // 1024} KB)")

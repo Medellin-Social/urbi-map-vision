@@ -99,12 +99,21 @@ describe("GHL link validation", () => {
     expect(validateGhlUrl("", [])).toBeNull();
     expect(validateGhlUrl("https://pay.mydomain.co/x", ["mydomain.co"])).toBeTruthy();
   });
-  it("keeps the existing displayed prices", () => {
+  it("accepts our own checkout host and nothing else on that domain", () => {
+    expect(validateGhlUrl("https://pay.medellinsocial.com/certified-agent", [])).toBeTruthy();
+    expect(validateGhlUrl("https://www.medellinsocial.com/x", [])).toBeNull();
+    expect(validateGhlUrl("https://medellinsocial.com/x", [])).toBeNull();
+    expect(validateGhlUrl("https://pay.medellinsocial.com.evil.com/x", [])).toBeNull();
+    expect(validateGhlUrl("https://evil.pay.medellinsocial.com/x", [])).toBeNull();
+    expect(validateGhlUrl("https://evilpay.medellinsocial.com/x", [])).toBeNull();
+    expect(validateGhlUrl("http://pay.medellinsocial.com/x", [])).toBeNull();
+  });
+  it("shows the GHL product prices (GHL is the price source of truth)", () => {
     expect(PLAN_PRICES.listing_member?.special).toBe("$149");
     expect(PLAN_PRICES.featured_realtor?.special).toBe("$299");
     expect(PLAN_PRICES.hot_spot?.special).toBe("$199");
-    expect(PLAN_PRICES.deal?.special).toBe("$29");
-    expect(PLAN_PRICES.business_pro).toBeUndefined();
+    expect(PLAN_PRICES.deal?.special).toBe("$149"); // GHL "Special Offer Listing"
+    expect(PLAN_PRICES.business_pro?.special).toBe("$299"); // GHL "Featured Business"
   });
 });
 

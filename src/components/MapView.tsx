@@ -90,6 +90,9 @@ type Props = {
   // Click en un barrio de OTRA comuna/municipio que la zona activa → se sube a nivel
   // comuna (no se selecciona el barrio). Solo dentro de la misma zona se cambia de barrio.
   onZoneSwitch?: (cd: number | null, nombre: string, municipio: string | null) => void;
+  // Zoom-out del USUARIO (pinch/rueda/botón −) amplía la zona un nivel:
+  // "barrio" → vuelve a toda la comuna; "comuna" → toda la ciudad.
+  onZoomOutZone?: (from: "barrio" | "comuna") => void;
   onBarrioClick?: (id: number, nombre: string, lat: number, lng: number, cdComuna: number | null, municipio: string | null) => void;
   // "Volver a la comuna" desde un barrio: re-encuadra la zona activa (la cámara quedaba en el barrio).
   fitZoneRef?: React.MutableRefObject<(() => void) | null>;
@@ -158,6 +161,8 @@ function heroFit(): { bounds: [[number, number], [number, number]]; maxBounds: [
 const POLYGON_TIER_ZOOM = 13;       // solo para encuadres (fitBounds maxZoom); el backend decide puntos vs clusters
 // Barrios: visibles (hover/click) desde este zoom; antes se ocultaban hasta 15.
 const BARRIO_MIN_ZOOM = 12;
+/** Veredas (zona rural, fuente DANE) — ocre para separarlas de los barrios urbanos (azul). */
+const VEREDA_COLOR = "#A0661C";
 const BARRIO_LABEL_MIN_ZOOM = 13.5;
 // En vista listings el relleno de comuna cede el paso a los barrios a este zoom (zoom range, no visibility).
 const COMUNA_FILL_MAX_ZOOM = BARRIO_MIN_ZOOM;
@@ -243,6 +248,7 @@ export function MapView({
   activeBarrioName,
   onBarrioClick,
   onZoneSwitch,
+  onZoomOutZone,
   flyToBarriosRef,
   fitZoneRef,
   cooperativeGestures = false,
@@ -313,6 +319,8 @@ export function MapView({
   useEffect(() => { onBarrioClickRef.current = onBarrioClick; }, [onBarrioClick]);
   const onZoneSwitchRef = useRef(onZoneSwitch);
   useEffect(() => { onZoneSwitchRef.current = onZoneSwitch; }, [onZoneSwitch]);
+  const onZoomOutZoneRef = useRef(onZoomOutZone);
+  useEffect(() => { onZoomOutZoneRef.current = onZoomOutZone; }, [onZoomOutZone]);
   const zoneRef = useRef<{ cd: number | null; municipio: string | null }>({ cd: null, municipio: null });
   zoneRef.current = { cd: mlsCdComuna ?? null, municipio: mlsMunicipio ?? null };
   const bottomInsetRef = useRef(bottomInset);
@@ -509,7 +517,7 @@ export function MapView({
             type: "Feature" as const,
             id: b.barrio_id,
             geometry: b.geometry as GeoJSON.Geometry,
-            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null },
+            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true },
           }));
         src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
         barrioSourceDataRef.current = barriosRef.current;
@@ -913,11 +921,13 @@ export function MapView({
         layout: { visibility: "none" },
         paint: {
           // Relleno visible al hover y al seleccionar; base > 0 para que el hit-test funcione.
-          "fill-color": "#003893",
+          // Veredas (zona rural) en ocre y con un velo de base, para distinguirlas del casco urbano.
+          "fill-color": ["case", ["==", ["get", "es_vereda"], true], VEREDA_COLOR, "#003893"],
           "fill-opacity": [
             "case",
             ["boolean", ["feature-state", "hover"], false], 0.28,
             ["boolean", ["feature-state", "selected"], false], 0.14,
+            ["==", ["get", "es_vereda"], true], 0.12,
             0.02,
           ],
         },
@@ -929,11 +939,12 @@ export function MapView({
         minzoom: BARRIO_MIN_ZOOM,
         layout: { visibility: "none" },
         paint: {
-          "line-color": "#003893",
+          "line-color": ["case", ["==", ["get", "es_vereda"], true], VEREDA_COLOR, "#003893"],
           "line-opacity": [
             "case",
             ["boolean", ["feature-state", "hover"], false], 0.9,
             ["boolean", ["feature-state", "selected"], false], 0.7,
+            ["==", ["get", "es_vereda"], true], 0.7,
             0.4,
           ],
           "line-width": [
@@ -1431,6 +1442,36 @@ export function MapView({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapView, mapLoaded]);
 
+  // ── Vista 2: zoom-out del usuario amplía la zona (barrio → comuna → ciudad) ──
+  // 7901e44 quitó toda zona derivada de la cámara (el auto-select al ACERCAR molestaba).
+  // Alejarse sí debe soltar el filtro: si te alejas mucho de un barrio vuelves a toda la
+  // comuna, y alejándote hasta el valle, a toda la ciudad. Solo gestos del usuario
+  // (e.originalEvent): los flyTo/fitBounds programáticos nunca cambian la zona.
+  const ZOOM_OUT_BARRIO = 12.5;  // los barrios se abren ~15-16; la comuna ~12
+  const ZOOM_OUT_COMUNA = 10.8;  // por debajo ya se ve el valle completo
+  const zoneNow = {
+    barrio: mlsBarrioId != null || !!activeBarrioName,  // barrio elegido o chip de barrio en la comuna
+    zona: mlsCdComuna != null || !!mlsMunicipio,
+  };
+  const zoomOutZoneRef = useRef(zoneNow);
+  zoomOutZoneRef.current = zoneNow;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current || mapView !== "listings") return;
+    const onZoomEnd = (e: object) => {
+      // mapbox solo pone originalEvent cuando el zoom viene de un gesto/control del usuario
+      if (!(e as { originalEvent?: unknown }).originalEvent) return;
+      const z = map.getZoom();
+      const { barrio, zona } = zoomOutZoneRef.current;
+      // Un solo alejón hasta el valle desde un barrio → directo a toda la ciudad.
+      if ((barrio || zona) && z < ZOOM_OUT_COMUNA) onZoomOutZoneRef.current?.("comuna");
+      else if (barrio && z < ZOOM_OUT_BARRIO) onZoomOutZoneRef.current?.("barrio");
+    };
+    map.on("zoomend", onZoomEnd);
+    return () => { map.off("zoomend", onZoomEnd); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapView, mapLoaded]);
+
   // ── Vista 2: actualizar datos GeoJSON cuando llegan listings ────────────────
   // Pins at every zoom: the backend returns thinned points at zoom 10-12, all points at
   // >= 13 and clusters only below 10. No frontend zoom gate. Scope = viewport bbox plus
@@ -1576,7 +1617,7 @@ export function MapView({
         type: "Feature" as const,
         id: b.barrio_id,
         geometry: b.geometry as GeoJSON.Geometry,
-        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null },
+        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true },
       }));
     src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
     barrioSourceDataRef.current = barriosRaw;

@@ -46,23 +46,27 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 }
 
 // Hero (Ken, 21-nov): titular fijo + beneficios rotando con crossfade y zoom lento.
-const IMG_HOME = 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=1800&q=80'
 
-// Slider del hero (Ken): fotos a pantalla completa, sin marco. Licencias libres (Wikimedia Commons); créditos en el pie del hero.
+// Slider del hero (Ken): fotos a pantalla completa, sin marco. 14-dic v3: fotos reales con gente, mezcla elegante (rooftop, Provenza, atardecer) y calle (Comuna 13, conciertos, estadio, festival), para locales y turistas. Licencias libres (Pexels / Wikimedia Commons); créditos en el pie del hero.
 const HERO_SLIDES = [
-  { src: '/hero/comuna13-colibries.jpg',     pos: 'center 45%', kb: 'heroKbA', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_06.jpg' },
-  { src: '/hero/medellin-noche.jpg',         pos: 'center 55%', kb: 'heroKbB', credit: 'Metrocable de noche — © JoranL, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Metrocable_in_Medell%C3%ADn_by_night.jpg' },
-  { src: '/hero/comuna13-colibri-noche.jpg', pos: 'center 40%', kb: 'heroKbC', credit: 'Comuna 13 — © Bernard Gagnon, CC BY-SA 4.0',  href: 'https://commons.wikimedia.org/wiki/File:Graffiti_in_Comuna_13,_Medell%C3%ADn_09.jpg' },
+  { src: '/hero/rooftop-coctel.jpg',       pos: 'center 40%', kb: 'heroKbA', credit: 'Rooftop bar — Luis Morales Torres / Pexels', href: 'https://www.pexels.com/photo/bartender-preparing-cocktails-for-young-adults-29783623/' },
+  { src: '/hero/comuna13-breakdance.jpg',  pos: 'center 55%', kb: 'heroKbB', credit: 'Breakdance en la Comuna 13 — © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024_(4).jpg' },
+  { src: '/hero/atardecer-valle.jpg',      pos: 'center 55%', kb: 'heroKbC', credit: 'Atardecer sobre Medellín — César Gaviria / Pexels', href: 'https://www.pexels.com/photo/clouds-over-medellin-at-sunset-16637471/' },
+  { src: '/hero/concierto-noche.jpg',      pos: 'center 40%', kb: 'heroKbA', credit: 'Concierto en Medellín — Adrian Camilo / Pexels', href: 'https://www.pexels.com/photo/friends-during-concert-15130393/' },
+  { src: '/hero/provenza-noche.jpg',       pos: 'center 60%', kb: 'heroKbB', credit: 'Provenza de noche — © Xemenendura, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Provenza,_Medell%C3%ADn.jpg' },
+  { src: '/hero/estadio-humo.jpg',         pos: 'center 50%', kb: 'heroKbC', credit: 'Estadio en Medellín — Jose David Cortes / Pexels', href: 'https://www.pexels.com/photo/aerial-view-of-stadium-with-blue-and-red-smoke-13830794/' },
+  { src: '/hero/festival-aire-libre.jpg',  pos: 'center 45%', kb: 'heroKbA', credit: 'Festival al aire libre — Pexels', href: 'https://www.pexels.com/photo/outdoor-festival-with-people-socializing-34766307/' },
+  { src: '/hero/metrocable.jpg',           pos: 'center 42%', kb: 'heroKbB', credit: 'Metrocable — Pexels', href: 'https://www.pexels.com/photo/cable-car-in-medellin-19480422/' },
 ]
-const BENEFITS: { es: string; en: string; img: number }[] = [
-  { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city', img: 0 },
-  { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd', img: 0 },
-  { es: 'La búsqueda más completa de eventos e inmuebles', en: 'The most complete search for events and real estate', img: 0 },
-  { es: 'Encontrá dónde comprar o arrendar: todas las plataformas en una sola búsqueda', en: 'Find a place to buy or rent, from every platform in one search', img: 1 },
-  { es: 'Publicá tu inmueble en venta o arriendo', en: 'List your property for sale or rent', img: 1 },
-  { es: 'Ofertas exclusivas por barrio, solo para suscriptores', en: 'Exclusive barrio offers, for subscribers only', img: 0 },
-  { es: 'Mostrá tu negocio como destacado', en: 'Showcase your business as featured', img: 0 },
-  { es: 'Publicá tus historias y construí tu comunidad', en: 'Publish your stories and build your community', img: 0 },
+const BENEFITS: { es: string; en: string }[] = [
+  { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city' },
+  { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd' },
+  { es: 'La búsqueda más completa de eventos e inmuebles', en: 'The most complete search for events and real estate' },
+  { es: 'Encontrá dónde comprar o arrendar: todas las plataformas en una sola búsqueda', en: 'Find a place to buy or rent, from every platform in one search' },
+  { es: 'Publicá tu inmueble en venta o arriendo', en: 'List your property for sale or rent' },
+  { es: 'Ofertas exclusivas por barrio, solo para suscriptores', en: 'Exclusive barrio offers, for subscribers only' },
+  { es: 'Mostrá tu negocio como destacado', en: 'Showcase your business as featured' },
+  { es: 'Publicá tus historias y construí tu comunidad', en: 'Publish your stories and build your community' },
 ]
 
 /** Botón de "Explora tu barrio". Navega dentro de la app (sin recargar) y precarga:
@@ -141,25 +145,22 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
       }}>
         {HERO_SLIDES.map((sl, k) => (
           <div key={sl.src} className="hero-bg" aria-hidden style={{
-            position: 'absolute', inset: 0, opacity: b.img === 0 && k === slide ? 1 : 0,
+            position: 'absolute', inset: 0, opacity: k === slide ? 1 : 0,
             backgroundImage: `url('${sl.src}')`, backgroundSize: 'cover', backgroundPosition: sl.pos,
             animation: reduced ? 'none' : `${sl.kb} 9s ease-out forwards`,
           }} />
         ))}
-        <div className="hero-bg" aria-hidden style={{
-          position: 'absolute', inset: 0, opacity: b.img === 1 ? 1 : 0,
-          backgroundImage: `url('${IMG_HOME}')`, backgroundSize: 'cover', backgroundPosition: 'center 40%',
-        }} />
         <div aria-hidden style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, rgba(8,10,14,.78) 0%, rgba(8,10,14,.35) 48%, rgba(8,10,14,0) 75%), linear-gradient(180deg, rgba(8,10,14,.35) 0%, rgba(8,10,14,0) 28%, rgba(8,10,14,0) 55%, rgba(8,10,14,.82) 100%)' }} />
         <div style={{ display: 'flex', height: 5, position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 2 }} aria-hidden>
           <div style={{ flex: 2, background: K.amarillo }} /><div style={{ flex: 1, background: K.azul }} /><div style={{ flex: 1, background: K.rojo }} />
         </div>
         <div style={{ position: 'relative', padding: isMobile ? '28px 20px 100px' : '72px max(26px, 6vw) 90px', color: '#fff', maxWidth: 940 }}>
-          <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.3rem, 7.4vw, 5.6rem)', lineHeight: .96, letterSpacing: '-2.5px', margin: '0 0 16px', textShadow: '0 4px 40px rgba(0,0,0,.45)' }}>
-            {t('Un solo lugar para locales y turistas en Medellín.', 'One place for locals and tourists in Medellín.')}
+          <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.1rem, 6vw, 4.6rem)', lineHeight: 1, letterSpacing: '-2px', margin: '0 0 16px', textShadow: '0 4px 40px rgba(0,0,0,.45)' }}>
+            {/* Ken, 14-dic: titular = el lema; secundario = "Experience Medellín, one neighborhood at a time". */}
+            {t('Convertimos a los locales en turistas y a los turistas en locales.', 'Turning locals into tourists and tourists into locals.')}
           </h1>
           <p style={{ fontSize: isMobile ? '1.02rem' : '1.2rem', lineHeight: 1.5, color: 'rgba(255,255,255,.88)', margin: '0 0 18px', maxWidth: 640, fontStyle: 'italic' }}>
-            {t('Convertimos a los locales en turistas y a los turistas en locales.', 'We turn locals into tourists and tourists into locals.')}
+            {t('Vive Medellín, un barrio a la vez.', 'Experience Medellín, one neighborhood at a time.')}
           </p>
           <p aria-live="polite" style={{ minHeight: isMobile ? '3.2em' : '1.6em', margin: '0 0 20px', fontWeight: 800, fontSize: isMobile ? '1.1rem' : '1.4rem', color: K.amarillo }}>
             <span key={i} className="hero-benefit" style={{ display: 'inline-block' }}>{t(b.es, b.en)}</span>
@@ -192,7 +193,7 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
               </button>
             ))}
           </div>
-          {b.img === 0 && HERO_SLIDES[slide].credit && (
+          {HERO_SLIDES[slide].credit && (
             <a href={HERO_SLIDES[slide].href} target="_blank" rel="noopener noreferrer" style={{ fontSize: 10, color: 'rgba(255,255,255,.65)', textDecoration: 'none', maxWidth: isMobile ? 190 : 340, textAlign: 'right' }}>{HERO_SLIDES[slide].credit}</a>
           )}
         </div>
@@ -596,7 +597,10 @@ function HomeContent() {
       <section className="section-padding" style={{ padding: '72px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <div data-tour="home-realestate" className="real-estate-grid" style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', background: K.paper, borderRadius: 20, overflow: 'hidden', boxShadow: '0 8px 40px rgba(20,32,29,.12)' }}>
-            <div style={{ minHeight: 340, backgroundImage: `url('https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?auto=format&fit=crop&w=900&q=80'), linear-gradient(145deg, #0D1F1A 0%, #1A2B22 100%)`, backgroundSize: 'cover', backgroundPosition: 'center' }} />
+            {/* 14-dic: café con plantas en Medellín en vez del edificio gris. */}
+            <div style={{ position: 'relative', minHeight: 340, backgroundImage: `url('/hero/cafe-plantas.jpg'), linear-gradient(145deg, #0D1F1A 0%, #1A2B22 100%)`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
+              <a href="https://www.pexels.com/photo/cozy-indoor-cafe-with-plants-and-socializing-31956081/" target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', left: 10, bottom: 8, fontSize: 10, color: 'rgba(255,255,255,.85)', textShadow: '0 1px 2px rgba(0,0,0,.6)', textDecoration: 'none' }}>Medellín — Pexels</a>
+            </div>
             <div style={{ padding: 'clamp(24px, 5vw, 48px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', background: K.paper }}>
               <span style={{ display: 'inline-block', fontFamily: K.manrope, background: K.coralLight, color: K.coral, fontWeight: 800, fontSize: '.68rem', letterSpacing: '1.4px', textTransform: 'uppercase', padding: '6px 13px', borderRadius: 999, alignSelf: 'flex-start', marginBottom: 16 }}>
                 {t('Inversión Inmobiliaria', 'Real Estate Investment')}

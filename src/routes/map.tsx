@@ -608,6 +608,16 @@ function MapPageInner() {
       return;
     }
     setSharedFilters((f) => ({ ...f, ...partial }));
+    // Vista 1 (zonas, antes de elegir comuna): los filtros solo se aplican en la vista
+    // de listings, así que filtrar aquí "no hacía nada" hasta tocar una comuna o el
+    // botón "Buscar en el Valle". Un filtro real (no orden/operación) entra directo a
+    // resultados de TODA LA CIUDAD, igual que elegir "Toda la ciudad" en Zona.
+    const filtra = Object.entries(partial).some(([k, v]) =>
+      k !== "orden" && k !== "tipoOp" && v != null && v !== false && !(Array.isArray(v) && v.length === 0));
+    if (filtra && mapView === "zonas" && activeTab !== "sell" && activeTab !== "agent") {
+      setGlobalSearch(true);
+      setMapView("listings");
+    }
   }
 
   function handleChooseSegmento(seg: Segmento) {
@@ -874,6 +884,12 @@ function MapPageInner() {
             handleViewLevelChange("barrios", nombre, municipio, cd);  // limpia barrio, fija zona
             setActiveBarrioInComune(null);
             track('comuna_click', { metadata: { cd_comuna: cd ?? undefined, nombre, origen: 'map_barrio_fuera' } });
+          }}
+          onZoomOutZone={(from) => {
+            // Alejarse = soltar el filtro de zona un nivel (sin mover la cámara: el
+            // usuario ya está encuadrando). Barrio → toda la comuna; comuna → ciudad.
+            if (from === "barrio") { setMlsBarrio(null); setActiveBarrioInComune(null); }
+            else handleComunaSelect(null, null);
           }}
           paused={segmentoGate !== "done" && !isListingDeepLink}
           onReady={() => setMapReady(true)}

@@ -17,6 +17,8 @@ import { seo, placeLd } from '@/lib/seo'
 import { safeHref } from '@/lib/utils'
 import { K } from "@/design/tokens";
 import { categoriaNegocioLabel } from "@/lib/categorias_comunidad";
+import { useBlogFeatures } from '@/hooks/useBlogFeatures'
+import { BlogFeatureCard } from '@/components/comunidad/BlogFeatureCard'
 
 // Página de barrio (Ken, call 23-oct). Una sola página que se llena según la
 // comuna elegida. Orden: embajador + historia clave + historias → eventos →
@@ -127,6 +129,8 @@ function BarrioPage({ slug }: { slug: string }) {
   const b = BARRIOS.find((x) => x.slug === slug && x.slug !== 'todos')
 
   const cd = b?.cd_comuna ?? null
+  // Artículo editorial de la comuna (blog de GHL): el post lleva el slug del barrio como tag.
+  const { data: features = [] } = useBlogFeatures(3, cd != null ? slug : undefined)
   const muni = b?.cd_comuna == null ? b?.municipio_nombre : undefined
 
   // Buscador de eventos: la fecha filtra en el servidor, el texto en vivo.
@@ -279,6 +283,16 @@ function BarrioPage({ slug }: { slug: string }) {
           )}
         </div>
       </section>
+
+      {/* ── 1b. Feature editorial de la comuna (solo si ya está publicado) ── */}
+      {cd != null && features.length > 0 && (
+        <Section id="historia-comuna" kicker={t('Conoce la comuna', 'Meet the comuna')} title={t(`La historia de ${b.nombre}`, `The story of ${b.nombre}`)}
+          action={<a href="/blog#features" style={{ ...pill('#fff', K.ink), border: `1px solid ${K.line}` }}>{t('Todas las comunas →', 'All comunas →')}</a>}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+            {features.map((f) => <BlogFeatureCard key={f.key} post={f} />)}
+          </div>
+        </Section>
+      )}
 
       {/* ── 2. Eventos ── */}
       <Section id="eventos" tone="surface" kicker={t('Qué pasa aquí', "What's on")} title={t(`Eventos en ${b.nombre}`, `Events in ${b.nombre}`)}

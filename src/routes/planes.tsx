@@ -28,7 +28,7 @@ const FAQ = [
   },
   {
     q: "Does a Deal require a Hot Spot?",
-    a: "No. Any business can publish a Deal on its own for $29/mo per active deal, with no other product required.",
+    a: "No. Any business can publish a Deal on its own for $149/mo per active deal, with no other product required.",
   },
 ];
 

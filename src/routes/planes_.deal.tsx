@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { auth } from "@/lib/auth";
 import { PlanCta } from "@/components/PlanCta";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
+import { PLAN_PRICES } from "@/config/ghl";
 import { Callout, Faq, FeatureList, PlanHero, PlanLayout, PlanStyles, PricePanel } from "@/components/planes/PlanKit";
 
 const FEATURES = [
@@ -58,7 +59,7 @@ function DealPage() {
           aside={
             <PricePanel
               caption="Per active deal"
-              special="$29"
+              special={PLAN_PRICES.deal?.special ?? "$149"}
               rows={[{ label: "Setup fee", value: "None" }, { label: "Commitment", value: "None" }]}
             >
               <PlanCta plan="deal" planLabel="Deal" label="Publish my Deal" params={email} tone="blue" />

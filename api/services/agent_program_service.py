@@ -23,7 +23,9 @@ import uuid
 logger = logging.getLogger(__name__)
 
 PRODUCTOS: dict[str, dict] = {
-    "cert_cuota": {"monto_usd": 99, "nombre": "Certificación (tarifa única)", "recurrente": False},
+    # GHL "Certified Agent" (2026-12-15): $99 de inscripción una vez + $9/mes. monto_usd = lo que se cobra
+    # como inscripción; la mensualidad la cobra GHL y aquí NO se sincroniza (cancelar no quita la certificación).
+    "cert_cuota": {"monto_usd": 99, "mensual_usd": 9, "nombre": "Certificación (inscripción + mensualidad)", "recurrente": True},
 }
 
 
@@ -68,15 +70,22 @@ async def recalcular_coberturas(conn, agent_id: str) -> dict:  # noqa: ARG001
 async def procesar_pago(pool, agent_id: str, producto: str, pago_ref: str | None,
                         listing_url: str | None = None, payload: dict | None = None) -> dict:
     """Punto único de cobro aprobado (webhook GHL o simulado en DEV). Idempotente por
-    pago_ref. Hoy el único producto cobrable es la certificación (cert_cuota $99)."""
+    pago_ref. Hoy el único producto cobrable es la certificación (cert_cuota: $99 de inscripción + $9/mes)."""
     validar_producto(producto, listing_url)
     ref = pago_ref or f"sim-{uuid.uuid4()}"
     async with pool.acquire() as conn:
         async with conn.transaction():
+            # FOR UPDATE: dos pagos simultáneos del mismo agente no pueden contar ambos como inscripción.
+            # Primer pago = inscripción ($99). Un pago posterior con otra referencia es la
+            # mensualidad ($9) que GHL renueva: se registra con ese monto y no cambia la fecha.
+            monto = PRODUCTOS[producto]["monto_usd"]
+            if producto == "cert_cuota" and await conn.fetchval(
+                    "SELECT cert_cuota_pagada_at IS NOT NULL FROM agent WHERE id = $1::uuid FOR UPDATE", str(agent_id)):
+                monto = PRODUCTOS[producto].get("mensual_usd", monto)
             nuevo = await conn.fetchval(
                 "INSERT INTO agent_program_pago (pago_ref, agent_id, producto, listing_url, monto_usd, payload) "
                 "VALUES ($1, $2::uuid, $3, $4, $5, $6::jsonb) ON CONFLICT (pago_ref) DO NOTHING RETURNING 1",
-                ref, str(agent_id), producto, listing_url, PRODUCTOS[producto]["monto_usd"],
+                ref, str(agent_id), producto, listing_url, monto,
                 json.dumps(payload or {}, default=str))
             if not nuevo:
                 return {"accion": "duplicado", "pago_ref": ref}
