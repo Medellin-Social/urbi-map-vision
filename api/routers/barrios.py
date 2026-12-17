@@ -270,6 +270,9 @@ class BarrioResponse(BaseModel):
     excluir_inversion: Optional[bool] = None
     uso_suelo_dominante: Optional[str] = None
     uso_suelo_score: Optional[int] = None
+    # Mezcla de usos POT (mapa de calor): listings de alta mixtura / total con dato POT.
+    pot_n_alta: Optional[int] = None
+    pot_n_mixtura: Optional[int] = None
     # Zona rural (vereda DANE) — el mapa la pinta en otro color que los barrios urbanos.
     es_vereda: bool = False
     scores: Scores
@@ -325,6 +328,8 @@ _BARRIO_MAP_SQL = """
         b.excluir_inversion,
         b.uso_suelo_dominante,
         b.uso_suelo_score,
+        pm.n_alta                           AS pot_n_alta,
+        pm.n_mixtura                        AS pot_n_mixtura,
         (b.fuente = 'veredas_dane')         AS es_vereda,
         bcd.cd_comuna,
         op.oportunidad_detectada,
@@ -375,6 +380,7 @@ _BARRIO_MAP_SQL = """
     LEFT JOIN raw.poblacion_comuna     pcom ON pcom.comuna    = b.comuna
     LEFT JOIN raw.poblacion_municipio  pmun ON pmun.municipio = b.municipio
     LEFT JOIN analytics.barrios_cd     bcd  ON bcd.barrio_id  = b.id
+    LEFT JOIN analytics.barrios_pot_mixtura pm ON pm.barrio_id = b.id
     LEFT JOIN analytics.zona_tiempos_recorrido ztr
            ON ztr.zona_tipo   = CASE WHEN upper(b.municipio) = 'MEDELLIN' THEN 'comuna' ELSE 'municipio' END
           AND ztr.zona_codigo = CASE WHEN upper(b.municipio) = 'MEDELLIN' THEN upper(b.comuna) ELSE upper(b.municipio) END
@@ -726,6 +732,8 @@ def _build_response(row: dict, score_col: str = "score_corto", perfil: Optional[
         excluir_inversion=excluir,
         uso_suelo_dominante=row.get("uso_suelo_dominante"),
         uso_suelo_score=row.get("uso_suelo_score"),
+        pot_n_alta=_i(row, "pot_n_alta"),
+        pot_n_mixtura=_i(row, "pot_n_mixtura"),
         es_vereda=bool(row.get("es_vereda")),
         scores=Scores(
             corto=_i(row, "score_corto"),

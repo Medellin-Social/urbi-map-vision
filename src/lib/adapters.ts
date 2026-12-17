@@ -112,6 +112,10 @@ export type ApiBarrio = {
   excluir_inversion: boolean | null;
   uso_suelo_dominante?: string | null;
   uso_suelo_score?: number | null;
+  /** Mezcla de usos POT (mapa de calor "Mostrar POT"): listings de alta mixtura
+   *  y total de listings con dato POT en el barrio. El calor = pot_n_alta / pot_n_mixtura. */
+  pot_n_alta?: number | null;
+  pot_n_mixtura?: number | null;
   /** Zona rural (vereda DANE): el mapa la pinta en otro color. */
   es_vereda?: boolean;
   n_remates_municipio?: number | null;
@@ -662,4 +666,34 @@ export function appendPriceParams(
   if (minCop != null) params.set("precio_min", String(conv(minCop)));
   if (maxCop != null) params.set("precio_max", String(conv(maxCop)));
   if (supports && (minCop != null || maxCop != null)) params.set("moneda", useUsd ? "USD" : "COP");
+}
+
+// ── Mapa de calor POT (mezcla de usos) ────────────────────────────────────────
+/** Proporción de ALTA mixtura de un barrio/comuna = n_alta / n_mixtura (0 si sin dato).
+ *  Es el "calor": 0 = nada de alta mixtura (frío) … 1 = todo alta mixtura (caliente). */
+export function potAltaShare(nAlta?: number | null, nMixtura?: number | null): number {
+  const n = nMixtura ?? 0;
+  return n > 0 ? (nAlta ?? 0) / n : 0;
+}
+
+/** Rollup del POT a nivel comuna: suma pot_n_alta/pot_n_mixtura de los barrios de cada
+ *  comuna. MISMA definición que el barrio (potAltaShare) → al entrar a una comuna el
+ *  color de sus barrios es consistente con el de la comuna. Barrios sin dato (fuera de
+ *  Medellín, n=0) no suman → una comuna sin ningún barrio con dato no aparece (gris). */
+export function rollupPotShareByComuna(
+  barrios: Pick<ApiBarrio, "cd_comuna" | "pot_n_alta" | "pot_n_mixtura">[],
+): Map<number, { share: number; n: number }> {
+  const agg = new Map<number, { a: number; n: number }>();
+  for (const b of barrios) {
+    const cd = b.cd_comuna;
+    const n = b.pot_n_mixtura ?? 0;
+    if (cd == null || n <= 0) continue;
+    const cur = agg.get(cd) ?? { a: 0, n: 0 };
+    cur.a += b.pot_n_alta ?? 0;
+    cur.n += n;
+    agg.set(cd, cur);
+  }
+  const out = new Map<number, { share: number; n: number }>();
+  for (const [cd, v] of agg) out.set(cd, { share: potAltaShare(v.a, v.n), n: v.n });
+  return out;
 }

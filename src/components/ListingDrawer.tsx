@@ -164,9 +164,9 @@ function CollapsibleDescription({ text, fuenteUrl, fuenteNombre, en }: { text: s
 }
 
 const POT_LABEL: Record<string, string> = {
-  "Áreas de baja mixtura":              "Zona residencial tranquila",
-  "Áreas y corredores de media mixtura":"Zona mixta (residencial + comercio)",
-  "Áreas y corredores de alta mixtura": "Zona activa (comercio, oficinas, restaurantes)",
+  "Áreas de baja mixtura":              "Baja mixtura",
+  "Áreas y corredores de media mixtura":"Media mixtura",
+  "Áreas y corredores de alta mixtura": "Alta mixtura",
   "Espacio Público Existente":          "Espacio público (parque, plaza)",
   "Espacio Público Proyectado":         "Futuro espacio público",
   "Uso Dotacional":                     "Equipamiento urbano (colegio, hospital, etc.)",
