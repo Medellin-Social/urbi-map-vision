@@ -1,8 +1,6 @@
-import { useState, useEffect, useRef, useMemo, Fragment } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useBarriosComunas, useBarriosPorComuna, useComparar, useBarriosRaw, useListings } from "@/hooks/useBarrios";
-import { barrioToOption, type ApiListing, type BarrioOption } from "@/lib/adapters";
-import { localMatches } from "@/lib/barrioSearch";
+import { useBarriosComunas, useBarriosPorComuna, useComparar } from "@/hooks/useBarrios";
 import { Link } from "@tanstack/react-router";
 import { track } from "@/lib/tracking";
 import { useMisListings, useCrearVista } from "@/hooks/useRealtorDashboard";
@@ -327,25 +325,11 @@ function ListingCompare() {
 // aparece acá y viceversa). La tabla (TabInmuebles) re-pide los datos por id.
 
 function CualquierListingCompare() {
-  const { listings: sel, addListing, removeListing, isSelected, canAdd, max } = useComparadorStore();
+  const { listings: sel, removeListing, max } = useComparadorStore();
   const [vista, setVista] = useState<"elegir" | "comparar">(() => (sel.length >= 2 ? "comparar" : "elegir"));
-  const [barrio, setBarrio] = useState<BarrioOption | null>(null);
-  const [op, setOp] = useState<"venta" | "arriendo">("venta");
-  const [q, setQ] = useState("");
-  const [verLista, setVerLista] = useState(false);
-  const { data: barriosRaw } = useBarriosRaw();
-  const opciones = useMemo(() => (barriosRaw ?? []).map(barrioToOption), [barriosRaw]);
-  const sugerencias = q.trim().length >= 2 ? localMatches(opciones, q, 6) : [];
-  const { data: resp, isFetching } = useListings(barrio?.id ?? null, 30, 0, op);
-  const resultados = resp?.listings ?? [];
 
   // Con <2 no hay qué comparar → de vuelta a elegir (p.ej. tras quitar uno).
   useEffect(() => { if (sel.length < 2 && vista === "comparar") setVista("elegir"); }, [sel.length, vista]);
-
-  const toggle = (l: ApiListing) => {
-    if (isSelected(l.id)) removeListing(l.id);
-    else if (canAdd) addListing(l);
-  };
 
   if (vista === "comparar") {
     return (
@@ -380,76 +364,11 @@ function CualquierListingCompare() {
         <span className="shrink-0 text-[18px]" aria-hidden>→</span>
       </Link>
 
-      {/* Alternativa: buscar en una lista aquí mismo. */}
-      {!verLista && !barrio ? (
-        <button type="button" onClick={() => setVerLista(true)} data-testid="comp-ver-lista" data-tour="comp-ver-lista"
-          className="flex min-h-[52px] items-center justify-between rounded-2xl px-4 text-left"
-          style={{ background: C.card, border: `1px solid ${C.line}`, color: C.ink }}>
-          <span>
-            <span className="block text-[14px] font-semibold">O buscar en una lista aquí</span>
-            <span className="block text-[12px]" style={{ color: C.muted }}>Sin salir del dashboard</span>
-          </span>
-          <span className="text-[16px]" style={{ color: C.muted }} aria-hidden>⌄</span>
-        </button>
-      ) : (
-      <Card title="1. ¿En qué barrio buscas?" tour="comp-buscar">
-        <div className="flex flex-col gap-3">
-          {barrio ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
-              <div className="min-w-0">
-                <div className="truncate text-[14px] font-bold" style={{ color: C.ink }}>{barrio.nombre}</div>
-                <div className="truncate text-[11.5px]" style={{ color: C.muted }}>{[barrio.comuna, barrio.municipio].filter(Boolean).join(" · ")}</div>
-              </div>
-              <button type="button" onClick={() => { setBarrio(null); setQ(""); }}
-                className="min-h-[40px] shrink-0 rounded-lg px-3 text-[12.5px] font-semibold" style={{ color: C.brand }}>
-                Cambiar
-              </button>
-            </div>
-          ) : (
-            <div className="relative">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Escribe un barrio (ej. Laureles)" autoComplete="off"
-                className="w-full rounded-xl border bg-white px-3 py-3 text-[15px] sm:text-[13px]" style={{ borderColor: C.line, color: C.ink }}
-                aria-label="Buscar barrio" data-testid="comp-buscar-barrio" />
-              {sugerencias.length > 0 && (
-                <ul className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl bg-white shadow-lg" style={{ border: `1px solid ${C.line}` }}>
-                  {sugerencias.map((s) => (
-                    <li key={s.id}>
-                      <button type="button" onClick={() => { setBarrio(s); setQ(""); }}
-                        className="flex min-h-[48px] w-full flex-col justify-center px-3 py-2 text-left hover:bg-[#F3F0E8]">
-                        <span className="text-[14px] font-semibold" style={{ color: C.ink }}>{s.label}</span>
-                        <span className="text-[11.5px]" style={{ color: C.muted }}>{[s.comuna, s.municipio].filter(Boolean).join(" · ")}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          <Pills value={op} onChange={setOp} items={[["venta", "Venta"], ["arriendo", "Arriendo"]] as const} />
-        </div>
-      </Card>
-      )}
-
-      {barrio && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex items-baseline justify-between px-1">
-            <span className="text-[13px] font-semibold" style={{ color: C.ink }}>2. Toca «+ Comparar» en los que quieras</span>
-            {!isFetching && <span className="text-[11.5px]" style={{ color: C.muted }}>{resultados.length} inmuebles</span>}
-          </div>
-          {isFetching && resultados.length === 0 && (
-            <div className="py-8 text-center text-[13px]" style={{ color: C.muted }}>Buscando inmuebles…</div>
-          )}
-          {!isFetching && resultados.length === 0 && (
-            <div className="rounded-2xl px-5 py-8 text-center text-[13px]" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.muted }}>
-              No hay inmuebles en {op} en {barrio.nombre}. Prueba {op === "venta" ? "Arriendo" : "Venta"} u otro barrio.
-            </div>
-          )}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" data-tour="comp-resultados">
-            {resultados.map((l) => (
-              <PickCard key={l.id} l={l} on={isSelected(l.id)} lleno={!canAdd} onToggle={() => toggle(l)} />
-            ))}
-          </div>
-        </div>
+      {/* Una vez eliges inmuebles en el mapa aparecen abajo para compararlos. */}
+      {sel.length === 0 && (
+        <p className="px-1 text-[12.5px]" style={{ color: C.muted }}>
+          Los inmuebles que marques con «+ Comparar» en el mapa aparecen aquí para compararlos lado a lado.
+        </p>
       )}
 
 
@@ -485,36 +404,6 @@ function CualquierListingCompare() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function PickCard({ l, on, lleno, onToggle }: { l: ApiListing; on: boolean; lleno: boolean; onToggle: () => void }) {
-  const datos = [
-    l.habitaciones ? `${l.habitaciones} hab` : null,
-    l.banos ? `${l.banos} baños` : null,
-    l.area_m2 ? `${Math.round(l.area_m2)} m²` : null,
-  ].filter(Boolean).join(" · ");
-  return (
-    <div className="flex gap-3 rounded-2xl p-2.5" data-testid="comp-pick-card"
-      style={{ background: C.card, border: `1.5px solid ${on ? C.brand : C.line}`, boxShadow: on ? "0 6px 16px -8px rgba(15,138,79,.45)" : "none" }}>
-      <div className="h-[84px] w-[96px] shrink-0 overflow-hidden rounded-xl" style={{ background: C.soft }}>
-        {l.foto_principal
-          ? <img src={l.foto_principal} alt="" loading="lazy" className="h-full w-full object-cover" />
-          : <div className="grid h-full w-full place-items-center text-xl">🏠</div>}
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="truncate text-[15px] font-bold tabular-nums" style={{ color: C.ink }}>
-          {l.precio_cop ? fmtCOP(l.precio_cop) : "Precio a consultar"}{l.tipo_operacion === "arriendo" ? "/mes" : ""}
-        </div>
-        <div className="truncate text-[12px] capitalize" style={{ color: C.sub }}>{l.tipo_inmueble ?? "Inmueble"}{datos ? ` · ${datos}` : ""}</div>
-        <div className="truncate text-[11.5px]" style={{ color: C.muted }}>{l.barrio_display ?? l.barrio_nombre ?? ""}</div>
-        <button type="button" onClick={onToggle} disabled={!on && lleno}
-          className="mt-auto min-h-[40px] rounded-xl px-3 text-[13px] font-bold transition disabled:opacity-50"
-          style={on ? { background: "#E7F4EC", color: "#0A5C36", border: `1px solid ${C.brand}` } : { background: C.brand, color: "#fff" }}>
-          {on ? "✓ Agregado" : lleno ? "Máximo alcanzado" : "+ Comparar"}
-        </button>
-      </div>
     </div>
   );
 }
