@@ -51,7 +51,35 @@ async def cap_total(conn, nivel: str) -> int:
     return int(v if v is not None else CAP_DEFAULT.get(nivel, 0))
 
 
-async def precio(conn, nivel: str) -> float:
+# Precio mensual del destacado escalonado por el nivel A/B/C/D de la zona: El Poblado (A)
+# paga más que Bello (D). Coherente (A>B>C>D) y comuna > barrio (más cobertura). Ajustable.
+# ponytail: matriz en código (regla de negocio simple); mover a tabla si marketing la edita sola.
+_PRECIO_FEATURED: dict[str, dict[str, int]] = {
+    "comuna": {"A": 450_000, "B": 350_000, "C": 250_000, "D": 160_000},
+    "barrio": {"A": 180_000, "B": 140_000, "C": 100_000, "D":  60_000},
+}
+
+
+async def _nivel_letra(conn, nivel: str, zona_codigo: str | None) -> str | None:
+    """Letra A/B/C/D de la zona (analytics.zonas_nivel_precio) para escalonar el precio.
+    Si el modelo dbt aún no está en el env, degrada a None → precio base (no rompe)."""
+    if not zona_codigo:
+        return None
+    try:
+        return await conn.fetchval(
+            "SELECT nivel FROM analytics.zonas_nivel_precio WHERE zona_nivel = $1 AND zona_codigo = $2",
+            nivel, str(zona_codigo),
+        )
+    except Exception:
+        return None
+
+
+async def precio(conn, nivel: str, zona_codigo: str | None = None) -> float:
+    """Precio mensual del destacado en esa zona, escalonado por su nivel A/B/C/D.
+    Si no hay letra (zona sin clasificar), cae al precio base de listing_featured_cap."""
+    letra = await _nivel_letra(conn, nivel, zona_codigo)
+    if letra and letra in _PRECIO_FEATURED.get(nivel, {}):
+        return float(_PRECIO_FEATURED[nivel][letra])
     v = await conn.fetchval("SELECT precio_mensual FROM listing_featured_cap WHERE nivel = $1", nivel)
     return float(v or 0)
 
@@ -236,7 +264,7 @@ async def opciones(conn, agent_id, listing_id) -> dict:
             # gratis disponible: es preferente y su crédito no está en OTRO listing
             "gratis_disponible": bool(es_pref and (gratis_usado is None or gratis_usado == str(listing_id))),
             "cupo_pago_restante": max(0, await cupo_pago(conn, nivel) - int(pago_usados or 0)),
-            "precio_mensual": await precio(conn, nivel),
+            "precio_mensual": await precio(conn, nivel, zona),
         }
     return {"listing_id": str(listing_id), "operacion": lst["operacion"], "actual": actual, "niveles": niveles}
 
