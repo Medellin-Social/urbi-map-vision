@@ -1137,7 +1137,11 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
           <div className="min-w-0">
             <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: TONE.brand.fg }}>Contacta al propietario</div>
             <div className="mt-0.5 text-[14px] font-semibold" style={{ color: C.ink }}>{asignado.owner_nombre}</div>
-            <p className="text-[12.5px]" style={{ color: C.sub }}>Llámalo y pídele permiso para representarlo antes de completar la ficha.</p>
+            {/* Número VISIBLE (desktop/tablet no pueden click-to-call → hay que verlo); también es tel: para móvil. */}
+            <a href={`tel:${asignado.owner_telefono.replace(/[^\d+]/g, "")}`} className="mt-0.5 inline-flex select-text items-center gap-1.5 text-[15px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
+              <Phone className="h-4 w-4 shrink-0" />{asignado.owner_telefono}
+            </a>
+            <p className="mt-0.5 text-[12.5px]" style={{ color: C.sub }}>Llámalo y pídele permiso para representarlo antes de completar la ficha.</p>
           </div>
           <div className="flex shrink-0 gap-2">
             <a href={`tel:${asignado.owner_telefono.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold" style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }}>
@@ -3071,6 +3075,7 @@ function ListingsTab() {
   const bajar = useBajarListing();
   const reabrir = useReabrirListing();
   const [destacando, setDestacando] = useState<MiListing | null>(null);
+  const [eliminando, setEliminando] = useState<MiListing | null>(null);
   const cambiarEstado = useCambiarEstadoListing();
   const eliminar = useEliminarListing();
 
@@ -3101,17 +3106,7 @@ function ListingsTab() {
   const shown = visible.slice(0, limite);
   const hayMas = visible.length > limite;
 
-  const onEliminar = (l: MiListing) => {
-    // ponytail: confirm nativo — accesible y sin modal extra; subir a modal si se pide.
-    // El caso publicado tiene filo: el soft-delete lo saca del dashboard pero sigue
-    // vivo en el mapa público hasta el refresh (sync al mapa = fase 2). Avisar.
-    const extra = l.estado === "publicado"
-      ? " Nota: seguirá visible en el mapa público hasta el próximo refresh."
-      : "";
-    if (window.confirm(`¿Eliminar "${l.titulo}"? Podrás recuperarlo con soporte (soft-delete).${extra}`)) {
-      eliminar.mutate(l.id);
-    }
-  };
+  const onEliminar = (l: MiListing) => setEliminando(l);
 
   const busy = cambiarEstado.isPending || eliminar.isPending || reabrir.isPending || bajar.isPending;
   const toggleGrupo = (g: ListingGrupo) => setGrupo((cur) => (cur === g ? "todos" : g));
@@ -3293,7 +3288,84 @@ function ListingsTab() {
       {destacando && (
         <DestacarModal listing={destacando} onClose={() => setDestacando(null)} />
       )}
+
+      {eliminando && (
+        <EliminarModal
+          listing={eliminando}
+          pending={eliminar.isPending}
+          onConfirm={() => eliminar.mutate(eliminando.id, { onSuccess: () => setEliminando(null) })}
+          onClose={() => setEliminando(null)}
+        />
+      )}
     </section>
+  );
+}
+
+// Confirmación de 2 pasos para eliminar: hay que escribir "eliminar". Borra del panel
+// (soft-delete, recuperable con soporte); para solo dejar de mostrarlo está «Retirar».
+function EliminarModal({ listing, pending, onConfirm, onClose }: {
+  listing: MiListing; pending: boolean; onConfirm: () => void; onClose: () => void;
+}) {
+  const dialogRef = useModalA11y(onClose);
+  const [txt, setTxt] = useState("");
+  const ok = txt.trim().toLowerCase() === "eliminar";
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Eliminar inmueble"
+        className="paper-theme relative flex w-full max-w-md flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        style={{ borderColor: C.line, background: C.card }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3 border-b px-6 py-4" style={{ borderColor: C.line, background: "rgba(208,59,59,0.06)" }}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(208,59,59,0.14)" }}>
+            <AlertTriangle className="h-5 w-5" style={{ color: C.bad }} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[17px] font-bold tracking-tight" style={{ color: C.ink }}>Eliminar inmueble</h3>
+            <p className="mt-0.5 truncate text-xs" style={{ color: C.muted }}>{listing.titulo}</p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 px-6 py-5">
+          <p className="text-[13.5px] leading-relaxed" style={{ color: C.ink }}>
+            Esto <strong>quita el inmueble de tu panel</strong>. Solo deberías hacerlo si de verdad
+            no lo quieres. Si solo quieres que deje de mostrarse, cierra esto y usa <strong>«Retirar»</strong>
+            {listing.estado === "publicado" && " (seguirá en el mapa público hasta el próximo refresh)"}.
+          </p>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[12.5px] font-semibold" style={{ color: C.sub }}>
+              Para confirmar, escribe <strong style={{ color: C.ink }}>eliminar</strong>:
+            </span>
+            <input
+              autoFocus
+              value={txt}
+              onChange={(e) => setTxt(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && ok && !pending) onConfirm(); }}
+              placeholder="eliminar"
+              aria-label="Escribe eliminar para confirmar"
+              className="min-h-[44px] rounded-xl border bg-white px-3 text-[15px] outline-none focus:ring-2"
+              style={{ borderColor: ok ? C.bad : C.line, color: C.ink }}
+            />
+          </label>
+          <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <button onClick={onClose} disabled={pending}
+              className="min-h-[44px] rounded-xl px-4 text-[13.5px] font-semibold disabled:opacity-50"
+              style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}>
+              Cancelar
+            </button>
+            <button onClick={onConfirm} disabled={!ok || pending}
+              className="min-h-[44px] rounded-xl px-4 text-[13.5px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+              style={{ background: C.bad }}>
+              {pending ? "Eliminando…" : "Eliminar definitivamente"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
