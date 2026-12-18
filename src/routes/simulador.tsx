@@ -74,13 +74,11 @@ export const Route = createFileRoute("/simulador")({
       throw redirect({ to: "/login" });
     }
     const u = JSON.parse(raw);
-    // Simular un INMUEBLE concreto (desde el mapa → ?listing_id=) usa este simulador completo,
-    // que ya soporta listing_id (prellena precio/barrio/admin). El tab del dashboard no lo
-    // soporta y el redirect perdía el listing → con listing_id, deja pasar aquí.
-    if (new URLSearchParams(window.location.search).get("listing_id")) return;
-    // El simulador MANUAL vive dentro del centro de agente (tab), no como página suelta.
+    // El simulador vive dentro del centro de agente (tab). Si viene con un inmueble a simular
+    // (?listing_id= desde el mapa), se conserva → el tab abre en modo «Por listing» con ese inmueble.
+    const lid = new URLSearchParams(window.location.search).get("listing_id");
     if (u.plan === "agente" || u.esAgente === true) {
-      throw redirect({ href: "/realtor/dashboard?tab=simulador" });
+      throw redirect({ href: `/realtor/dashboard?tab=simulador${lid ? `&listing_id=${lid}` : ""}` });
     }
     // Herramienta del centro de agente: el comprador vuelve al mapa, no a precios de agente (G10/B2).
     throw redirect({ to: "/map" });

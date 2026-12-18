@@ -3,12 +3,14 @@ import { useQueries } from "@tanstack/react-query";
 import {
   ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ResponsiveContainer,
 } from "recharts";
+import { Link } from "@tanstack/react-router";
 import { useBarriosComunas, useBarriosPorComuna } from "@/hooks/useBarrios";
 import type { SimulacionRequest, SimulacionResponse, FlujoCajaDesglose } from "@/hooks/useCalculadora";
+import { useListingSimuladorData } from "@/hooks/useCalculadora";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { C, fmtCOP, fmtCOPd, Card, Segmented, InfoDot } from "./_kit";
-import { useCrearVista } from "@/hooks/useRealtorDashboard";
+import { useCrearVista, useMisListings } from "@/hooks/useRealtorDashboard";
 import { VistasTabla } from "./-VistasTabla";
 import { modelar, type Supuestos } from "./-simFinanzas";
 import { InmueblesCumplen } from "./-SimInmuebles";
@@ -142,6 +144,26 @@ export function SimuladorTab() {
   const { data: barrios } = useBarriosPorComuna(comuna);
   const crear = useCrearVista();
 
+  // ── Modo: Por barrio (manual) o Por listing (un inmueble concreto del mapa / mis listings).
+  const [modo, setModo] = useState<"barrio" | "listing">(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("listing_id") ? "listing" : "barrio");
+  const [listingSel, setListingSel] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    const v = new URLSearchParams(window.location.search).get("listing_id");
+    return v ? Number(v) : null;
+  });
+  const { data: lData } = useListingSimuladorData(modo === "listing" ? listingSel : null);
+  const { data: misListings = [] } = useMisListings();
+  const misPublicados = useMemo(() => misListings.filter((l) => l.estado === "publicado" && l.map_id != null), [misListings]);
+
+  // Al elegir un inmueble, el barrio y el precio del simulador salen de ÉL (no manual).
+  useEffect(() => {
+    if (modo !== "listing" || !lData) return;
+    setBarrioId(lData.barrio_id);
+    setPresTxt(String(Math.max(1, Math.round(lData.precio / 1_000_000))));
+    if (lData.administracion) setCostos((c) => ({ ...c, admin: Math.round(lData.administracion as number) }));
+  }, [modo, lData]);
+
   const presupuesto = Math.max(0, Number(presTxt.replace(/[^\d]/g, "")) || 0); // millones
   const presDeb = useDebounced(presupuesto);
   const costosDeb = useDebounced(costos);
@@ -222,13 +244,20 @@ export function SimuladorTab() {
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Por barrio (manual) o Por listing (un inmueble concreto del mapa / mis listings). */}
+      <div data-tour="sim-modo">
+        <Segmented value={modo} onChange={setModo} options={[{ v: "barrio", label: "Por barrio" }, { v: "listing", label: "Por listing" }]} />
+      </div>
+
       {/* ── Parámetros: todo se recalcula solo ── */}
       <Card tour="sim-parametros">
         <div className="mb-3 flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>Parámetros</span>
-          <span className="text-[11.5px]" style={{ color: C.muted }}>{cargando ? "Actualizando…" : barrioId == null ? "Elige un barrio para empezar" : "Se actualiza solo"}</span>
+          <span className="text-[11.5px]" style={{ color: C.muted }}>{cargando ? "Actualizando…" : barrioId == null ? (modo === "listing" ? "Elige un inmueble" : "Elige un barrio para empezar") : "Se actualiza solo"}</span>
         </div>
         <div className="flex flex-col gap-4">
+          {modo === "barrio" ? (
+          <>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1">
               <span className={lbl} style={{ color: C.muted }}>Comuna</span>
@@ -271,6 +300,55 @@ export function SimuladorTab() {
             {presupuesto > 0 && presupuesto < 20 && <span className="text-[11px]" style={{ color: C.bad }}>Escribe el valor en millones (ej. 450).</span>}
             {r && <span className="text-[11.5px]" style={{ color: C.muted }}>Con eso compras ~{Math.round(r.area_comprable_m2)} m² en {r.barrio}.</span>}
           </div>
+          </>
+          ) : listingSel && lData ? (
+            /* Inmueble elegido: el barrio y el precio salen de él. */
+            <div className="flex items-center justify-between gap-3 rounded-xl px-3 py-3" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
+              <div className="min-w-0">
+                <div className="truncate text-[14px] font-bold capitalize" style={{ color: C.ink }}>{(lData.tipo_inmueble ?? "inmueble")} en {lData.barrio_nombre ?? "—"}</div>
+                <div className="mt-0.5 text-[13px]" style={{ color: C.sub }}>
+                  <span className="font-bold tabular-nums" style={{ color: C.ink }}>{fmtCOP(lData.precio)}</span>
+                  {lData.area_m2 ? ` · ${Math.round(lData.area_m2)} m²` : ""}{lData.municipio ? ` · ${lData.municipio}` : ""}
+                </div>
+              </div>
+              <button type="button" onClick={() => setListingSel(null)}
+                className="min-h-[40px] shrink-0 rounded-lg px-3 text-[12.5px] font-semibold" style={{ color: C.brand }}>Cambiar</button>
+            </div>
+          ) : (
+            /* Elegir el inmueble: mapa o mis listings. */
+            <div className="flex flex-col gap-3">
+              <Link to="/map" search={{} as never}
+                className="flex items-center gap-3 rounded-2xl p-4 text-left transition active:scale-[0.99]"
+                style={{ background: C.brand, color: "#fff", boxShadow: "0 10px 24px -12px rgba(15,138,79,.7)" }}>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-[20px]" style={{ background: "rgba(255,255,255,.18)" }} aria-hidden>🗺️</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-bold">Elegir en el mapa</span>
+                  <span className="block text-[12.5px] leading-snug text-white/85">Abre un inmueble y toca «Simular»; vuelve aquí con sus datos.</span>
+                </span>
+                <span className="shrink-0 text-[18px]" aria-hidden>→</span>
+              </Link>
+              {misPublicados.length > 0 && (
+                <div>
+                  <div className="mb-1.5 px-1 text-[12px] font-semibold" style={{ color: C.muted }}>O uno de tus inmuebles publicados</div>
+                  <div className="flex max-h-72 flex-col gap-2 overflow-y-auto">
+                    {misPublicados.map((l) => (
+                      <button key={l.id} type="button" onClick={() => setListingSel(l.map_id!)}
+                        className="flex items-center gap-3 rounded-xl p-2.5 text-left transition hover:opacity-90" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+                        <div className="h-12 w-14 shrink-0 overflow-hidden rounded-lg" style={{ background: C.soft }}>
+                          {l.cover_url && <img src={l.cover_url} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-[13px] font-semibold" style={{ color: C.ink }}>{l.titulo}</div>
+                          <div className="truncate text-[12px]" style={{ color: C.sub }}>{fmtCOP(l.precio)} · {l.barrio}</div>
+                        </div>
+                        <span className="shrink-0 text-[12.5px] font-bold" style={{ color: C.brand }}>Simular →</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <span className={lbl} style={{ color: C.muted }}>Modalidad</span>
