@@ -109,6 +109,14 @@ function esDestacado(l: ApiListing): boolean {
   return l.fuente_display === "propio_pro" || l.fuente_display === "agente_verificado";
 }
 
+// Resaltado de la card seleccionada. Verde para una normal; DORADO si es destacada (así
+// un destacado seleccionado se ve solo dorado, no dorado+verde). Base = sin seleccionar.
+const HILITE_GREEN = { border: '2px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(15,138,79,0.40), 0 0 0 3px rgba(15,138,79,0.22)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const };
+const HILITE_GOLD = { border: '2px solid #D8A52A', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(216,165,42,0.48), 0 0 0 3px rgba(216,165,42,0.34)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const };
+const HILITE_BASE = { border: '0.5px solid #E5E0D5', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(20,32,29,0.06)' };
+const hiliteStyle = (highlighted: boolean, destacado: boolean) =>
+  highlighted ? (destacado ? HILITE_GOLD : HILITE_GREEN) : HILITE_BASE;
+
 // Orden que elige el usuario (selector "Ordenar por" dentro del panel de filtros,
 // SharedFilters.orden). "destacados" = orden del server (pro-first); el resto
 // reordena por el campo elegido. Los destacados siguen fijos arriba (ver split).
@@ -216,9 +224,7 @@ function ListingCard({
         data-tour="listing-card"
         className={`mls-card-enter overflow-hidden rounded-xl border${esDestacado(listing) ? " mls-spons" : ""}`}
         style={{
-          ...(highlighted
-            ? { border: '2px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(15,138,79,0.40), 0 0 0 3px rgba(15,138,79,0.22)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const }
-            : { border: '0.5px solid #E5E0D5', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(20,32,29,0.06)' }),
+          ...hiliteStyle(highlighted, esDestacado(listing)),
           transition: 'transform .18s ease, box-shadow .18s ease',
           animationDelay: enterDelay,
         }}
@@ -313,9 +319,7 @@ function ListingCard({
       data-tour="listing-card"
       className={`mls-card-enter cursor-pointer rounded-lg border overflow-hidden transition-all hover:bg-[#F3F0E8]${esDestacado(listing) ? " mls-spons" : ""}`}
       style={{
-        ...(highlighted
-          ? { border: '2px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(15,138,79,0.40), 0 0 0 3px rgba(15,138,79,0.22)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const }
-          : { border: '0.5px solid #E5E0D5', background: '#FFFFFF' }),
+        ...hiliteStyle(highlighted, esDestacado(listing)),
         transition: 'transform .18s ease, box-shadow .18s ease',
         animationDelay: enterDelay,
       }}
