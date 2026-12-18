@@ -7,7 +7,7 @@ import { useBarriosComunas, useBarriosPorComuna } from "@/hooks/useBarrios";
 import type { SimulacionRequest, SimulacionResponse, FlujoCajaDesglose } from "@/hooks/useCalculadora";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
-import { C, fmtCOP, fmtCOPd, Card, Segmented } from "./_kit";
+import { C, fmtCOP, fmtCOPd, Card, Segmented, InfoDot } from "./_kit";
 import { useCrearVista } from "@/hooks/useRealtorDashboard";
 import { VistasTabla } from "./-VistasTabla";
 import { modelar, type Supuestos } from "./-simFinanzas";
@@ -77,10 +77,10 @@ function Num({ label, value, onChange, suffix, step = 0.1, placeholder, hint }: 
   );
 }
 
-function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "bad" }) {
+function Kpi({ label, value, sub, tone, info }: { label: string; value: string; sub?: string; tone?: "good" | "bad"; info?: React.ReactNode }) {
   return (
     <div className="flex flex-col justify-center rounded-2xl px-4 py-3.5" style={{ background: C.card, border: `1px solid ${C.line}` }}>
-      <div className="text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>{label}</div>
+      <div className="flex items-center gap-1 text-[10.5px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}><span>{label}</span>{info && <InfoDot text={info} />}</div>
       <div className="mt-1 text-[22px] font-bold leading-none tabular-nums" style={{ color: C.ink }}>
         {tone && <span className="mr-1 text-[12px]" style={{ color: tone === "good" ? C.good : C.bad }}>{tone === "good" ? "▲" : "▼"}</span>}
         {value}
@@ -109,7 +109,8 @@ function FlujoCaja({ f, cuota, flujo }: { f: FlujoCajaDesglose; cuota: number; f
     </div>
   );
   return (
-    <Card title="A dónde va la plata cada mes" tour="sim-flujo">
+    <Card title="A dónde va la plata cada mes" tour="sim-flujo"
+      info="La cascada del arriendo: arriba el ingreso bruto (el arriendo que cobras), luego se van restando los costos uno por uno (vacancia, administración, mantenimiento, seguro, predial…) hasta el ingreso neto, y al final la cuota del banco si hay crédito. Lo último es lo que te queda.">
       <div className="flex flex-col gap-1.5">
         <Row label="Ingreso bruto" amount={f.ingreso_bruto} kind="in" />
         {outs.filter(([, v]) => v != null && v !== 0).map(([l, v]) => <Row key={l} label={l} amount={v as number} kind="out" />)}
@@ -248,7 +249,10 @@ export function SimuladorTab() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className={lbl} style={{ color: C.muted }}>Presupuesto (precio del inmueble)</span>
+            <span className={`${lbl} flex items-center gap-1`} style={{ color: C.muted }}>
+              <span>Presupuesto (precio del inmueble)</span>
+              <InfoDot side="down" text="Es el precio del inmueble que comprarías en este barrio, en millones de pesos. Con ese precio estimamos cuántos m² alcanzas (según el $/m² del barrio) y, de ahí, el arriendo típico de la zona. No es tu cuota inicial: si compras con crédito, eso se activa abajo en Costos y supuestos." />
+            </span>
             <div className="flex flex-wrap items-center gap-2" data-tour="sim-presupuesto">
               <span className="flex items-center rounded-xl border bg-white px-3" style={{ borderColor: C.line }}>
                 <span className="text-[14px]" style={{ color: C.muted }}>$</span>
@@ -362,22 +366,31 @@ export function SimuladorTab() {
           {/* ── Lo que el cliente pregunta primero ── */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-tour="sim-kpis">
             <Kpi label="Te queda al mes" value={cop(m.flujoMes)} tone={m.flujoMes >= 0 ? "good" : "bad"}
-              sub={s.conCredito ? `neto ${fmtCOPd(m.ingresoNetoMes)} − cuota ${fmtCOPd(m.cuotaMes)}` : `de ${fmtCOPd(r.ingresos.mensual_cop)} brutos`} />
+              sub={s.conCredito ? `neto ${fmtCOPd(m.ingresoNetoMes)} − cuota ${fmtCOPd(m.cuotaMes)}` : `de ${fmtCOPd(r.ingresos.mensual_cop)} brutos`}
+              info="La plata que te queda en el bolsillo cada mes. Del arriendo estimado se restan administración, predial, seguro, mantenimiento y los meses vacíos (y comisión/retención si aplica). Si compras con crédito, se resta también la cuota del banco. Si sale negativo, te toca poner de tu bolsillo cada mes (la ganancia vendría de la valorización)." />
             <Kpi label="Plata que necesitas" value={fmtCOP(m.capitalPropio)}
-              sub={s.conCredito ? `inicial ${fmtCOP(r.presupuesto_cop - m.montoCredito)} + gastos ${fmtCOP(m.gastosCompra)}` : `precio + gastos de compra ${fmtCOP(m.gastosCompra)}`} />
+              sub={s.conCredito ? `inicial ${fmtCOP(r.presupuesto_cop - m.montoCredito)} + gastos ${fmtCOP(m.gastosCompra)}` : `precio + gastos de compra ${fmtCOP(m.gastosCompra)}`}
+              info="El efectivo que pones de entrada. Sin crédito = el precio del inmueble + gastos de compra (escritura, registro, beneficencia ≈ 2–3%). Con crédito = solo la cuota inicial + esos gastos (el resto lo presta el banco)." />
             <Kpi label={`Ganancia en ${horizonte} años`} value={copC(m.gananciaTotal)} tone={m.gananciaTotal >= 0 ? "good" : "bad"}
-              sub={m.multiplo != null ? `tu plata × ${m.multiplo.toFixed(2)}, ya vendido` : undefined} />
+              sub={m.multiplo != null ? `tu plata × ${m.multiplo.toFixed(2)}, ya vendido` : undefined}
+              info={`Lo que ganas en total si vendes al año ${horizonte}: el valor del inmueble ese año, menos la comisión de venta y lo que debas al banco, MÁS todo el arriendo que acumulaste, MENOS la plata que pusiste. Junta renta + valorización + lo que abonaste a la deuda.`} />
             <Kpi label={`Rentabilidad anual (TIR)`} value={pct(m.tirPct)}
-              sub={`a ${horizonte} años, con arriendo + venta`} />
-            <Kpi label="Ganancia anual por arriendo" value={pct(r.yields.neto_pct)} sub={`neta sobre el precio · bruta ${pct(r.yields.bruto_pct)}`} />
-            <Kpi label="Retorno sobre tu plata" value={pct(m.cashOnCashPct)} sub="flujo del año 1 / plata que pones" />
-            <Kpi label="Recuperas tu plata en" value={m.recuperoAnos != null ? `${m.recuperoAnos.toFixed(1)} años` : `+${horizonte} años`} sub="solo con el arriendo" />
-            <Kpi label="Valorización" value={pct(s.valorizacionPct)} sub={sup.valorizacionPct != null ? "tu supuesto" : `por año · ${r.valorizacion.fuente_tasa}`} />
+              sub={`a ${horizonte} años, con arriendo + venta`}
+              info="La rentabilidad REAL por año de toda la inversión, comparable con un CDT o una fiducia. Toma la plata que pones hoy, lo que te queda cada año y la venta al final, y lo resume en un solo % anual. Es la métrica más completa: incluye arriendo Y valorización." />
+            <Kpi label="Ganancia anual por arriendo" value={pct(r.yields.neto_pct)} sub={`neta sobre el precio · bruta ${pct(r.yields.bruto_pct)}`}
+              info="Cuánto rinde el inmueble SOLO por arrendarlo en un año, como % del precio. Neta = arriendo de un año menos los costos, dividido por el precio. Bruta = sin restar costos. NO incluye la valorización. Renta media y Airbnb rinden más que renta larga porque el arriendo mensual es mayor." />
+            <Kpi label="Retorno sobre tu plata" value={pct(m.cashOnCashPct)} sub="flujo del año 1 / plata que pones"
+              info="De la plata que pusiste de TU bolsillo, qué % recuperas el primer año solo con lo que te queda del arriendo (lo que te queda al mes × 12 ÷ plata que necesitas). Se diferencia de la 'ganancia por arriendo' en que esa es sobre el PRECIO y esta es sobre TU efectivo: con crédito pones menos plata, así que este número cambia." />
+            <Kpi label="Recuperas tu plata en" value={m.recuperoAnos != null ? `${m.recuperoAnos.toFixed(1)} años` : `+${horizonte} años`} sub="solo con el arriendo"
+              info="Cuántos años de puro arriendo necesitas para recuperar el efectivo que pusiste, sin contar la venta ni la valorización. Entre menos años, más rápido vuelve tu plata." />
+            <Kpi label="Valorización" value={pct(s.valorizacionPct)} sub={sup.valorizacionPct != null ? "tu supuesto" : `por año · ${r.valorizacion.fuente_tasa}`}
+              info="Cuánto sube el valor del inmueble por año. Por defecto usamos la del barrio (de datos de mercado); puedes cambiarla en Costos y supuestos si tienes otra idea. No es plata en el bolsillo hasta que vendes." />
           </div>
 
           <div className="grid gap-5 lg:grid-cols-2">
             {/* ── Las 3 modalidades lado a lado (toca para cambiar) ── */}
-            <Card title="Airbnb vs renta media vs renta larga" tour="sim-modalidades">
+            <Card title="Airbnb vs renta media vs renta larga" tour="sim-modalidades"
+              info="El mismo inmueble rentado de 3 formas. De dónde sale el arriendo: Renta larga = arriendo por m² de apartamentos del barrio × los m² que compra tu presupuesto. Renta media (amoblado por meses) = igual pero con la prima de nómadas del barrio. Airbnb = mediana real de la plataforma en el barrio (ya descuenta noches vacías). Por eso Airbnb/renta media dan un ingreso bruto mayor que renta larga.">
               <p className="-mt-1 mb-3 text-[11.5px]" style={{ color: C.muted }}>Mismo inmueble y mismos costos. Toca una para verla en detalle.</p>
               {(() => {
                 const max = Math.max(1, ...porMod.map((x) => x.mdl?.ingresoNetoMes ?? 0));

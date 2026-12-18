@@ -1,5 +1,7 @@
 // Kit visual compartido del centro de agente (Resumen / Simulador / Comparador).
 // Paleta validada con el script de dataviz (colorblind-safe sobre el paper-theme).
+import { useState, useEffect } from "react";
+
 export const C = {
   ink: "#111418", sub: "#5B5F5C", muted: "#6E726E", line: "#E7E2D6",
   card: "#FFFFFF", soft: "#F6F3EC", brand: "#0F8A4F",
@@ -20,10 +22,46 @@ export const fmtCOPd = (n: number | null | undefined) =>
 export const pct1 = (v: number | null | undefined, mult = 1) =>
   v == null ? "—" : `${(v * mult).toFixed(1)}%`;
 
-export function Card({ title, children, className = "", tour }: { title?: string; children: React.ReactNode; className?: string; /** data-tour para los tutoriales */ tour?: string }) {
+// ⓘ con explicación en lenguaje llano (burbuja al tocar). Reusa el patrón del popup
+// del mapa. Se cierra al tocar fuera. Pensado para explicar KPIs/gráficas al realtor.
+export function InfoDot({ text, side = "up" }: { text: React.ReactNode; side?: "up" | "down" }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [open]);
+  return (
+    <span className="relative inline-flex align-middle">
+      <button
+        type="button"
+        aria-label="Qué significa"
+        aria-expanded={open}
+        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
+        className="grid h-4 w-4 shrink-0 place-items-center rounded-full text-[10px] font-bold leading-none transition"
+        style={{ border: `1px solid ${C.line}`, color: open ? C.brand : C.muted, background: C.card, cursor: "pointer" }}
+      >
+        i
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          onClick={(e) => e.stopPropagation()}
+          className="absolute left-0 z-50 block rounded-xl p-3 shadow-2xl"
+          style={{ [side === "up" ? "bottom" : "top"]: "calc(100% + 8px)", width: "min(260px, 76vw)", background: C.ink, textTransform: "none", letterSpacing: "normal" }}
+        >
+          <span className="block text-left text-[11px] font-normal normal-case leading-relaxed" style={{ color: "rgba(255,255,255,0.9)" }}>{text}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function Card({ title, info, children, className = "", tour }: { title?: string; info?: React.ReactNode; children: React.ReactNode; className?: string; /** data-tour para los tutoriales */ tour?: string }) {
   return (
     <div className={`rounded-2xl p-5 ${className}`} style={{ background: C.card, border: `1px solid ${C.line}` }} data-tour={tour}>
-      {title && <div className="mb-3 text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>{title}</div>}
+      {title && <div className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold tracking-tight" style={{ color: C.ink }}>{title}{info && <InfoDot text={info} />}</div>}
       {children}
     </div>
   );
