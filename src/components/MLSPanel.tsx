@@ -553,14 +553,6 @@ export function MLSPanel({
     ? premiumBarriosIncluidos
     : barriosIncluidos;
 
-  // Scroll highlighted card into view
-  useEffect(() => {
-    if (highlightedListingId == null) return;
-    const el = cardRefs.current[highlightedListingId];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, [highlightedListingId]);
 
   const btnFilter = (active: boolean) =>
     `rounded-md px-2.5 py-1 text-xs font-medium transition ${
@@ -643,6 +635,20 @@ export function MLSPanel({
     io.observe(s);
     return () => io.disconnect();
   }, [hayMas, visibles.length]);
+
+  // Selección en el mapa → mueve la lista a esa card (y la resalta). Si la card aún
+  // no está renderizada (render progresivo), primero crece el lote hasta incluirla;
+  // al re-render el efecto vuelve a correr y ya hace el scroll. `block: center` para
+  // que se note el movimiento aunque estuviera a medias visible.
+  useEffect(() => {
+    if (highlightedListingId == null) return;
+    const idx = entretejidos.findIndex((l) => l.id === highlightedListingId);
+    if (idx < 0) return; // no está en el set actual (otro barrio/filtro)
+    if (idx >= visibleCount) { setVisibleCount(idx + RENDER_STEP); return; }
+    cardRefs.current[highlightedListingId]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightedListingId, visibleCount]);
+
   const renderCard = (l: ApiListing, i: number) => (
     <ListingCard
       key={`${l.fuente ?? "x"}-${l.id}`}
