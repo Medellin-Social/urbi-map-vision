@@ -1023,17 +1023,17 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
   let nextStep: { titulo: string; texto: string; accion?: { label: string; run: () => void; pending: boolean } };
   if (lead.kind === "pool") {
     nextStep = {
-      titulo: "Tómalo antes que otro agente",
-      // Alineado con asignador_service: llega al Pool porque el asignado no aceptó en
-      // 24 h (o no había a quién asignarlo); lo ven solo patrocinadores de la zona.
-      texto: "Quedó libre porque el agente asignado no lo aceptó en 24 horas (o no había a quién asignárselo). Lo ven solo los agentes de esta zona y el primero que lo tome se lo queda. Al tomarlo tienes 24 horas para aceptarlo; si no, vuelve al Pool.",
+      titulo: "Tómalo para hablar con el dueño",
+      // Tomar = reservarlo (otros ya no lo pueden tomar) y DESBLOQUEAR el contacto del
+      // dueño. Sigue en el Pool hasta que hables con él y lo marques como tuyo.
+      texto: "Lo ven solo los agentes de esta zona. Al tomarlo lo reservas (otro agente ya no puede) y ves el teléfono del dueño para contactarlo. Sigue en el Pool hasta que hables con él; tienes 24 horas.",
       accion: { label: tomar.isPending ? "Tomando…" : "Tomar inmueble", run: () => tomar.mutate(d.id), pending: tomar.isPending },
     };
   } else if (esNuevo) {
     nextStep = {
-      titulo: "Acepta al propietario",
-      texto: "Acepta este inmueble para completar la ficha y publicarlo.",
-      accion: { label: aceptar.isPending ? "Aceptando…" : "Aceptar inmueble", run: () => aceptar.mutate(d.id), pending: aceptar.isPending },
+      titulo: "¿El dueño te dio permiso?",
+      texto: "Llama al dueño (arriba) y pídele permiso para representarlo. Cuando te confirme que sí, márcalo como tuyo: pasa a «Mis listings» para completar la ficha y publicar.",
+      accion: { label: aceptar.isPending ? "Guardando…" : "Ya hablé con el dueño, es mío", run: () => aceptar.mutate(d.id), pending: aceptar.isPending },
     };
   } else if (asignado?.listing?.estado === "publicado") {
     nextStep = {
@@ -3051,7 +3051,7 @@ const GRUPO_META: Record<Exclude<ListingGrupo, "todos">, { titulo: string; sub: 
   activos:     { titulo: "Activos", sub: "Publicados en el mapa", tone: "brand" },
   pausados:    { titulo: "En pausa", sub: "En espera por decisión del dueño; reactívalos cuando quieras", tone: "info" },
   preparacion: { titulo: "En preparación", sub: "Borradores, en revisión o por corregir", tone: "warn" },
-  baja:        { titulo: "Dados de baja", sub: "Retirados (ya no se publican); puedes reabrirlos", tone: "neutral" },
+  baja:        { titulo: "Retirados", sub: "Fuera del mapa pero sin borrar; puedes reabrirlos cuando quieras", tone: "neutral" },
   cerrados:    { titulo: "Cerrados", sub: "Ventas y arriendos cerrados — cuentan para tu perfil", tone: "neutral" },
 };
 function grupoIcon(g: Exclude<ListingGrupo, "todos">) {
@@ -3125,7 +3125,7 @@ function ListingsTab() {
           busy={busy}
           onEditar={() => setEditando(l)}
           onMarcarVendido={() => setCerrando(l)}
-          onBajar={() => { if (window.confirm(`¿Bajar "${l.titulo}"? Queda cerrado y sale del mapa; puedes reabrirlo cuando quieras.`)) bajar.mutate(l.id); }}
+          onBajar={() => { if (window.confirm(`¿Retirar "${l.titulo}" del mapa? Deja de mostrarse (no se borra nada); lo puedes reabrir cuando quieras.`)) bajar.mutate(l.id); }}
           onPausar={() => cambiarEstado.mutate({ listingId: l.id, estado: "pausado" })}
           onReactivar={() => cambiarEstado.mutate({ listingId: l.id, estado: "publicado" })}
           onReabrir={() => reabrir.mutate(l.id)}
@@ -3211,7 +3211,7 @@ function ListingsTab() {
                 { v: "activos", label: "Activos", n: n("activos") },
                 { v: "pausados", label: "En pausa", n: n("pausados") },
                 { v: "preparacion", label: "En preparación", n: n("preparacion") },
-                { v: "baja", label: "Dados de baja", n: n("baja") },
+                { v: "baja", label: "Retirados", n: n("baja") },
                 { v: "cerrados", label: "Cerrados", n: n("cerrados") },
               ]}
             />
@@ -3625,15 +3625,15 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
             <RowAction onClick={onReactivar} disabled={busy} title="Volver a publicar">Reactivar</RowAction>
           )}
           {puedeCerrar && (
-            <RowAction onClick={onBajar} disabled={busy}
-              title="Bajar del mapa: queda cerrado y lo puedes reabrir cuando quieras">
-              Bajar
-            </RowAction>
-          )}
-          {puedeCerrar && (
             <RowAction onClick={onMarcarVendido} disabled={busy} variant="sold"
               title="Reportar la venta: desbloquea comparables de cierre y sube tu puntaje">
               Lo vendí
+            </RowAction>
+          )}
+          {puedeCerrar && (
+            <RowAction onClick={onBajar} disabled={busy}
+              title="Retirar del mapa: deja de mostrarse (no se borra nada) y lo puedes reabrir cuando quieras">
+              Retirar
             </RowAction>
           )}
           {l.estado === "cerrado" && (
@@ -3642,7 +3642,16 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
               Reabrir
             </RowAction>
           )}
-          <RowAction onClick={onEliminar} disabled={busy} variant="danger" title="Eliminar este listing">Eliminar</RowAction>
+          {/* Eliminar = secundario y aparte: borra del panel (recuperable con soporte).
+              Para solo dejar de mostrarlo está «Retirar». */}
+          <span className="ml-1 border-l pl-2" style={{ borderColor: C.line }}>
+            <button onClick={onEliminar} disabled={busy}
+              className="inline-flex min-h-[30px] shrink-0 items-center rounded-lg px-2 text-[11px] font-medium transition hover:opacity-80 disabled:opacity-50"
+              style={{ color: C.muted }}
+              title="Eliminar de tu panel (recuperable con soporte). Para solo dejar de mostrarlo, usa Retirar.">
+              Eliminar
+            </button>
+          </span>
         </div>
       </div>
     </article>
