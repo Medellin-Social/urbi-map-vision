@@ -434,6 +434,8 @@ export type Interesado = {
   created_at: string;
   /** Si lo dejó en su cuenta, como propietario o al pedir una visita. */
   telefono?: string | null;
+  /** id del listing para /map?listing=<map_id> (abre el drawer + resalta el pin). */
+  map_id?: number | null;
 };
 
 export type Agenda = {

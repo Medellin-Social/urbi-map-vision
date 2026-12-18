@@ -2919,8 +2919,22 @@ function InteresadosTab() {
         {ordenados.map(([titulo, personas]) => {
           const open = abiertos[titulo];
           const vis = open ? personas : personas.slice(0, LIMIT);
+          const mapId = personas.find((p) => p.map_id != null)?.map_id ?? null;
           return (
-            <Panel key={titulo} icon={Heart} tone="violet" title={<span className="truncate">{titulo}</span>} count={personas.length} flush>
+            <Panel key={titulo} icon={Heart} tone="violet" count={personas.length} flush
+              title={
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="truncate">{titulo}</span>
+                  {mapId != null && (
+                    <a href={`/map?listing=${mapId}`} target="_blank" rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold hover:underline"
+                      style={{ color: TONE.brand.fg }} title="Ver este inmueble en el mapa">
+                      <MapPinned className="h-3.5 w-3.5" /> Ver en el mapa
+                    </a>
+                  )}
+                </span>
+              }>
               {vis.map((p, i) => (
                 <div key={`${p.email}-${i}`} className="flex items-center gap-3 px-5 py-3" style={i === 0 ? undefined : { borderTop: `1px solid ${C.line}` }}>
                   <Avatar name={p.nombre ?? p.email} size={32} />

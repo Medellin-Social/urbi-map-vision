@@ -1467,13 +1467,18 @@ async def embudo(user: dict = Depends(get_current_user), pool=Depends(get_pool))
 # listing nuevo → id::text y slug; listings_propios (portal viejo, mismo usuario) → id::text
 _MIS_URLS_CTE = """
     WITH mis_urls AS (
-        SELECT l.id::text AS url, COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, '')) AS titulo
+        -- map_id = hash del id CANÓNICO del listing (no del slug) para que /map?listing=<map_id>
+        -- abra el drawer aunque el favorito se haya guardado por slug o por id.
+        SELECT l.id::text AS url, ('x'||substr(md5(l.id::text),1,8))::bit(32)::int AS map_id,
+               COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, '')) AS titulo
         FROM listing l WHERE l.agent_id = $1
         UNION ALL
-        SELECT l.slug, COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, ''))
+        SELECT l.slug, ('x'||substr(md5(l.id::text),1,8))::bit(32)::int,
+               COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, ''))
         FROM listing l WHERE l.agent_id = $1
         UNION ALL
-        SELECT lp.id::text, initcap(lp.tipo_inmueble) || ' en ' || COALESCE(b.nombre, '')
+        SELECT lp.id::text, ('x'||substr(md5(lp.id::text),1,8))::bit(32)::int,
+               initcap(lp.tipo_inmueble) || ' en ' || COALESCE(b.nombre, '')
         FROM public.listings_propios lp
         JOIN public.agentes ag ON ag.id = lp.agente_id
         LEFT JOIN raw.barrios b ON b.id = lp.barrio_id
@@ -1570,7 +1575,7 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
             _MIS_URLS_CTE + """
             -- Guardados de listings viven en raw.favoritos_listings (public.favoritos
             -- es de BARRIOS; su listing_uid no lo escribe nadie → lista siempre vacía).
-            SELECT u.nombre, u.email, f.created_at, m.titulo AS listing_titulo,
+            SELECT u.nombre, u.email, f.created_at, m.titulo AS listing_titulo, m.map_id,
                    -- Teléfono si lo dejó en algún lado: su cuenta, como propietario, o al pedir una visita.
                    COALESCE(NULLIF(u.telefono, ''),
                             (SELECT o.telefono FROM owner o WHERE o.usuario_id = u.id AND o.telefono <> '' LIMIT 1),
