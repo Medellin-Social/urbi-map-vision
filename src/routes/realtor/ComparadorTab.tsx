@@ -27,11 +27,19 @@ const METRICS: Metric[] = [
   { key: "valanual", label: "Valorización anual", grupo: "negocio", get: (n) => n.valorizacion_api?.var_anual_pct ?? null, fmtVal: (v) => `+${v.toFixed(1)}%`, higherBetter: true },
   { key: "val5", label: "Proyección 5 años", grupo: "negocio", get: (n) => n.valorizacion_api?.proyeccion_5anos_pct ?? null, fmtVal: (v) => `+${v.toFixed(0)}%`, higherBetter: true },
   { key: "liq", label: "Liquidez", grupo: "negocio", get: (n) => n.liquidez_api?.score ?? null, fmtVal: (v) => `${Math.round(v)}/100`, higherBetter: true },
+  { key: "yab", label: "Yield Airbnb", grupo: "negocio", get: (n) => n.airbnb_data?.yield_airbnb_real_pct ?? n.airbnb_data?.yield_airbnb_pct ?? null, fmtVal: (v) => `${v.toFixed(1)}%`, higherBetter: true },
+  { key: "ocup", label: "Ocupación Airbnb", grupo: "negocio", get: (n) => n.airbnb_data?.ocupacion_pct ?? null, fmtVal: (v) => `${Math.round(v)}%`, higherBetter: true },
+  { key: "nomada", label: "Demanda nómada", grupo: "negocio", get: (n) => n.indice_nomada ?? null, fmtVal: (v) => `${Math.round(v)}/100`, higherBetter: true },
+  { key: "inv", label: "Meses de inventario", grupo: "negocio", get: (n) => n.mercado_real?.meses_inventario ?? null, fmtVal: (v) => `${v.toFixed(1)} meses`, higherBetter: false },
+  { key: "varreal", label: "Variación real (ventas)", grupo: "negocio", get: (n) => n.mercado_real?.var_anual_pct ?? null, fmtVal: (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`, higherBetter: true },
   // 📍 Precio & zona (público — lo que ya ven todos)
   { key: "precio", label: "Precio / m²", grupo: "zona", get: (n) => n.precio_m2 ?? null, fmtVal: (v) => fmtCOPd(v), higherBetter: false },
   { key: "arr", label: "Arriendo típico", grupo: "zona", get: (n) => n.arriendo ?? null, fmtVal: (v) => fmtCOPd(v), higherBetter: false },
+  { key: "avaluo", label: "Avalúo catastral / m²", grupo: "zona", get: (n) => n.catastro_comuna?.avaluo_m2 ?? null, fmtVal: (v) => fmtCOPd(v), higherBetter: false },
   { key: "seg", label: "Seguridad", grupo: "zona", get: (n) => n.seguridad_score ?? null, fmtVal: (v) => `${Math.round(v)}/100`, higherBetter: true },
   { key: "verde", label: "Zonas verdes", grupo: "zona", get: (n) => n.verde_pct ?? null, fmtVal: (v) => `${v.toFixed(1)}%`, higherBetter: true },
+  { key: "cafes", label: "Cafés a 500 m", grupo: "zona", get: (n) => n.n_cafes_500m ?? null, fmtVal: (v) => `${Math.round(v)}`, higherBetter: true },
+  { key: "cowork", label: "Coworkings a 1 km", grupo: "zona", get: (n) => n.n_coworking_1km ?? null, fmtVal: (v) => `${Math.round(v)}`, higherBetter: true },
   { key: "metro", label: "Dist. al metro", grupo: "zona", get: (n) => n.dist_metro ?? null, fmtVal: km, higherBetter: false },
   { key: "estrato", label: "Estrato", grupo: "zona", get: (n) => n.estrato ?? null, fmtVal: (v) => `${v}`, higherBetter: true },
 ];
@@ -76,15 +84,22 @@ function BarrioComparisonTable({ sel, comp }: {
             </tr>
           </thead>
           <tbody>
-            {GRUPOS.map((g) => (
-              <Fragment key={g.id}>
-                <SectionHeader label={g.label} colSpan={n + 1} />
-                {METRICS.filter((m) => m.grupo === g.id).map((m) => (
-                  <TableRow key={m.key} label={m.label} dir={m.higherBetter ? "↑" : "↓"} fmt={m.fmtVal}
-                    vals={sel.map((s) => { const nb = nFor(s.id); return nb ? m.get(nb) : null; })} />
-                ))}
-              </Fragment>
-            ))}
+            {GRUPOS.map((g) => {
+              // No mostrar vacío (AGENTS.md): oculta métricas sin dato en NINGÚN barrio
+              // comparado, y el grupo entero si quedó sin filas.
+              const filas = METRICS.filter((m) => m.grupo === g.id)
+                .map((m) => ({ m, vals: sel.map((s) => { const nb = nFor(s.id); return nb ? m.get(nb) : null; }) }))
+                .filter(({ vals }) => vals.some((v) => v != null));
+              if (filas.length === 0) return null;
+              return (
+                <Fragment key={g.id}>
+                  <SectionHeader label={g.label} colSpan={n + 1} />
+                  {filas.map(({ m, vals }) => (
+                    <TableRow key={m.key} label={m.label} dir={m.higherBetter ? "↑" : "↓"} fmt={m.fmtVal} vals={vals} />
+                  ))}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>
