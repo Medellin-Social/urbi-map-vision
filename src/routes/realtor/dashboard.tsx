@@ -1130,6 +1130,29 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
         <LeadStatus lead={lead} />
       </div>
 
+      {/* Contacto del propietario — se revela al tomar/aceptar. Primero contactas y pides
+          permiso para representarlo; la ficha se completa después. */}
+      {asignado?.owner_telefono && (
+        <div className="mx-5 mt-4 flex flex-col gap-2 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between" style={{ background: "rgba(15,138,79,0.08)", border: `1px solid ${TONE.brand.line}` }}>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: TONE.brand.fg }}>Contacta al propietario</div>
+            <div className="mt-0.5 text-[14px] font-semibold" style={{ color: C.ink }}>{asignado.owner_nombre}</div>
+            <p className="text-[12.5px]" style={{ color: C.sub }}>Llámalo y pídele permiso para representarlo antes de completar la ficha.</p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <a href={`tel:${asignado.owner_telefono.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold" style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }}>
+              <Phone className="h-4 w-4" /> Llamar
+            </a>
+            <a
+              href={`https://wa.me/${(asignado.owner_telefono.replace(/\D/g, "").length === 10 ? "57" : "") + asignado.owner_telefono.replace(/\D/g, "")}?text=${encodeURIComponent(`Hola${asignado.owner_nombre ? ` ${asignado.owner_nombre.split(" ")[0]}` : ""}, soy agente inmobiliario y me interesa ayudarte a ${d.operacion === "arriendo" ? "arrendar" : "vender"} tu inmueble.`)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white" style={{ background: C.brand }}>
+              <Phone className="h-4 w-4" /> WhatsApp
+            </a>
+          </div>
+        </div>
+      )}
+
       {/* Ya lo aceptó: su siguiente paso va arriba. Si aún decide, va al final (tras ver todo). */}
       {!decidiendo && siguientePaso}
 
@@ -2893,14 +2916,25 @@ function waNumero(tel: string): string {
 
 function InteresadosTab() {
   const { data, isLoading, isError } = useAgenda();
+  const { data: misListings = [] } = useMisListings();
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
 
   if (isLoading) return <SkeletonRows n={4} />;
   if (isError || !data) return <SectionError title="No pudimos cargar tu agenda" msg="Tus visitas y solicitudes están guardadas. Suele ser un corte momentáneo; reintenta en un segundo." onRetry={() => location.reload()} />;
 
-  const grupos = new Map<string, Agenda["interesados"]>();
-  for (const p of data.interesados) grupos.set(p.listing_titulo, [...(grupos.get(p.listing_titulo) ?? []), p]);
-  const ordenados = [...grupos.entries()].sort((a, b) => b[1].length - a[1].length);
+  // Info del inmueble (foto/precio/specs) por map_id, reusando Mis listings (ya en caché).
+  const byMap = new Map<number, MiListing>();
+  for (const l of misListings) if (l.map_id != null) byMap.set(l.map_id, l);
+
+  // Agrupa los favoritos por inmueble (map_id si existe, si no por título).
+  const grupos = new Map<string, { personas: Agenda["interesados"]; mapId: number | null; titulo: string }>();
+  for (const p of data.interesados) {
+    const key = p.map_id != null ? `m${p.map_id}` : `t${p.listing_titulo}`;
+    const g = grupos.get(key) ?? { personas: [], mapId: p.map_id ?? null, titulo: p.listing_titulo };
+    g.personas.push(p);
+    grupos.set(key, g);
+  }
+  const ordenados = [...grupos.entries()].sort((a, b) => b[1].personas.length - a[1].personas.length);
 
   if (ordenados.length === 0) {
     return (
@@ -2909,34 +2943,50 @@ function InteresadosTab() {
     );
   }
 
-  const LIMIT = 5;
   return (
     <div>
       <p className="mb-4 text-[13px]" style={{ color: C.sub }}>
-        Usuarios que guardaron tus inmuebles en favoritos. Son compradores tibios: escríbeles para ofrecer una visita.
+        Inmuebles tuyos que alguien guardó en favoritos. Abre la lista de cada uno y escríbeles para ofrecer una visita.
       </p>
       <div className="grid items-start gap-5 lg:grid-cols-2" data-tour="interesados-lista">
-        {ordenados.map(([titulo, personas]) => {
-          const open = abiertos[titulo];
-          const vis = open ? personas : personas.slice(0, LIMIT);
-          const mapId = personas.find((p) => p.map_id != null)?.map_id ?? null;
+        {ordenados.map(([key, { personas, mapId, titulo }]) => {
+          const open = abiertos[key];
+          const l = mapId != null ? byMap.get(mapId) : undefined;
+          const specs = l ? [l.habitaciones != null ? `${l.habitaciones} hab` : null, l.banos != null ? `${l.banos} baños` : null, l.area_m2 ? `${Math.round(l.area_m2)} m²` : null].filter(Boolean).join(" · ") : "";
           return (
-            <Panel key={titulo} icon={Heart} tone="violet" count={personas.length} flush
-              title={
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="truncate">{titulo}</span>
-                  {mapId != null && (
-                    <a href={`/map?listing=${mapId}`} target="_blank" rel="noopener noreferrer"
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold hover:underline"
-                      style={{ color: TONE.brand.fg }} title="Ver este inmueble en el mapa">
-                      <MapPinned className="h-3.5 w-3.5" /> Ver en el mapa
-                    </a>
-                  )}
-                </span>
-              }>
-              {vis.map((p, i) => (
-                <div key={`${p.email}-${i}`} className="flex items-center gap-3 px-5 py-3" style={i === 0 ? undefined : { borderTop: `1px solid ${C.line}` }}>
+            <div key={key} className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+              {/* Inmueble: foto + info básica (en vez del corazón) */}
+              <div className="relative">
+                {l?.cover_url ? (
+                  <img src={l.cover_url} alt="" className="h-36 w-full object-cover" loading="lazy" />
+                ) : (
+                  <div className="flex h-36 w-full items-center justify-center" style={{ background: C.soft }}><Home className="h-8 w-8" style={{ color: C.muted }} /></div>
+                )}
+                {mapId != null && (
+                  <a href={`/map?listing=${mapId}`} target="_blank" rel="noopener noreferrer"
+                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-semibold shadow-sm"
+                    style={{ background: "rgba(255,255,255,0.93)", color: TONE.brand.fg }} title="Ver este inmueble en el mapa">
+                    <MapPinned className="h-3.5 w-3.5" /> Ver en el mapa
+                  </a>
+                )}
+              </div>
+              <div className="px-4 pt-3">
+                <div className="truncate text-[14px] font-bold" style={{ color: C.ink }}>{l?.titulo || titulo}</div>
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[12.5px]" style={{ color: C.sub }}>
+                  {l && <span className="text-[15px] font-bold tabular-nums" style={{ color: C.ink }}>{formatCOP(l.precio)}{l.operacion === "arriendo" ? "/mes" : ""}</span>}
+                  {l?.barrio && <span>· {l.barrio}</span>}
+                </div>
+                {specs && <div className="mt-0.5 text-[12px]" style={{ color: C.muted }}>{specs}</div>}
+              </div>
+              {/* Lista desplegable de personas interesadas */}
+              <button onClick={() => setAbiertos((s) => ({ ...s, [key]: !open }))}
+                className="mt-3 flex w-full items-center justify-between px-4 py-3 text-[13px] font-semibold"
+                style={{ borderTop: `1px solid ${C.line}`, color: C.ink }}>
+                <span className="inline-flex items-center gap-2"><Heart className="h-4 w-4" style={{ color: "#7C3AED" }} />{personas.length} interesado{personas.length !== 1 ? "s" : ""}</span>
+                <ChevronDown className="h-4 w-4" style={{ transform: open ? "rotate(180deg)" : undefined, color: C.muted, transition: "transform .15s ease" }} />
+              </button>
+              {open && personas.map((p, i) => (
+                <div key={`${p.email}-${i}`} className="flex items-center gap-3 px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
                   <Avatar name={p.nombre ?? p.email} size={32} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-semibold" style={{ color: C.ink }}>{p.nombre ?? "Usuario"}</div>
@@ -2950,7 +3000,7 @@ function InteresadosTab() {
                   <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
                     {p.telefono && (
                       <a
-                        href={`https://wa.me/${waNumero(p.telefono)}?text=${encodeURIComponent(`Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${titulo}". ¿Te gustaría visitarlo?`)}`}
+                        href={`https://wa.me/${waNumero(p.telefono)}?text=${encodeURIComponent(`Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${l?.titulo || titulo}". ¿Te gustaría visitarlo?`)}`}
                         target="_blank" rel="noopener noreferrer"
                         className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-white transition hover:opacity-90"
                         style={{ background: C.brand }}
@@ -2959,7 +3009,7 @@ function InteresadosTab() {
                       </a>
                     )}
                     <a
-                      href={`mailto:${p.email}?subject=${encodeURIComponent(titulo)}`}
+                      href={`mailto:${p.email}?subject=${encodeURIComponent(l?.titulo || titulo)}`}
                       className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition hover:opacity-85"
                       style={{ border: `1px solid ${C.line}`, color: C.ink }}
                     >
@@ -2968,16 +3018,7 @@ function InteresadosTab() {
                   </div>
                 </div>
               ))}
-              {personas.length > LIMIT && (
-                <button
-                  onClick={() => setAbiertos((s) => ({ ...s, [titulo]: !open }))}
-                  className="w-full px-5 py-2.5 text-left text-[12px] font-semibold hover:underline"
-                  style={{ color: TONE.brand.fg, borderTop: `1px solid ${C.line}` }}
-                >
-                  {open ? "Ver menos" : `Ver ${personas.length - LIMIT} más`}
-                </button>
-              )}
-            </Panel>
+            </div>
           );
         })}
       </div>

@@ -61,6 +61,8 @@ export type ItemAsignado = {
   barrio: string;
   municipio: string;
   owner_nombre: string;
+  /** Teléfono del propietario — se revela al tomar/aceptar (para contactarlo antes de publicar). */
+  owner_telefono?: string | null;
   comision_pct: number | null;   // % que el owner ofrece al realtor que cierre
   declarado: {
     area_m2: number | null;

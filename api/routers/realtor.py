@@ -208,7 +208,7 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
                    i.declaraciones, i.created_at,
                    COALESCE(i.barrio, b.nombre, '') AS barrio,
                    COALESCE(i.municipio, '')        AS municipio,
-                   o.nombre AS owner_nombre,
+                   o.nombre AS owner_nombre, o.telefono AS owner_telefono,
                    l.id::text AS l_id, l.estado::text AS l_estado,
                    l.tipo_inmueble::text AS l_tipo, l.operacion::text AS l_op,
                    l.precio AS l_precio, l.municipio AS l_municipio, l.barrio AS l_barrio,
@@ -262,6 +262,7 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
             "barrio": r["barrio"],
             "municipio": r["municipio"],
             "owner_nombre": r["owner_nombre"],
+            "owner_telefono": r["owner_telefono"],
             "comision_pct": float(r["comision_pct"]) if r["comision_pct"] is not None else None,
             "declarado": {
                 "area_m2": float(r["area_m2"]) if r["area_m2"] is not None else None,

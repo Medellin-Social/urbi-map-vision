@@ -217,8 +217,9 @@ function ListingCard({
         className={`mls-card-enter overflow-hidden rounded-xl border${esDestacado(listing) ? " mls-spons" : ""}`}
         style={{
           ...(highlighted
-            ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 12px rgba(29,158,117,0.18)' }
+            ? { border: '2px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(15,138,79,0.40), 0 0 0 3px rgba(15,138,79,0.22)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const }
             : { border: '0.5px solid #E5E0D5', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(20,32,29,0.06)' }),
+          transition: 'transform .18s ease, box-shadow .18s ease',
           animationDelay: enterDelay,
         }}
       >
@@ -313,8 +314,9 @@ function ListingCard({
       className={`mls-card-enter cursor-pointer rounded-lg border overflow-hidden transition-all hover:bg-[#F3F0E8]${esDestacado(listing) ? " mls-spons" : ""}`}
       style={{
         ...(highlighted
-          ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(29,158,117,0.15)' }
+          ? { border: '2px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(15,138,79,0.40), 0 0 0 3px rgba(15,138,79,0.22)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const }
           : { border: '0.5px solid #E5E0D5', background: '#FFFFFF' }),
+        transition: 'transform .18s ease, box-shadow .18s ease',
         animationDelay: enterDelay,
       }}
     >
