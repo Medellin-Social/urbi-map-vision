@@ -407,12 +407,14 @@ def calcular(
 
     elif data.get("yield_renta_media_pct"):  # renta_media con dato REAL
         # Rentabilidad real de aptos completos con estadías de 7–29 días (ingreso de 12
-        # meses / valor de la unidad) × presupuesto. Ya incluye las noches vacías.
+        # meses / valor de la unidad) × presupuesto. Es el arriendo bruto pedido; la
+        # vacancia (meses vacíos entre inquilinos, típica de amoblado por meses) se resta
+        # aparte en el flujo — ver ingreso_es_real (renta_media NO se trata como real).
         ingreso_mensual = presupuesto * float(data["yield_renta_media_pct"]) / 100 / 12
         nivel = _NIVEL_TXT.get(data.get("yield_renta_media_nivel"), _NIVEL_TXT["ciudad"])
         alertas.append(
             f"Renta media con datos reales {nivel}: aptos completos con estadías de 1–4 semanas "
-            f"rinden {float(data['yield_renta_media_pct']):.1f}% bruto al año (ya descuenta las noches vacías)"
+            f"rinden {float(data['yield_renta_media_pct']):.1f}% bruto al año (antes de descontar los meses vacíos)"
         )
         score_val = float(data.get("score_mediano") or 0)
 
@@ -443,8 +445,9 @@ def ingreso_es_real(tipo: str, data: dict) -> bool:
     que ya descuentan las noches vacías → no se debe restar vacancia otra vez."""
     if tipo == "airbnb":
         return True  # todos los caminos de Airbnb parten de ocupación/ingreso real
-    if tipo == "renta_media":
-        return bool(data.get("yield_renta_media_pct"))
+    # renta_media y renta_larga: el ingreso NO está ajustado por ocupación real, así que se
+    # resta la vacancia explícita (meses vacíos). Renta media (amoblado por meses) rota más
+    # que renta larga → más vacancia (defaults 15% vs 5%), que es lo que el realtor espera ver.
     return False
 
 

@@ -46,8 +46,11 @@ def test_renta_media_real_tiene_prioridad_sobre_prima():
 
 
 def test_ingreso_real_no_resta_vacancia_otra_vez():
+    # Solo Airbnb parte de ingreso REAL (ocupación observada → sin vacancia doble).
+    # Renta media SIEMPRE resta vacancia explícita (meses vacíos del amoblado por meses),
+    # aunque haya yield real: ese yield es arriendo pedido, no ocupación observada.
     assert ingreso_es_real("airbnb", {}) is True
-    assert ingreso_es_real("renta_media", {"yield_renta_media_pct": 5.0}) is True
+    assert ingreso_es_real("renta_media", {"yield_renta_media_pct": 5.0}) is False
     assert ingreso_es_real("renta_media", {}) is False
     assert ingreso_es_real("renta_larga", {"yield_renta_media_pct": 5.0}) is False
     assert opex_rate("airbnb", True) < opex_rate("airbnb", False)
