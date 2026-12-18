@@ -3005,7 +3005,6 @@ function ListingsTab() {
   const [limite, setLimite] = useState(LISTINGS_PAGE);
   const [editando, setEditando] = useState<MiListing | null>(null);
   const [cerrando, setCerrando] = useState<MiListing | null>(null);
-  const [preguntando, setPreguntando] = useState<MiListing | null>(null);
   const bajar = useBajarListing();
   const reabrir = useReabrirListing();
   const [destacando, setDestacando] = useState<MiListing | null>(null);
@@ -3051,7 +3050,7 @@ function ListingsTab() {
     }
   };
 
-  const busy = cambiarEstado.isPending || eliminar.isPending || reabrir.isPending;
+  const busy = cambiarEstado.isPending || eliminar.isPending || reabrir.isPending || bajar.isPending;
   const toggleGrupo = (g: ListingGrupo) => setGrupo((cur) => (cur === g ? "todos" : g));
 
   const renderCards = (items: MiListing[]) => (
@@ -3062,7 +3061,8 @@ function ListingsTab() {
           listing={l}
           busy={busy}
           onEditar={() => setEditando(l)}
-          onMarcarVendido={() => setPreguntando(l)}
+          onMarcarVendido={() => setCerrando(l)}
+          onBajar={() => { if (window.confirm(`¿Bajar "${l.titulo}"? Queda cerrado y sale del mapa; puedes reabrirlo cuando quieras.`)) bajar.mutate(l.id); }}
           onPausar={() => cambiarEstado.mutate({ listingId: l.id, estado: "pausado" })}
           onReactivar={() => cambiarEstado.mutate({ listingId: l.id, estado: "publicado" })}
           onReabrir={() => reabrir.mutate(l.id)}
@@ -3221,15 +3221,6 @@ function ListingsTab() {
         <EditorFichaModal listing={editando} onClose={() => setEditando(null)} />
       )}
 
-      {preguntando && (
-        <VendisteOBajasteModal
-          listing={preguntando}
-          busy={bajar.isPending}
-          onVendi={() => { setCerrando(preguntando); setPreguntando(null); }}
-          onBaje={() => bajar.mutate(preguntando.id, { onSuccess: () => setPreguntando(null) })}
-          onClose={() => setPreguntando(null)}
-        />
-      )}
       {cerrando && (
         <CerrarVendidoModal listing={cerrando} onClose={() => setCerrando(null)} />
       )}
@@ -3238,32 +3229,6 @@ function ListingsTab() {
         <DestacarModal listing={destacando} onClose={() => setDestacando(null)} />
       )}
     </section>
-  );
-}
-
-// Modal "Marcar vendido" — reporta el cierre (precio + matrícula obligatoria).
-// ES la contribución que desbloquea los comparables y sube el puntaje (incentivo).
-function VendisteOBajasteModal({ listing, busy, onVendi, onBaje, onClose }: {
-  listing: MiListing; busy: boolean; onVendi: () => void; onBaje: () => void; onClose: () => void;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-base font-semibold">¿Vendiste o la bajaste?</h3>
-        <p className="mt-1 text-sm text-neutral-600">{listing.titulo}</p>
-        <div className="mt-5 grid gap-2">
-          <button onClick={onVendi} disabled={busy}
-            className="rounded-xl bg-[#0F8A4F] py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            Vendí
-          </button>
-          <button onClick={onBaje} disabled={busy}
-            className="rounded-xl border border-neutral-300 py-2.5 text-sm font-semibold text-neutral-800 disabled:opacity-50">
-            La bajé
-          </button>
-          <button onClick={onClose} disabled={busy} className="pt-1 text-xs text-neutral-500">Cancelar</button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -3475,9 +3440,9 @@ function proximoPasoListing(l: MiListing): { tone: Tone; texto: string } | null 
   return null;
 }
 
-function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, onReactivar, onReabrir, onEliminar, onDestacar }: {
+function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onPausar, onReactivar, onReabrir, onEliminar, onDestacar }: {
   listing: MiListing; busy?: boolean;
-  onEditar: () => void; onMarcarVendido: () => void; onPausar: () => void; onReactivar: () => void; onReabrir: () => void; onEliminar: () => void; onDestacar: () => void;
+  onEditar: () => void; onMarcarVendido: () => void; onBajar: () => void; onPausar: () => void; onReactivar: () => void; onReabrir: () => void; onEliminar: () => void; onDestacar: () => void;
 }) {
   const estado = ESTADO_META[l.estado];
   const puedeCerrar = l.estado === "publicado" || l.estado === "pausado";
@@ -3595,9 +3560,15 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             <RowAction onClick={onReactivar} disabled={busy} title="Volver a publicar">Reactivar</RowAction>
           )}
           {puedeCerrar && (
+            <RowAction onClick={onBajar} disabled={busy}
+              title="Bajar del mapa: queda cerrado y lo puedes reabrir cuando quieras">
+              Bajar
+            </RowAction>
+          )}
+          {puedeCerrar && (
             <RowAction onClick={onMarcarVendido} disabled={busy} variant="sold"
               title="Reportar la venta: desbloquea comparables de cierre y sube tu puntaje">
-              Marcar vendido
+              Lo vendí
             </RowAction>
           )}
           {l.estado === "cerrado" && (
