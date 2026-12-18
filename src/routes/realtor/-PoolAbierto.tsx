@@ -124,6 +124,19 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
                 ? "El inmueble es tuyo. El propietario lo pausó por ahora."
                 : "El inmueble es tuyo y ya está en el mapa. Solo sales tú, y las visitas te llegan a ti."}
             </p>
+            {d.telefono && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className={btn} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-mio-llamar">
+                  <Phone className="h-4 w-4 shrink-0" /> Llamar a {d.nombre_contacto || "propietario"}
+                </a>
+                <a
+                  href={`https://wa.me/${(d.telefono.replace(/\D/g, "").length === 10 ? "57" : "") + d.telefono.replace(/\D/g, "")}?text=${encodeURIComponent(`Hola${d.nombre_contacto ? ` ${d.nombre_contacto.split(" ")[0]}` : ""}, soy tu agente inmobiliario para "${d.titulo || "tu inmueble"}".`)}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className={`${btn} text-white`} style={{ background: C.brand }}>
+                  <Phone className="h-4 w-4 shrink-0" /> WhatsApp
+                </a>
+              </div>
+            )}
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {d.listing_estado === "publicado" && (
                 <a href={`/map?listing=${d.map_id}`} className={btn} style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}><MapPinned className="h-4 w-4" /> Ver en el mapa</a>
