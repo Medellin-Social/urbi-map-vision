@@ -2990,23 +2990,31 @@ function InteresadosTab() {
 // (borrador / revisión / rechazado) → Cerrados. Arriba los KPIs del portafolio
 // (son también atajos de filtro); cada tarjeta dice su "próximo paso".
 
-type ListingGrupo = "todos" | "activos" | "preparacion" | "cerrados";
+type ListingGrupo = "todos" | "activos" | "pausados" | "preparacion" | "baja" | "cerrados";
 type ListingOrden = "recientes" | "vistas" | "precio_desc" | "precio_asc";
 
-const GRUPO_DE: Record<EstadoListing, Exclude<ListingGrupo, "todos">> = {
-  publicado: "activos", pausado: "activos",
-  borrador: "preparacion", en_revision: "preparacion", rechazado: "preparacion",
-  cerrado: "cerrados",
-};
+// Grupo por ciclo de vida. 'cerrado' se parte por motivo_cierre: una VENTA va a Cerrados
+// (cuenta para el perfil del agente); una BAJA va a "Dados de baja" (retirado, no es venta).
+// Pausado es su propia sección (en espera), no se mezcla con los activos.
+function grupoDe(l: MiListing): Exclude<ListingGrupo, "todos"> {
+  switch (l.estado) {
+    case "publicado": return "activos";
+    case "pausado":   return "pausados";
+    case "cerrado":   return l.motivo_cierre === "bajada" ? "baja" : "cerrados";
+    default:          return "preparacion"; // borrador / en_revision / rechazado
+  }
+}
 // Los íconos se resuelven en render (no en una constante de módulo): el code-splitting
 // de TanStack Router pierde imports referenciados solo desde constantes top-level.
 const GRUPO_META: Record<Exclude<ListingGrupo, "todos">, { titulo: string; sub: string; tone: Tone }> = {
-  activos:     { titulo: "Activos", sub: "Publicados en el mapa o pausados temporalmente", tone: "brand" },
+  activos:     { titulo: "Activos", sub: "Publicados en el mapa", tone: "brand" },
+  pausados:    { titulo: "En pausa", sub: "En espera por decisión del dueño; reactívalos cuando quieras", tone: "info" },
   preparacion: { titulo: "En preparación", sub: "Borradores, en revisión o por corregir", tone: "warn" },
-  cerrados:    { titulo: "Cerrados", sub: "Ventas y arriendos reportados", tone: "neutral" },
+  baja:        { titulo: "Dados de baja", sub: "Retirados (ya no se publican); puedes reabrirlos", tone: "neutral" },
+  cerrados:    { titulo: "Cerrados", sub: "Ventas y arriendos cerrados — cuentan para tu perfil", tone: "neutral" },
 };
 function grupoIcon(g: Exclude<ListingGrupo, "todos">) {
-  return g === "activos" ? Globe2 : g === "preparacion" ? ClipboardList : Trophy;
+  return g === "activos" ? Globe2 : g === "pausados" ? Clock : g === "preparacion" ? ClipboardList : g === "baja" ? XCircle : Trophy;
 }
 
 const LISTINGS_PAGE = 12;   // cuántas cards se muestran antes del "Ver más"
@@ -3026,7 +3034,7 @@ function ListingsTab() {
   const eliminar = useEliminarListing();
 
   const all = data ?? [];
-  const n = (g: Exclude<ListingGrupo, "todos">) => all.filter((l) => GRUPO_DE[l.estado] === g).length;
+  const n = (g: Exclude<ListingGrupo, "todos">) => all.filter((l) => grupoDe(l) === g).length;
   const publicados = all.filter((l) => l.estado === "publicado").length;
   const rechazados = all.filter((l) => l.estado === "rechazado").length;
   const vistas30 = all.reduce((s, l) => s + (l.vistas_30d ?? 0), 0);
@@ -3034,7 +3042,7 @@ function ListingsTab() {
   const favs = all.reduce((s, l) => s + (l.favoritos ?? 0), 0);
 
   const visible = useMemo(() => {
-    let out = grupo === "todos" ? all : all.filter((l) => GRUPO_DE[l.estado] === grupo);
+    let out = grupo === "todos" ? all : all.filter((l) => grupoDe(l) === grupo);
     const q = busqueda.trim().toLowerCase();
     if (q) out = out.filter((l) => `${l.titulo} ${l.barrio} ${l.tipo_inmueble}`.toLowerCase().includes(q));
     const sorted = [...out];
@@ -3139,7 +3147,7 @@ function ListingsTab() {
           <div data-tour="listings-kpis">
           <KpiGrid>
             <KpiCard icon={Globe2} tone="brand" label="Publicados" value={publicados}
-              hint={`${n("activos") - publicados} pausados`}
+              hint={n("pausados") > 0 ? `${n("pausados")} en pausa` : "en el mapa"}
               active={grupo === "activos"} onClick={() => toggleGrupo("activos")} />
             <KpiCard icon={ClipboardList} tone={rechazados > 0 ? "bad" : "warn"} label="En preparación" value={n("preparacion")}
               hint={rechazados > 0 ? `${rechazados} por corregir` : "borradores y en revisión"}
@@ -3160,7 +3168,9 @@ function ListingsTab() {
               options={[
                 { v: "todos", label: "Todos", n: all.length },
                 { v: "activos", label: "Activos", n: n("activos") },
+                { v: "pausados", label: "En pausa", n: n("pausados") },
                 { v: "preparacion", label: "En preparación", n: n("preparacion") },
+                { v: "baja", label: "Dados de baja", n: n("baja") },
                 { v: "cerrados", label: "Cerrados", n: n("cerrados") },
               ]}
             />
@@ -3194,9 +3204,9 @@ function ListingsTab() {
             <EmptyBlock icon={Search} msg="Ningún listing coincide con este filtro o búsqueda." />
           ) : grupo === "todos" ? (
             <div className="space-y-8" data-tour="listings-grupos">
-              {(["preparacion", "activos", "cerrados"] as const).map((g) => {
-                const total = visible.filter((l) => GRUPO_DE[l.estado] === g).length;
-                const items = shown.filter((l) => GRUPO_DE[l.estado] === g);
+              {(["preparacion", "activos", "pausados", "baja", "cerrados"] as const).map((g) => {
+                const total = visible.filter((l) => grupoDe(l) === g).length;
+                const items = shown.filter((l) => grupoDe(l) === g);
                 if (items.length === 0) return null;
                 const m = GRUPO_META[g];
                 return (

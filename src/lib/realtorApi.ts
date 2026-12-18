@@ -117,6 +117,8 @@ export type MiListing = {
   precio: number;
   barrio: string;
   estado: EstadoListing;
+  /** Por qué se cerró: 'vendida' (→ Cerrados/perfil) | 'bajada' (→ Dados de baja) | null. */
+  motivo_cierre?: "vendida" | "bajada" | null;
   updated_at: string;
   // id numérico del mapa (md5 del id) → link /map?listing=<map_id>. Solo publicados
   // están en el mapa; opcional porque los mocks no lo traen.
