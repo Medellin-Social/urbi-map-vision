@@ -309,6 +309,19 @@ export function useBajarListing() {
   });
 }
 
+export function useReabrirListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (listingId: string) => realtorApi.reabrirListing(listingId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
+      qc.invalidateQueries({ queryKey: ["realtor", "desempeno"] });
+      toast.success("Listo, la propiedad quedó publicada de nuevo.");
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "No se pudo reabrir"),
+  });
+}
+
 export function useCerrarListing() {
   const qc = useQueryClient();
   return useMutation({

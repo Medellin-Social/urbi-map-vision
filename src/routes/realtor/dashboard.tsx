@@ -85,6 +85,7 @@ import {
   usePlausibilidad,
   useCerrarListing,
   useBajarListing,
+  useReabrirListing,
   useCambiarEstadoListing,
   useEliminarListing,
   useComparables,
@@ -3006,6 +3007,7 @@ function ListingsTab() {
   const [cerrando, setCerrando] = useState<MiListing | null>(null);
   const [preguntando, setPreguntando] = useState<MiListing | null>(null);
   const bajar = useBajarListing();
+  const reabrir = useReabrirListing();
   const [destacando, setDestacando] = useState<MiListing | null>(null);
   const cambiarEstado = useCambiarEstadoListing();
   const eliminar = useEliminarListing();
@@ -3049,7 +3051,7 @@ function ListingsTab() {
     }
   };
 
-  const busy = cambiarEstado.isPending || eliminar.isPending;
+  const busy = cambiarEstado.isPending || eliminar.isPending || reabrir.isPending;
   const toggleGrupo = (g: ListingGrupo) => setGrupo((cur) => (cur === g ? "todos" : g));
 
   const renderCards = (items: MiListing[]) => (
@@ -3063,6 +3065,7 @@ function ListingsTab() {
           onMarcarVendido={() => setPreguntando(l)}
           onPausar={() => cambiarEstado.mutate({ listingId: l.id, estado: "pausado" })}
           onReactivar={() => cambiarEstado.mutate({ listingId: l.id, estado: "publicado" })}
+          onReabrir={() => reabrir.mutate(l.id)}
           onEliminar={() => onEliminar(l)}
           onDestacar={() => setDestacando(l)}
         />
@@ -3254,7 +3257,7 @@ function VendisteOBajasteModal({ listing, busy, onVendi, onBaje, onClose }: {
             Vendí
           </button>
           <button onClick={onBaje} disabled={busy}
-            className="rounded-xl border border-neutral-300 py-2.5 text-sm font-semibold disabled:opacity-50">
+            className="rounded-xl border border-neutral-300 py-2.5 text-sm font-semibold text-neutral-800 disabled:opacity-50">
             La bajé
           </button>
           <button onClick={onClose} disabled={busy} className="pt-1 text-xs text-neutral-500">Cancelar</button>
@@ -3434,7 +3437,8 @@ function RowAction({ onClick, disabled, variant = "ghost", title, children }: {
     // Destacar = dorado (mismo dorado del pin destacado en el mapa).
     : variant === "gold" ? { background: "#FCD116", color: "#111418", border: "1px solid #E0B800" }
     // Marcar vendido = azul "cierre", distinto del verde de Editar y del dorado de Destacar.
-    : variant === "sold" ? { background: "#E8F0FE", color: "#1A4FA0", border: "1px solid #9DBBEB" }
+    // Texto navy fuerte para que las letras se lean claras sobre el azul claro.
+    : variant === "sold" ? { background: "#DCE8FD", color: "#0E3A82", border: "1px solid #8FB2E8" }
     : variant === "danger" ? { background: "transparent", color: TONE.bad.fg, border: `1px solid ${TONE.bad.line}` }
     : { background: C.card, color: C.ink, border: `1px solid ${C.line}` };
   return (
@@ -3471,9 +3475,9 @@ function proximoPasoListing(l: MiListing): { tone: Tone; texto: string } | null 
   return null;
 }
 
-function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, onReactivar, onEliminar, onDestacar }: {
+function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, onReactivar, onReabrir, onEliminar, onDestacar }: {
   listing: MiListing; busy?: boolean;
-  onEditar: () => void; onMarcarVendido: () => void; onPausar: () => void; onReactivar: () => void; onEliminar: () => void; onDestacar: () => void;
+  onEditar: () => void; onMarcarVendido: () => void; onPausar: () => void; onReactivar: () => void; onReabrir: () => void; onEliminar: () => void; onDestacar: () => void;
 }) {
   const estado = ESTADO_META[l.estado];
   const puedeCerrar = l.estado === "publicado" || l.estado === "pausado";
@@ -3594,6 +3598,12 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             <RowAction onClick={onMarcarVendido} disabled={busy} variant="sold"
               title="Reportar la venta: desbloquea comparables de cierre y sube tu puntaje">
               Marcar vendido
+            </RowAction>
+          )}
+          {l.estado === "cerrado" && (
+            <RowAction onClick={onReabrir} disabled={busy} variant="primary"
+              title="Volver a abrir: la propiedad vuelve a publicarse en el mapa">
+              Reabrir
             </RowAction>
           )}
           <RowAction onClick={onEliminar} disabled={busy} variant="danger" title="Eliminar este listing">Eliminar</RowAction>

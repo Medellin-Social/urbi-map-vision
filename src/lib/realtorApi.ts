@@ -534,6 +534,8 @@ export interface RealtorDashboardApi {
   cerrarListing(listingId: string, input: CerrarListingInput): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/bajar — la bajó sin venderla (motivo_cierre='bajada') */
   bajarListing(listingId: string): Promise<void>;
+  /** POST /api/v1/realtor/listings/:id/reabrir — reabre un cerrado → vuelve a 'publicado' */
+  reabrirListing(listingId: string): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/estado — pausar (publicado→pausado) o reactivar (pausado→publicado) */
   cambiarEstadoListing(listingId: string, estado: "pausado" | "publicado"): Promise<void>;
   /** DELETE /api/v1/realtor/listings/:id — soft-delete (deleted_at) */
@@ -923,6 +925,10 @@ const mockApi: RealtorDashboardApi = {
     await _d(300);
     _touch(listingId, { estado: "cerrado" });
   },
+  async reabrirListing(listingId) {
+    await _d(300);
+    _touch(listingId, { estado: "publicado" });
+  },
   async cambiarEstadoListing(listingId, estado) {
     await _d(300);
     _touch(listingId, { estado });
@@ -984,6 +990,7 @@ const httpApi: RealtorDashboardApi = {
   actualizarListing:    (id, campos) => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}`, { method: "PATCH", body: JSON.stringify(campos) }),
   cerrarListing:        (id, input)  => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/cerrar`, { method: "POST", body: JSON.stringify(input) }),
   bajarListing:         (id)         => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/bajar`, { method: "POST", body: JSON.stringify({}) }),
+  reabrirListing:       (id)         => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/reabrir`, { method: "POST", body: JSON.stringify({}) }),
   cambiarEstadoListing: (id, estado)  => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/estado`, { method: "POST", body: JSON.stringify({ estado }) }),
   eliminarListing:      (id)   => apiFetch<void>               (`${API_BASE_URL}/realtor/listings/${id}`, { method: "DELETE" }),
   getComparables:       (p) => {

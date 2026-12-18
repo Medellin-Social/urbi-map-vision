@@ -760,6 +760,41 @@ async def bajar_listing(
     return {"id": listing_id, "estado": "cerrado", "motivo_cierre": "bajada"}
 
 
+@router.post("/listings/{listing_id}/reabrir")
+async def reabrir_listing(
+    listing_id: str,
+    user: dict = Depends(get_current_user),
+    pool=Depends(get_pool),
+):
+    """Reabre un listing cerrado (vendida o bajada) → vuelve a 'publicado'. Deshace
+    una baja accidental. Limpia motivo_cierre y, si el cierre había grabado la venta,
+    borra su propiedad_evento para no dejar un comparable de una venta revertida
+    (en 'bajada' no hay evento → no-op). Entra de nuevo al mapa en el refresh horario
+    (publicado), mismo criterio que pausar/reactivar (sync al mapa = fase 2)."""
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            lst = await conn.fetchrow(
+                "SELECT estado::text AS estado FROM listing "
+                "WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL FOR UPDATE",
+                listing_id, agent.id,
+            )
+            if not lst:
+                raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+            if lst["estado"] != "cerrado":
+                raise HTTPException(status_code=409, detail=f"Solo se puede reabrir un listing cerrado (está '{lst['estado']}')")
+            await conn.execute(
+                "UPDATE listing SET estado = 'publicado', motivo_cierre = NULL, updated_at = NOW() WHERE id = $1",
+                listing_id,
+            )
+            await conn.execute(
+                "DELETE FROM propiedad_evento WHERE listing_id = $1 AND tipo_evento = 'venta'",
+                listing_id,
+            )
+    ghl_client.spawn(ghl_client.sync_listing(listing_id))
+    return {"id": listing_id, "estado": "publicado"}
+
+
 # Clics en "Contactar" por mes (reporte mensual): base para el panel y el email.
 _CLICS_MENSUAL_SQL = """
     SELECT date_trunc('month', created_at)::date AS mes,
