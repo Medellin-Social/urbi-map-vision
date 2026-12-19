@@ -31,6 +31,7 @@ def test_la_reserva_vuelve_a_exigir_vista_asignada_y_foto_del_aviso():
                   "s.zona_nivel = 'comuna'", "->>'video' IS NULL", "RETURNING 1"):
         assert trozo in sql
     assert "t3.agency_id = l.agency_id AND t3.activa" in " ".join(mod.PENDIENTES_SQL.split())
+    assert "t3.clips < $2" in mod.PENDIENTES_SQL          # una vista en su tope no ocupa la cola
 
 
 def test_cada_clip_cuenta_contra_el_tope_de_su_vista_y_solo_escribe_quien_reservo():

@@ -58,7 +58,8 @@ WHERE l.deleted_at IS NULL
       SELECT 1 FROM listing_tour3d t3
       JOIN sponsorship s ON s.agency_id = t3.agency_id AND s.estado = 'activa' AND s.zona_nivel = 'comuna'
            AND CURRENT_DATE BETWEEN s.fecha_inicio AND s.fecha_fin
-      WHERE t3.listing_id = l.id AND t3.agency_id = l.agency_id AND t3.activa)
+      WHERE t3.listing_id = l.id AND t3.agency_id = l.agency_id AND t3.activa
+        AND t3.clips < $2)          -- una vista que ya gastó su tope no ocupa la cola
 ORDER BY l.updated_at DESC
 """
 
@@ -167,6 +168,10 @@ async def clip_fal(client: httpx.AsyncClient, key: str, foto: str) -> bytes:
     return v.content
 
 
+async def _generar_y_subir(client: httpx.AsyncClient, key: str, foto: str, subir) -> str:
+    return await subir(await clip_fal(client, key, foto))
+
+
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--apply", action="store_true", help="generar y guardar (sin esto: simulacro)")
@@ -176,7 +181,7 @@ async def main() -> int:
 
     conn = await asyncpg.connect(os.environ["DATABASE_URL"])
     try:
-        rows = await conn.fetch(PENDIENTES_SQL, args.listing)
+        rows = await conn.fetch(PENDIENTES_SQL, args.listing, MAX_CLIPS_POR_VISTA)
         cola: list[tuple[str, str, str]] = []
         for r in rows:
             t = r["tour3d"]
@@ -200,19 +205,31 @@ async def main() -> int:
 
         ok = 0
         async with httpx.AsyncClient(timeout=60) as client:
-            for lid, clave, foto in cola[: args.max_clips]:
-                ficha = await reservar(conn, lid, clave, foto)
+            reservados = 0
+            for lid, clave, foto in cola:
+                if reservados >= args.max_clips:      # el tope cuenta clips que SÍ se mandaron a generar
+                    break
+                try:
+                    ficha = await reservar(conn, lid, clave, foto)
+                except Exception as e:                # un aviso con problemas no tumba la corrida
+                    print(f"  ERROR reservando {lid} {clave}: {e}")
+                    continue
                 if not ficha:
                     print(f"  salto {lid} {clave}: ya no aplica (sin vista, foto cambiada, en curso o tope de clips)")
                     continue
+                reservados += 1
                 try:
-                    url = await upload_clip_mp4(await clip_fal(client, key, foto))
+                    # tope de tiempo de TODO el clip (cola, descarga y subida): nunca sobrevive a su reserva
+                    url = await asyncio.wait_for(_generar_y_subir(client, key, foto, upload_clip_mp4), TIMEOUT_S)
                     parche = {"video": url, "poster": foto, "estado": "listo"}
                     ok += 1
                 except Exception as e:  # un clip malo no tumba la corrida; queda marcado
-                    print(f"  ERROR {lid} {clave}: {e}")
+                    print(f"  ERROR {lid} {clave}: {e!r}")
                     parche = {"estado": "error"}
-                await conn.execute(TERMINAR_SQL, lid, clave, json.dumps(parche), ficha)
+                try:
+                    await conn.execute(TERMINAR_SQL, lid, clave, json.dumps(parche), ficha)
+                except Exception as e:  # el clip queda 'generando' y la reserva vence sola
+                    print(f"  ERROR guardando {lid} {clave}: {e}")
         print(f"Listo: {ok} clip(s) generados.")
         return 0
     finally:

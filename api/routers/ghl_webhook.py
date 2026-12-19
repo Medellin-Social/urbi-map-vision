@@ -804,7 +804,8 @@ async def _pago_tour3d_extra(payload: dict) -> None:
 
     props = payload.get("properties") or payload
     agent_id = props.get("agent_id")
-    email = (props.get("agent_email") or "").strip().lower()
+    email = props.get("agent_email")
+    email = email.strip().lower() if isinstance(email, str) else ""
     listing_id = str(props.get("listing_id") or "").strip()
     pago_ref = str(props.get("pago_ref") or "").strip()
     if _pago_ref_invalido(pago_ref) or pago_ref.lower() == "admin":   # 'admin'/'simulado' no son órdenes
@@ -813,14 +814,18 @@ async def _pago_tour3d_extra(payload: dict) -> None:
 
     async def _sin_aplicar(status: int, motivo: str, lid=None):
         # La orden ya está cobrada: antes de rechazar queda en el libro, para reembolsarla.
-        await registrar_pago_sin_aplicar(pool, pago_ref, lid, motivo, f"agent_id={agent_id!r} email={email!r} listing_id={listing_id!r}")
+        nuevo = await registrar_pago_sin_aplicar(
+            pool, pago_ref, lid, motivo, f"agent_id={agent_id!r} email={email!r} listing_id={listing_id!r}")
+        if not nuevo:      # reintento de una orden que ya está en el libro (aplicada o no): nada nuevo que avisar
+            logger.info("tour3d_extra pago %s → duplicado", pago_ref)
+            return
         logger.error("tour3d_extra PAGO SIN VISTA 3D (reembolsar) pago_ref=%s: %s", pago_ref, motivo)
         raise HTTPException(status_code=status, detail=motivo)
 
     try:
         listing_id = str(uuid.UUID(listing_id))
     except ValueError:
-        await _sin_aplicar(400, "listing_id inválido o ausente")
+        return await _sin_aplicar(400, "listing_id inválido o ausente")
     try:
         agent_id = str(uuid.UUID(str(agent_id))) if agent_id else None
     except ValueError:
@@ -830,7 +835,7 @@ async def _pago_tour3d_extra(payload: dict) -> None:
             agent_id = await conn.fetchval(
                 "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text = 'activo'", email)
     if not agent_id:
-        await _sin_aplicar(404, "agente activo no encontrado", listing_id)
+        return await _sin_aplicar(404, "agente activo no encontrado", listing_id)
     r = await procesar_pago_extra(pool, str(agent_id), listing_id, pago_ref)
     logger.info("tour3d_extra pago %s listing=%s agent=%s → %s", pago_ref, listing_id, agent_id, r.get("accion"))
     if r.get("accion") == "sin_aplicar":
