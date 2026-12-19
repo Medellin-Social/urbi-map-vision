@@ -2037,7 +2037,21 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
       <FloorplanViewer c={listing.caracteristicas} />
       {/* Vista 3D: el API solo manda tour3d.on a las agencias con patrocinio de comuna. */}
       {tour3d && planoPub?.plan && (
-        <div className="mt-5"><Floorplan3D plan={planoPub.plan} media={tour3d.media} /></div>
+        <div className="mt-5">
+          <Floorplan3D
+            plan={planoPub.plan}
+            media={tour3d.media}
+            info={{
+              titulo: `${(listing.tipo_inmueble ?? "Inmueble").replace(/_/g, " ").replace(/^./, (ch) => ch.toUpperCase())}${listing.barrio_nombre ? ` · ${listing.barrio_nombre}` : ""}`,
+              zona: listing.barrio_nombre ?? null,
+              hab: listing.habitaciones ?? null,
+              banos: listing.banos ?? null,
+              area: listing.area_m2 ?? null,
+              precio: listing.precio_cop ? formatPrice(listing.precio_cop) : null,
+            }}
+            onAgendar={() => { setScheduleAgente(null); setShowScheduleModal(true); }}
+          />
+        </div>
       )}
     </div>
   ) : null;

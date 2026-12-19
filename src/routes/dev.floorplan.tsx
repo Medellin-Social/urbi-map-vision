@@ -108,9 +108,10 @@ function DevFloorplan() {
           <h2 className="mb-2 text-sm font-semibold">Como se ve en el listing público</h2>
           <FloorplanViewer c={{ floorplan: plan }} />
         </div>
-        <div className="max-w-3xl" data-testid="vista-3d">
+        <div className="max-w-3xl">
           <h2 className="mb-2 text-sm font-semibold">Vista 3D (agencias con patrocinio de comuna)</h2>
-          <Floorplan3D plan={plan} media={devMedia(plan)} />
+          <Floorplan3D plan={plan} media={devMedia(plan)} onAgendar={() => {}}
+                       info={{ titulo: "Apartamento en Provenza", zona: "Provenza · El Poblado", hab: 2, banos: 2, area: 70, precio: "COP 1.900 M" }} />
         </div>
       </div>
 

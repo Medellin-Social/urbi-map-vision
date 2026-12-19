@@ -20,9 +20,9 @@ type ViewId = "exterior" | "plan" | (string & {});
 type Engine = { go: (v: ViewId, cardOpen: boolean) => void; dispose: () => void };
 
 const COLORS: Record<Mat3D, string> = {
-  slab: "#9b9a96", floor: "#d9d5cd", tile: "#b9b4ab", deck: "#b98556", wall: "#efeae2", ext: "#8d877e",
+  slab: "#8c8a86", floor: "#dccfb9", tile: "#c4b8a4", deck: "#b98556", wall: "#eadfca", ext: "#cdb994",
   glass: "#bfd8de", frame: "#1a1c20", wood: "#ad8257", white: "#f4f1ec", sofa: "#d9d2c6", linen: "#f1ede6",
-  dark: "#15171a", steel: "#b9bcc0", water: "#9fdcea", leaf: "#3f7d45", rug: "#cfc6b6",
+  dark: "#15171a", steel: "#b9bcc0", water: "#9fdcea", leaf: "#3f7d45", rug: "#cbb894",
 };
 
 async function mountEngine(
@@ -30,26 +30,26 @@ async function mountEngine(
   spotEls: Map<string, HTMLElement>, onUserMove: () => void,
 ): Promise<Engine> {
   const THREE = await import("three");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.02;
+  renderer.setClearColor(0x000000, 0);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#0B0D12");
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 400);
-  scene.add(new THREE.HemisphereLight("#eef2fb", "#6b6257", 1.7));
+  scene.add(new THREE.HemisphereLight("#eaf0fb", "#6f5f4c", 1.55));
 
   const cx = (scene3d.minX + scene3d.maxX) / 2, cz = (scene3d.minZ + scene3d.maxZ) / 2;
   const sx = scene3d.maxX - scene3d.minX, sz = scene3d.maxZ - scene3d.minZ;
   const R = Math.max(sx, sz, 4);
 
-  const sun = new THREE.DirectionalLight("#ffe2bd", 2.1);
+  const sun = new THREE.DirectionalLight("#ffd7a8", 2.4);
   sun.position.set(-R * 0.45, R * 2.2, R * 0.55);   // alto: los muros no dejan los cuartos en sombra
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -213,12 +213,20 @@ async function mountEngine(
   };
 }
 
-export function Floorplan3D({ plan, media = {} }: { plan: FloorPlan; media?: Tour3DMedia }) {
+export type Tour3DInfo = { titulo: string; zona?: string | null; hab?: number | null; banos?: number | null; area?: number | null; precio?: string | null };
+
+const FONDO = "radial-gradient(120% 90% at 50% 38%, #1b2745 0%, #101829 48%, #0B0D12 100%)";
+const DISPLAY = { fontFamily: "var(--font-display)" } as const;
+
+export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
+  plan: FloorPlan; media?: Tour3DMedia; info?: Tour3DInfo; onAgendar?: () => void;
+}) {
   const t = useT();
   const [level, setLevel] = useState(0);
   const [view, setView] = useState<ViewId>("exterior");
   const [state, setState] = useState<"idle" | "ready" | "failed">("idle");
   const [hint, setHint] = useState(true);
+  const [full, setFull] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -255,17 +263,67 @@ export function Floorplan3D({ plan, media = {} }: { plan: FloorPlan; media?: Tou
   }, [scene3d]);
 
   useEffect(() => { engineRef.current?.go(view, !!card); }, [view, card, state]);
+
+  // Pantalla completa: la nativa donde existe (computador, Android); en iPhone, que no la ofrece
+  // para elementos, el contenedor pasa a ocupar toda la ventana.
+  const volverA = useRef<HTMLElement | null>(null);
+  // Solo se sale de la pantalla completa nativa si es la de ESTE visor (no la de otro elemento).
+  const soltarNativa = (el: Element | null) => {
+    if (el && document.fullscreenElement === el) void document.exitFullscreen().catch(() => {});
+  };
+  const salirFull = () => { soltarNativa(wrapRef.current); setFull(false); };
+  const entrarFull = () => {
+    volverA.current = document.activeElement as HTMLElement | null;
+    setFull(true);
+    const el = wrapRef.current;
+    if (el?.requestFullscreen) void el.requestFullscreen().catch(() => {});
+  };
   useEffect(() => {
-    if (!card) return;
-    // En captura y sin dejarlo seguir: Escape cierra la tarjeta del espacio, no la ficha entera
-    // (la ficha escucha Escape en document y se cerraría primero).
+    if (!full) return;
+    const wrap = wrapRef.current;
+    let nativa = false;
+    const onFs = () => {
+      if (document.fullscreenElement === wrap) nativa = true;
+      else if (nativa) setFull(false);          // salió con Esc o con el gesto del sistema
+    };
+    // El foco no sale del visor mientras ocupa toda la pantalla (lo de atrás no se ve).
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !wrap) return;
+      const f = [...wrap.querySelectorAll<HTMLElement>("button, a[href]")].filter((x) => !x.inert && x.offsetParent !== null && x.style.pointerEvents !== "none");
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement as HTMLElement);
+      if (i === -1 || (e.shiftKey && i === 0) || (!e.shiftKey && i === f.length - 1)) {
+        e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus();
+      }
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    document.addEventListener("fullscreenchange", onFs);
+    document.addEventListener("keydown", onTab, true);
+    wrap?.querySelector<HTMLElement>("[data-testid=vista-3d-full]")?.focus();
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("fullscreenchange", onFs);
+      document.removeEventListener("keydown", onTab, true);
+      soltarNativa(wrap);
+      volverA.current?.focus?.();
+    };
+  }, [full]);
+  // Sin WebGL el visor desaparece: que no deje la página bloqueada en pantalla completa.
+  useEffect(() => { if (state === "failed") setFull(false); }, [state]);
+
+  useEffect(() => {
+    if (!card && !full) return;
+    // En captura y sin dejarlo seguir: Escape cierra primero la tarjeta del espacio y luego la
+    // pantalla completa, no la ficha entera (la ficha escucha Escape en document).
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      e.stopPropagation(); e.preventDefault(); setView("plan");
+      e.stopPropagation(); e.preventDefault();
+      if (card) setView("plan"); else salirFull();
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [card]);
+  }, [card, full]);
 
   if (state === "failed") return null;   // sin WebGL queda el plano 2D, que va justo encima
 
@@ -276,12 +334,15 @@ export function Floorplan3D({ plan, media = {} }: { plan: FloorPlan; media?: Tou
     const i = withMedia.findIndex((s) => s.key === current.key);
     pick(withMedia[(i + d + withMedia.length) % withMedia.length].key);
   };
+  const agendar = onAgendar ? () => { salirFull(); onAgendar(); } : null;
   const chip = (id: ViewId, label: string) => (
     <button key={id} type="button" aria-pressed={view === id} onClick={() => pick(id)}
-            className={`h-9 flex-none rounded-full border px-3.5 text-[13px] transition-colors ${view === id ? "border-white bg-white font-semibold text-[#0B0D12]" : "border-white/15 bg-[#111827]/70 font-medium text-[#E5E7EB] backdrop-blur"}`}>
+            className={`flex-none rounded-full border transition-colors ${full ? "h-11 px-4 text-sm" : "h-9 px-3.5 text-[13px]"} ${view === id ? "border-white bg-white font-semibold text-[#0B0D12]" : "border-white/15 bg-[#111827]/70 font-medium text-[#E5E7EB] backdrop-blur"}`}>
       {label}
     </button>
   );
+  const pill = "rounded-full border border-white/15 bg-[#111827]/55 px-3 py-1.5 text-[#E5E7EB] backdrop-blur";
+  const round = "grid flex-none place-items-center rounded-full border border-white/15 bg-[#111827]/60 text-white backdrop-blur";
 
   return (
     <section className="space-y-2.5" aria-label={t("Vista 3D de la propiedad", "3D view of the property")}>
@@ -290,7 +351,7 @@ export function Floorplan3D({ plan, media = {} }: { plan: FloorPlan; media?: Tou
           <h3 className="text-base font-semibold text-[#1F1F1F]">{t("Vista 3D", "3D view")}</h3>
           <p className="text-xs text-[#6B6B6B]">{t("Gira la maqueta y toca un espacio para entrar.", "Rotate the model and tap a space to step in.")}</p>
         </div>
-        {plan.levels.length > 1 && (
+        {plan.levels.length > 1 && !full && (
           <div role="tablist" className="flex gap-1">
             {plan.levels.map((lv, i) => (
               <button key={i} role="tab" type="button" aria-selected={i === level} onClick={() => setLevel(i)}
@@ -301,50 +362,112 @@ export function Floorplan3D({ plan, media = {} }: { plan: FloorPlan; media?: Tou
           </div>
         )}
       </div>
-      <div ref={wrapRef} className="relative aspect-[4/5] w-full overflow-hidden rounded-xl bg-[#0B0D12] sm:aspect-[16/10]">
+      <div ref={wrapRef} data-testid="vista-3d" data-full={full ? "1" : "0"} style={{ background: FONDO }}
+           className={full
+             ? "fixed inset-0 z-[2147483000] h-[100dvh] w-screen overflow-hidden text-white"
+             : "relative aspect-[4/5] w-full overflow-hidden rounded-xl text-white sm:aspect-[16/10]"}>
         <canvas ref={canvasRef} className="absolute inset-0 block h-full w-full cursor-grab touch-none active:cursor-grabbing"
                 aria-label={t("Maqueta 3D de la propiedad", "3D model of the property")} />
         {state !== "ready" && (
           <div className="absolute inset-0 grid place-items-center text-sm text-[#A3A8B3]">{t("Cargando la vista 3D…", "Loading the 3D view…")}</div>
         )}
+
+        {/* Encabezado: marca, visita y pantalla completa */}
+        <header className={`pointer-events-none absolute inset-x-0 top-0 z-[5] flex items-center justify-between gap-2 ${full ? "px-[18px] pb-3 pt-[max(14px,env(safe-area-inset-top))]" : "p-3"}`}>
+          <img src="/brand/medellin-social-logo-white.png" alt="Medellín Social" className={full ? "h-5 sm:h-[26px]" : "h-4 sm:h-5"} />
+          <div className="pointer-events-auto flex items-center gap-2">
+            {plan.levels.length > 1 && full && plan.levels.map((lv, i) => (
+              <button key={i} type="button" aria-pressed={i === level} onClick={() => setLevel(i)} title={lv.n}
+                      className={`h-10 rounded-full border px-3 text-[13px] font-semibold max-sm:h-9 max-sm:px-2.5 max-sm:text-xs ${i === level ? "border-white bg-white text-[#0B0D12]" : "border-white/15 bg-[#111827]/60 text-white backdrop-blur"}`}>
+                <span className="sm:hidden">{i + 1}</span><span className="max-sm:hidden">{lv.n}</span>
+              </button>
+            ))}
+            {agendar && (
+              <button type="button" onClick={agendar}
+                      className={`rounded-full bg-[#0B7A45] font-semibold text-white transition hover:brightness-110 ${full ? "h-10 px-[18px] text-sm max-sm:px-3 max-sm:text-[13px]" : "h-8 px-3 text-xs"}`}>
+                {t("Agendar visita", "Schedule a visit")}
+              </button>
+            )}
+            <button type="button" onClick={full ? salirFull : entrarFull} data-testid="vista-3d-full"
+                    aria-label={full ? t("Salir de pantalla completa", "Exit full screen") : t("Ver en pantalla completa", "View full screen")}
+                    title={full ? t("Salir de pantalla completa", "Exit full screen") : t("Ver en pantalla completa", "View full screen")}
+                    className={`${round} ${full ? "h-10 w-10 text-xl" : "h-8 w-8 text-sm"}`}>
+              <span aria-hidden>{full ? "×" : "⤢"}</span>
+            </button>
+          </div>
+        </header>
+
         {state === "ready" && hint && (
-          <p className="pointer-events-none absolute inset-x-0 top-3 text-center text-xs text-[#A3A8B3]">{t("Arrastra para girar", "Drag to rotate")}</p>
+          <p className={`pointer-events-none absolute inset-x-0 text-center text-[#A3A8B3] ${full ? "top-[72px] text-[13px]" : "top-12 text-xs"}`}>
+            {t("Arrastra para girar · toca un espacio para entrar", "Drag to rotate · tap a space to step in")}
+          </p>
         )}
-        <div className="pointer-events-none absolute inset-0">
+
+        {/* Puntos de cada espacio */}
+        <div className="pointer-events-none absolute inset-0 z-[3]">
           {scene3d.spots.map((s) => (
             <button key={s.key} type="button" onClick={() => pick(s.key)} aria-label={s.name}
                     ref={(el) => { if (el) spotEls.current.set(s.key, el); else spotEls.current.delete(s.key); }}
                     style={{ opacity: 0, pointerEvents: "none" }}
                     className="absolute left-0 top-0 flex flex-col items-center gap-1 p-1.5 text-white transition-opacity duration-300 sm:flex-row sm:gap-2">
-              <i className={`block rounded-full ${hasMedia(s.key) ? "h-4 w-4 bg-white shadow-[0_0_0_5px_rgba(255,255,255,.22),0_4px_14px_rgba(0,0,0,.5)]" : "h-2.5 w-2.5 bg-white/70"}`} />
-              <span className={`whitespace-nowrap rounded-full border border-white/15 px-2.5 py-1 text-[11px] backdrop-blur sm:text-xs ${hasMedia(s.key) ? "bg-[#0B0D12]/80 font-semibold" : "bg-[#0B0D12]/50 font-medium text-[#D1D5DB]"}`}>{s.name}</span>
+              <i className={`relative block rounded-full ${hasMedia(s.key) ? "h-[18px] w-[18px] bg-white shadow-[0_0_0_5px_rgba(255,255,255,.22),0_4px_14px_rgba(0,0,0,.5)]" : "h-2.5 w-2.5 bg-white/70"}`}>
+                <i className={`absolute -inset-[5px] rounded-full border-[1.5px] border-white/70 motion-safe:animate-ping ${hasMedia(s.key) ? "" : "hidden"}`} />
+              </i>
+              <span className={`whitespace-nowrap rounded-full border border-white/15 backdrop-blur ${full ? "px-[11px] py-1.5 text-[13px] max-sm:px-2 max-sm:py-[3px] max-sm:text-[11px]" : "px-2.5 py-1 text-[11px] sm:text-xs"} ${hasMedia(s.key) ? "bg-[#0B0D12]/80 font-semibold" : "bg-[#0B0D12]/50 font-medium text-[#D1D5DB]"}`}>{s.name}</span>
             </button>
           ))}
         </div>
+
+        {/* Ficha del inmueble, abajo a la izquierda */}
+        {info && state === "ready" && (
+          <div className={`pointer-events-none absolute z-[4] transition-opacity duration-300 ${full ? "bottom-[calc(92px+env(safe-area-inset-bottom))] left-[18px] max-w-[min(430px,82vw)] max-sm:bottom-[calc(84px+env(safe-area-inset-bottom))]" : "bottom-14 left-3 max-w-[46%] max-sm:hidden"} ${card ? "opacity-0 sm:opacity-100" : ""} ${card && !full ? "sm:max-w-[52%]" : ""}`}>
+            {info.zona && <p className={`mb-1.5 font-semibold uppercase tracking-[.14em] text-[#FCD116] ${full ? "text-xs" : "text-[10px]"}`}>{info.zona}</p>}
+            <p style={DISPLAY} className={`font-semibold leading-[1.04] tracking-[-.01em] [text-wrap:balance] ${full ? "mb-3 text-[clamp(30px,5.2vw,46px)]" : "mb-2 text-xl sm:text-2xl"}`}>{info.titulo}</p>
+            <ul className={`flex flex-wrap gap-2 ${full ? "text-sm" : "text-[11px] sm:text-xs"}`}>
+              {info.hab != null && info.hab > 0 && <li className={pill}><b className="font-semibold text-white">{info.hab}</b> {t("hab.", "beds")}</li>}
+              {info.banos != null && info.banos > 0 && <li className={pill}><b className="font-semibold text-white">{info.banos}</b> {t("baños", "baths")}</li>}
+              {info.area != null && info.area > 0 && <li className={pill}><b className="font-semibold text-white">{Math.round(info.area)}</b> m²</li>}
+              {info.precio && <li className="rounded-full border border-white bg-white px-3 py-1.5 font-semibold text-[#0B0D12]">{info.precio}</li>}
+            </ul>
+          </div>
+        )}
+        {full && <p className="pointer-events-none absolute bottom-[calc(74px+env(safe-area-inset-bottom))] right-[18px] z-[3] text-[11px] text-[#8A8F9A] max-sm:hidden">{t("Modelo y plano ilustrativos", "Illustrative model and floor plan")}</p>}
+
         {state === "ready" && (
-          <nav aria-label={t("Vistas", "Views")} className={`absolute inset-x-0 bottom-3 flex gap-2 overflow-x-auto px-3 [scrollbar-width:none] sm:justify-center ${card ? "max-sm:hidden" : ""}`}>
+          <nav aria-label={t("Vistas", "Views")} className={`absolute inset-x-0 z-[6] flex gap-2 overflow-x-auto [scrollbar-width:none] sm:justify-center ${full ? "bottom-[max(16px,env(safe-area-inset-bottom))] px-[18px] py-1.5" : "bottom-3 px-3"} ${card ? "max-sm:hidden" : ""}`}>
             {chip("exterior", t("Exterior", "Exterior"))}
             {chip("plan", t("Planta", "Floor plan"))}
             {withMedia.map((s) => chip(s.key, s.name))}
           </nav>
         )}
+
         {card && current && (
-          <aside className="absolute inset-x-2 bottom-2 z-10 flex flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0F131C]/95 text-white shadow-2xl backdrop-blur sm:inset-x-auto sm:bottom-14 sm:right-3 sm:top-3 sm:w-[34%] sm:min-w-[230px]">
+          <aside className={`absolute z-[8] flex flex-col overflow-hidden rounded-[22px] border border-white/15 bg-[#0F131C]/95 text-white shadow-[0_30px_80px_rgba(0,0,0,.6)] backdrop-blur-xl ${full
+            ? "inset-x-2.5 bottom-[max(10px,env(safe-area-inset-bottom))] sm:inset-x-auto sm:bottom-[84px] sm:right-[18px] sm:top-[84px] sm:w-[min(380px,32vw)]"
+            : "inset-x-2 bottom-2 sm:inset-x-auto sm:bottom-14 sm:right-3 sm:top-14 sm:w-[34%] sm:min-w-[230px]"}`}>
             <button type="button" onClick={() => pick("plan")} aria-label={t("Cerrar", "Close")}
-                    className="absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-full bg-[#0B0D12]/70 text-xl leading-none">×</button>
-            <div className="relative h-[42%] min-h-0 flex-none bg-black max-sm:h-44 sm:h-auto sm:flex-1">
+                    className="absolute right-2.5 top-2.5 z-10 grid h-11 w-11 place-items-center rounded-full bg-[#0B0D12]/70 text-2xl leading-none">×</button>
+            <div className={`relative min-h-0 flex-none bg-black sm:h-auto sm:flex-1 ${full ? "max-sm:h-[31vh]" : "max-sm:h-44"}`}>
               {card.video
                 ? <video key={card.video} src={card.video} poster={card.poster ?? card.foto} muted loop playsInline autoPlay className="h-full w-full object-cover" />
                 : <img src={card.foto} alt={current.name} className="h-full w-full object-cover" />}
             </div>
-            <div className="flex items-center gap-2 px-3.5 py-3">
-              <h4 className="mr-auto truncate text-base font-semibold">{current.name}</h4>
-              {withMedia.length > 1 && (
-                <>
-                  <button type="button" onClick={() => step(-1)} aria-label={t("Espacio anterior", "Previous space")} className="grid h-9 w-9 place-items-center rounded-full border border-white/15">←</button>
-                  <button type="button" onClick={() => step(1)} aria-label={t("Espacio siguiente", "Next space")} className="grid h-9 w-9 place-items-center rounded-full border border-white/15">→</button>
-                </>
-              )}
+            <div className={full ? "flex flex-col gap-2 px-5 pb-5 pt-[18px]" : "flex flex-col gap-1.5 px-3.5 py-3"}>
+              {info?.zona && <p className={`font-semibold uppercase tracking-[.14em] text-[#FCD116] ${full ? "text-xs" : "text-[10px]"}`}>{info.zona}</p>}
+              <h4 style={DISPLAY} className={`truncate font-semibold leading-[1.1] ${full ? "text-[26px] max-sm:text-[23px]" : "text-lg"}`}>{current.name}</h4>
+              <div className="mt-1 flex items-center gap-2">
+                {withMedia.length > 1 && (
+                  <>
+                    <button type="button" onClick={() => step(-1)} aria-label={t("Espacio anterior", "Previous space")} className={`grid place-items-center rounded-full border border-white/15 hover:bg-white/10 ${full ? "h-11 w-11 text-lg" : "h-9 w-9"}`}>←</button>
+                    <button type="button" onClick={() => step(1)} aria-label={t("Espacio siguiente", "Next space")} className={`grid place-items-center rounded-full border border-white/15 hover:bg-white/10 ${full ? "h-11 w-11 text-lg" : "h-9 w-9"}`}>→</button>
+                  </>
+                )}
+                {agendar && (
+                  <button type="button" onClick={agendar} className={`ml-auto rounded-full bg-[#0B7A45] font-semibold text-white hover:brightness-110 ${full ? "h-10 px-[18px] text-sm" : "h-9 px-3 text-xs"}`}>
+                    {t("Agendar visita", "Schedule a visit")}
+                  </button>
+                )}
+              </div>
             </div>
           </aside>
         )}
