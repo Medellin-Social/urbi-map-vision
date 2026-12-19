@@ -20,7 +20,7 @@ from api.services.avaluo_catastral import (
 from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.like_escape import escape_like
-from api.utils.plano import sin_plano_oculto
+from api.utils.plano import con_tour3d, sin_plano_oculto
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
 
@@ -1322,6 +1322,7 @@ SELECT
     _lp_owner.tour_url,
     _lp_owner.video_url,
     _lp_owner.caracteristicas,
+    COALESCE(_lp_owner.tour3d_ok, FALSE) AS tour3d_ok,
     COALESCE(_lp_owner.nombre_edificio, l.nombre_edificio) AS nombre_edificio
 FROM listing l
 -- LEFT (no INNER): ~7k listings con coords caen fuera de los polígonos de barrio
@@ -1359,7 +1360,15 @@ LEFT JOIN LATERAL (
 ) _vistas ON TRUE
 LEFT JOIN (
     SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.tour_url, lo.video_url, lo.nombre_edificio,
-           lo.caracteristicas, lo.antiguedad_anios
+           lo.caracteristicas, lo.antiguedad_anios,
+           -- Vista 3D: solo los inmuebles que el realtor eligió (listing_tour3d: 3 incluidas por
+           -- agencia + las adicionales pagadas) y mientras su patrocinio de comuna siga vigente.
+           EXISTS (
+               SELECT 1 FROM listing_tour3d t3
+               JOIN sponsorship sp ON sp.agency_id = t3.agency_id AND sp.estado = 'activa'
+                    AND sp.zona_nivel = 'comuna' AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
+               WHERE t3.listing_id = lo.id AND t3.agency_id = lo.agency_id AND t3.activa
+           ) AS tour3d_ok
     FROM public.listing lo
     -- LEFT: los avisos que crea el realtor no tienen owner_id. Con JOIN se caía la fila
     -- entera → sin caracteristicas (plano, ficha), tour ni video en el drawer público.
@@ -2595,7 +2604,8 @@ async def get_listing_by_id(
         except Exception:
             logger.warning("get_listing_by_id: excepción suprimida (best-effort)", exc_info=True)
             row_d["caracteristicas"] = None
-    row_d["caracteristicas"] = sin_plano_oculto(row_d.get("caracteristicas"))
+    row_d["caracteristicas"] = con_tour3d(
+        sin_plano_oculto(row_d.get("caracteristicas")), bool(row_d.pop("tour3d_ok", False)))
     historia = await pool.fetch(_PRECIO_HISTORIA_SQL, row_d.get("url") or "")  # before url is nulled for 'propio'
     completar_avaluo_predial(row_d)
     _finalize_row(row_d, await get_usd_rate())

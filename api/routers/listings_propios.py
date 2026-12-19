@@ -431,7 +431,8 @@ async def crear_listing(
                 # los filtros "sin codeudor"…) ≠ llave ausente = "no lo dijo".
                 caracteristicas_obj = {k: v for k, v in parsed.items()
                                        if (v not in (None, "", [], {}) or (k == "requisitos" and v == []))
-                                       and k != "plano_url"}  # plano_url: solo vía /realtor/…/plano
+                                       # plano_url: solo vía /realtor/…/plano · tour3d: solo vía /realtor/…/tour3d
+                                       and k not in ("plano_url", "tour3d")}
         except Exception:
             logger.warning("crear_listing: excepción suprimida (best-effort)", exc_info=True)
             pass

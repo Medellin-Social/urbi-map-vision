@@ -5,9 +5,25 @@ import { useState } from "react";
 import { FloorplanEditorModal } from "@/components/FloorplanEditor";
 import { FloorplanViewer, FloorplanSvg } from "@/components/FloorplanSvg";
 import { seedFromListing, type FloorPlan } from "@/lib/floorplan";
+import { Floorplan3D, type Tour3DMedia } from "@/components/Floorplan3D";
+import { roomKeys } from "@/lib/floorplan3d";
 import { useQueryClient } from "@tanstack/react-query";
 import { ListingPopup } from "@/components/listing-popup/ListingPopup";
 import type { ApiListing } from "@/lib/adapters";
+
+// Medios de prueba para la vista 3D: ?media=<url base> con sala.mp4/.jpg, cocina.*, balcon.*
+function devMedia(plan: FloorPlan): Tour3DMedia {
+  const base = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("media");
+  if (!base) return {};
+  const rooms = plan.levels[0]?.rooms ?? [];
+  const keys = roomKeys(rooms);
+  const out: Tour3DMedia = {};
+  const set = (i: number, f: string) => { if (i >= 0) out[keys[i]] = { video: `${base}/${f}.mp4`, poster: `${base}/${f}.jpg`, foto: `${base}/${f}.jpg` }; };
+  set(rooms.findIndex((r) => r.t === "social"), "sala");
+  set(rooms.findIndex((r) => r.t === "serv" && /cocin/i.test(r.n)), "cocina");
+  set(rooms.findIndex((r) => r.t === "garden"), "balcon");
+  return out;
+}
 
 export const Route = createFileRoute("/dev/floorplan")({ component: DevFloorplan });
 
@@ -91,6 +107,10 @@ function DevFloorplan() {
         <div className="max-w-md">
           <h2 className="mb-2 text-sm font-semibold">Como se ve en el listing público</h2>
           <FloorplanViewer c={{ floorplan: plan }} />
+        </div>
+        <div className="max-w-3xl" data-testid="vista-3d">
+          <h2 className="mb-2 text-sm font-semibold">Vista 3D (agencias con patrocinio de comuna)</h2>
+          <Floorplan3D plan={plan} media={devMedia(plan)} />
         </div>
       </div>
 

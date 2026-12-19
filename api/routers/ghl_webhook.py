@@ -793,6 +793,54 @@ async def _pago_listing_featured(payload: dict) -> None:
         await _campanita_pago(agent_id, pago_ref, f"Tu inmueble quedó destacado{hasta}.")
 
 
+async def _pago_tour3d_extra(payload: dict) -> None:
+    """Pago aprobado (GHL → Stripe) de una VISTA 3D adicional de un inmueble.
+
+    Payload: {object_type:"tour3d_extra", agent_email | agent_id, listing_id, pago_ref (id de la orden)}.
+    Idempotente por pago_ref (tabla listing_tour3d_pago). Si la plata entró pero el aviso no puede
+    tener vista, la orden queda 'sin_aplicar' con su motivo y se responde 409 (acción humana:
+    reembolsar o corregir el aviso); el reintento de GHL ya es 'duplicado'."""
+    from api.services.tour3d_service import procesar_pago_extra, registrar_pago_sin_aplicar
+
+    props = payload.get("properties") or payload
+    agent_id = props.get("agent_id")
+    email = (props.get("agent_email") or "").strip().lower()
+    listing_id = str(props.get("listing_id") or "").strip()
+    pago_ref = str(props.get("pago_ref") or "").strip()
+    if _pago_ref_invalido(pago_ref) or pago_ref.lower() == "admin":   # 'admin'/'simulado' no son órdenes
+        raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
+    pool = get_pool()
+
+    async def _sin_aplicar(status: int, motivo: str, lid=None):
+        # La orden ya está cobrada: antes de rechazar queda en el libro, para reembolsarla.
+        await registrar_pago_sin_aplicar(pool, pago_ref, lid, motivo, f"agent_id={agent_id!r} email={email!r} listing_id={listing_id!r}")
+        logger.error("tour3d_extra PAGO SIN VISTA 3D (reembolsar) pago_ref=%s: %s", pago_ref, motivo)
+        raise HTTPException(status_code=status, detail=motivo)
+
+    try:
+        listing_id = str(uuid.UUID(listing_id))
+    except ValueError:
+        await _sin_aplicar(400, "listing_id inválido o ausente")
+    try:
+        agent_id = str(uuid.UUID(str(agent_id))) if agent_id else None
+    except ValueError:
+        agent_id = None          # id mal formado: se intenta por correo
+    async with pool.acquire() as conn:
+        if not agent_id and email:
+            agent_id = await conn.fetchval(
+                "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text = 'activo'", email)
+    if not agent_id:
+        await _sin_aplicar(404, "agente activo no encontrado", listing_id)
+    r = await procesar_pago_extra(pool, str(agent_id), listing_id, pago_ref)
+    logger.info("tour3d_extra pago %s listing=%s agent=%s → %s", pago_ref, listing_id, agent_id, r.get("accion"))
+    if r.get("accion") == "sin_aplicar":
+        logger.error("tour3d_extra PAGO SIN VISTA 3D (reembolsar) pago_ref=%s agent=%s listing=%s: %s",
+                     pago_ref, agent_id, listing_id, r.get("motivo"))
+        raise HTTPException(status_code=409, detail=r.get("motivo") or "pago sin aplicar")
+    if r.get("accion") != "duplicado":
+        await _campanita_pago(agent_id, pago_ref, "Tu inmueble ya tiene vista 3D.")
+
+
 async def _pago_plan(payload: dict) -> None:
     """Pago aprobado de un plan de /planes (Listing Member, Hot Spot, Deal, Business Pro).
 
@@ -855,6 +903,7 @@ _HANDLERS = {
     "agent_program": _pago_agent_program,
     "sponsorship": _pago_sponsorship,
     "listing_featured": _pago_listing_featured,
+    "tour3d_extra": _pago_tour3d_extra,
     "plan": _pago_plan,
     "suscripcion": _pago_suscripcion,
     "listing": _upsert_listing_from_ghl,

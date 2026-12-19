@@ -543,6 +543,10 @@ async def editar_listing(
     # plano_url solo se puede quitar (null) por aquí: la URL la pone la subida, nunca el cliente.
     if caracs and caracs.get("plano_url") is not None:
         caracs.pop("plano_url")
+    # tour3d (fotos y clips por espacio) solo se escribe por PUT /listings/{id}/tour3d, que valida
+    # el beneficio y que las fotos sean de este aviso.
+    if caracs:
+        caracs.pop("tour3d", None)
     # tour/video: sanear al host embebible (anti-clickjacking), igual que en /publicar.
     # ponytail: URL inválida → None → se ignora (no se puede limpiar el campo, aceptable).
     for k in ("tour_url", "video_url"):
@@ -969,6 +973,120 @@ async def subir_plano(
         listing_id, agent.id, url,
     )
     return {"id": listing_id, "plano_url": url}
+
+
+# ── Vista 3D (beneficio del patrocinio de comuna) ────────────────────────────────────────
+# Solo los inmuebles con vista ASIGNADA (3 incluidas por agencia + adicionales pagadas: tabla
+# listing_tour3d, reglas en api/services/tour3d_service.py). En ellos el realtor asigna a cada
+# espacio del plano una de las fotos del aviso; scripts/tour3d_videos.py
+# convierte cada foto en un clip corto. Todo vive en caracteristicas.tour3d.rooms[clave] =
+# {foto, video, poster, estado}; el público solo lo recibe vía con_tour3d (api/utils/plano.py).
+from api.services.tour3d_service import SQL_LISTING_CON_VISTA as _TOUR3D_SQL, espacios_del_plano  # noqa: E402
+
+_TOUR3D_MAX_ESPACIOS = 24
+
+
+class Tour3DIn(BaseModel):
+    # clave del espacio (roomKeys del front) → URL de una foto de ESTE aviso
+    rooms: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("rooms")
+    @classmethod
+    def _limites(cls, v: dict[str, str]) -> dict[str, str]:
+        if len(v) > _TOUR3D_MAX_ESPACIOS:
+            raise ValueError(f"Máximo {_TOUR3D_MAX_ESPACIOS} espacios con foto")
+        for k in v:
+            if not k or len(k) > 60 or not all(c.isalnum() or c == "-" for c in k):
+                raise ValueError("Clave de espacio inválida")
+        return v
+
+
+def mezclar_tour3d(guardado: dict | None, pedido: dict[str, str]) -> dict:
+    """Nuevo caracteristicas.tour3d: conserva el estado de los espacios cuya foto no cambió;
+    un espacio con foto nueva vuelve a 'pendiente'; los que ya no vienen se quitan."""
+    previos = (guardado or {}).get("rooms") if isinstance(guardado, dict) else None
+    previos = previos if isinstance(previos, dict) else {}
+    rooms: dict[str, dict] = {}
+    for clave, foto in pedido.items():
+        antes = previos.get(clave) if isinstance(previos.get(clave), dict) else {}
+        # misma foto: se conserva tal cual (video, o clip en curso). Un clip fallido vuelve a la cola al guardar.
+        if antes.get("foto") == foto and antes.get("estado") != "error":
+            rooms[clave] = antes
+        else:
+            rooms[clave] = {"foto": foto, "estado": "pendiente"}
+    return {"rooms": rooms}
+
+
+@router.get("/listings/{listing_id}/tour3d")
+async def tour3d_del_listing(listing_id: str, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Lo que necesita el editor: si el realtor tiene el beneficio, las fotos del aviso y lo guardado."""
+    agent = await _agent_del_usuario(user, pool)
+    row = await pool.fetchrow(
+        "SELECT l.id, caracteristicas->'tour3d' AS t, "
+        "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id "
+        "             ORDER BY m.es_portada DESC, m.orden ASC) AS fotos "
+        "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL",
+        listing_id, agent.id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+    guardado = row["t"]
+    if isinstance(guardado, str):
+        try:
+            guardado = json.loads(guardado)
+        except ValueError:
+            guardado = None
+    rooms = guardado.get("rooms") if isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
+    return {
+        "habilitado": bool(await pool.fetchval(_TOUR3D_SQL, row["id"])),
+        "fotos": list(row["fotos"] or []),
+        "rooms": rooms,
+    }
+
+
+@router.put("/listings/{listing_id}/tour3d")
+async def guardar_tour3d(
+    listing_id: str,
+    body: Tour3DIn,
+    user: dict = Depends(get_current_user),
+    pool=Depends(get_pool),
+):
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        # Una sola transacción con el aviso bloqueado: el generador de videos escribe este mismo
+        # JSON; sin el candado, guardar aquí podía pisar un video recién terminado (y ya pagado).
+        async with conn.transaction():
+            row = await conn.fetchrow(
+                "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas->'floorplan' AS fp, "
+                "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id) AS fotos "
+                "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL FOR UPDATE OF l",
+                listing_id, agent.id,
+            )
+            if not row:
+                raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+            if not await conn.fetchval(_TOUR3D_SQL, row["id"]):
+                raise HTTPException(status_code=403, detail="Este inmueble no tiene vista 3D activa")
+            fp = row["fp"]
+            fp = json.loads(fp) if isinstance(fp, str) else fp
+            if len(body.rooms) > espacios_del_plano({"floorplan": fp}):
+                raise HTTPException(status_code=422, detail="Hay más espacios con foto que espacios en el plano guardado")
+            propias = set(row["fotos"] or [])
+            ajenas = [k for k, url in body.rooms.items() if url not in propias]
+            if ajenas:
+                raise HTTPException(status_code=422, detail=f"La foto de «{ajenas[0]}» no es de este aviso")
+            guardado = row["t"]
+            if isinstance(guardado, str):
+                try:
+                    guardado = json.loads(guardado)
+                except ValueError:
+                    guardado = None
+            nuevo = mezclar_tour3d(guardado, body.rooms)
+            await conn.execute(
+                "UPDATE listing SET caracteristicas = COALESCE(caracteristicas, '{}'::jsonb) "
+                "|| jsonb_build_object('tour3d', $2::jsonb), updated_at = NOW() WHERE id = $1",
+                row["id"], json.dumps(nuevo),
+            )
+    return {"id": listing_id, "tour3d": nuevo}
 
 
 # Gap C: avisar al propietario cuando su inmueble se publica o se verifica.

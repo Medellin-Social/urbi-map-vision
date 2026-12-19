@@ -31,6 +31,7 @@ import { HabeasCheckbox } from "@/components/ConsentFields";
 import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { FloorplanViewer } from "@/components/FloorplanSvg";
+import { Floorplan3D, readTour3D } from "@/components/Floorplan3D";
 import { planoPublico } from "@/lib/floorplan";
 import { formatNumber } from "@/lib/format";
 import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
@@ -2028,10 +2029,16 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
   // Plano: se pinta en analysisContent (entre entorno y valor estimado) + ancla para
   // el botón "Plano" de la galería.
-  const tienePlano = !!planoPublico(listing?.caracteristicas);
+  const planoPub = planoPublico(listing?.caracteristicas);
+  const tienePlano = !!planoPub;
+  const tour3d = readTour3D(listing?.caracteristicas);
   const planoSection = listing && tienePlano ? (
     <div id="listing-plano" style={{ scrollMarginTop: 12 }}>
       <FloorplanViewer c={listing.caracteristicas} />
+      {/* Vista 3D: el API solo manda tour3d.on a las agencias con patrocinio de comuna. */}
+      {tour3d && planoPub?.plan && (
+        <div className="mt-5"><Floorplan3D plan={planoPub.plan} media={tour3d.media} /></div>
+      )}
     </div>
   ) : null;
   const verPlanoButton = tienePlano ? (

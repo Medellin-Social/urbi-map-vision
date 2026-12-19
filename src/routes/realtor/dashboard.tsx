@@ -21,6 +21,7 @@ import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
 import { FloorplanSvg } from "@/components/FloorplanSvg";
 import { FloorplanEditorModal } from "@/components/FloorplanEditor";
+import { Tour3DFotos } from "@/components/Tour3DFotos";
 import { seedFromListing, readFloorPlan, readPlanoFoto, planoPublico, confirmPlan, type FloorPlan } from "@/lib/floorplan";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
@@ -62,6 +63,7 @@ import {
   type ZonaNivel,
 } from "@/lib/realtorApi";
 import { toast } from "sonner";
+import { Tour3DPanel } from "@/components/Tour3DPanel";
 import {
   useAbiertos,
   usePropietariosPorDecidir,
@@ -1381,6 +1383,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     return () => URL.revokeObjectURL(u);
   }, [planoFile]);
   const hayFotoPlano = !!(planoFile || planoUrl);
+  const planoGuardado = readFloorPlan(listing.caracteristicas);   // lo que hay en base de datos
   // Casilla "Mostrar": el público solo ve el plano si el realtor lo aprueba.
   const [mostrarPlano, setMostrarPlano] = useState(() => planoPublico(listing.caracteristicas) != null);
   const elegirFotoPlano = (f: File | undefined) => {
@@ -1631,6 +1634,17 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
               </div>
             )}
           </EdSection>
+
+          {/* Vista 3D: foto (y luego video) por espacio. Solo con plano dibujado y guardado. */}
+          {/* Con el plano GUARDADO, no el que se está editando: si no, guardar fotos dejaba
+              claves de espacios que el plano en base de datos todavía no tiene. */}
+          {plano && !hayFotoPlano && planoGuardado && (
+            <EdSection icon={Camera} title="Vista 3D" hint="Una foto por espacio del plano" grid={false}>
+              {JSON.stringify(plano) === JSON.stringify(planoGuardado)
+                ? <Tour3DFotos listingId={listing.id} plan={planoGuardado} />
+                : <p className="text-[13px] text-[#6B6B6B]">Guarda los cambios del plano para elegir las fotos de cada espacio.</p>}
+            </EdSection>
+          )}
 
           <EdSection icon={Sun} title="Condiciones">
             <CondTile label="Amoblado" value={amoblado} onChange={setAmoblado} />
@@ -3151,6 +3165,7 @@ function ListingsTab() {
           </>
         }
       />
+      <Tour3DPanel />
 
       {isLoading && (
         <div className="space-y-4">

@@ -122,6 +122,21 @@ async def upload_file(
     return await loop.run_in_executor(None, _upload_sync, file_bytes, key, content_type)
 
 
+MAX_CLIP_BYTES = 40 * 1024 * 1024
+
+
+async def upload_clip_mp4(file_bytes: bytes, folder: str = "tour3d") -> str:
+    """Sube un clip .mp4 generado por el sistema (vista 3D). No es para archivos de usuarios:
+    solo verifica que sea un contenedor MP4 (caja ftyp) y el tamaño."""
+    if len(file_bytes) > MAX_CLIP_BYTES or file_bytes[4:8] != b"ftyp":
+        raise ValueError("clip inválido: se esperaba un MP4 de hasta 40 MB")
+    if not _BUCKET:   # el stub devolvería una URL falsa y el clip (que costó plata) se perdería
+        raise RuntimeError("no hay bucket configurado: no se sube el clip")
+    key = f"{folder}/{uuid.uuid4().hex}.mp4"
+    loop = asyncio.get_event_loop()
+    return await loop.run_in_executor(None, _upload_sync, file_bytes, key, "video/mp4")
+
+
 def _exists(key: str) -> bool:
     """True si el objeto ya está en el bucket. R2/S3 HeadObject → 404 si no."""
     if not _BUCKET:

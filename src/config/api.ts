@@ -158,6 +158,13 @@ export const API_ENDPOINTS = {
   featuredConfirmarSimulado: `${API_BASE_URL}/listing-featured/confirmar-simulado`,
   featuredQuitar: (listingId: string) => `${API_BASE_URL}/listing-featured/${encodeURIComponent(listingId)}`,
 
+  // Vista 3D por inmueble (patrocinio de comuna): 3 incluidas por agencia + adicionales de pago
+  tour3dEstado: `${API_BASE_URL}/tour3d/estado`,
+  tour3dActivar: `${API_BASE_URL}/tour3d/activar`,
+  tour3dCheckout: `${API_BASE_URL}/tour3d/checkout`,
+  tour3dConfirmarSimulado: `${API_BASE_URL}/tour3d/confirmar-simulado`,
+  tour3dQuitar: `${API_BASE_URL}/tour3d/quitar`,
+
   // Listings propios
   listingsPropios: `${API_BASE_URL}/listings-propios/`,
   listingsPropiosMe: `${API_BASE_URL}/listings-propios/me`,
