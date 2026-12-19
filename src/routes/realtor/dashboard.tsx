@@ -3617,7 +3617,20 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
     >
       {/* Portada */}
       <div className={`relative shrink-0 overflow-hidden ${l.cover_url ? "h-32" : "h-20"}`} style={{ background: `linear-gradient(135deg, ${C.soft}, #ECE7DA)` }}>
-        {l.cover_url ? (
+        {l.cover_url && l.estado === "publicado" && l.map_id != null ? (
+          // La foto abre la ficha tal como la ve el público (misma ruta que "Ver en el mapa").
+          <a
+            href={`/map?listing=${l.map_id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="listing-ver-publico"
+            title="Ver la ficha como la ve el público"
+            aria-label="Ver la ficha como la ve el público"
+            className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          >
+            <img src={l.cover_url} alt="" loading="lazy" className="h-full w-full object-cover transition hover:opacity-90" />
+          </a>
+        ) : l.cover_url ? (
           <img src={l.cover_url} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
           <div className="grid h-full w-full place-items-center">
@@ -3627,10 +3640,10 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
             </div>
           </div>
         )}
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-2.5">
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-2.5">
           <Pill tone={estado.tone} dot testId="listing-estado">{estado.label}</Pill>
           <span
-            className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-5 backdrop-blur"
+            className="pointer-events-auto rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-5 backdrop-blur"
             style={{ background: "rgba(255,255,255,0.88)", color: l.es_propio ? TONE.brand.fg : C.sub }}
             title={l.es_propio ? "Creado por ti" : "Asignado de un lead — representas al propietario"}
           >

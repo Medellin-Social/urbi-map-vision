@@ -2523,6 +2523,7 @@ export const PHRASES: Array<[string, string]> = [
   ["Foto del plano", "Floor plan photo"],
   ["Plano de la propiedad", "Property floor plan"],
   ["Vista 3D", "3D view"],
+  ["Ver la ficha como la ve el público", "See the listing as the public sees it"],
   ["Una foto por espacio del plano", "One photo per room of the floor plan"],
   ["Guarda los cambios del plano para elegir las fotos de cada espacio.", "Save the floor plan changes to pick each room's photos."],
   ["Lo armamos automáticamente con los datos del aviso. Si te gusta, marca la casilla; si no, ajústalo o sube el tuyo.", "We built it automatically from the listing details. If you like it, tick the box; if not, adjust it or upload your own."],
