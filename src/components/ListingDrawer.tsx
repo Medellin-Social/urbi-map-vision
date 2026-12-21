@@ -1,3 +1,4 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { formatAntiguedad } from "@/lib/antiguedad";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -31,6 +32,7 @@ import { HabeasCheckbox } from "@/components/ConsentFields";
 import { getLastContact, saveLastContact } from "@/lib/lastContact";
 import { ReclamarListingModal } from "@/components/ReclamarListingModal";
 import { FloorplanViewer } from "@/components/FloorplanSvg";
+import { Floorplan3D, readTour3D } from "@/components/Floorplan3D";
 import { planoPublico } from "@/lib/floorplan";
 import { formatNumber } from "@/lib/format";
 import { AgenteNoRegistradoModal } from "@/components/AgenteNoRegistradoModal";
@@ -164,9 +166,9 @@ function CollapsibleDescription({ text, fuenteUrl, fuenteNombre, en }: { text: s
 }
 
 const POT_LABEL: Record<string, string> = {
-  "Áreas de baja mixtura":              "Zona residencial tranquila",
-  "Áreas y corredores de media mixtura":"Zona mixta (residencial + comercio)",
-  "Áreas y corredores de alta mixtura": "Zona activa (comercio, oficinas, restaurantes)",
+  "Áreas de baja mixtura":              "Baja mixtura",
+  "Áreas y corredores de media mixtura":"Media mixtura",
+  "Áreas y corredores de alta mixtura": "Alta mixtura",
   "Espacio Público Existente":          "Espacio público (parque, plaza)",
   "Espacio Público Proyectado":         "Futuro espacio público",
   "Uso Dotacional":                     "Equipamiento urbano (colegio, hospital, etc.)",
@@ -1656,7 +1658,13 @@ function RealtorColumn({
     card = <RealtorPrimaryCard listingId={listingId} agente={barrio!} onSchedule={onSchedule} onContactWa={onContactWa} />;
   }
   // Botón "Información del agente" eliminado por pedido: el card de realtor basta.
-  return card;
+  // Debajo: aviso para agentes — este es justo el espacio que da la zona preferente.
+  return (
+    <>
+      {card}
+      <RealtorUpsell variante="linea" publico origen="listing" style={{ textAlign: "center", marginTop: 10 }} />
+    </>
+  );
 }
 
 // ─── main component ────────────────────────────────────────────────────────────
@@ -2028,10 +2036,30 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
 
   // Plano: se pinta en analysisContent (entre entorno y valor estimado) + ancla para
   // el botón "Plano" de la galería.
-  const tienePlano = !!planoPublico(listing?.caracteristicas);
+  const planoPub = planoPublico(listing?.caracteristicas);
+  const tienePlano = !!planoPub;
+  const tour3d = readTour3D(listing?.caracteristicas);
   const planoSection = listing && tienePlano ? (
     <div id="listing-plano" style={{ scrollMarginTop: 12 }}>
       <FloorplanViewer c={listing.caracteristicas} />
+      {/* Vista 3D: el API solo manda tour3d.on a las agencias con patrocinio de comuna. */}
+      {tour3d && planoPub?.plan && (
+        <div className="mt-5">
+          <Floorplan3D
+            plan={planoPub.plan}
+            media={tour3d.media}
+            info={{
+              titulo: `${(listing.tipo_inmueble ?? "Inmueble").replace(/_/g, " ").replace(/^./, (ch) => ch.toUpperCase())}${listing.barrio_nombre ? ` · ${listing.barrio_nombre}` : ""}`,
+              zona: listing.barrio_nombre ?? null,
+              hab: listing.habitaciones ?? null,
+              banos: listing.banos ?? null,
+              area: listing.area_m2 ?? null,
+              precio: listing.precio_cop ? formatPrice(listing.precio_cop) : null,
+            }}
+            onAgendar={() => { setScheduleAgente(null); setShowScheduleModal(true); }}
+          />
+        </div>
+      )}
     </div>
   ) : null;
   const verPlanoButton = tienePlano ? (

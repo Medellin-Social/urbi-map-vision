@@ -19,8 +19,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "El mapa, tu punto de partida", en: "The map, your starting point" },
     body: {
-      es: "Reunimos los inmuebles de todas las plataformas en una sola búsqueda. Explora por barrio y, al mirar una zona, te recomendamos el agente preferente que la conoce. El botón rojo abre el mapa completo; el otro te lleva a publicar el tuyo.",
-      en: "We bring listings from every platform into one search. Explore by neighborhood and, as you look at an area, we recommend the preferred agent who knows it. The red button opens the full map; the other one takes you to list yours.",
+      es: "Reunimos todos los inmuebles en venta o arriendo. Explora por barrio y, al mirar una zona, te recomendamos el agente preferente que la conoce. El botón rojo abre el mapa completo; el otro te lleva a publicar el tuyo.",
+      en: "We bring together every property for sale or rent. Explore by neighborhood and, as you look at an area, we recommend the preferred agent who knows it. The red button opens the full map; the other one takes you to list yours.",
     },
     selector: '[data-tour="re-hero"]',
   },
@@ -49,10 +49,10 @@ const STEPS: TourStep[] = [
     selector: '[data-tour="re-camino-03"]',
   },
   {
-    title: { es: "Para agentes inmobiliarios", en: "For realtors" },
+    title: { es: "Para profesionales inmobiliarios", en: "For real estate professionals" },
     body: {
-      es: "Registrarte es gratis. Para salir primero en tu zona hay cupos de preferente: 4 por barrio y 8 por comuna, con rotación justa de turnos entre los preferentes.",
-      en: "Signing up is free. To show up first in your area there are preferred slots: 4 per neighborhood and 8 per commune, with fair turn rotation among preferred agents.",
+      es: "Registrarte es gratis y publicás inmuebles en venta y arriendo. Certificate para mostrar que sos un profesional de verdad. Para salir primero en tu zona hay cupos de preferente: 4 por barrio y 8 por comuna.",
+      en: "Signing up is free and you can list properties for sale and rent. Get certified to show you are an actual professional. To show up first in your area there are preferred slots: 4 per neighborhood and 8 per commune.",
     },
     selector: '[data-tour="re-realtors"]',
   },

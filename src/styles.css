@@ -293,26 +293,27 @@ body {
   .mls-card-enter { animation: none; }
 }
 
-/* Listing patrocinado en la lista: NO dorado de "pagado". Un anillo verde suave que
-   "respira" + puntito pulsante en el chip → llama la atención y invita al clic sin
-   gritar publicidad. El anillo va en ::after para no chocar con mls-card-enter. */
+/* Listing DESTACADO en la lista: DORADO. Paga por visibilidad → se ve distinto a uno
+   normal (igual que el pin dorado del mapa). Anillo dorado que "respira" + chip dorado
+   con puntito pulsante. El anillo va en ::after para no chocar con mls-card-enter.
+   (El verde se reserva para la SELECCIÓN; el dorado = destacado/pagado.) */
 .mls-spons { position: relative; }
 .mls-spons::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  box-shadow: inset 0 0 0 1.5px rgba(15, 138, 79, 0.28);
+  box-shadow: inset 0 0 0 2px rgba(216, 165, 42, 0.55);
   animation: mls-spons-ring 2.8s ease-in-out infinite;
 }
 @keyframes mls-spons-ring {
-  0%, 100% { box-shadow: inset 0 0 0 1.5px rgba(15, 138, 79, 0.22), 0 0 0 0 rgba(15, 138, 79, 0); }
-  50%      { box-shadow: inset 0 0 0 1.5px rgba(15, 138, 79, 0.6),  0 0 14px 1px rgba(15, 138, 79, 0.18); }
+  0%, 100% { box-shadow: inset 0 0 0 2px rgba(216, 165, 42, 0.5),  0 0 0 0 rgba(216, 165, 42, 0); }
+  50%      { box-shadow: inset 0 0 0 2px rgba(216, 165, 42, 0.95), 0 0 16px 2px rgba(216, 165, 42, 0.32); }
 }
 .mls-spons-chip {
   display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
   padding: 2px 8px; font-size: 10px; font-weight: 700; letter-spacing: .06em;
-  text-transform: uppercase; background: #E7F4EC; color: #0A5C36; border: 0.5px solid #9BD3B4;
+  text-transform: uppercase; background: #FBF1D0; color: #7A5A00; border: 0.5px solid #E7C200;
 }
 .mls-spons-dot {
-  width: 6px; height: 6px; border-radius: 50%; background: #0F8A4F;
+  width: 6px; height: 6px; border-radius: 50%; background: #D8A52A;
   animation: mls-spons-dot 1.8s ease-in-out infinite;
 }
 @keyframes mls-spons-dot {
@@ -394,4 +395,39 @@ body.drawer-open .mapboxgl-canvas {
 }
 body.drawer-open {
   overscroll-behavior: none;
+}
+
+/* ── Subtle polish (2026-12-19): colour, focus and motion details site-wide.
+   Nothing here changes layout or content; all motion respects reduced-motion. ── */
+html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+::selection { background: #FCD116; color: #111418; }
+h1, h2, h3 { text-wrap: balance; }
+main p { text-wrap: pretty; }
+:where(a, button, [role="button"], input, select, textarea, summary):focus-visible {
+  outline: 2px solid #0F8A4F; outline-offset: 2px; border-radius: 6px;
+}
+:where(main, footer, header, nav) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+:where(main) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+  box-shadow: 0 0 0 3px rgba(15, 138, 79, .16);
+}
+main img { transition: opacity .35s ease, filter .25s ease; }
+.neg-card:hover { box-shadow: 0 10px 26px rgba(17, 20, 24, .09); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .neg-card { transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease; }
+  .neg-card:hover { transform: translateY(-2px); }
+  main :where(a, button):not(:disabled):not([class*="translate"]):not([class*="rotate"]):not([class*="scale"]):hover { filter: brightness(1.03); }
+}
+@keyframes ms-page-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  main { animation: ms-page-in .32s ease backwards; }
+}
+@supports (scrollbar-width: thin) {
+  html { scrollbar-width: thin; scrollbar-color: #C9C3B4 transparent; }
+}
+/* Alto contraste del sistema: el degradado de la bandera se suprime; el texto no puede quedar transparente. */
+@media (forced-colors: active) {
+  .ms-flag-text { background-image: none !important; color: CanvasText !important; -webkit-text-fill-color: currentColor !important; }
 }

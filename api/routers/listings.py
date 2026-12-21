@@ -20,7 +20,7 @@ from api.services.avaluo_catastral import (
 from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.like_escape import escape_like
-from api.utils.plano import sin_plano_oculto
+from api.utils.plano import con_tour3d, sin_plano_oculto
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
 
@@ -590,6 +590,9 @@ ORDER BY
     CASE WHEN $9::boolean IS TRUE THEN 0
          WHEN l.barrio_id = ANY(COALESCE($2, ARRAY[]::int[])) THEN 1
          ELSE 2 END,
+    -- Destacado de la sección Real Estate ($99/mes, nivel 'seccion'): primero en todo el listado,
+    -- así siempre entra en el bloque de destacados de /real-estate (que pide los primeros 24).
+    CASE WHEN _lp_owner.destacado_nivel = 'seccion' THEN 0 ELSE 1 END,
     -- Pro / agente verificado primero dentro de cada zona (visibilidad pagada).
     CASE WHEN l.tier IN ('agente_premium', 'agencia_premium')
               OR (l.fuente = 'propio' AND _lp_owner.owner_plan IN ('pro', 'agente'))
@@ -1322,6 +1325,7 @@ SELECT
     _lp_owner.tour_url,
     _lp_owner.video_url,
     _lp_owner.caracteristicas,
+    COALESCE(_lp_owner.tour3d_ok, FALSE) AS tour3d_ok,
     COALESCE(_lp_owner.nombre_edificio, l.nombre_edificio) AS nombre_edificio
 FROM listing l
 -- LEFT (no INNER): ~7k listings con coords caen fuera de los polígonos de barrio
@@ -1359,7 +1363,16 @@ LEFT JOIN LATERAL (
 ) _vistas ON TRUE
 LEFT JOIN (
     SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.tour_url, lo.video_url, lo.nombre_edificio,
-           lo.caracteristicas, lo.antiguedad_anios
+           lo.caracteristicas, lo.antiguedad_anios,
+           -- Vista 3D: solo los inmuebles que el realtor eligió (listing_tour3d: 3 incluidas por
+           -- agencia + las adicionales pagadas) y mientras su patrocinio de comuna siga vigente.
+           EXISTS (
+               SELECT 1 FROM listing_tour3d t3
+               JOIN sponsorship sp ON sp.agency_id = t3.agency_id AND sp.estado = 'activa'
+                    AND sp.zona_nivel = 'comuna' AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
+               WHERE t3.listing_id = lo.id AND t3.agency_id = lo.agency_id AND t3.activa
+                 AND lo.deleted_at IS NULL AND lo.estado::text = 'publicado'
+           ) AS tour3d_ok
     FROM public.listing lo
     -- LEFT: los avisos que crea el realtor no tienen owner_id. Con JOIN se caía la fila
     -- entera → sin caracteristicas (plano, ficha), tour ni video en el drawer público.
@@ -1736,6 +1749,69 @@ async def sitemap_ids(request: Request):
 # front dibuja el histograma real. Cambia poco → cache 1 h en memoria.
 _PRECIO_RANGO_TTL_S = 3600
 _precio_rango_cache: dict = {"t": 0.0, "data": None}
+
+
+_resumen_mercado_cache: dict = {"t": 0.0, "data": None}
+_resumen_mercado_lock = asyncio.Lock()
+_RESUMEN_MERCADO_TTL_S = 3600
+
+
+async def _calcular_resumen_mercado() -> dict:
+    vivos = """(u.precio_cop >= 500000 OR (u.tipo_operacion = 'arriendo' AND u.precio_cop >= 150000))
+          AND u.tipo_operacion IN ('venta', 'arriendo')
+          AND NOT (u.tipo_operacion = 'arriendo' AND u.precio_cop > 50000000)
+          AND NOT (u.tipo_operacion = 'venta'    AND u.precio_cop > 50000000000)
+          AND u.lat IS NOT NULL AND u.lat != 0 AND u.lon IS NOT NULL AND u.lon != 0 AND u.url IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM public.listing_link_health _h
+                          WHERE _h.url = u.url AND _h.url_status = 'gone')"""
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        ops = await conn.fetch(f"""
+            SELECT u.tipo_operacion AS op, COUNT(*)::int AS n,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY u.precio_cop)::float8 AS precio_mediano,
+                   (percentile_cont(0.5) WITHIN GROUP (ORDER BY u.precio_m2)
+                        FILTER (WHERE u.precio_m2 BETWEEN 500000 AND 40000000))::float8 AS m2_mediano
+            FROM staging.stg_listings_unificado u
+            WHERE {vivos}
+            GROUP BY 1""")
+        zonas = await conn.fetchrow(f"""
+            SELECT COUNT(DISTINCT u.barrio_id)::int AS barrios, COUNT(DISTINCT b.municipio)::int AS municipios,
+                   MAX(u.fecha_scraping) AS actualizado
+            FROM staging.stg_listings_unificado u LEFT JOIN raw.barrios b ON b.id = u.barrio_id
+            WHERE {vivos}""")
+    por = {r["op"]: r for r in ops}
+    v, a = por.get("venta"), por.get("arriendo")
+    data = {
+        "total": (v["n"] if v else 0) + (a["n"] if a else 0),
+        "venta": {"n": v["n"] if v else 0, "precio_mediano_cop": v["precio_mediano"] if v else None,
+                  "m2_mediano_cop": v["m2_mediano"] if v else None},
+        "arriendo": {"n": a["n"] if a else 0, "canon_mediano_cop": a["precio_mediano"] if a else None},
+        "barrios": zonas["barrios"] if zonas else 0,
+        "municipios": zonas["municipios"] if zonas else 0,
+        "actualizado": zonas["actualizado"].isoformat() if zonas and zonas["actualizado"] else None,
+    }
+    return data
+
+
+@router.get("/resumen-mercado")
+@limiter.limit("60/minute")
+async def resumen_mercado(request: Request, response: Response):
+    """Resumen del mercado para la página Real Estate: cuántos inmuebles hay hoy en venta y
+    en arriendo, en cuántos barrios y municipios, y los valores medianos. Mismos filtros de
+    calidad que el feed público (precios mínimo y máximo, con coordenadas, enlace vivo). Cache 1 h."""
+    def _fresco():
+        d = _resumen_mercado_cache["data"]
+        return d if d is not None and time.monotonic() - _resumen_mercado_cache["t"] < _RESUMEN_MERCADO_TTL_S else None
+
+    data = _fresco()
+    if data is None:
+        async with _resumen_mercado_lock:   # una sola consulta a la vez: sin estampida al vencer el cache
+            data = _fresco()
+            if data is None:
+                data = await _calcular_resumen_mercado()
+                _resumen_mercado_cache.update(t=time.monotonic(), data=data)
+    response.headers["Cache-Control"] = "public, max-age=900"
+    return data
 
 
 @router.get("/precio-rango")
@@ -2595,7 +2671,8 @@ async def get_listing_by_id(
         except Exception:
             logger.warning("get_listing_by_id: excepción suprimida (best-effort)", exc_info=True)
             row_d["caracteristicas"] = None
-    row_d["caracteristicas"] = sin_plano_oculto(row_d.get("caracteristicas"))
+    row_d["caracteristicas"] = con_tour3d(
+        sin_plano_oculto(row_d.get("caracteristicas")), bool(row_d.pop("tour3d_ok", False)))
     historia = await pool.fetch(_PRECIO_HISTORIA_SQL, row_d.get("url") or "")  # before url is nulled for 'propio'
     completar_avaluo_predial(row_d)
     _finalize_row(row_d, await get_usd_rate())

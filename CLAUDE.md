@@ -35,6 +35,19 @@ local**. No se sube a la rama `DEV` ni a `main`, ni se despliega a Railway, aunq
   hay que decidir dónde corre el modelo — decisión del usuario, no de la sesión.
 - Solo pasa a DEV cuando el usuario lo pida explícitamente.
 
+## Deploys a Railway: agrupados, no uno por cambio
+
+Railway cobra por contenedor encendido y cada envío levanta uno nuevo. Por eso **no se
+hace `git push` a `DEV` ni `railway up` después de cada cambio**:
+
+- Cambio terminado y verificado en local → commit (solo tus archivos) **sin push**; queda
+  en cola.
+- Cuando el usuario diga «sube / manda a dev» → **un** push a `DEV` con todo lo acumulado
+  y **un** `railway up` por servicio, solo si cambió (`api/` → Social-api, `Dockerfile.cron`
+  → cron).
+- Si cierras la sesión con commits en cola, avísalo; no los subas por tu cuenta.
+- PROD (`main`) sigue igual: solo cuando el usuario lo pida.
+
 ## Proceso: todo cambio reproducible DEV → PROD
 
 **Regla base:** el código ya se reproduce solo (DEV y PROD corren el mismo commit).

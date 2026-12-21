@@ -92,9 +92,16 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
               Se lo queda el primero que tenga su permiso. Le avisaremos por correo que tú eres su agente inmobiliario.
             </p>
             {d.telefono && (
-              <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className={`${btn} mt-3 w-full sm:w-auto`} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-llamar">
-                <Phone className="h-4 w-4 shrink-0" /> Llamar a {d.nombre_contacto || "propietario"}
-              </a>
+              <>
+                {/* Número VISIBLE: desde desktop/tablet no se puede click-to-call → hay que verlo. */}
+                <div className="mt-2 text-[12px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>{d.nombre_contacto || "Propietario"}</div>
+                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className="inline-flex select-text items-center gap-1.5 text-[16px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
+                  <Phone className="h-4 w-4 shrink-0" />{d.telefono}
+                </a>
+                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className={`${btn} mt-2 w-full sm:w-auto`} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-llamar">
+                  <Phone className="h-4 w-4 shrink-0" /> Llamar
+                </a>
+              </>
             )}
             <div className="mt-3 grid gap-1">
               {PUNTOS.map((p) => (
@@ -124,6 +131,25 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
                 ? "El inmueble es tuyo. El propietario lo pausó por ahora."
                 : "El inmueble es tuyo y ya está en el mapa. Solo sales tú, y las visitas te llegan a ti."}
             </p>
+            {d.telefono && (
+              <div className="flex flex-col gap-2">
+                {/* Número VISIBLE (desktop/tablet no pueden click-to-call). */}
+                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className="inline-flex select-text items-center gap-1.5 text-[16px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
+                  <Phone className="h-4 w-4 shrink-0" />{d.telefono} <span className="text-[12px] font-normal" style={{ color: C.muted }}>· {d.nombre_contacto || "propietario"}</span>
+                </a>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className={btn} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-mio-llamar">
+                  <Phone className="h-4 w-4 shrink-0" /> Llamar
+                </a>
+                <a
+                  href={`https://wa.me/${(d.telefono.replace(/\D/g, "").length === 10 ? "57" : "") + d.telefono.replace(/\D/g, "")}?text=${encodeURIComponent(`Hola${d.nombre_contacto ? ` ${d.nombre_contacto.split(" ")[0]}` : ""}, soy tu agente inmobiliario para "${d.titulo || "tu inmueble"}".`)}`}
+                  target="_blank" rel="noopener noreferrer"
+                  className={`${btn} text-white`} style={{ background: C.brand }}>
+                  <Phone className="h-4 w-4 shrink-0" /> WhatsApp
+                </a>
+                </div>
+              </div>
+            )}
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
               {d.listing_estado === "publicado" && (
                 <a href={`/map?listing=${d.map_id}`} className={btn} style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}><MapPinned className="h-4 w-4" /> Ver en el mapa</a>

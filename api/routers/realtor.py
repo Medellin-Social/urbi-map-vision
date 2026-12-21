@@ -5,6 +5,7 @@ public.user_events (event_type='listing_view', entity_id = listing.id::text | sl
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from datetime import date, datetime, time as _time
@@ -208,7 +209,7 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
                    i.declaraciones, i.created_at,
                    COALESCE(i.barrio, b.nombre, '') AS barrio,
                    COALESCE(i.municipio, '')        AS municipio,
-                   o.nombre AS owner_nombre,
+                   o.nombre AS owner_nombre, o.telefono AS owner_telefono,
                    l.id::text AS l_id, l.estado::text AS l_estado,
                    l.tipo_inmueble::text AS l_tipo, l.operacion::text AS l_op,
                    l.precio AS l_precio, l.municipio AS l_municipio, l.barrio AS l_barrio,
@@ -262,6 +263,7 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
             "barrio": r["barrio"],
             "municipio": r["municipio"],
             "owner_nombre": r["owner_nombre"],
+            "owner_telefono": r["owner_telefono"],
             "comision_pct": float(r["comision_pct"]) if r["comision_pct"] is not None else None,
             "declarado": {
                 "area_m2": float(r["area_m2"]) if r["area_m2"] is not None else None,
@@ -438,6 +440,7 @@ async def mis_listings(user: dict = Depends(get_current_user), pool=Depends(get_
             SELECT l.id::text AS id, COALESCE(l.titulo, '(sin título)') AS titulo,
                    l.tipo_inmueble::text AS tipo_inmueble, l.operacion::text AS operacion,
                    l.precio, COALESCE(l.barrio, '') AS barrio, l.estado::text AS estado,
+                   l.motivo_cierre::text AS motivo_cierre,  -- 'vendida' | 'bajada' | null → separa Vendidos de Dados de baja
                    l.updated_at,
                    -- id numérico del mapa (md5 del url=id, igual que /listings) → el front
                    -- enlaza /map?listing=<map_id> para abrir el drawer + resaltar el pin.
@@ -541,6 +544,10 @@ async def editar_listing(
     # plano_url solo se puede quitar (null) por aquí: la URL la pone la subida, nunca el cliente.
     if caracs and caracs.get("plano_url") is not None:
         caracs.pop("plano_url")
+    # tour3d (fotos y clips por espacio) solo se escribe por PUT /listings/{id}/tour3d, que valida
+    # el beneficio y que las fotos sean de este aviso.
+    if caracs:
+        caracs.pop("tour3d", None)
     # tour/video: sanear al host embebible (anti-clickjacking), igual que en /publicar.
     # ponytail: URL inválida → None → se ignora (no se puede limpiar el campo, aceptable).
     for k in ("tour_url", "video_url"):
@@ -760,6 +767,41 @@ async def bajar_listing(
     return {"id": listing_id, "estado": "cerrado", "motivo_cierre": "bajada"}
 
 
+@router.post("/listings/{listing_id}/reabrir")
+async def reabrir_listing(
+    listing_id: str,
+    user: dict = Depends(get_current_user),
+    pool=Depends(get_pool),
+):
+    """Reabre un listing cerrado (vendida o bajada) → vuelve a 'publicado'. Deshace
+    una baja accidental. Limpia motivo_cierre y, si el cierre había grabado la venta,
+    borra su propiedad_evento para no dejar un comparable de una venta revertida
+    (en 'bajada' no hay evento → no-op). Entra de nuevo al mapa en el refresh horario
+    (publicado), mismo criterio que pausar/reactivar (sync al mapa = fase 2)."""
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            lst = await conn.fetchrow(
+                "SELECT estado::text AS estado FROM listing "
+                "WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL FOR UPDATE",
+                listing_id, agent.id,
+            )
+            if not lst:
+                raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+            if lst["estado"] != "cerrado":
+                raise HTTPException(status_code=409, detail=f"Solo se puede reabrir un listing cerrado (está '{lst['estado']}')")
+            await conn.execute(
+                "UPDATE listing SET estado = 'publicado', motivo_cierre = NULL, updated_at = NOW() WHERE id = $1",
+                listing_id,
+            )
+            await conn.execute(
+                "DELETE FROM propiedad_evento WHERE listing_id = $1 AND tipo_evento = 'venta'",
+                listing_id,
+            )
+    ghl_client.spawn(ghl_client.sync_listing(listing_id))
+    return {"id": listing_id, "estado": "publicado"}
+
+
 # Clics en "Contactar" por mes (reporte mensual): base para el panel y el email.
 _CLICS_MENSUAL_SQL = """
     SELECT date_trunc('month', created_at)::date AS mes,
@@ -932,6 +974,160 @@ async def subir_plano(
         listing_id, agent.id, url,
     )
     return {"id": listing_id, "plano_url": url}
+
+
+# ── Vista 3D (beneficio del patrocinio de comuna) ────────────────────────────────────────
+# Solo los inmuebles con vista ASIGNADA (3 incluidas por agencia + adicionales pagadas: tabla
+# listing_tour3d, reglas en api/services/tour3d_service.py). En ellos el realtor asigna a cada
+# espacio del plano una de las fotos del aviso; scripts/tour3d_videos.py
+# convierte cada foto en un clip corto. Todo vive en caracteristicas.tour3d.rooms[clave] =
+# {foto, video, poster, estado}; el público solo lo recibe vía con_tour3d (api/utils/plano.py).
+from api.services.tour3d_service import (  # noqa: E402
+    MAX_CLIPS_POR_VISTA as _TOUR3D_MAX_CLIPS, MAX_ESPACIOS as _TOUR3D_MAX_ESPACIOS,
+    SQL_LISTING_CON_VISTA as _TOUR3D_SQL, claves_del_plano, plan_listo,
+)
+
+_TOUR3D_TOPE_DURO = 64      # sanidad del cuerpo; el tope real (MAX_ESPACIOS) se aplica al guardar
+
+
+def version_tour3d(guardado) -> str:
+    """Huella de lo guardado (clave → foto). El editor la devuelve al guardar: si otra pestaña
+    guardó entre tanto, no se pisa su cambio (409) en vez de borrarlo en silencio."""
+    rooms = guardado.get("rooms") if isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
+    plano = sorted((str(k), str(v.get("foto") or "")) for k, v in rooms.items() if isinstance(v, dict))
+    return hashlib.sha256(json.dumps(plano).encode()).hexdigest()[:16]
+
+
+class Tour3DIn(BaseModel):
+    # clave del espacio (roomKeys del front) → URL de una foto de ESTE aviso
+    rooms: dict[str, str] = Field(default_factory=dict)
+    # huella que devolvió el GET (version_tour3d). Sin ella se guarda como antes.
+    version: str | None = Field(default=None, max_length=32)
+
+    @field_validator("rooms")
+    @classmethod
+    def _limites(cls, v: dict[str, str]) -> dict[str, str]:
+        if len(v) > _TOUR3D_TOPE_DURO:
+            raise ValueError("Demasiados espacios")
+        for k in v:
+            if not k or len(k) > 60 or not all(c.isalnum() or c == "-" for c in k):
+                raise ValueError("Clave de espacio inválida")
+        return v
+
+
+def mezclar_tour3d(guardado: dict | None, pedido: dict[str, str], reintentar: bool = True) -> dict:
+    """Nuevo caracteristicas.tour3d: conserva el estado de los espacios cuya foto no cambió;
+    un espacio con foto nueva vuelve a 'pendiente'; los que ya no vienen se quitan."""
+    previos = (guardado or {}).get("rooms") if isinstance(guardado, dict) else None
+    previos = previos if isinstance(previos, dict) else {}
+    rooms: dict[str, dict] = {}
+    for clave, foto in pedido.items():
+        antes = previos.get(clave) if isinstance(previos.get(clave), dict) else {}
+        # misma foto: se conserva tal cual (video, o clip en curso). Un clip fallido vuelve a la cola al guardar.
+        if antes.get("foto") == foto and (antes.get("estado") != "error" or not reintentar):
+            rooms[clave] = antes
+        else:
+            rooms[clave] = {"foto": foto, "estado": "pendiente"}
+    return {"rooms": rooms}
+
+
+@router.get("/listings/{listing_id}/tour3d")
+async def tour3d_del_listing(listing_id: str, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Lo que necesita el editor: si el realtor tiene el beneficio, las fotos del aviso y lo guardado."""
+    agent = await _agent_del_usuario(user, pool)
+    row = await pool.fetchrow(
+        "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas AS c, "
+        "       (SELECT t3.clips FROM listing_tour3d t3 WHERE t3.listing_id = l.id AND t3.agency_id = l.agency_id) AS clips, "
+        "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id "
+        "             ORDER BY m.es_portada DESC, m.orden ASC) AS fotos "
+        "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL",
+        listing_id, agent.id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+    guardado = row["t"]
+    if isinstance(guardado, str):
+        try:
+            guardado = json.loads(guardado)
+        except ValueError:
+            guardado = None
+    habilitado = bool(await pool.fetchval(_TOUR3D_SQL, row["id"]))
+    # Sin vista vigente (p. ej. el aviso pasó a otra agencia) no se devuelven los medios guardados.
+    rooms = guardado.get("rooms") if habilitado and isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
+    return {
+        "habilitado": habilitado,
+        "fotos": list(row["fotos"] or []),
+        "rooms": rooms,
+        "version": version_tour3d(guardado if habilitado else None),
+        # lo que el editor necesita para no ofrecer lo que el servidor va a rechazar
+        "plan_listo": plan_listo(row["c"]),
+        "max_espacios": max(_TOUR3D_MAX_ESPACIOS, len(rooms)),
+        "clips_restantes": max(0, _TOUR3D_MAX_CLIPS - int(row["clips"] or 0)),
+    }
+
+
+@router.put("/listings/{listing_id}/tour3d")
+async def guardar_tour3d(
+    listing_id: str,
+    body: Tour3DIn,
+    user: dict = Depends(get_current_user),
+    pool=Depends(get_pool),
+):
+    agent = await _agent_del_usuario(user, pool)
+    async with pool.acquire() as conn:
+        # Una sola transacción con el aviso bloqueado: el generador de videos escribe este mismo
+        # JSON; sin el candado, guardar aquí podía pisar un video recién terminado (y ya pagado).
+        async with conn.transaction():
+            row = await conn.fetchrow(
+                "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas AS c, "
+                "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id) AS fotos "
+                "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL FOR UPDATE OF l",
+                listing_id, agent.id,
+            )
+            if not row:
+                raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+            if not await conn.fetchval(_TOUR3D_SQL, row["id"]):
+                raise HTTPException(status_code=403, detail="Este inmueble no tiene vista 3D activa")
+            c = row["c"]
+            c = json.loads(c) if isinstance(c, str) else c
+            guardado = row["t"]
+            if isinstance(guardado, str):
+                try:
+                    guardado = json.loads(guardado)
+                except ValueError:
+                    guardado = None
+            # 1) versión: antes que cualquier otra regla, para que quien edita sobre algo viejo se entere
+            #    (412, distinto de los 409/422 de negocio: el editor lo trata como choque entre pestañas)
+            if body.version is not None and body.version != version_tour3d(guardado):
+                raise HTTPException(status_code=412, detail="La vista 3D cambió en otra pestaña o dispositivo.")
+            previos = guardado.get("rooms") if isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
+            previos = {k: v for k, v in previos.items() if isinstance(v, dict)}
+            validas = claves_del_plano(c)
+            # 2) nuevo = espacio que no estaba, o que cambia de foto. Lo que ya estaba se puede dejar o
+            #    quitar siempre (plano oculto, más espacios que el tope de hoy, foto ya borrada de la galería).
+            nuevos = [k for k, url in body.rooms.items() if k not in previos or previos[k].get("foto") != url]
+            if nuevos and not plan_listo(c):
+                raise HTTPException(status_code=409, detail="El plano de este inmueble está oculto: muéstralo de nuevo para agregar fotos a la vista 3D")
+            sobran = sorted(k for k in nuevos if k not in validas)
+            if sobran:
+                raise HTTPException(status_code=422, detail=f"«{sobran[0]}» no es un espacio del plano guardado. Recarga la página.")
+            propias = set(row["fotos"] or [])
+            ajenas = [k for k in nuevos if body.rooms[k] not in propias]
+            if ajenas:
+                raise HTTPException(status_code=422, detail=f"La foto de «{ajenas[0]}» no es de este aviso")
+            # 3) el plano que manda es el guardado: lo que ya no es un espacio suyo se suelta aquí (el
+            #    editor manda de vuelta lo que no reconoce en vez de borrarlo con un plano desactualizado)
+            pedido = {k: url for k, url in body.rooms.items() if k in validas}
+            if len(pedido) > _TOUR3D_MAX_ESPACIOS and len(pedido) > sum(1 for k in previos if k in validas):
+                raise HTTPException(status_code=422, detail=f"Máximo {_TOUR3D_MAX_ESPACIOS} espacios con foto")
+            # sin videos disponibles, un clip fallido no vuelve a la cola (se quedaría 'pendiente' para siempre)
+            nuevo = mezclar_tour3d(guardado, pedido, reintentar=int(row["clips"] or 0) < _TOUR3D_MAX_CLIPS)
+            await conn.execute(
+                "UPDATE listing SET caracteristicas = COALESCE(caracteristicas, '{}'::jsonb) "
+                "|| jsonb_build_object('tour3d', $2::jsonb), updated_at = NOW() WHERE id = $1",
+                row["id"], json.dumps(nuevo),
+            )
+    return {"id": listing_id, "tour3d": nuevo, "version": version_tour3d(nuevo)}
 
 
 # Gap C: avisar al propietario cuando su inmueble se publica o se verifica.
@@ -1432,13 +1628,18 @@ async def embudo(user: dict = Depends(get_current_user), pool=Depends(get_pool))
 # listing nuevo → id::text y slug; listings_propios (portal viejo, mismo usuario) → id::text
 _MIS_URLS_CTE = """
     WITH mis_urls AS (
-        SELECT l.id::text AS url, COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, '')) AS titulo
+        -- map_id = hash del id CANÓNICO del listing (no del slug) para que /map?listing=<map_id>
+        -- abra el drawer aunque el favorito se haya guardado por slug o por id.
+        SELECT l.id::text AS url, ('x'||substr(md5(l.id::text),1,8))::bit(32)::int AS map_id,
+               COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, '')) AS titulo
         FROM listing l WHERE l.agent_id = $1
         UNION ALL
-        SELECT l.slug, COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, ''))
+        SELECT l.slug, ('x'||substr(md5(l.id::text),1,8))::bit(32)::int,
+               COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, ''))
         FROM listing l WHERE l.agent_id = $1
         UNION ALL
-        SELECT lp.id::text, initcap(lp.tipo_inmueble) || ' en ' || COALESCE(b.nombre, '')
+        SELECT lp.id::text, ('x'||substr(md5(lp.id::text),1,8))::bit(32)::int,
+               initcap(lp.tipo_inmueble) || ' en ' || COALESCE(b.nombre, '')
         FROM public.listings_propios lp
         JOIN public.agentes ag ON ag.id = lp.agente_id
         LEFT JOIN raw.barrios b ON b.id = lp.barrio_id
@@ -1535,7 +1736,7 @@ async def agenda(user: dict = Depends(get_current_user), pool=Depends(get_pool))
             _MIS_URLS_CTE + """
             -- Guardados de listings viven en raw.favoritos_listings (public.favoritos
             -- es de BARRIOS; su listing_uid no lo escribe nadie → lista siempre vacía).
-            SELECT u.nombre, u.email, f.created_at, m.titulo AS listing_titulo,
+            SELECT u.nombre, u.email, f.created_at, m.titulo AS listing_titulo, m.map_id,
                    -- Teléfono si lo dejó en algún lado: su cuenta, como propietario, o al pedir una visita.
                    COALESCE(NULLIF(u.telefono, ''),
                             (SELECT o.telefono FROM owner o WHERE o.usuario_id = u.id AND o.telefono <> '' LIMIT 1),

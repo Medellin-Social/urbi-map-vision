@@ -1,8 +1,8 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useRegister } from "@/hooks/useAuth";
-import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle } from "./login";
+import { useLogin, useRegister } from "@/hooks/useAuth";
+import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle, safeRedirect } from "./login";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { ConsentFields } from "@/components/ConsentFields";
 import { useT } from "@/lib/i18n";
@@ -26,11 +26,24 @@ function getOrigenFromReferrer(): "mls" | "comunidad" {
   }
 }
 
+// Ken 15-dic: el registro pide nombre y apellido por separado, y el país del teléfono.
+const PAISES_TEL: { code: string; label: string }[] = [
+  { code: "+57", label: "🇨🇴 +57" }, { code: "+1", label: "🇺🇸 🇨🇦 +1" }, { code: "+52", label: "🇲🇽 +52" },
+  { code: "+34", label: "🇪🇸 +34" }, { code: "+58", label: "🇻🇪 +58" }, { code: "+54", label: "🇦🇷 +54" },
+  { code: "+55", label: "🇧🇷 +55" }, { code: "+56", label: "🇨🇱 +56" }, { code: "+51", label: "🇵🇪 +51" },
+  { code: "+593", label: "🇪🇨 +593" }, { code: "+507", label: "🇵🇦 +507" }, { code: "+506", label: "🇨🇷 +506" },
+  { code: "+44", label: "🇬🇧 +44" }, { code: "+33", label: "🇫🇷 +33" }, { code: "+49", label: "🇩🇪 +49" },
+  { code: "+39", label: "🇮🇹 +39" }, { code: "+31", label: "🇳🇱 +31" }, { code: "+61", label: "🇦🇺 +61" },
+];
+
 function RegisterPage() {
   const t = useT();
   const navigate = useNavigate();
   const register = useRegister();
+  const login = useLogin();
   const [name, setName] = useState("");
+  const [apellido, setApellido] = useState("");
+  const [paisTel, setPaisTel] = useState("+57");
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
   const [password, setPassword] = useState("");
@@ -46,7 +59,7 @@ function RegisterPage() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name || !email || !telefono || !password || !confirmPassword) {
+    if (!name.trim() || !apellido.trim() || !email || !telefono || !password || !confirmPassword) {
       setError("Completa todos los campos.");
       return;
     }
@@ -58,14 +71,29 @@ function RegisterPage() {
       setError("Debes aceptar la política de tratamiento de datos.");
       return;
     }
+    const telDigits = telefono.replace(/\D/g, "");
+    // Si la persona ya escribió el número completo con "+", se respeta tal cual (sin duplicar el país).
+    const telInternacional = telefono.trim().startsWith("+") ? `+${telDigits}` : `${paisTel}${telDigits}`;
+    if (telDigits.length < 6) {
+      setError(t("Revisa tu número de teléfono.", "Check your phone number."));
+      return;
+    }
     setError("");
     try {
-      await register.mutateAsync({ email, password, nombre: name, telefono, origen, habeas_data: habeasData, consent_whatsapp: consentWhatsapp });
-      // Cuenta activa al instante (sin verificación de correo): va a /login a ingresar con sus credenciales.
+      await register.mutateAsync({ email, password, nombre: name.trim(), apellido: apellido.trim(), telefono: telInternacional, origen, habeas_data: habeasData, consent_whatsapp: consentWhatsapp });
+      // Cuenta activa al instante (sin verificación de correo): entra de una vez, sin volver a
+      // escribir correo y contraseña, y sigue a donde iba (?redirect=).
       localStorage.removeItem("registro_origen");
       localStorage.removeItem("onboarding_complete");
       localStorage.setItem("onboarding_origen", origen);
-      navigate({ to: "/login" });
+      const destino = safeRedirect(origen === "mls" ? "/map" : "/");
+      try {
+        await login.mutateAsync({ email, password });
+        navigate({ to: destino as never });
+      } catch {
+        // El correo ya existía con otra contraseña (el registro no lo revela): que ingrese.
+        navigate({ to: "/login", search: (destino === "/" || destino === "/map" ? {} : { redirect: destino }) as never });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al crear la cuenta.");
     }
@@ -78,15 +106,28 @@ function RegisterPage() {
       editorial={"Únete a la comunidad que\nestá construyendo Medellín."}
     >
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <Field label="Nombre">
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="auth-input"
-            style={inputStyle}
-            placeholder="Nombre completo"
-          />
-        </Field>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+          <Field label="Nombre">
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="auth-input"
+              style={inputStyle}
+              placeholder="Nombre"
+              autoComplete="given-name"
+            />
+          </Field>
+          <Field label="Apellido">
+            <input
+              value={apellido}
+              onChange={(e) => setApellido(e.target.value)}
+              className="auth-input"
+              style={inputStyle}
+              placeholder="Apellido"
+              autoComplete="family-name"
+            />
+          </Field>
+        </div>
         <Field label="Correo">
           <input
             type="email"
@@ -98,14 +139,26 @@ function RegisterPage() {
           />
         </Field>
         <Field label="Teléfono">
-          <input
-            type="tel"
-            value={telefono}
-            onChange={(e) => setTelefono(e.target.value)}
-            className="auth-input"
-            style={inputStyle}
-            placeholder="300 123 4567"
-          />
+          <div style={{ display: "flex", gap: 8 }}>
+            <select
+              value={paisTel}
+              onChange={(e) => setPaisTel(e.target.value)}
+              className="auth-input"
+              style={{ ...inputStyle, width: "auto", flex: "0 0 auto", paddingRight: 8 }}
+              aria-label={t("País del teléfono", "Phone country")}
+            >
+              {PAISES_TEL.map((p) => <option key={p.code} value={p.code}>{p.label}</option>)}
+            </select>
+            <input
+              type="tel"
+              value={telefono}
+              onChange={(e) => setTelefono(e.target.value)}
+              className="auth-input"
+              style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+              placeholder="300 123 4567"
+              autoComplete="tel-national"
+            />
+          </div>
         </Field>
         <Field label="Contraseña">
           <input
@@ -137,7 +190,7 @@ function RegisterPage() {
         />
         {error && <ErrorBanner message={error} />}
         <AuthButton disabled={register.isPending || !habeasData}>
-          {register.isPending ? "Creando cuenta…" : "Crear cuenta →"}
+          {register.isPending || login.isPending ? "Creando cuenta…" : "Crear cuenta →"}
         </AuthButton>
         <GoogleSignInButton
           enforceConsent
@@ -148,7 +201,7 @@ function RegisterPage() {
             localStorage.removeItem("onboarding_complete");
             localStorage.setItem("onboarding_origen", origen);
             window.dispatchEvent(new CustomEvent("show-onboarding", { detail: { origen } }));
-            navigate({ to: origen === "mls" ? "/map" : "/" });
+            navigate({ to: safeRedirect(origen === "mls" ? "/map" : "/") as never });
           }}
           onError={setError}
         />
@@ -159,6 +212,11 @@ function RegisterPage() {
         </div>
         <Link
           to="/login"
+          onClick={(ev) => {
+            // Conserva a dónde iba (?redirect=) al pasar a "Ingresar".
+            const r = safeRedirect("");
+            if (r) { ev.preventDefault(); navigate({ to: "/login", search: { redirect: r } as never }); }
+          }}
           style={{
             display: "flex", alignItems: "center", justifyContent: "center",
             width: "100%", padding: "13px", borderRadius: 999,

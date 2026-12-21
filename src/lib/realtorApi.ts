@@ -61,6 +61,8 @@ export type ItemAsignado = {
   barrio: string;
   municipio: string;
   owner_nombre: string;
+  /** Teléfono del propietario — se revela al tomar/aceptar (para contactarlo antes de publicar). */
+  owner_telefono?: string | null;
   comision_pct: number | null;   // % que el owner ofrece al realtor que cierre
   declarado: {
     area_m2: number | null;
@@ -117,6 +119,8 @@ export type MiListing = {
   precio: number;
   barrio: string;
   estado: EstadoListing;
+  /** Por qué se cerró: 'vendida' (→ Cerrados/perfil) | 'bajada' (→ Dados de baja) | null. */
+  motivo_cierre?: "vendida" | "bajada" | null;
   updated_at: string;
   // id numérico del mapa (md5 del id) → link /map?listing=<map_id>. Solo publicados
   // están en el mapa; opcional porque los mocks no lo traen.
@@ -434,6 +438,8 @@ export type Interesado = {
   created_at: string;
   /** Si lo dejó en su cuenta, como propietario o al pedir una visita. */
   telefono?: string | null;
+  /** id del listing para /map?listing=<map_id> (abre el drawer + resalta el pin). */
+  map_id?: number | null;
 };
 
 export type Agenda = {
@@ -534,6 +540,8 @@ export interface RealtorDashboardApi {
   cerrarListing(listingId: string, input: CerrarListingInput): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/bajar — la bajó sin venderla (motivo_cierre='bajada') */
   bajarListing(listingId: string): Promise<void>;
+  /** POST /api/v1/realtor/listings/:id/reabrir — reabre un cerrado → vuelve a 'publicado' */
+  reabrirListing(listingId: string): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/estado — pausar (publicado→pausado) o reactivar (pausado→publicado) */
   cambiarEstadoListing(listingId: string, estado: "pausado" | "publicado"): Promise<void>;
   /** DELETE /api/v1/realtor/listings/:id — soft-delete (deleted_at) */
@@ -923,6 +931,10 @@ const mockApi: RealtorDashboardApi = {
     await _d(300);
     _touch(listingId, { estado: "cerrado" });
   },
+  async reabrirListing(listingId) {
+    await _d(300);
+    _touch(listingId, { estado: "publicado" });
+  },
   async cambiarEstadoListing(listingId, estado) {
     await _d(300);
     _touch(listingId, { estado });
@@ -984,6 +996,7 @@ const httpApi: RealtorDashboardApi = {
   actualizarListing:    (id, campos) => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}`, { method: "PATCH", body: JSON.stringify(campos) }),
   cerrarListing:        (id, input)  => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/cerrar`, { method: "POST", body: JSON.stringify(input) }),
   bajarListing:         (id)         => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/bajar`, { method: "POST", body: JSON.stringify({}) }),
+  reabrirListing:       (id)         => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/reabrir`, { method: "POST", body: JSON.stringify({}) }),
   cambiarEstadoListing: (id, estado)  => apiFetch<void>         (`${API_BASE_URL}/realtor/listings/${id}/estado`, { method: "POST", body: JSON.stringify({ estado }) }),
   eliminarListing:      (id)   => apiFetch<void>               (`${API_BASE_URL}/realtor/listings/${id}`, { method: "DELETE" }),
   getComparables:       (p) => {

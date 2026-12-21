@@ -11,16 +11,19 @@ import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 import { ArrowRight } from "lucide-react";
 import { CheckIcon, PK_MAX, PlanHero, PlanStyles, TriBar } from "@/components/planes/PlanKit";
-import { ZonaPicker, type Nivel, type ZonasOut } from "@/components/planes/ZonaPicker";
+import { ZonaPicker, money, type Nivel, type ZonasOut } from "@/components/planes/ZonaPicker";
 
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
 
-type Search = { zona_nivel?: Nivel; zona_codigo?: string };
+type Search = { zona_nivel?: Nivel; zona_codigo?: string; meses?: number };
 
 export const Route = createFileRoute("/planes_/featured-realtor")({
   validateSearch: (s: Record<string, unknown>): Search => ({
     zona_nivel: s.zona_nivel === "barrio" || s.zona_nivel === "comuna" ? s.zona_nivel : undefined,
-    zona_codigo: typeof s.zona_codigo === "string" ? s.zona_codigo.slice(0, 40) : undefined,
+    // El router convierte "?zona_codigo=14" en número: se acepta y se normaliza a texto.
+    zona_codigo: typeof s.zona_codigo === "string" || typeof s.zona_codigo === "number"
+      ? String(s.zona_codigo).slice(0, 40) : undefined,
+    meses: [3, 6, 12].includes(Number(s.meses)) ? Number(s.meses) : undefined,
   }),
   head: () => seo({
     title: "Agente Inmobiliario Preferido · Medellín Social",
@@ -35,9 +38,12 @@ function RealtorPreferidoPage() {
   const search = Route.useSearch();
   const [nivel, setNivel] = useState<Nivel>(search.zona_nivel ?? "barrio");
   const [sel, setSel] = useState<string | null>(search.zona_codigo ?? null);
-  const [meses, setMeses] = useState(1);
+  const [meses, setMeses] = useState(search.meses ?? 1);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sinPerfil, setSinPerfil] = useState(false);
+  const volverAqui = (z: { zona_nivel: string; zona_codigo: string }) =>
+    `/planes/featured-realtor?zona_nivel=${z.zona_nivel}&zona_codigo=${encodeURIComponent(z.zona_codigo)}${meses > 1 ? `&meses=${meses}` : ""}`;
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["rp-zonas"],
@@ -52,7 +58,8 @@ function RealtorPreferidoPage() {
 
   async function comprar() {
     if (!zona) return;
-    if (!getToken()) { window.location.href = "/login"; return; }
+    // Sin sesión: el registro de agente crea cuenta y perfil en un formulario y vuelve a ESTA zona.
+    if (!getToken()) { window.location.href = `/agentes/registro?volver=${encodeURIComponent(volverAqui(zona))}`; return; }
     setBusy(true); setMsg(null);
     try {
       const r = await apiFetch<CheckoutOut>(`${API_BASE_URL}/realtor-preferido/checkout`, {
@@ -69,7 +76,8 @@ function RealtorPreferidoPage() {
     } catch (e) {
       const m = e instanceof Error ? e.message : "";
       if (/No eres agente/i.test(m)) {
-        setMsg({ ok: false, text: t("Necesitas un perfil de agente registrado y aprobado para comprar un lugar.", "You need an approved registered agent profile to buy a spot.") });
+        setSinPerfil(true);
+        setMsg({ ok: false, text: t("Te falta el perfil de agente (gratis, un formulario). Créalo y vuelves a esta zona para pagar.", "You still need an agent profile (free, one form). Create it and you come back to this zone to pay.") });
       } else {
         setMsg({ ok: false, text: m || t("No pudimos iniciar el pago.", "We couldn't start the payment.") });
       }
@@ -118,6 +126,7 @@ function RealtorPreferidoPage() {
     <ComunidadLayout>
       <PlanStyles />
       <PlanHero
+        tone="ink"
         eyebrow={t("Para agentes inmobiliarios", "For real estate agents")}
         title={t("Sé el Agente Inmobiliario Preferido de tu zona", "Be your zone's Preferred Realtor")}
         lede={t("Quien busca vivir, comprar o vender en tu barrio te ve primero. Pocos cupos por zona.", "People looking to live, buy or sell in your neighborhood see you first. Few spots per zone.")}
@@ -126,6 +135,38 @@ function RealtorPreferidoPage() {
           {t("Elegir mi zona", "Choose my zone")} <ArrowRight size={16} aria-hidden />
         </a>
       </PlanHero>
+
+      {/* Llegó con la zona ya elegida (desde la página de su barrio): compra aquí arriba, en un clic. */}
+      {zona && (
+        <div style={{ background: K.tealLight, borderBottom: `1px solid ${K.line}` }} data-testid="compra-rapida">
+          <div style={{ maxWidth: PK_MAX, margin: "0 auto", padding: "18px 16px", display: "flex", flexWrap: "wrap", gap: 14, alignItems: "center", justifyContent: "space-between" }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: K.tealDeep }}>{t("Tu zona", "Your zone")}</div>
+              <div style={{ fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 600, color: K.ink }}>
+                {zona.nombre} · {money(zona.precio_mensual, zona.moneda)}{t("/mes", "/mo")}
+              </div>
+              <div style={{ fontSize: 13, color: K.muted }}>
+                {zona.cupos > 0 ? t(`Quedan ${zona.cupos} cupos`, `${zona.cupos} spots left`) : t("Sin cupos por ahora", "No spots right now")}
+                {" · "}<a href="#zona" style={{ color: K.tealDeep, fontWeight: 600 }}>{t("Cambiar zona o meses", "Change zone or months")}</a>
+              </div>
+            </div>
+            <div style={{ display: "grid", gap: 6, justifyItems: "end" }}>
+              {sinPerfil ? (
+                <a href={`/agentes/registro?volver=${encodeURIComponent(volverAqui(zona))}`} className="pk-btn" data-testid="crear-perfil-zona"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 8, background: K.teal, color: "#fff", fontWeight: 700, padding: "0 22px", minHeight: 46, borderRadius: 4, textDecoration: "none" }}>
+                  {t("Crear mi perfil de agente", "Create my agent profile")} <ArrowRight size={16} aria-hidden />
+                </a>
+              ) : (
+                <button type="button" onClick={comprar} disabled={busy || zona.cupos <= 0} className="pk-btn" data-testid="comprar-zona-rapido"
+                  style={{ display: "inline-flex", alignItems: "center", gap: 8, background: K.teal, color: "#fff", fontWeight: 700, padding: "0 22px", minHeight: 46, borderRadius: 4, border: "none", cursor: busy ? "wait" : "pointer", opacity: zona.cupos <= 0 ? 0.5 : 1, fontFamily: "inherit", fontSize: 15 }}>
+                  {busy ? t("Un momento…", "One moment…") : t("Reservar este cupo", "Reserve this spot")} <ArrowRight size={16} aria-hidden />
+                </button>
+              )}
+              {msg && <span role="status" style={{ fontSize: 12, color: msg.ok ? K.tealDeep : K.rojo, maxWidth: 340, textAlign: "right" }}>{msg.text}</span>}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div style={{ background: K.paper }}>
         <style>{`
@@ -138,7 +179,7 @@ function RealtorPreferidoPage() {
 
           <div className="rp-intro">
             {/* Video */}
-            <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
+            <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.ink, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
               <span style={{ fontSize: 14, opacity: 0.85, padding: 12 }}>▶ {t("Video: cómo funciona (próximamente)", "Video: how it works (coming soon)")}</span>
             </div>
 

@@ -17,6 +17,12 @@ export interface BlogFeature {
   image_alt: string
   published_at: string | null
   tags: string[]
+  /** Autor (autor del post en GHL o tag `author-<nombre>`); null = redacción de Medellín Social. */
+  author?: string | null
+  /** Comuna del artículo (tag `comuna-<n>-<slug>`). */
+  comuna?: { numero: number; tag: string } | null
+  /** Tags visibles: barrios y temas (sin los de sistema). */
+  topics?: string[]
 }
 
 export interface BlogFeatureFull extends BlogFeature {

@@ -303,6 +303,16 @@ export function roomDoor(rooms: Room[], i: number, W: number, H: number) {
   return { o: c.e.o, at: c.e.at, from: c.e.from, to: c.e.to, w: c.w, center: g.start + c.w / 2, main: c.k === "main" };
 }
 
+/** Vanos del nivel tal como se dibujan (puertas, aperturas, corredizas): lo que usa la vista 3D
+ *  para abrir los muros en el mismo sitio que el plano. */
+export type PlanOpening = { o: "v" | "h"; at: number; from: number; to: number; k: Conn["k"] };
+export function planOpenings(rooms: Room[], W: number, H: number): PlanOpening[] {
+  return connections(rooms, W, H).filter((c) => c.w > 0.2).map((c) => {
+    const start = c.k === "door" || c.k === "main" ? doorGeom(c).start : (c.e.from + c.e.to) / 2 - c.w / 2;
+    return { o: c.e.o, at: c.e.at, from: start, to: start + c.w, k: c.k };
+  });
+}
+
 function Leaf({ e, g, w, color, sw }: { e: Edge; g: ReturnType<typeof doorGeom>; w: number; color: string; sw: number }) {
   const h = onEdge(e, g.hingeU, e.at);
   const end = onEdge(e, g.hingeU, e.at + g.n * w);

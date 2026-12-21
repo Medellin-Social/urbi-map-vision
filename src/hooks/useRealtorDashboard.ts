@@ -291,6 +291,7 @@ export function useEditarListing() {
       qc.invalidateQueries({ queryKey: ["realtor", "abiertos"] });
       qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
       qc.invalidateQueries({ queryKey: ["listing-drawer"] }); // pop-up y detalle del mapa
+      qc.invalidateQueries({ queryKey: ["realtor", "tour3d"] }); // un plano recién guardado habilita la vista 3D
     },
     onError: () => toast.error("No se pudo guardar la ficha"),
   });
@@ -306,6 +307,19 @@ export function useBajarListing() {
       toast.success("Listo, la propiedad quedó dada de baja.");
     },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "No se pudo dar de baja"),
+  });
+}
+
+export function useReabrirListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (listingId: string) => realtorApi.reabrirListing(listingId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
+      qc.invalidateQueries({ queryKey: ["realtor", "desempeno"] });
+      toast.success("Listo, la propiedad quedó publicada de nuevo.");
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "No se pudo reabrir"),
   });
 }
 

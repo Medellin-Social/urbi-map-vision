@@ -1,8 +1,10 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
+import { BusinessCta } from "@/components/ventas/ProductCta";
 import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
 import { observeImpression } from "@/lib/impressions";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { MapView } from '@/components/MapView'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { BARRIOS, comunaRep, type Barrio } from '@/components/comunidad/BarrioContext'
@@ -49,20 +51,18 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 
 // Slider del hero (Ken): fotos a pantalla completa, sin marco. 14-dic v3: fotos reales con gente, mezcla elegante (rooftop, Provenza, atardecer) y calle (Comuna 13, conciertos, estadio, festival), para locales y turistas. Licencias libres (Pexels / Wikimedia Commons); créditos en el pie del hero.
 const HERO_SLIDES = [
-  { src: '/hero/rooftop-coctel.jpg',       pos: 'center 40%', kb: 'heroKbA', credit: 'Rooftop bar — Luis Morales Torres / Pexels', href: 'https://www.pexels.com/photo/bartender-preparing-cocktails-for-young-adults-29783623/' },
   { src: '/hero/comuna13-breakdance.jpg',  pos: 'center 55%', kb: 'heroKbB', credit: 'Breakdance en la Comuna 13 — © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024_(4).jpg' },
   { src: '/hero/atardecer-valle.jpg',      pos: 'center 55%', kb: 'heroKbC', credit: 'Atardecer sobre Medellín — César Gaviria / Pexels', href: 'https://www.pexels.com/photo/clouds-over-medellin-at-sunset-16637471/' },
   { src: '/hero/concierto-noche.jpg',      pos: 'center 40%', kb: 'heroKbA', credit: 'Concierto en Medellín — Adrian Camilo / Pexels', href: 'https://www.pexels.com/photo/friends-during-concert-15130393/' },
   { src: '/hero/provenza-noche.jpg',       pos: 'center 60%', kb: 'heroKbB', credit: 'Provenza de noche — © Xemenendura, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Provenza,_Medell%C3%ADn.jpg' },
   { src: '/hero/estadio-humo.jpg',         pos: 'center 50%', kb: 'heroKbC', credit: 'Estadio en Medellín — Jose David Cortes / Pexels', href: 'https://www.pexels.com/photo/aerial-view-of-stadium-with-blue-and-red-smoke-13830794/' },
-  { src: '/hero/festival-aire-libre.jpg',  pos: 'center 45%', kb: 'heroKbA', credit: 'Festival al aire libre — Pexels', href: 'https://www.pexels.com/photo/outdoor-festival-with-people-socializing-34766307/' },
   { src: '/hero/metrocable.jpg',           pos: 'center 42%', kb: 'heroKbB', credit: 'Metrocable — Pexels', href: 'https://www.pexels.com/photo/cable-car-in-medellin-19480422/' },
 ]
 const BENEFITS: { es: string; en: string }[] = [
   { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city' },
   { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd' },
   { es: 'La búsqueda más completa de eventos e inmuebles', en: 'The most complete search for events and real estate' },
-  { es: 'Encontrá dónde comprar o arrendar: todas las plataformas en una sola búsqueda', en: 'Find a place to buy or rent, from every platform in one search' },
+  { es: 'Encontrá dónde comprar o arrendar: todos los inmuebles en venta o arriendo', en: 'Find a place to buy or rent: every property for sale or rent' },
   { es: 'Publicá tu inmueble en venta o arriendo', en: 'List your property for sale or rent' },
   { es: 'Ofertas exclusivas por barrio, solo para suscriptores', en: 'Exclusive barrio offers, for subscribers only' },
   { es: 'Mostrá tu negocio como destacado', en: 'Showcase your business as featured' },
@@ -72,21 +72,55 @@ const BENEFITS: { es: string; en: string }[] = [
 /** Botón de "Explora tu barrio". Navega dentro de la app (sin recargar) y precarga:
  *  el código de la página (preload="intent") y sus datos al pasar el mouse / enfocar /
  *  tocar — al hacer click la página del barrio ya tiene todo en caché. */
-function BarrioTile({ barrio }: { barrio: Barrio }) {
+function BarrioTile({ barrio, activo, onActivo }: { barrio: Barrio; activo: boolean; onActivo: () => void }) {
   const [precargar, setPrecargar] = useState(false)
-  const on = () => setPrecargar(true)
+  const on = () => { setPrecargar(true); onActivo() }
   return (
-    <Link to="/barrio/$slug" params={{ slug: barrio.slug }} preload="intent" className="barrio-tile"
-      onMouseEnter={on} onFocus={on} onTouchStart={on}
+    <Link to="/barrio/$slug" params={{ slug: barrio.slug }} preload="intent" className="barrio-tile" data-slug={barrio.slug}
+      onMouseEnter={on} onFocus={on}
+      aria-current={activo ? 'true' : undefined}
       style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-        padding: '12px 14px', borderRadius: 12, background: K.paper, border: `1px solid ${K.line}`,
-        textDecoration: 'none', color: K.ink, fontWeight: 700, fontSize: '.95rem',
+        flex: '0 0 auto', scrollSnapAlign: 'center', display: 'inline-flex', alignItems: 'center', gap: 8,
+        padding: '10px 16px', borderRadius: 999, whiteSpace: 'nowrap',
+        background: activo ? K.ink : K.paper, border: `1px solid ${activo ? K.ink : K.line}`,
+        textDecoration: 'none', color: activo ? '#fff' : K.ink, fontWeight: 700, fontSize: '.95rem',
       }}>
-      {precargar && <PrecargarBarrio barrio={barrio} />}
-      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Name>{barrio.nombre}</Name></span>
-      <span style={{ color: K.rojo }}>→</span>
+      {(precargar || activo) && <PrecargarBarrio barrio={barrio} />}
+      <span><Name>{barrio.nombre}</Name></span>
+      <span style={{ color: activo ? K.amarillo : K.rojo }}>→</span>
     </Link>
+  )
+}
+
+/** Explora tu barrio (Ken 15-dic): una sola fila de nombres que se desliza; el nombre que
+ *  queda al centro (o bajo el mouse) enciende su zona en el mapa grande de abajo. */
+function BarrioStrip({ barrios, activo, setActivo }: { barrios: Barrio[]; activo: string; setActivo: (slug: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const raf = useRef(0)
+  const alCentro = useCallback(() => {
+    cancelAnimationFrame(raf.current)
+    raf.current = requestAnimationFrame(() => {
+      const el = ref.current
+      if (!el) return
+      const mid = el.getBoundingClientRect().left + el.clientWidth / 2
+      let best: string | null = null
+      let dist = Infinity
+      for (const c of Array.from(el.children) as HTMLElement[]) {
+        const r = c.getBoundingClientRect()
+        const d = Math.abs(r.left + r.width / 2 - mid)
+        if (d < dist && c.dataset.slug) { dist = d; best = c.dataset.slug }
+      }
+      if (best) setActivo(best)
+    })
+  }, [setActivo])
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  return (
+    <div ref={ref} onScroll={alCentro} className="barrio-strip" role="list"
+      style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollSnapType: 'x proximity', padding: '4px calc(50% - 70px) 12px', marginBottom: 14 }}>
+      {barrios.map((b) => (
+        <BarrioTile key={b.slug} barrio={b} activo={b.slug === activo} onActivo={() => setActivo(b.slug)} />
+      ))}
+    </div>
   )
 }
 
@@ -216,6 +250,10 @@ function HomeContent() {
     const rep = comunaRep(cd, cd == null ? nombre : null)
     if (rep) navigate({ to: '/barrio/$slug', params: { slug: rep.slug } })
   }, [navigate])
+  // Explora tu barrio: el nombre activo de la fila enciende su zona en el mapa.
+  const barriosExplorar = BARRIOS.filter((x) => x.slug !== 'todos' && !x.oculto)
+  const [barrioActivo, setBarrioActivo] = useState(barriosExplorar[0].slug)
+  const bActivo = barriosExplorar.find((x) => x.slug === barrioActivo) ?? barriosExplorar[0]
 
 
   const { data: noticias   = [], isLoading: noticiasLoading } = useNoticias(4)
@@ -230,52 +268,31 @@ function HomeContent() {
 
       <HomeHero isMobile={isMobile} />
 
-      {/* ── QUÉ ES / POR QUÉ / PARA QUIÉN ── */}
-      <section style={{ padding: isMobile ? '36px 16px 8px' : '64px 26px 16px' }}>
-        <div style={{ maxWidth: 1200, margin: '0 auto', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(3, 1fr)', gap: isMobile ? 22 : 36 }}>
-          {[
-            { n: '01', h: t('Qué es', 'What it is'), p: t('Una guía viva de Medellín y el Valle de Aburrá, organizada por barrio y contada por quienes viven en él.', 'A living guide to Medellín and the Aburrá Valley, organized by barrio and told by the people who live there.') },
-            { n: '02', h: t('Por qué es distinto', 'Why it’s different'), p: t('Cada barrio tiene su embajador, sus eventos, sus propiedades y sus negocios de confianza con ofertas solo para vecinos.', 'Every barrio has its own ambassador, events, listings and trusted businesses with offers just for neighbors.') },
-            { n: '03', h: t('Para quién', 'Who it’s for'), p: t('Para locales, expats y quienes buscan su próximo hogar o inversión en la ciudad de la eterna primavera.', 'For locals, expats and anyone looking for their next home or investment in the City of Eternal Spring.') },
-          ].map((x) => (
-            <div key={x.n} style={{ borderTop: `3px solid ${K.ink}`, paddingTop: 16 }}>
-              <div style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1rem', color: K.rojo, marginBottom: 6 }}>{x.n}</div>
-              <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.55rem', margin: '0 0 8px', color: K.ink, letterSpacing: '-.4px' }}>{x.h}</h2>
-              <p style={{ color: K.muted, lineHeight: 1.6, margin: 0 }}>{x.p}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* ── EXPLORA TU BARRIO — mapa a media página + lista; cada uno abre su página ── */}
       <section id="explorar" data-tour="home-explorar" style={{ padding: isMobile ? '36px 16px' : '64px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <SecTitle>{t('Explora tu barrio', 'Explore your barrio')}</SecTitle>
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 24, alignItems: 'stretch' }}>
-            <div style={{
-              position: 'relative', overflow: 'hidden', borderRadius: 16,
-              // Caja vertical en desktop (Ken: "more vertically oriented") — el valle es alto.
-              height: isMobile ? '48vh' : 'min(70vh, 640px)', minHeight: isMobile ? 300 : 460,
-              boxShadow: '0 8px 30px rgba(20,32,29,.12)',
-            }}>
-              <MapView
-                mapView="zonas"
-                selectedId={null}
-                onSelect={() => {}}
-                onComunaClick={(cd, nombre) => handleComunaClick(cd, nombre)}
-                cooperativeGestures={isMobile}
-                fitValle
-                pitch={0}
-                bearing={0}
-              />
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10, alignContent: 'start' }}>
-              {BARRIOS.filter((b) => b.slug !== 'todos' && !b.oculto).map((b) => (
-                <BarrioTile key={b.slug} barrio={b} />
-              ))}
-            </div>
+          <BarrioStrip barrios={barriosExplorar} activo={barrioActivo} setActivo={setBarrioActivo} />
+          <div style={{
+            position: 'relative', overflow: 'hidden', borderRadius: 16,
+            // El mapa usa todo el ancho; la fila de nombres de arriba lo va encendiendo.
+            height: isMobile ? '58vh' : 'min(74vh, 680px)', minHeight: isMobile ? 340 : 480,
+            boxShadow: '0 8px 30px rgba(20,32,29,.12)',
+          }}>
+            <MapView
+              mapView="zonas"
+              selectedId={null}
+              onSelect={() => {}}
+              onComunaClick={(cd, nombre) => handleComunaClick(cd, nombre)}
+              focusComuna={{ cd: bActivo.cd_comuna ?? null, municipio: bActivo.cd_comuna == null ? bActivo.municipio_nombre : undefined }}
+              focusSinEncuadre
+              cooperativeGestures={isMobile}
+              fitValle
+              pitch={0}
+              bearing={0}
+            />
           </div>
-          <style>{`.barrio-tile { transition: transform .12s ease, border-color .12s ease; } .barrio-tile:hover { transform: translateY(-1px); border-color: ${K.ink}; }`}</style>
+          <style>{`.barrio-tile { transition: transform .12s ease, border-color .12s ease, background .12s ease; } .barrio-tile:hover { transform: translateY(-1px); border-color: ${K.ink}; } .barrio-strip { scrollbar-width: thin; }`}</style>
         </div>
       </section>
 
@@ -463,6 +480,10 @@ function HomeContent() {
         </div>
       </section>
 
+      {/* ── PARA NEGOCIOS — compra directa de oferta / negocio destacado ─── */}
+      <BusinessCta variante="banda" origen="home"
+        style={{ maxWidth: 1200, width: isMobile ? 'calc(100% - 32px)' : 'calc(100% - 52px)', margin: isMobile ? '0 auto 28px' : '0 auto 48px', boxSizing: 'border-box' }} />
+
       {/* ── SECCIÓN 3 — DIRECTORIO 5 ESTRELLAS ───────── */}
       <section data-tour="home-directorio" className="section-padding" style={{ padding: '72px 26px', borderBottom: `1px solid ${K.line}` }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
@@ -646,6 +667,10 @@ function HomeContent() {
           </div>
         </div>
       </section>
+
+      {/* ── PARA AGENTES — venta de certificación y zona preferente ─── */}
+      <RealtorUpsell variante="banda" publico origen="home"
+        style={{ maxWidth: 1200, width: isMobile ? 'calc(100% - 32px)' : 'calc(100% - 52px)', margin: isMobile ? '8px auto 36px' : '0 auto 64px', boxSizing: 'border-box' }} />
 
       {/* ── EMPRESAS QUE CONFÍAN EN NOSOTROS — tira de logos aliados ─── */}
       <section className="section-padding" style={{ padding: '56px 26px', background: K.surface, borderBottom: `1px solid ${K.line}` }}>

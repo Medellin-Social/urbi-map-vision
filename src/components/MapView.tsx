@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import mapboxgl, { Map as MapboxMap } from "mapbox-gl";
 import { pointOnFeature } from "@turf/turf";
@@ -11,7 +11,7 @@ import { usePriceFormat } from "@/hooks/usePriceFormat";
 import type { Segmento } from "@/lib/segmento";
 import { toast } from "sonner";
 import { auth, MAP_STYLES } from "@/lib/auth";
-import { type ApiBarrio, type Neighborhood } from "@/lib/adapters";
+import { type ApiBarrio, type Neighborhood, potAltaShare, rollupPotShareByComuna } from "@/lib/adapters";
 import { useBarriosRaw, useScoreThresholds, useComunasMetrics, type ComunaMetrics } from "@/hooks/useBarrios";
 import type { ApiListing } from "@/lib/adapters";
 import { apiFetch } from "@/lib/apiClient";
@@ -120,6 +120,8 @@ type Props = {
   // Página de barrio: encuadra y resalta UNA comuna/municipio (resto en gris,
   // nombre fijo). Mapa estático: sin drill al click (lo maneja onComunaClick).
   focusComuna?: { cd: number | null; municipio?: string | null } | null;
+  /** Con focusComuna: solo la resalta, sin mover la cámara (home: la lista enciende el mapa). */
+  focusSinEncuadre?: boolean;
   onComunaClick?: (cd: number | null, nombre: string, isMunicipio: boolean) => void;
 };
 
@@ -163,6 +165,38 @@ const POLYGON_TIER_ZOOM = 13;       // solo para encuadres (fitBounds maxZoom); 
 const BARRIO_MIN_ZOOM = 12;
 /** Veredas (zona rural, fuente DANE) — ocre para separarlas de los barrios urbanos (azul). */
 const VEREDA_COLOR = "#A0661C";
+
+// ── Mapa de calor POT (mezcla de usos) ────────────────────────────────────────
+// Color por proporción de ALTA mixtura (feature prop pot_share 0..1). Azul = frío
+// (poca alta mixtura, residencial) → rojo = caliente (mucha alta mixtura). Features
+// sin dato POT (pot_n=0: fuera de Medellín o barrio sin listings georef) van en gris.
+const POT_NODATA_COLOR = "#B8B2A7";
+const POT_HEAT_COLOR = [
+  "case",
+  [">", ["coalesce", ["get", "pot_n"], 0], 0],
+  ["interpolate", ["linear"], ["coalesce", ["get", "pot_share"], 0],
+    0.00, "#2C7FB8",
+    0.10, "#ABD9E9",
+    0.20, "#FFFFBF",
+    0.35, "#FDAE61",
+    0.55, "#D7191C"],
+  POT_NODATA_COLOR,
+] as mapboxgl.ExpressionSpecification;
+const POT_HAS_DATA = [">", ["coalesce", ["get", "pot_n"], 0], 0];
+// Paint original de cada capa (para restaurar al apagar POT).
+const COMUNAS_FILL_COLOR_BASE = "#DAB33C";
+const COMUNAS_FILL_OPACITY_BASE = ["case", ["boolean", ["feature-state", "hover"], false], 0.45, 0.25] as mapboxgl.ExpressionSpecification;
+const BARRIOS_FILL_COLOR_BASE = ["case", ["==", ["get", "es_vereda"], true], VEREDA_COLOR, "#003893"] as mapboxgl.ExpressionSpecification;
+const BARRIOS_FILL_OPACITY_BASE = [
+  "case",
+  ["boolean", ["feature-state", "hover"], false], 0.28,
+  ["boolean", ["feature-state", "selected"], false], 0.14,
+  ["==", ["get", "es_vereda"], true], 0.12,
+  0.02,
+] as mapboxgl.ExpressionSpecification;
+// Paint en modo POT: relleno visible como coropleta; conserva el realce al hover.
+const COMUNAS_FILL_OPACITY_POT = ["case", POT_HAS_DATA, ["case", ["boolean", ["feature-state", "hover"], false], 0.75, 0.62], 0.12] as mapboxgl.ExpressionSpecification;
+const BARRIOS_FILL_OPACITY_POT = ["case", POT_HAS_DATA, ["case", ["boolean", ["feature-state", "hover"], false], 0.72, 0.58], 0.08] as mapboxgl.ExpressionSpecification;
 const BARRIO_LABEL_MIN_ZOOM = 13.5;
 // En vista listings el relleno de comuna cede el paso a los barrios a este zoom (zoom range, no visibility).
 const COMUNA_FILL_MAX_ZOOM = BARRIO_MIN_ZOOM;
@@ -258,6 +292,7 @@ export function MapView({
   fitValle = false,
   onReady,
   focusComuna = null,
+  focusSinEncuadre = false,
   onComunaClick,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -269,6 +304,7 @@ export function MapView({
   const [mapFailed, setMapFailed] = useState(false);
   const isMobile = useIsMobile();
   const [legendOpen, setLegendOpen] = useState(false);
+  const [potOn, setPotOn] = useState(false);  // mapa de calor POT (botón "Mostrar POT")
   const [showVolverValle, setShowVolverValle] = useState(false);  // /map: botón "Volver al Valle" al drillear
   const staticFeaturesRef = useRef<GeoJSON.Feature[] | null>(_comunaFeatures);
   const onComunaClickRef = useRef(onComunaClick);
@@ -360,6 +396,9 @@ export function MapView({
   }, [barriosRaw]);
 
   const { data: comunasMetrics } = useComunasMetrics(perfil);
+
+  // POT por comuna = rollup de sus barrios (misma definición → consistente al drill-in).
+  const comunaPot = useMemo(() => rollupPotShareByComuna(barriosRaw ?? []), [barriosRaw]);
 
   // ── Helpers de navegación ────────────────────────────────────────────────────
 
@@ -517,7 +556,7 @@ export function MapView({
             type: "Feature" as const,
             id: b.barrio_id,
             geometry: b.geometry as GeoJSON.Geometry,
-            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true },
+            properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true, pot_share: potAltaShare(b.pot_n_alta, b.pot_n_mixtura), pot_n: b.pot_n_mixtura ?? 0 },
           }));
         src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
         barrioSourceDataRef.current = barriosRef.current;
@@ -1310,12 +1349,12 @@ export function MapView({
       const enriched = features.map((feat) => {
         const cd = feat.properties?.cd_comuna as number | null;
         const m: ComunaMetrics | undefined = cd != null ? comunasMetrics?.[String(cd)] : undefined;
+        const pot = cd != null ? comunaPot.get(cd) : undefined;
+        const base = m ? { ...feat.properties, ...m } : { ...feat.properties, has_data: false };
         return {
           ...feat,
           id: cd ?? feat.id,
-          properties: m
-            ? { ...feat.properties, ...m }
-            : { ...feat.properties, has_data: false },
+          properties: { ...base, pot_share: pot?.share ?? 0, pot_n: pot?.n ?? 0 },
         };
       });
       source.setData({ type: "FeatureCollection", features: enriched } as GeoJSON.FeatureCollection);
@@ -1339,12 +1378,12 @@ export function MapView({
       staticFeaturesRef.current = features;
       enrichAndRender(features);
     });
-  }, [comunasMetrics, mapLoaded]);
+  }, [comunasMetrics, comunaPot, mapLoaded]);
 
   // ── Página de barrio: foco estático en una comuna ─────────────────────────
   // /map también: la comuna que viene filtrada (deep-link o dropdown) queda
   // resaltada igual que con un click, pero sin re-encuadrar la cámara.
-  const fitFocus = focusComuna != null;
+  const fitFocus = focusComuna != null && !focusSinEncuadre;
   const focusCd = focusComuna?.cd ?? mlsCdComuna ?? null;
   const focusMuni = focusComuna ? (focusComuna.municipio ?? null) : (mlsCdComuna == null ? (mlsMunicipio ?? null) : null);
   useEffect(() => {
@@ -1366,6 +1405,13 @@ export function MapView({
       markSelectedComuna(map, id);
       // Fuente única de "qué comuna está elegida" para el re-encuadre al redimensionar.
       const fb = featureBounds(feat as mapboxgl.MapboxGeoJSONFeature);
+      if (focusSinEncuadre) {
+        // La lista "enciende" la zona: se centra sin cambiar el zoom, para que siempre se vea.
+        // No toca lastComunaBoundsRef: al redimensionar el mapa sigue encuadrando el valle.
+        const c = fb.getCenter();
+        if (!map.getBounds()?.contains(c)) map.easeTo({ center: c, duration: 500 });
+        return;
+      }
       lastComunaBoundsRef.current = fb;
       if (!fitFocus) return;
       map.fitBounds(fb, {
@@ -1375,7 +1421,7 @@ export function MapView({
     loadComunaFeatures().then(apply);
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapLoaded, focusCd, focusMuni, fitFocus, mapView, comunasMetrics]);
+  }, [mapLoaded, focusCd, focusMuni, fitFocus, focusSinEncuadre, mapView, comunasMetrics]);
 
   // ── Vista 1 ↔ Vista 2: toggle capas (solo depende de mapView) ──────────────
   useEffect(() => {
@@ -1617,11 +1663,32 @@ export function MapView({
         type: "Feature" as const,
         id: b.barrio_id,
         geometry: b.geometry as GeoJSON.Geometry,
-        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true },
+        properties: { barrio_id: b.barrio_id, nombre: b.nombre ?? "", cd_comuna: b.cd_comuna ?? null, municipio: b.municipio ?? null, es_vereda: b.es_vereda === true, pot_share: potAltaShare(b.pot_n_alta, b.pot_n_mixtura), pot_n: b.pot_n_mixtura ?? 0 },
       }));
     src.setData({ type: "FeatureCollection", features: feats } as GeoJSON.FeatureCollection);
     barrioSourceDataRef.current = barriosRaw;
   }, [barriosRaw, mapLoaded]);
+
+  // ── Mapa de calor POT: pinta comunas + barrios por proporción de alta mixtura ──
+  // Solo cambia el PAINT de dos capas que ya existen (no crea capas ni toca
+  // visibilidad/zoom): a nivel ciudad se ve la coropleta de comunas; al drillear,
+  // los barrios ya visibles toman el mismo calor. Al apagar, restaura el paint base.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current) return;
+    if (!map.getLayer("comunas-fill") || !map.getLayer("barrios-mls-fill")) return;
+    if (potOn) {
+      map.setPaintProperty("comunas-fill", "fill-color", POT_HEAT_COLOR);
+      map.setPaintProperty("comunas-fill", "fill-opacity", COMUNAS_FILL_OPACITY_POT);
+      map.setPaintProperty("barrios-mls-fill", "fill-color", POT_HEAT_COLOR);
+      map.setPaintProperty("barrios-mls-fill", "fill-opacity", BARRIOS_FILL_OPACITY_POT);
+    } else {
+      map.setPaintProperty("comunas-fill", "fill-color", COMUNAS_FILL_COLOR_BASE);
+      map.setPaintProperty("comunas-fill", "fill-opacity", COMUNAS_FILL_OPACITY_BASE);
+      map.setPaintProperty("barrios-mls-fill", "fill-color", BARRIOS_FILL_COLOR_BASE);
+      map.setPaintProperty("barrios-mls-fill", "fill-opacity", BARRIOS_FILL_OPACITY_BASE);
+    }
+  }, [potOn, mapLoaded]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -1848,6 +1915,51 @@ export function MapView({
           )}
         </div>
       )}
+
+      {/* Mapa de calor POT (mezcla de usos) — botón + leyenda. Arriba-izquierda del mapa:
+          visible en ambas vistas y sin colisionar con el modal de onboarding ni el pill
+          de Tipos (ambos abajo). */}
+      <div style={{ position: "absolute", top: 12, left: 12, zIndex: 11 }}>
+        {potOn ? (
+          <div style={{ background: "#FFFFFF", border: "1px solid #E5E0D5", borderRadius: 14, padding: "12px 14px", width: 210, boxShadow: "0 8px 24px rgba(26,18,8,0.12)" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#6E726E" }}>
+                Zonas POT
+              </span>
+              <button
+                onClick={() => setPotOn(false)}
+                aria-label="Ocultar POT"
+                style={{ background: "none", border: "none", cursor: "pointer", color: "#6E726E", display: "flex", padding: 0, lineHeight: 1, fontSize: 15 }}
+              >
+                ×
+              </button>
+            </div>
+            <div style={{ height: 10, borderRadius: 999, background: "linear-gradient(90deg,#2C7FB8 0%,#ABD9E9 18%,#FFFFBF 36%,#FDAE61 64%,#D7191C 100%)" }} />
+            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 5, fontSize: 11, color: "#6E726E" }}>
+              <span>Baja mixtura</span>
+              <span>Alta mixtura</span>
+            </div>
+            <div style={{ marginTop: 9, paddingTop: 9, borderTop: "1px solid #F0EADF", display: "flex", alignItems: "center", gap: 7, fontSize: 11, color: "#6E726E" }}>
+              <span style={{ width: 10, height: 10, borderRadius: 3, background: POT_NODATA_COLOR, display: "inline-block", flexShrink: 0 }} />
+              Sin dato (fuera de Medellín)
+            </div>
+          </div>
+        ) : (
+          <button
+            onClick={() => setPotOn(true)}
+            aria-label="Mostrar zonas POT"
+            style={{
+              display: "flex", alignItems: "center", gap: 7,
+              background: "#FFFFFF", border: "1px solid #E5E0D5",
+              borderRadius: 999, padding: "7px 13px", fontSize: 12, fontWeight: 500, color: "#111418",
+              boxShadow: "0 4px 14px rgba(26,18,8,0.1)", cursor: "pointer",
+            }}
+          >
+            <span style={{ width: 16, height: 10, borderRadius: 3, background: "linear-gradient(90deg,#2C7FB8,#FFFFBF,#D7191C)", display: "inline-block", flexShrink: 0 }} />
+            Mostrar POT
+          </button>
+        )}
+      </div>
 
       {/* Volver al Valle — /map, cuando drilleas más allá del overview de comuna.
           Reusa switchToComunas (overview valle + reset de capas/selección). */}

@@ -3,8 +3,10 @@
 // el mismo formulario; la cuenta queda activa al instante (sin verificación de correo).
 // Luego, en /agentes/mi-programa, el agente vincula sus anuncios (gratis e ilimitado)
 // y, si quiere, solicita la certificación.
+import { rutaInterna } from "@/lib/rutaInterna";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
@@ -24,6 +26,15 @@ export const Route = createFileRoute("/agentes_/registro")({
 
 type AgenteRegistroOut = { id: string; estado: "pendiente" | "activo" | "rechazado" | "inactivo" };
 
+/** ?volver=/ruta — a dónde seguir al terminar (p. ej. el pago de la certificación o de una zona).
+ *  Solo rutas internas, igual que ?redirect= en /login. */
+function leerVolver(): string {
+  try {
+    return rutaInterna(new URLSearchParams(window.location.search).get("volver")) ?? "";
+  } catch { /* SSR */ }
+  return "";
+}
+
 const input: React.CSSProperties = {
   width: "100%", boxSizing: "border-box", padding: "11px 12px", border: `1px solid ${K.line}`, borderRadius: 10,
   fontSize: 14, fontFamily: "inherit", background: "#fff", color: K.ink,
@@ -40,13 +51,16 @@ const ESPECIALIDADES: [string, string][] = [
 function AgenteRegistroPage() {
   const t = useT();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const register = useRegister();
   const login = useLogin();
   // Logueado se sabe solo en cliente; parte en false (= render SSR/primer paint) y se
   // corrige al montar → evita mismatch de hidratación y muestra los campos de cuenta
   // por defecto (caso común: visitante sin sesión).
   const [loggedIn, setLoggedIn] = useState(false);
+  const [volver, setVolver] = useState("");
   useEffect(() => {
+    setVolver(leerVolver());
     const u = auth.get();
     setLoggedIn(!!u);
     if (u?.email) setEmail(u.email);  // logueado: muestra su correo de cuenta (solo lectura)
@@ -76,19 +90,25 @@ function AgenteRegistroPage() {
 
   const toggle = (arr: string[], v: string) => arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v];
 
+  /** Valida el paso 1 (cuenta + nombre y teléfono). Devuelve false y deja el error si falta algo. */
+  function validarPerfil(): boolean {
+    {
+      if (!loggedIn) {
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setError(t("Ingresa un correo válido.", "Enter a valid email.")); return false; }
+        if (password.length < 8) { setError(t("La contraseña debe tener al menos 8 caracteres.", "Password must be at least 8 characters.")); return false; }
+        if (password !== password2) { setError(t("Las contraseñas no coinciden.", "Passwords don't match.")); return false; }
+        if (!habeas) { setError(t("Debes aceptar el tratamiento de datos para crear tu cuenta.", "You must accept the data policy to create your account.")); return false; }
+      }
+      if (!nombre.trim() || !telefono.trim()) { setError(t("Nombre y teléfono son obligatorios.", "Name and phone are required.")); return false; }
+      if (anios && (Number(anios) < 0 || Number(anios) > 80)) { setError(t("Años de experiencia inválidos.", "Invalid years of experience.")); return false; }
+      if (fotoUrl.trim() && !/^https:\/\//i.test(fotoUrl.trim())) { setError(t("La foto debe ser un enlace https://", "The photo must be an https:// link.")); return false; }
+    }
+    return true;
+  }
+
   function siguiente() {
     setError("");
-    if (paso === 0) {
-      if (!loggedIn) {
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setError(t("Ingresa un correo válido.", "Enter a valid email.")); return; }
-        if (password.length < 8) { setError(t("La contraseña debe tener al menos 8 caracteres.", "Password must be at least 8 characters.")); return; }
-        if (password !== password2) { setError(t("Las contraseñas no coinciden.", "Passwords don't match.")); return; }
-        if (!habeas) { setError(t("Debes aceptar el tratamiento de datos para crear tu cuenta.", "You must accept the data policy to create your account.")); return; }
-      }
-      if (!nombre.trim() || !telefono.trim()) { setError(t("Nombre y teléfono son obligatorios.", "Name and phone are required.")); return; }
-      if (anios && (Number(anios) < 0 || Number(anios) > 80)) { setError(t("Años de experiencia inválidos.", "Invalid years of experience.")); return; }
-      if (fotoUrl.trim() && !/^https:\/\//i.test(fotoUrl.trim())) { setError(t("La foto debe ser un enlace https://", "The photo must be an https:// link.")); return; }
-    }
+    if (paso === 0 && !validarPerfil()) return;
     if (paso === 1 && agenciaTipo === "agencia" && !agenciaNombre.trim()) {
       setError(t("Indica el nombre de tu agencia.", "Enter your agency's name.")); return;
     }
@@ -130,6 +150,11 @@ function AgenteRegistroPage() {
           agencia_nit: agenciaTipo === "agencia" ? agenciaNit.trim() || null : null,
         }),
       });
+      // El aviso de venta guarda en caché "no es agente": se refresca al registrarse.
+      await qc.invalidateQueries({ queryKey: ["agent-program"] });
+      // Vino a comprar (certificación o zona): sigue directo al pago, sin pasar por el panel.
+      // Navegación interna (sin recargar): `volver` ya pasó por rutaInterna, es una ruta de este sitio.
+      if (volver) { void navigate({ href: volver }); return; }
       navigate({ to: "/agentes/mi-programa", search: { nuevo: 1 } as never });
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : t("Error. Intenta de nuevo.", "Error. Please try again."));
@@ -172,7 +197,7 @@ function AgenteRegistroPage() {
                       {loggedIn
                         ? t("Tu perfil de agente quedará vinculado a esta cuenta.", "Your agent profile will be linked to this account.")
                         : <>{t("No necesitas registrarte antes — tu cuenta se crea aquí.", "No need to sign up first — your account is created here.")}{" "}
-                            <Link to="/login" search={{ redirect: "/agentes/registro" } as never} style={{ color: K.teal, fontWeight: 700 }}>{t("¿Ya tienes cuenta? Inicia sesión", "Already have an account? Sign in")}</Link></>}
+                            <Link to="/login" search={{ redirect: volver || "/agentes/registro" } as never} style={{ color: K.teal, fontWeight: 700 }}>{t("¿Ya tienes cuenta? Inicia sesión", "Already have an account? Sign in")}</Link></>}
                     </p>
                   </div>
                   <label style={label}>{t("Correo", "Email")}
@@ -300,15 +325,21 @@ function AgenteRegistroPage() {
 
             {error && <p role="alert" style={{ color: K.rojo, fontSize: 13, margin: 0 }}>{error}</p>}
 
-            <div style={{ display: "flex", gap: 10, justifyContent: "space-between" }}>
+            <div style={{ display: "flex", gap: 10, justifyContent: "space-between", flexWrap: "wrap" }}>
               {paso > 0 ? (
                 <button type="button" onClick={() => setPaso((p) => p - 1)} style={{ background: "#fff", color: K.ink, border: `1px solid ${K.line}`, borderRadius: 999, padding: "12px 20px", fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                   {t("Atrás", "Back")}
                 </button>
               ) : <span />}
+              {volver && paso === 0 && (
+                <button type="button" onClick={() => { setError(""); if (validarPerfil()) void enviar(); }} disabled={loading} data-testid="registro-rapido"
+                  style={{ background: K.dorado, color: K.ink, border: "none", borderRadius: 999, padding: "12px 24px", fontWeight: 800, cursor: loading ? "wait" : "pointer", fontFamily: "inherit" }}>
+                  {loading ? t("Enviando…", "Sending…") : t("Crear mi perfil y seguir al pago", "Create my profile and continue to payment")}
+                </button>
+              )}
               <button type="button" onClick={paso < 2 ? siguiente : enviar} disabled={loading} data-testid="registro-siguiente"
                 style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 999, padding: "12px 24px", fontWeight: 800, cursor: loading ? "wait" : "pointer", fontFamily: "inherit" }}>
-                {loading ? t("Enviando…", "Sending…") : paso < 2 ? t("Continuar", "Continue") : t("Crear mi perfil de agente", "Create my agent profile")}
+                {loading ? t("Enviando…", "Sending…") : paso < 2 ? (volver && paso === 0 ? t("Agregar más detalles primero", "Add more details first") : t("Continuar", "Continue")) : volver ? t("Crear mi perfil y seguir al pago", "Create my profile and continue to payment") : t("Crear mi perfil de agente", "Create my agent profile")}
               </button>
             </div>
           </div>

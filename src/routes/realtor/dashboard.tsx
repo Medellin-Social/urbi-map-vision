@@ -21,6 +21,7 @@ import { CalendarDateTimePicker } from "@/components/CalendarDatePicker";
 import { LocationPicker } from "@/components/LocationPicker";
 import { FloorplanSvg } from "@/components/FloorplanSvg";
 import { FloorplanEditorModal } from "@/components/FloorplanEditor";
+import { Tour3DFotos } from "@/components/Tour3DFotos";
 import { seedFromListing, readFloorPlan, readPlanoFoto, planoPublico, confirmPlan, type FloorPlan } from "@/lib/floorplan";
 import { ComunidadNavbar } from "@/components/comunidad/ComunidadNavbar";
 import { BarrioProvider } from "@/components/comunidad/BarrioContext";
@@ -32,6 +33,7 @@ import { Switch } from "@/components/ui/switch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { motion } from "framer-motion";
 import { ResumenTab } from "./ResumenTab";
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
 import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
@@ -62,6 +64,7 @@ import {
   type ZonaNivel,
 } from "@/lib/realtorApi";
 import { toast } from "sonner";
+import { Tour3DPanel } from "@/components/Tour3DPanel";
 import {
   useAbiertos,
   usePropietariosPorDecidir,
@@ -85,6 +88,7 @@ import {
   usePlausibilidad,
   useCerrarListing,
   useBajarListing,
+  useReabrirListing,
   useCambiarEstadoListing,
   useEliminarListing,
   useComparables,
@@ -237,6 +241,7 @@ function RealtorDashboardPage() {
         tabIndex={-1}
         className="mx-auto max-w-6xl scroll-mt-28 px-4 pb-[calc(88px+env(safe-area-inset-bottom))] pt-4 outline-none sm:px-6 sm:pb-20 sm:pt-8"
       >
+        {section === "inicio"       && <RealtorUpsell variante="banda" origen="panel-realtor" cerrable style={{ marginBottom: 18 }} />}
         {section === "inicio"       && <InicioSection />}
         {section === "listings"     && <ListingsTab />}
         {section === "bandeja"      && <BandejaSection />}
@@ -1022,17 +1027,17 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
   let nextStep: { titulo: string; texto: string; accion?: { label: string; run: () => void; pending: boolean } };
   if (lead.kind === "pool") {
     nextStep = {
-      titulo: "Tómalo antes que otro agente",
-      // Alineado con asignador_service: llega al Pool porque el asignado no aceptó en
-      // 24 h (o no había a quién asignarlo); lo ven solo patrocinadores de la zona.
-      texto: "Quedó libre porque el agente asignado no lo aceptó en 24 horas (o no había a quién asignárselo). Lo ven solo los agentes de esta zona y el primero que lo tome se lo queda. Al tomarlo tienes 24 horas para aceptarlo; si no, vuelve al Pool.",
+      titulo: "Tómalo para hablar con el dueño",
+      // Tomar = reservarlo (otros ya no lo pueden tomar) y DESBLOQUEAR el contacto del
+      // dueño. Sigue en el Pool hasta que hables con él y lo marques como tuyo.
+      texto: "Lo ven solo los agentes de esta zona. Al tomarlo lo reservas (otro agente ya no puede) y ves el teléfono del dueño para contactarlo. Sigue en el Pool hasta que hables con él; tienes 24 horas.",
       accion: { label: tomar.isPending ? "Tomando…" : "Tomar inmueble", run: () => tomar.mutate(d.id), pending: tomar.isPending },
     };
   } else if (esNuevo) {
     nextStep = {
-      titulo: "Acepta al propietario",
-      texto: "Acepta este inmueble para completar la ficha y publicarlo.",
-      accion: { label: aceptar.isPending ? "Aceptando…" : "Aceptar inmueble", run: () => aceptar.mutate(d.id), pending: aceptar.isPending },
+      titulo: "¿El dueño te dio permiso?",
+      texto: "Llama al dueño (arriba) y pídele permiso para representarlo. Cuando te confirme que sí, márcalo como tuyo: pasa a «Mis listings» para completar la ficha y publicar.",
+      accion: { label: aceptar.isPending ? "Guardando…" : "Ya hablé con el dueño, es mío", run: () => aceptar.mutate(d.id), pending: aceptar.isPending },
     };
   } else if (asignado?.listing?.estado === "publicado") {
     nextStep = {
@@ -1128,6 +1133,33 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
         </div>
         <LeadStatus lead={lead} />
       </div>
+
+      {/* Contacto del propietario — se revela al tomar/aceptar. Primero contactas y pides
+          permiso para representarlo; la ficha se completa después. */}
+      {asignado?.owner_telefono && (
+        <div className="mx-5 mt-4 flex flex-col gap-2 rounded-xl p-4 sm:flex-row sm:items-center sm:justify-between" style={{ background: "rgba(15,138,79,0.08)", border: `1px solid ${TONE.brand.line}` }}>
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: TONE.brand.fg }}>Contacta al propietario</div>
+            <div className="mt-0.5 text-[14px] font-semibold" style={{ color: C.ink }}>{asignado.owner_nombre}</div>
+            {/* Número VISIBLE (desktop/tablet no pueden click-to-call → hay que verlo); también es tel: para móvil. */}
+            <a href={`tel:${asignado.owner_telefono.replace(/[^\d+]/g, "")}`} className="mt-0.5 inline-flex select-text items-center gap-1.5 text-[15px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
+              <Phone className="h-4 w-4 shrink-0" />{asignado.owner_telefono}
+            </a>
+            <p className="mt-0.5 text-[12.5px]" style={{ color: C.sub }}>Llámalo y pídele permiso para representarlo antes de completar la ficha.</p>
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <a href={`tel:${asignado.owner_telefono.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold" style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }}>
+              <Phone className="h-4 w-4" /> Llamar
+            </a>
+            <a
+              href={`https://wa.me/${(asignado.owner_telefono.replace(/\D/g, "").length === 10 ? "57" : "") + asignado.owner_telefono.replace(/\D/g, "")}?text=${encodeURIComponent(`Hola${asignado.owner_nombre ? ` ${asignado.owner_nombre.split(" ")[0]}` : ""}, soy agente inmobiliario y me interesa ayudarte a ${d.operacion === "arriendo" ? "arrendar" : "vender"} tu inmueble.`)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white" style={{ background: C.brand }}>
+              <Phone className="h-4 w-4" /> WhatsApp
+            </a>
+          </div>
+        </div>
+      )}
 
       {/* Ya lo aceptó: su siguiente paso va arriba. Si aún decide, va al final (tras ver todo). */}
       {!decidiendo && siguientePaso}
@@ -1353,6 +1385,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     return () => URL.revokeObjectURL(u);
   }, [planoFile]);
   const hayFotoPlano = !!(planoFile || planoUrl);
+  const planoGuardado = readFloorPlan(listing.caracteristicas);   // lo que hay en base de datos
   // Casilla "Mostrar": el público solo ve el plano si el realtor lo aprueba.
   const [mostrarPlano, setMostrarPlano] = useState(() => planoPublico(listing.caracteristicas) != null);
   const elegirFotoPlano = (f: File | undefined) => {
@@ -1603,6 +1636,17 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
               </div>
             )}
           </EdSection>
+
+          {/* Vista 3D: foto (y luego video) por espacio. Solo con plano dibujado y guardado. */}
+          {/* Con el plano GUARDADO, no el que se está editando: si no, guardar fotos dejaba
+              claves de espacios que el plano en base de datos todavía no tiene. */}
+          {plano && !hayFotoPlano && planoGuardado && (
+            <EdSection icon={Camera} title="Vista 3D" hint="Una foto por espacio del plano" grid={false}>
+              {JSON.stringify(plano) === JSON.stringify(planoGuardado)
+                ? <Tour3DFotos listingId={listing.id} plan={planoGuardado} />
+                : <p className="text-[13px] text-[#6B6B6B]">Guarda los cambios del plano para elegir las fotos de cada espacio.</p>}
+            </EdSection>
+          )}
 
           <EdSection icon={Sun} title="Condiciones">
             <CondTile label="Amoblado" value={amoblado} onChange={setAmoblado} />
@@ -2892,14 +2936,25 @@ function waNumero(tel: string): string {
 
 function InteresadosTab() {
   const { data, isLoading, isError } = useAgenda();
+  const { data: misListings = [] } = useMisListings();
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
 
   if (isLoading) return <SkeletonRows n={4} />;
   if (isError || !data) return <SectionError title="No pudimos cargar tu agenda" msg="Tus visitas y solicitudes están guardadas. Suele ser un corte momentáneo; reintenta en un segundo." onRetry={() => location.reload()} />;
 
-  const grupos = new Map<string, Agenda["interesados"]>();
-  for (const p of data.interesados) grupos.set(p.listing_titulo, [...(grupos.get(p.listing_titulo) ?? []), p]);
-  const ordenados = [...grupos.entries()].sort((a, b) => b[1].length - a[1].length);
+  // Info del inmueble (foto/precio/specs) por map_id, reusando Mis listings (ya en caché).
+  const byMap = new Map<number, MiListing>();
+  for (const l of misListings) if (l.map_id != null) byMap.set(l.map_id, l);
+
+  // Agrupa los favoritos por inmueble (map_id si existe, si no por título).
+  const grupos = new Map<string, { personas: Agenda["interesados"]; mapId: number | null; titulo: string }>();
+  for (const p of data.interesados) {
+    const key = p.map_id != null ? `m${p.map_id}` : `t${p.listing_titulo}`;
+    const g = grupos.get(key) ?? { personas: [], mapId: p.map_id ?? null, titulo: p.listing_titulo };
+    g.personas.push(p);
+    grupos.set(key, g);
+  }
+  const ordenados = [...grupos.entries()].sort((a, b) => b[1].personas.length - a[1].personas.length);
 
   if (ordenados.length === 0) {
     return (
@@ -2908,20 +2963,50 @@ function InteresadosTab() {
     );
   }
 
-  const LIMIT = 5;
   return (
     <div>
       <p className="mb-4 text-[13px]" style={{ color: C.sub }}>
-        Usuarios que guardaron tus inmuebles en favoritos. Son compradores tibios: escríbeles para ofrecer una visita.
+        Inmuebles tuyos que alguien guardó en favoritos. Abre la lista de cada uno y escríbeles para ofrecer una visita.
       </p>
       <div className="grid items-start gap-5 lg:grid-cols-2" data-tour="interesados-lista">
-        {ordenados.map(([titulo, personas]) => {
-          const open = abiertos[titulo];
-          const vis = open ? personas : personas.slice(0, LIMIT);
+        {ordenados.map(([key, { personas, mapId, titulo }]) => {
+          const open = abiertos[key];
+          const l = mapId != null ? byMap.get(mapId) : undefined;
+          const specs = l ? [l.habitaciones != null ? `${l.habitaciones} hab` : null, l.banos != null ? `${l.banos} baños` : null, l.area_m2 ? `${Math.round(l.area_m2)} m²` : null].filter(Boolean).join(" · ") : "";
           return (
-            <Panel key={titulo} icon={Heart} tone="violet" title={<span className="truncate">{titulo}</span>} count={personas.length} flush>
-              {vis.map((p, i) => (
-                <div key={`${p.email}-${i}`} className="flex items-center gap-3 px-5 py-3" style={i === 0 ? undefined : { borderTop: `1px solid ${C.line}` }}>
+            <div key={key} className="overflow-hidden rounded-2xl" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+              {/* Inmueble: foto + info básica (en vez del corazón) */}
+              <div className="relative">
+                {l?.cover_url ? (
+                  <img src={l.cover_url} alt="" className="h-36 w-full object-cover" loading="lazy" />
+                ) : (
+                  <div className="flex h-36 w-full items-center justify-center" style={{ background: C.soft }}><Home className="h-8 w-8" style={{ color: C.muted }} /></div>
+                )}
+                {mapId != null && (
+                  <a href={`/map?listing=${mapId}`} target="_blank" rel="noopener noreferrer"
+                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] font-semibold shadow-sm"
+                    style={{ background: "rgba(255,255,255,0.93)", color: TONE.brand.fg }} title="Ver este inmueble en el mapa">
+                    <MapPinned className="h-3.5 w-3.5" /> Ver en el mapa
+                  </a>
+                )}
+              </div>
+              <div className="px-4 pt-3">
+                <div className="truncate text-[14px] font-bold" style={{ color: C.ink }}>{l?.titulo || titulo}</div>
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-[12.5px]" style={{ color: C.sub }}>
+                  {l && <span className="text-[15px] font-bold tabular-nums" style={{ color: C.ink }}>{formatCOP(l.precio)}{l.operacion === "arriendo" ? "/mes" : ""}</span>}
+                  {l?.barrio && <span>· {l.barrio}</span>}
+                </div>
+                {specs && <div className="mt-0.5 text-[12px]" style={{ color: C.muted }}>{specs}</div>}
+              </div>
+              {/* Lista desplegable de personas interesadas */}
+              <button onClick={() => setAbiertos((s) => ({ ...s, [key]: !open }))}
+                className="mt-3 flex w-full items-center justify-between px-4 py-3 text-[13px] font-semibold"
+                style={{ borderTop: `1px solid ${C.line}`, color: C.ink }}>
+                <span className="inline-flex items-center gap-2"><Heart className="h-4 w-4" style={{ color: "#7C3AED" }} />{personas.length} interesado{personas.length !== 1 ? "s" : ""}</span>
+                <ChevronDown className="h-4 w-4" style={{ transform: open ? "rotate(180deg)" : undefined, color: C.muted, transition: "transform .15s ease" }} />
+              </button>
+              {open && personas.map((p, i) => (
+                <div key={`${p.email}-${i}`} className="flex items-center gap-3 px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
                   <Avatar name={p.nombre ?? p.email} size={32} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-semibold" style={{ color: C.ink }}>{p.nombre ?? "Usuario"}</div>
@@ -2935,7 +3020,7 @@ function InteresadosTab() {
                   <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
                     {p.telefono && (
                       <a
-                        href={`https://wa.me/${waNumero(p.telefono)}?text=${encodeURIComponent(`Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${titulo}". ¿Te gustaría visitarlo?`)}`}
+                        href={`https://wa.me/${waNumero(p.telefono)}?text=${encodeURIComponent(`Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${l?.titulo || titulo}". ¿Te gustaría visitarlo?`)}`}
                         target="_blank" rel="noopener noreferrer"
                         className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-white transition hover:opacity-90"
                         style={{ background: C.brand }}
@@ -2944,7 +3029,7 @@ function InteresadosTab() {
                       </a>
                     )}
                     <a
-                      href={`mailto:${p.email}?subject=${encodeURIComponent(titulo)}`}
+                      href={`mailto:${p.email}?subject=${encodeURIComponent(l?.titulo || titulo)}`}
                       className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold transition hover:opacity-85"
                       style={{ border: `1px solid ${C.line}`, color: C.ink }}
                     >
@@ -2953,16 +3038,7 @@ function InteresadosTab() {
                   </div>
                 </div>
               ))}
-              {personas.length > LIMIT && (
-                <button
-                  onClick={() => setAbiertos((s) => ({ ...s, [titulo]: !open }))}
-                  className="w-full px-5 py-2.5 text-left text-[12px] font-semibold hover:underline"
-                  style={{ color: TONE.brand.fg, borderTop: `1px solid ${C.line}` }}
-                >
-                  {open ? "Ver menos" : `Ver ${personas.length - LIMIT} más`}
-                </button>
-              )}
-            </Panel>
+            </div>
           );
         })}
       </div>
@@ -2975,23 +3051,31 @@ function InteresadosTab() {
 // (borrador / revisión / rechazado) → Cerrados. Arriba los KPIs del portafolio
 // (son también atajos de filtro); cada tarjeta dice su "próximo paso".
 
-type ListingGrupo = "todos" | "activos" | "preparacion" | "cerrados";
+type ListingGrupo = "todos" | "activos" | "pausados" | "preparacion" | "baja" | "cerrados";
 type ListingOrden = "recientes" | "vistas" | "precio_desc" | "precio_asc";
 
-const GRUPO_DE: Record<EstadoListing, Exclude<ListingGrupo, "todos">> = {
-  publicado: "activos", pausado: "activos",
-  borrador: "preparacion", en_revision: "preparacion", rechazado: "preparacion",
-  cerrado: "cerrados",
-};
+// Grupo por ciclo de vida. 'cerrado' se parte por motivo_cierre: una VENTA va a Cerrados
+// (cuenta para el perfil del agente); una BAJA va a "Dados de baja" (retirado, no es venta).
+// Pausado es su propia sección (en espera), no se mezcla con los activos.
+function grupoDe(l: MiListing): Exclude<ListingGrupo, "todos"> {
+  switch (l.estado) {
+    case "publicado": return "activos";
+    case "pausado":   return "pausados";
+    case "cerrado":   return l.motivo_cierre === "bajada" ? "baja" : "cerrados";
+    default:          return "preparacion"; // borrador / en_revision / rechazado
+  }
+}
 // Los íconos se resuelven en render (no en una constante de módulo): el code-splitting
 // de TanStack Router pierde imports referenciados solo desde constantes top-level.
 const GRUPO_META: Record<Exclude<ListingGrupo, "todos">, { titulo: string; sub: string; tone: Tone }> = {
-  activos:     { titulo: "Activos", sub: "Publicados en el mapa o pausados temporalmente", tone: "brand" },
+  activos:     { titulo: "Activos", sub: "Publicados en el mapa", tone: "brand" },
+  pausados:    { titulo: "En pausa", sub: "En espera por decisión del dueño; reactívalos cuando quieras", tone: "info" },
   preparacion: { titulo: "En preparación", sub: "Borradores, en revisión o por corregir", tone: "warn" },
-  cerrados:    { titulo: "Cerrados", sub: "Ventas y arriendos reportados", tone: "neutral" },
+  baja:        { titulo: "Retirados", sub: "Fuera del mapa pero sin borrar; puedes reabrirlos cuando quieras", tone: "neutral" },
+  cerrados:    { titulo: "Cerrados", sub: "Ventas y arriendos cerrados — cuentan para tu perfil", tone: "neutral" },
 };
 function grupoIcon(g: Exclude<ListingGrupo, "todos">) {
-  return g === "activos" ? Globe2 : g === "preparacion" ? ClipboardList : Trophy;
+  return g === "activos" ? Globe2 : g === "pausados" ? Clock : g === "preparacion" ? ClipboardList : g === "baja" ? XCircle : Trophy;
 }
 
 const LISTINGS_PAGE = 12;   // cuántas cards se muestran antes del "Ver más"
@@ -3004,14 +3088,15 @@ function ListingsTab() {
   const [limite, setLimite] = useState(LISTINGS_PAGE);
   const [editando, setEditando] = useState<MiListing | null>(null);
   const [cerrando, setCerrando] = useState<MiListing | null>(null);
-  const [preguntando, setPreguntando] = useState<MiListing | null>(null);
   const bajar = useBajarListing();
+  const reabrir = useReabrirListing();
   const [destacando, setDestacando] = useState<MiListing | null>(null);
+  const [eliminando, setEliminando] = useState<MiListing | null>(null);
   const cambiarEstado = useCambiarEstadoListing();
   const eliminar = useEliminarListing();
 
   const all = data ?? [];
-  const n = (g: Exclude<ListingGrupo, "todos">) => all.filter((l) => GRUPO_DE[l.estado] === g).length;
+  const n = (g: Exclude<ListingGrupo, "todos">) => all.filter((l) => grupoDe(l) === g).length;
   const publicados = all.filter((l) => l.estado === "publicado").length;
   const rechazados = all.filter((l) => l.estado === "rechazado").length;
   const vistas30 = all.reduce((s, l) => s + (l.vistas_30d ?? 0), 0);
@@ -3019,7 +3104,7 @@ function ListingsTab() {
   const favs = all.reduce((s, l) => s + (l.favoritos ?? 0), 0);
 
   const visible = useMemo(() => {
-    let out = grupo === "todos" ? all : all.filter((l) => GRUPO_DE[l.estado] === grupo);
+    let out = grupo === "todos" ? all : all.filter((l) => grupoDe(l) === grupo);
     const q = busqueda.trim().toLowerCase();
     if (q) out = out.filter((l) => `${l.titulo} ${l.barrio} ${l.tipo_inmueble}`.toLowerCase().includes(q));
     const sorted = [...out];
@@ -3037,19 +3122,9 @@ function ListingsTab() {
   const shown = visible.slice(0, limite);
   const hayMas = visible.length > limite;
 
-  const onEliminar = (l: MiListing) => {
-    // ponytail: confirm nativo — accesible y sin modal extra; subir a modal si se pide.
-    // El caso publicado tiene filo: el soft-delete lo saca del dashboard pero sigue
-    // vivo en el mapa público hasta el refresh (sync al mapa = fase 2). Avisar.
-    const extra = l.estado === "publicado"
-      ? " Nota: seguirá visible en el mapa público hasta el próximo refresh."
-      : "";
-    if (window.confirm(`¿Eliminar "${l.titulo}"? Podrás recuperarlo con soporte (soft-delete).${extra}`)) {
-      eliminar.mutate(l.id);
-    }
-  };
+  const onEliminar = (l: MiListing) => setEliminando(l);
 
-  const busy = cambiarEstado.isPending || eliminar.isPending;
+  const busy = cambiarEstado.isPending || eliminar.isPending || reabrir.isPending || bajar.isPending;
   const toggleGrupo = (g: ListingGrupo) => setGrupo((cur) => (cur === g ? "todos" : g));
 
   const renderCards = (items: MiListing[]) => (
@@ -3060,9 +3135,11 @@ function ListingsTab() {
           listing={l}
           busy={busy}
           onEditar={() => setEditando(l)}
-          onMarcarVendido={() => setPreguntando(l)}
+          onMarcarVendido={() => setCerrando(l)}
+          onBajar={() => { if (window.confirm(`¿Retirar "${l.titulo}" del mapa? Deja de mostrarse (no se borra nada); lo puedes reabrir cuando quieras.`)) bajar.mutate(l.id); }}
           onPausar={() => cambiarEstado.mutate({ listingId: l.id, estado: "pausado" })}
           onReactivar={() => cambiarEstado.mutate({ listingId: l.id, estado: "publicado" })}
+          onReabrir={() => reabrir.mutate(l.id)}
           onEliminar={() => onEliminar(l)}
           onDestacar={() => setDestacando(l)}
         />
@@ -3090,6 +3167,7 @@ function ListingsTab() {
           </>
         }
       />
+      <Tour3DPanel />
 
       {isLoading && (
         <div className="space-y-4">
@@ -3122,7 +3200,7 @@ function ListingsTab() {
           <div data-tour="listings-kpis">
           <KpiGrid>
             <KpiCard icon={Globe2} tone="brand" label="Publicados" value={publicados}
-              hint={`${n("activos") - publicados} pausados`}
+              hint={n("pausados") > 0 ? `${n("pausados")} en pausa` : "en el mapa"}
               active={grupo === "activos"} onClick={() => toggleGrupo("activos")} />
             <KpiCard icon={ClipboardList} tone={rechazados > 0 ? "bad" : "warn"} label="En preparación" value={n("preparacion")}
               hint={rechazados > 0 ? `${rechazados} por corregir` : "borradores y en revisión"}
@@ -3143,7 +3221,9 @@ function ListingsTab() {
               options={[
                 { v: "todos", label: "Todos", n: all.length },
                 { v: "activos", label: "Activos", n: n("activos") },
+                { v: "pausados", label: "En pausa", n: n("pausados") },
                 { v: "preparacion", label: "En preparación", n: n("preparacion") },
+                { v: "baja", label: "Retirados", n: n("baja") },
                 { v: "cerrados", label: "Cerrados", n: n("cerrados") },
               ]}
             />
@@ -3177,9 +3257,9 @@ function ListingsTab() {
             <EmptyBlock icon={Search} msg="Ningún listing coincide con este filtro o búsqueda." />
           ) : grupo === "todos" ? (
             <div className="space-y-8" data-tour="listings-grupos">
-              {(["preparacion", "activos", "cerrados"] as const).map((g) => {
-                const total = visible.filter((l) => GRUPO_DE[l.estado] === g).length;
-                const items = shown.filter((l) => GRUPO_DE[l.estado] === g);
+              {(["preparacion", "activos", "pausados", "baja", "cerrados"] as const).map((g) => {
+                const total = visible.filter((l) => grupoDe(l) === g).length;
+                const items = shown.filter((l) => grupoDe(l) === g);
                 if (items.length === 0) return null;
                 const m = GRUPO_META[g];
                 return (
@@ -3218,15 +3298,6 @@ function ListingsTab() {
         <EditorFichaModal listing={editando} onClose={() => setEditando(null)} />
       )}
 
-      {preguntando && (
-        <VendisteOBajasteModal
-          listing={preguntando}
-          busy={bajar.isPending}
-          onVendi={() => { setCerrando(preguntando); setPreguntando(null); }}
-          onBaje={() => bajar.mutate(preguntando.id, { onSuccess: () => setPreguntando(null) })}
-          onClose={() => setPreguntando(null)}
-        />
-      )}
       {cerrando && (
         <CerrarVendidoModal listing={cerrando} onClose={() => setCerrando(null)} />
       )}
@@ -3234,30 +3305,81 @@ function ListingsTab() {
       {destacando && (
         <DestacarModal listing={destacando} onClose={() => setDestacando(null)} />
       )}
+
+      {eliminando && (
+        <EliminarModal
+          listing={eliminando}
+          pending={eliminar.isPending}
+          onConfirm={() => eliminar.mutate(eliminando.id, { onSuccess: () => setEliminando(null) })}
+          onClose={() => setEliminando(null)}
+        />
+      )}
     </section>
   );
 }
 
-// Modal "Marcar vendido" — reporta el cierre (precio + matrícula obligatoria).
-// ES la contribución que desbloquea los comparables y sube el puntaje (incentivo).
-function VendisteOBajasteModal({ listing, busy, onVendi, onBaje, onClose }: {
-  listing: MiListing; busy: boolean; onVendi: () => void; onBaje: () => void; onClose: () => void;
+// Confirmación de 2 pasos para eliminar: hay que escribir "eliminar". Borra del panel
+// (soft-delete, recuperable con soporte); para solo dejar de mostrarlo está «Retirar».
+function EliminarModal({ listing, pending, onConfirm, onClose }: {
+  listing: MiListing; pending: boolean; onConfirm: () => void; onClose: () => void;
 }) {
+  const dialogRef = useModalA11y(onClose);
+  const [txt, setTxt] = useState("");
+  const ok = txt.trim().toLowerCase() === "eliminar";
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-base font-semibold">¿Vendiste o la bajaste?</h3>
-        <p className="mt-1 text-sm text-neutral-600">{listing.titulo}</p>
-        <div className="mt-5 grid gap-2">
-          <button onClick={onVendi} disabled={busy}
-            className="rounded-xl bg-[#0F8A4F] py-2.5 text-sm font-semibold text-white disabled:opacity-50">
-            Vendí
-          </button>
-          <button onClick={onBaje} disabled={busy}
-            className="rounded-xl border border-neutral-300 py-2.5 text-sm font-semibold disabled:opacity-50">
-            La bajé
-          </button>
-          <button onClick={onClose} disabled={busy} className="pt-1 text-xs text-neutral-500">Cancelar</button>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
+      <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Eliminar inmueble"
+        className="paper-theme relative flex w-full max-w-md flex-col overflow-hidden rounded-2xl border shadow-2xl"
+        style={{ borderColor: C.line, background: C.card }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3 border-b px-6 py-4" style={{ borderColor: C.line, background: "rgba(208,59,59,0.06)" }}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: "rgba(208,59,59,0.14)" }}>
+            <AlertTriangle className="h-5 w-5" style={{ color: C.bad }} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[17px] font-bold tracking-tight" style={{ color: C.ink }}>Eliminar inmueble</h3>
+            <p className="mt-0.5 truncate text-xs" style={{ color: C.muted }}>{listing.titulo}</p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 px-6 py-5">
+          <p className="text-[13.5px] leading-relaxed" style={{ color: C.ink }}>
+            Esto <strong>quita el inmueble de tu panel</strong>. Solo deberías hacerlo si de verdad
+            no lo quieres. Si solo quieres que deje de mostrarse, cierra esto y usa <strong>«Retirar»</strong>
+            {listing.estado === "publicado" && " (seguirá en el mapa público hasta el próximo refresh)"}.
+          </p>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[12.5px] font-semibold" style={{ color: C.sub }}>
+              Para confirmar, escribe <strong style={{ color: C.ink }}>eliminar</strong>:
+            </span>
+            <input
+              autoFocus
+              value={txt}
+              onChange={(e) => setTxt(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && ok && !pending) onConfirm(); }}
+              placeholder="eliminar"
+              aria-label="Escribe eliminar para confirmar"
+              className="min-h-[44px] rounded-xl border bg-white px-3 text-[15px] outline-none focus:ring-2"
+              style={{ borderColor: ok ? C.bad : C.line, color: C.ink }}
+            />
+          </label>
+          <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <button onClick={onClose} disabled={pending}
+              className="min-h-[44px] rounded-xl px-4 text-[13.5px] font-semibold disabled:opacity-50"
+              style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}>
+              Cancelar
+            </button>
+            <button onClick={onConfirm} disabled={!ok || pending}
+              className="min-h-[44px] rounded-xl px-4 text-[13.5px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-45"
+              style={{ background: C.bad }}>
+              {pending ? "Eliminando…" : "Eliminar definitivamente"}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -3434,7 +3556,8 @@ function RowAction({ onClick, disabled, variant = "ghost", title, children }: {
     // Destacar = dorado (mismo dorado del pin destacado en el mapa).
     : variant === "gold" ? { background: "#FCD116", color: "#111418", border: "1px solid #E0B800" }
     // Marcar vendido = azul "cierre", distinto del verde de Editar y del dorado de Destacar.
-    : variant === "sold" ? { background: "#E8F0FE", color: "#1A4FA0", border: "1px solid #9DBBEB" }
+    // Texto navy fuerte para que las letras se lean claras sobre el azul claro.
+    : variant === "sold" ? { background: "#DCE8FD", color: "#0E3A82", border: "1px solid #8FB2E8" }
     : variant === "danger" ? { background: "transparent", color: TONE.bad.fg, border: `1px solid ${TONE.bad.line}` }
     : { background: C.card, color: C.ink, border: `1px solid ${C.line}` };
   return (
@@ -3471,9 +3594,9 @@ function proximoPasoListing(l: MiListing): { tone: Tone; texto: string } | null 
   return null;
 }
 
-function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, onReactivar, onEliminar, onDestacar }: {
+function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onPausar, onReactivar, onReabrir, onEliminar, onDestacar }: {
   listing: MiListing; busy?: boolean;
-  onEditar: () => void; onMarcarVendido: () => void; onPausar: () => void; onReactivar: () => void; onEliminar: () => void; onDestacar: () => void;
+  onEditar: () => void; onMarcarVendido: () => void; onBajar: () => void; onPausar: () => void; onReactivar: () => void; onReabrir: () => void; onEliminar: () => void; onDestacar: () => void;
 }) {
   const estado = ESTADO_META[l.estado];
   const puedeCerrar = l.estado === "publicado" || l.estado === "pausado";
@@ -3496,7 +3619,20 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
     >
       {/* Portada */}
       <div className={`relative shrink-0 overflow-hidden ${l.cover_url ? "h-32" : "h-20"}`} style={{ background: `linear-gradient(135deg, ${C.soft}, #ECE7DA)` }}>
-        {l.cover_url ? (
+        {l.cover_url && l.estado === "publicado" && l.map_id != null ? (
+          // La foto abre la ficha tal como la ve el público (misma ruta que "Ver en el mapa").
+          <a
+            href={`/map?listing=${l.map_id}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="listing-ver-publico"
+            title="Ver la ficha como la ve el público"
+            aria-label="Ver la ficha como la ve el público"
+            className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+          >
+            <img src={l.cover_url} alt="" loading="lazy" className="h-full w-full object-cover transition hover:opacity-90" />
+          </a>
+        ) : l.cover_url ? (
           <img src={l.cover_url} alt="" loading="lazy" className="h-full w-full object-cover" />
         ) : (
           <div className="grid h-full w-full place-items-center">
@@ -3506,10 +3642,10 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
             </div>
           </div>
         )}
-        <div className="absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-2.5">
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-2.5">
           <Pill tone={estado.tone} dot testId="listing-estado">{estado.label}</Pill>
           <span
-            className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-5 backdrop-blur"
+            className="pointer-events-auto rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-5 backdrop-blur"
             style={{ background: "rgba(255,255,255,0.88)", color: l.es_propio ? TONE.brand.fg : C.sub }}
             title={l.es_propio ? "Creado por ti" : "Asignado de un lead — representas al propietario"}
           >
@@ -3593,10 +3729,31 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
           {puedeCerrar && (
             <RowAction onClick={onMarcarVendido} disabled={busy} variant="sold"
               title="Reportar la venta: desbloquea comparables de cierre y sube tu puntaje">
-              Marcar vendido
+              Lo vendí
             </RowAction>
           )}
-          <RowAction onClick={onEliminar} disabled={busy} variant="danger" title="Eliminar este listing">Eliminar</RowAction>
+          {puedeCerrar && (
+            <RowAction onClick={onBajar} disabled={busy}
+              title="Retirar del mapa: deja de mostrarse (no se borra nada) y lo puedes reabrir cuando quieras">
+              Retirar
+            </RowAction>
+          )}
+          {l.estado === "cerrado" && (
+            <RowAction onClick={onReabrir} disabled={busy} variant="primary"
+              title="Volver a abrir: la propiedad vuelve a publicarse en el mapa">
+              Reabrir
+            </RowAction>
+          )}
+          {/* Eliminar = secundario y aparte: borra del panel (recuperable con soporte).
+              Para solo dejar de mostrarlo está «Retirar». */}
+          <span className="ml-1 border-l pl-2" style={{ borderColor: C.line }}>
+            <button onClick={onEliminar} disabled={busy}
+              className="inline-flex min-h-[30px] shrink-0 items-center rounded-lg px-2 text-[11px] font-medium transition hover:opacity-80 disabled:opacity-50"
+              style={{ color: C.muted }}
+              title="Eliminar de tu panel (recuperable con soporte). Para solo dejar de mostrarlo, usa Retirar.">
+              Eliminar
+            </button>
+          </span>
         </div>
       </div>
     </article>
@@ -3605,14 +3762,19 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onPausar, on
 
 type FeaturedNivelInfo = {
   zona_codigo: string; zona_nombre: string | null; es_preferente: boolean;
-  gratis_disponible: boolean; cupo_pago_restante: number; precio_mensual: number;
+  gratis_disponible: boolean; cupo_pago_restante: number; precio_mensual: number; moneda?: string;
   /** ghl_stripe = link real · simulado = DEV · no_disponible = aún no se cobra en línea. */
   modo_pago?: "ghl_stripe" | "simulado" | "no_disponible";
 };
 type FeaturedOpciones = {
   listing_id: string;
   actual: { nivel: string; zona_codigo: string; tipo: string; fecha_fin: string | null } | null;
-  niveles: { barrio?: FeaturedNivelInfo; comuna?: FeaturedNivelInfo };
+  niveles: { barrio?: FeaturedNivelInfo; comuna?: FeaturedNivelInfo; seccion?: FeaturedNivelInfo };
+};
+
+type FeaturedNivel = "barrio" | "comuna" | "seccion";
+const FEATURED_NIVEL_LABEL: Record<FeaturedNivel, string> = {
+  seccion: "Sección Real Estate (toda la ciudad)", comuna: "Comuna", barrio: "Barrio",
 };
 
 // Destacar un inmueble en el mapa (barrio/comuna). El preferente tiene 1 gratis por
@@ -3639,7 +3801,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
   });
 
   const comprar = useMutation({
-    mutationFn: async (nivel: "barrio" | "comuna") => {
+    mutationFn: async (nivel: FeaturedNivel) => {
       const body = { listing_id: listing.id, nivel, meses: 1 };
       const r = await apiFetch<{ modo: string; checkout_url?: string }>(API_ENDPOINTS.featuredCheckout, { method: "POST", body: JSON.stringify(body) });
       if (r.checkout_url) { window.location.href = r.checkout_url; return "redirigido" as const; }
@@ -3660,9 +3822,10 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
   });
 
   const busy = redimir.isPending || comprar.isPending || quitar.isPending;
-  const niveles = (["comuna", "barrio"] as const)  // comuna primero (cobertura > barrio)
+  const niveles = (["seccion", "comuna", "barrio"] as const)  // de mayor a menor alcance
     .map((nivel) => ({ nivel, info: data?.niveles?.[nivel] }))
-    .filter((x): x is { nivel: "comuna" | "barrio"; info: FeaturedNivelInfo } => !!x.info);
+    .filter((x): x is { nivel: FeaturedNivel; info: FeaturedNivelInfo } => !!x.info);
+  const precioMes = (info: FeaturedNivelInfo) => `$${info.precio_mensual} USD`;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
@@ -3696,7 +3859,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
           {data?.actual && (
             <div className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3" style={{ borderColor: "#E7C200", background: "rgba(252,209,22,0.10)" }}>
               <p className="text-[12.5px] leading-snug" style={{ color: C.ink }}>
-                Destacado en <strong className="capitalize">{data.actual.nivel}</strong>
+                Destacado en <strong>{FEATURED_NIVEL_LABEL[data.actual.nivel as FeaturedNivel] ?? data.actual.nivel}</strong>
                 {data.actual.tipo === "gratis" ? " (gratis · preferente)" : ""}.
               </p>
               <button onClick={() => quitar.mutate()} disabled={busy}
@@ -3712,8 +3875,8 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
             return (
               <div key={nivel} className="rounded-xl border p-3.5" style={{ borderColor: C.line, background: C.card }}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-semibold capitalize" style={{ color: C.ink }}>
-                    {nivel}{info.zona_nombre ? ` · ${info.zona_nombre}` : ""}
+                  <span className="text-[13px] font-semibold" style={{ color: C.ink }}>
+                    {FEATURED_NIVEL_LABEL[nivel]}{nivel !== "seccion" && info.zona_nombre ? ` · ${info.zona_nombre}` : ""}
                   </span>
                   {info.es_preferente && (
                     <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: TONE.brand.bg, color: TONE.brand.fg }}>
@@ -3724,7 +3887,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
                 {!esActual && (
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     {info.gratis_disponible && (
-                      <button onClick={() => redimir.mutate(nivel)} disabled={busy}
+                      <button onClick={() => nivel !== "seccion" && redimir.mutate(nivel)} disabled={busy}
                         className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-[12.5px] font-semibold text-white disabled:opacity-50"
                         style={{ background: C.brand }}>
                         <Sparkles className="h-3.5 w-3.5" /> Destacar gratis · {listing.operacion === "arriendo" ? "arriendo" : "venta"}
@@ -3732,13 +3895,13 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
                     )}
                     {info.cupo_pago_restante > 0 && info.modo_pago === "no_disponible" ? (
                       <span className="text-[11.5px] leading-snug" style={{ color: C.muted }}>
-                        Pagar en línea aún no está activo · {formatCOP(info.precio_mensual)}/mes
+                        Pagar en línea aún no está activo · {precioMes(info)}/mes
                       </span>
                     ) : info.cupo_pago_restante > 0 ? (
                       <button onClick={() => comprar.mutate(nivel)} disabled={busy}
                         className="inline-flex min-h-[36px] items-center rounded-lg px-3 text-[12.5px] font-semibold disabled:opacity-50"
                         style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}>
-                        {info.gratis_disponible ? "Comprar otro" : "Destacar"} · {formatCOP(info.precio_mensual)}/mes
+                        {info.gratis_disponible ? "Comprar otro" : "Destacar"} · {precioMes(info)}/mes
                       </button>
                     ) : !info.gratis_disponible && (
                       <span className="text-[11.5px]" style={{ color: C.muted }}>Sin cupo disponible en esta zona</span>

@@ -1,11 +1,12 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
 import { formatMoney } from "@/lib/format";
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useT } from '@/lib/i18n'
 import { apiFetch } from '@/lib/apiClient'
-import { API_ENDPOINTS } from '@/config/api'
+import { API_BASE_URL, API_ENDPOINTS } from '@/config/api'
 import type { ApiListingsResponse, ApiListing } from '@/lib/adapters'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useCiudadStats } from '@/hooks/useBarrios'
@@ -92,7 +93,7 @@ function MapHero({ isMobile }: { isMobile: boolean }) {
             {t('Buscá tu próxima casa, un barrio a la vez.', 'Find your next home, one barrio at a time.')}
           </h1>
           <p style={{ fontSize: isMobile ? '1.02rem' : '1.2rem', lineHeight: 1.5, color: 'rgba(255,255,255,.9)', margin: '0 0 22px', maxWidth: 620 }}>
-            {t('Todas las plataformas en una sola búsqueda. Y al explorar una zona, te recomendamos el agente preferido que la conoce.', 'Every listing platform in one search. And as you explore an area, we recommend the preferred agent who knows it.')}
+            {t('Todos los inmuebles en venta o arriendo. Y al explorar una zona, te recomendamos el agente preferido que la conoce.', 'Every property for sale or rent. And as you explore an area, we recommend the preferred agent who knows it.')}
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <a href="/map" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none' }}>
@@ -153,58 +154,44 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
   )
 }
 
-// ── Para realtors: tiers + rotación (bloque teal-gradient, como "qué hacer esta semana"). ──
+// ── Para profesionales inmobiliarios: los 4 estados (Ken 15-dic: sin "Listing gratis",
+//    sin "Rotación justa", sin fondo verde; orden Registered → Certified → Barrio → Comuna). ──
 function RealtorsSection({ isMobile }: { isMobile: boolean }) {
   const t = useT()
   const tiers = [
-    { h: t('Listing gratis', 'Free listing'), p: t('Tu inmueble aparece porque reunimos todos los listings de la ciudad.', 'Your listing shows up because we aggregate every listing in the city.') },
-    { h: t('Registrado', 'Registered'), p: t('Gratis. Tu perfil sale en tus listings y recibís tus leads directo.', 'Free. Your profile shows on your listings and you get your leads directly.') },
+    { h: t('Registrado', 'Registered'), p: t('Gratis. Publicás inmuebles a tu nombre, tu perfil sale en tus listings y recibís tus leads directo.', 'Free. You post listings under your name, your profile shows on your listings and you get your leads directly.') },
+    { h: t('Certificado', 'Certified'), p: t('Presentás un examen y detallás tu trayectoria; así identificamos que sos un profesional inmobiliario de verdad.', 'Take a test and list your background, and we identify you as an actual professional real estate agent.') },
     { h: 'Barrio Preferred', p: t('4 cupos por barrio. Rotás en los listings sin agente de ese barrio.', '4 slots per barrio. You rotate on that barrio’s unregistered listings.') },
     { h: 'Comuna Preferred', p: t('8 cupos por comuna. Rotás en toda la comuna, visibilidad premium.', '8 slots per comuna. You rotate across the whole comuna, premium visibility.') },
   ]
   return (
     <section data-tour="re-realtors" style={{ padding: isMobile ? '28px 16px' : '56px 26px' }}>
+      <RealtorUpsell variante="tarjeta" publico origen="real-estate" style={{ maxWidth: 1200, margin: '0 auto 18px', boxSizing: 'border-box' }} />
       <div style={{
         maxWidth: 1200, margin: '0 auto',
-        background: `linear-gradient(125deg, ${K.tealDeep}, ${K.teal})`, color: '#fff',
-        borderRadius: 20, padding: isMobile ? '28px 20px' : '44px', boxShadow: '0 18px 44px rgba(8,80,65,.25)',
+        background: K.ink, color: '#fff',
+        borderRadius: 20, padding: isMobile ? '28px 20px' : '44px', boxShadow: '0 18px 44px rgba(17,20,24,.25)',
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 26 }}>
           <div>
             <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: isMobile ? '1.5rem' : '2rem', margin: 0, letterSpacing: '-.6px' }}>
-              {t('Para agentes inmobiliarios', 'For realtors')}
+              {t('Para profesionales inmobiliarios', 'For real estate professionals')}
             </h2>
             <p style={{ opacity: .9, fontSize: '1rem', margin: '6px 0 0', maxWidth: 560 }}>
-              {t('Hacete el agente preferido de tu zona: aparecés primero cuando buscan ahí.', 'Become your area’s preferred agent: you show up first when people search there.')}
+              {t('Publicá inmuebles en venta y arriendo gratis como agente registrado en Medellín Social.', 'List properties for sale and rent for free as a registered agent on Medellín Social.')}
             </p>
           </div>
           <a href="/agentes/registro" style={{ background: '#fff', color: K.ink, padding: '12px 24px', borderRadius: 999, fontWeight: 800, fontSize: '.88rem', textDecoration: 'none', whiteSpace: 'nowrap' }}>
-            {t('Registrate como agente inmobiliario →', 'Become a realtor →')}
+            {t('Registrate como profesional inmobiliario →', 'Register as a real estate professional →')}
           </a>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 28 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
           {tiers.map((x) => (
-            <div key={x.h} style={{ background: 'rgba(255,255,255,.13)', border: '1px solid rgba(255,255,255,.22)', borderRadius: 14, padding: '18px 16px', backdropFilter: 'blur(8px)' }}>
+            <div key={x.h} style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.18)', borderRadius: 14, padding: '18px 16px' }}>
               <div style={{ fontFamily: K.serif, fontWeight: 800, fontSize: '1.1rem', marginBottom: 6 }}>{x.h}</div>
               <div style={{ fontFamily: K.manrope, fontSize: '.86rem', lineHeight: 1.5, opacity: .9 }}>{x.p}</div>
             </div>
           ))}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          <span style={{ fontFamily: K.manrope, fontWeight: 800, fontSize: '.9rem', opacity: .95 }}>
-            {t('Rotación justa:', 'Fair rotation:')}
-          </span>
-          <div aria-hidden style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {[1, 2, 3, 4].map((n) => (
-              <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 36, height: 36, borderRadius: 999, background: n === 1 ? K.amarillo : 'rgba(255,255,255,.15)', color: n === 1 ? K.ink : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: K.manrope, fontWeight: 800 }}>{n}</span>
-                <span style={{ opacity: .7 }}>{n < 4 ? '→' : '↺'}</span>
-              </span>
-            ))}
-          </div>
-          <span style={{ fontFamily: K.manrope, fontSize: '.86rem', opacity: .85 }}>
-            {t('cada preferido recibe su turno.', 'each preferred agent takes a turn.')}
-          </span>
         </div>
       </div>
     </section>
@@ -279,12 +266,32 @@ function ListingsDestacadosSection({ isMobile }: { isMobile: boolean }) {
     queryFn: () => apiFetch(`${API_ENDPOINTS.allListings}?limit=24`),
     staleTime: 10 * 60_000,
   })
+  // Ken 15-dic: lo que está etiquetado como destacado (destacado_nivel) rota en este bloque.
+  // El turno cambia cada minuto y se fija tras montar (sin desfase SSR/cliente).
+  const [turno, setTurno] = useState(0)
+  useEffect(() => {
+    const tick = () => setTurno(Math.floor(Date.now() / 60_000))
+    tick()
+    const id = window.setInterval(tick, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
   const featured = useMemo(() => {
     const all = data?.listings ?? []
-    const withPhoto   = all.filter(l => l.foto_principal)
-    const candidates  = withPhoto.length >= 4 ? withPhoto : all
-    return [...candidates].sort((a, b) => (b.buena_oferta ? 1 : 0) - (a.buena_oferta ? 1 : 0)).slice(0, 6)
-  }, [data])
+    const tagged = all.filter(l => l.destacado_nivel)
+    // Quien pagó el destacado de ESTA sección ($99, nivel 'seccion') va primero; después los de
+    // comuna y barrio. Cada grupo rota por turno para que todos pasen por el primer lugar.
+    const rotar = <T,>(xs: T[]) => { const k = xs.length ? turno % xs.length : 0; return [...xs.slice(k), ...xs.slice(0, k)] }
+    const rotados = [
+      ...rotar(tagged.filter(l => l.destacado_nivel === 'seccion')),
+      ...rotar(tagged.filter(l => l.destacado_nivel !== 'seccion')),
+    ]
+    // Si aún hay menos de 6 destacados, se completa con el criterio anterior.
+    const resto = all.filter(l => !l.destacado_nivel)
+    const withPhoto   = resto.filter(l => l.foto_principal)
+    const candidates  = withPhoto.length >= 4 ? withPhoto : resto
+    const relleno = [...candidates].sort((a, b) => (b.buena_oferta ? 1 : 0) - (a.buena_oferta ? 1 : 0))
+    return [...rotados, ...relleno].slice(0, 6)
+  }, [data, turno])
 
   return (
     <section data-tour="re-destacados" style={{ background: K.surface, borderTop: `1px solid ${K.line}`, borderBottom: `1px solid ${K.line}`, padding: isMobile ? '40px 16px' : '72px 26px' }}>
@@ -300,7 +307,78 @@ function ListingsDestacadosSection({ isMobile }: { isMobile: boolean }) {
 
 // ── Section 3: La historia ─────────────────────────────────────────────────────
 
+// Resumen del mercado (Ken, 15-dic-2026): cifras reales, calculadas por la API sobre los
+// inmuebles que hoy están publicados (no un número fijo escrito a mano).
+interface ResumenMercado {
+  total: number
+  venta: { n: number; precio_mediano_cop: number | null; m2_mediano_cop: number | null }
+  arriendo: { n: number; canon_mediano_cop: number | null }
+  barrios: number
+  municipios: number
+  actualizado: string | null
+}
+
+function useResumenMercado() {
+  return useQuery<ResumenMercado>({
+    queryKey: ['resumen-mercado'],
+    queryFn: () => apiFetch(`${API_BASE_URL}/listings/resumen-mercado`),
+    staleTime: 30 * 60 * 1000,
+  })
+}
+
+/** "99.000+" con la cifra real (redondeada hacia abajo al millar). Mientras carga, "54.000+";
+ *  si la API responde con menos de mil, no se inventa un número. */
+function useConteoPropiedades(): { es: string; en: string } {
+  const { data } = useResumenMercado()
+  if (!data) return { es: '54.000+', en: '54,000+' }
+  if (data.total < 1000) return { es: 'miles de', en: 'thousands of' }
+  const miles = Math.floor(data.total / 1000)
+  return { es: `${miles}.000+`, en: `${miles},000+` }
+}
+
+function ResumenMercadoSection({ isMobile }: { isMobile: boolean }) {
+  const t = useT()
+  const { data } = useResumenMercado()
+  if (!data || !data.total) return null
+  const miles = (n: number) => n.toLocaleString(t('es-CO', 'en-US'))
+  const cifras: { val: string; lbl: string }[] = [
+    { val: miles(data.total), lbl: t('propiedades disponibles', 'properties currently listed') },
+    { val: miles(data.venta.n), lbl: t('en venta', 'for sale') },
+    { val: miles(data.arriendo.n), lbl: t('en arriendo', 'for rent') },
+    ...(data.venta.m2_mediano_cop ? [{ val: formatMoney(data.venta.m2_mediano_cop, "COP", undefined, { suffix: false }), lbl: t('COP por m², mediana en venta', 'COP per m², median for sale') }] : []),
+    ...(data.arriendo.canon_mediano_cop ? [{ val: formatMoney(data.arriendo.canon_mediano_cop, "COP", undefined, { suffix: false }), lbl: t('COP al mes, canon mediano', 'COP per month, median rent') }] : []),
+    { val: miles(data.barrios), lbl: t(`barrios en ${data.municipios} municipios`, `barrios across ${data.municipios} municipalities`) },
+  ]
+  const fecha = data.actualizado ? new Date(data.actualizado).toLocaleDateString(t('es-CO', 'en-US'), { day: 'numeric', month: 'long', year: 'numeric' }) : null
+  return (
+    <section data-i18n-skip style={{ background: K.ink, padding: isMobile ? '36px 16px' : '56px 26px' }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+        <div style={{ fontFamily: K.manrope, fontSize: '.66rem', fontWeight: 800, color: K.amarillo, textTransform: 'uppercase', letterSpacing: '1.6px', marginBottom: 10 }}>
+          {t('Resumen del mercado', 'Market summary')}
+        </div>
+        <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.5rem, 3.5vw, 2.1rem)', color: '#fff', margin: '0 0 26px', letterSpacing: '-.6px', lineHeight: 1.15 }}>
+          {t('El Valle de Aburrá, en cifras', 'The Aburrá Valley in numbers')}
+        </h2>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : `repeat(${Math.min(cifras.length, 6)}, 1fr)`, gap: isMobile ? 18 : 22 }}>
+          {cifras.map(c => (
+            <div key={c.lbl} style={{ borderTop: '3px solid rgba(255,255,255,.25)', paddingTop: 12 }}>
+              <div style={{ fontFamily: K.serif, fontWeight: 900, fontSize: isMobile ? '1.35rem' : '1.7rem', color: '#fff', lineHeight: 1.05, marginBottom: 6, fontVariantNumeric: 'tabular-nums' }}>{c.val}</div>
+              <div style={{ fontFamily: K.manrope, fontSize: '.78rem', color: 'rgba(255,255,255,.75)', lineHeight: 1.35 }}>{c.lbl}</div>
+            </div>
+          ))}
+        </div>
+        {fecha && (
+          <p style={{ fontFamily: K.manrope, fontSize: '.74rem', color: 'rgba(255,255,255,.55)', margin: '20px 0 0' }}>
+            {t(`Datos de anuncios públicos, actualizados el ${fecha}.`, `From public listings, updated ${fecha}.`)}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function HistoriaSection({ isMobile }: { isMobile: boolean }) {
+  const conteo = useConteoPropiedades()
   const t = useT()
   const { data: ciudad } = useCiudadStats()
   // Solo cifras que la API entrega (g7); sin datos, el bloque queda con lo que no es numérico.
@@ -325,7 +403,7 @@ function HistoriaSection({ isMobile }: { isMobile: boolean }) {
             {t('Transparentamos el mercado más opaco de Colombia', 'Bringing transparency to Colombia’s most opaque market')}
           </h2>
           <p style={{ fontFamily: K.manrope, color: K.muted, fontSize: '.96rem', lineHeight: 1.75, margin: '0 0 28px' }}>
-            {t('Centralizamos datos reales de 54.000+ propiedades en 10 municipios del Valle de Aburrá: precios verificados, análisis por barrio y agentes de confianza — en un solo lugar.', 'We centralize real data from 54,000+ properties across 10 municipalities of the Aburrá Valley: verified prices, barrio-level analysis and trusted agents — all in one place.')}
+            {t(`Centralizamos datos reales de ${conteo.es} propiedades en 10 municipios del Valle de Aburrá: precios verificados, análisis por barrio y agentes de confianza — en un solo lugar.`, `We centralize real data from ${conteo.en} properties across 10 municipalities of the Aburrá Valley: verified prices, barrio-level analysis and trusted agents — all in one place.`)}
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
             {metrics.map(m => (
@@ -361,6 +439,7 @@ function StatsSection({ isMobile }: { isMobile: boolean }) {
 }
 
 function FinalCTASection({ isMobile }: { isMobile: boolean }) {
+  const conteo = useConteoPropiedades()
   const t = useT()
   return (
     <section style={{ padding: isMobile ? '12px 16px 40px' : '26px 26px 72px' }}>
@@ -375,7 +454,7 @@ function FinalCTASection({ isMobile }: { isMobile: boolean }) {
           {t('¿Listo para encontrar tu propiedad?', 'Ready to find your property?')}
         </h2>
         <p style={{ fontFamily: K.manrope, color: 'rgba(255,255,255,.72)', fontSize: '1rem', lineHeight: 1.7, margin: '0 auto 32px', maxWidth: 520 }}>
-          {t('Explorá 54.000+ propiedades con precios reales, análisis de barrios y agentes verificados.', 'Explore 54,000+ properties with real prices, barrio analysis and verified agents.')}
+          {t(`Explorá ${conteo.es} propiedades con precios reales, análisis de barrios y agentes verificados.`, `Explore ${conteo.en} properties with real prices, barrio analysis and verified agents.`)}
         </p>
         <a href="/map" style={{ display: 'inline-block', background: K.rojo, color: '#fff', fontFamily: K.manrope, fontWeight: 800, fontSize: '.95rem', padding: '15px 34px', borderRadius: 999, textDecoration: 'none' }}>
           {t('Ver el mapa de propiedades', 'See the property map')} →
@@ -394,6 +473,7 @@ function RealEstatePage() {
       <AccionesSection isMobile={isMobile} />
       <RealtorsSection isMobile={isMobile} />
       <ListingsDestacadosSection isMobile={isMobile} />
+      <ResumenMercadoSection isMobile={isMobile} />
       <HistoriaSection isMobile={isMobile} />
       <StatsSection isMobile={isMobile} />
       <FinalCTASection isMobile={isMobile} />

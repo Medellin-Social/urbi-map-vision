@@ -12,6 +12,8 @@ import { tiendasQueryOptions, useTiendas, type TiendaData } from '@/hooks/useTie
 import { SERVICIOS_PROPIETARIO, SERVICIOS_PROPIETARIO_MAP } from '@/lib/categorias_comunidad'
 import { FilterToggle } from '@/components/comunidad/FilterDropdown'
 import { ComunaSelect } from '@/components/comunidad/ComunaSelect'
+import { FeaturedSlider, type FeaturedSlide } from '@/components/comunidad/FeaturedSlider'
+import { useDeals } from '@/hooks/useDeals'
 import { MAPBOX_TOKEN } from '@/lib/mapboxToken'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { ArrowRight, List, Map as MapIcon, Store } from "@/lib/icons"
@@ -568,6 +570,8 @@ function ServiciosPage() {
   if (!isPlaceholderData) paginaMostradaRef.current = page
   const { data: mapData }      = useTiendas(qMapaDe(barrio), { mantenerAnterior: true })
   const { data: featuredData } = useTiendas(qDestacadoDe(barrio))
+  // Ofertas especiales de la zona (mismo alcance que la página de la comuna).
+  const { data: deals = [] } = useDeals(1, null, barrio.cd_comuna == null ? barrio.municipio_nombre : undefined, barrio.cd_comuna ?? null)
 
   // ── Cambiar de zona sin recargar + precarga ──
   const queryClient = useQueryClient()
@@ -663,8 +667,21 @@ function ServiciosPage() {
     if (selectedId != null && mapData && !selected) setSelectedId(null)
   }, [mapData, selected, selectedId])
 
+  // Franja destacada a todo el ancho: primero las ofertas especiales, luego los negocios destacados.
+  const slides: FeaturedSlide[] = [
+    ...deals.slice(0, 6).map((d): FeaturedSlide => ({
+      id: `d${d.id}`, image: d.foto_url, title: d.descripcion, label: t('Oferta especial', 'Special offer'),
+      kicker: [d.tienda_nombre, d.barrio_nombre].filter(Boolean).join(' · '),
+    })),
+    ...featured.slice(0, 4).map((n): FeaturedSlide => ({
+      id: `n${n.id}`, image: n.foto_url, title: n.nombre, meta: n.descripcion ?? undefined, label: t('Negocio destacado', 'Featured business'),
+      kicker: n.barrio_nombre ?? undefined, cta: t('Ver negocio', 'See business'), onOpen: () => selectFromList(n.id),
+    })),
+  ]
+
   return (
     <>
+      <FeaturedSlider slides={slides} label={t('Destacados', 'Featured')} />
       {/* ── Header — misma estructura que /eventos ── */}
       <div style={{ background: K.surface, borderBottom: `1px solid ${K.line}`, padding: isMobile ? '24px 16px 20px' : '36px 26px 28px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>

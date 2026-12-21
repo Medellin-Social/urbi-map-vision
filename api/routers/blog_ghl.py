@@ -148,7 +148,35 @@ async def _get(client: httpx.AsyncClient, path: str, params: dict) -> dict:
     return r.json()
 
 
-def _summary(p: dict) -> dict:
+_COMUNA_TAG_RE = re.compile(r"^comuna-(\d{1,2})-[a-z0-9-]+$")
+_AUTHOR_TAG_RE = re.compile(r"^(?:author|autor)-([a-z0-9-]{2,60})$")
+_SYSTEM_TAGS = {"lang-es", "feature", "medellin"}
+
+
+def _clasificar(tags: list, slug: str, author_name: str = "") -> dict:
+    """De los tags de GHL saca lo que se muestra: autor, comuna y temas.
+    Convención: `comuna-<n>-<slug>` = comuna; `author-<nombre>` / `autor-<nombre>` = autor
+    (o el autor del post en GHL); `lang-es`, `feature`, `medellin` y el tag igual al slug
+    son de sistema. El resto son temas (el front separa los que son barrios oficiales)."""
+    comuna = None
+    author = (author_name or "").strip() or None
+    topics: list[str] = []
+    for t in tags:
+        if not isinstance(t, str) or t in _SYSTEM_TAGS or t == slug:
+            continue
+        m = _COMUNA_TAG_RE.match(t)
+        if m:
+            comuna = comuna or {"numero": int(m.group(1)), "tag": t}
+            continue
+        a = _AUTHOR_TAG_RE.match(t)
+        if a:
+            author = author or a.group(1).replace("-", " ").title()
+            continue
+        topics.append(t)
+    return {"author": author, "comuna": comuna, "topics": topics}
+
+
+def _summary(p: dict, authors: Optional[dict] = None) -> dict:
     tags = p.get("tags") or []
     slug = p.get("urlSlug") or ""
     lang = "es" if "lang-es" in tags else "en"
@@ -165,6 +193,7 @@ def _summary(p: dict) -> dict:
         "image_alt": p.get("imageAltText") or "",
         "published_at": p.get("publishedAt") or p.get("updatedAt"),
         "tags": [t for t in tags if t != "lang-es"],
+        **_clasificar(tags, slug, (authors or {}).get(str(p.get("author") or ""), "")),
     }
 
 
@@ -197,6 +226,13 @@ async def _load_published() -> list[dict]:
                 details = await asyncio.gather(*[
                     _get(client, f"/blogs/posts/{it['_id']}", {"locationId": location_id})
                     for it in items if it.get("_id")], return_exceptions=True)
+                # Autores del blog (id -> nombre). Opcional: si falla, los artículos salen sin autor.
+                authors: dict[str, str] = {}
+                try:
+                    au = await _get(client, "/blogs/authors", {"locationId": location_id, "limit": 50, "offset": 0})
+                    authors = {str(x.get("_id")): str(x.get("name") or "") for x in (au.get("authors") or [])}
+                except Exception as exc:
+                    logger.info("blog_ghl: sin autores (%s)", exc)
             failed = [d for d in details if isinstance(d, Exception)]
             if failed:  # refresh incompleto = fallo: no pisar la copia buena
                 raise RuntimeError(f"{len(failed)} detalles fallaron: {failed[0]}")
@@ -207,7 +243,7 @@ async def _load_published() -> list[dict]:
                     continue
                 if not _SLUG_RE.match(p.get("urlSlug") or ""):
                     continue
-                posts.append({**_summary(p), "html": sanitize_html(p.get("rawHTML") or "")})
+                posts.append({**_summary(p, authors), "html": sanitize_html(p.get("rawHTML") or "")})
             posts.sort(key=lambda x: x["published_at"] or "", reverse=True)
         except Exception as exc:  # GHL caído: servir lo último que tengamos
             logger.warning("blog_ghl: no se pudo leer el blog de GHL: %s", exc)

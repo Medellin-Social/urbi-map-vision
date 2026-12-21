@@ -343,7 +343,8 @@ con_geo AS (
            MAX(precio_cop) OVER w AS precio_max_cluster,
            COUNT(*)        OVER w AS n_duplicados,
            ROW_NUMBER() OVER (w
-               ORDER BY CASE tier WHEN 'agencia_premium' THEN 1 WHEN 'renta_media' THEN 2
+               ORDER BY (fuente = 'propio') DESC,  -- el listing propio del realtor gana sobre cualquier copia scrapeada en la misma dirección
+                        CASE tier WHEN 'agencia_premium' THEN 1 WHEN 'agente_premium' THEN 1 WHEN 'renta_media' THEN 2
                         WHEN 'standard' THEN 3 ELSE 4 END, fecha_scraping DESC NULLS LAST) AS _rn
     FROM geo_cluster
     WINDOW w AS (PARTITION BY tipo_operacion, tipo_inmueble, habitaciones,
@@ -363,7 +364,8 @@ sin_geo AS (
                COALESCE(barrio_id::text,barrio_raw,'x')||'|'||COALESCE(tipo_operacion,'?')||'|'||
                COALESCE(tipo_inmueble,'?')||'|'||COALESCE(habitaciones::text,'?')||'|'||
                (ROUND(area_m2::numeric/5)*5)::text)
-               ORDER BY CASE tier WHEN 'agencia_premium' THEN 1 WHEN 'renta_media' THEN 2
+               ORDER BY (fuente = 'propio') DESC,  -- el listing propio del realtor gana sobre cualquier copia scrapeada en la misma dirección
+                        CASE tier WHEN 'agencia_premium' THEN 1 WHEN 'agente_premium' THEN 1 WHEN 'renta_media' THEN 2
                         WHEN 'standard' THEN 3 ELSE 4 END, fecha_scraping DESC NULLS LAST) AS _rn
     FROM todas_fuentes WHERE geom IS NULL
 ),

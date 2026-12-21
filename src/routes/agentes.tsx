@@ -1,3 +1,4 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -193,6 +194,8 @@ function DirectorioPage() {
             <button onClick={() => navigate({ search: { ciudad: sp.ciudad } })} className="text-[11px] font-semibold underline" style={{ color: K.muted }}>Limpiar todo</button>
           </div>
         )}
+
+        <RealtorUpsell variante="tarjeta" publico origen="directorio-agentes" style={{ marginTop: 16 }} />
 
         {/* Resultados */}
         <div className="mt-6 flex flex-col gap-3" aria-busy={isFetching}>

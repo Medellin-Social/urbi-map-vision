@@ -109,6 +109,14 @@ function esDestacado(l: ApiListing): boolean {
   return l.fuente_display === "propio_pro" || l.fuente_display === "agente_verificado";
 }
 
+// Resaltado de la card seleccionada. Verde para una normal; DORADO si es destacada (así
+// un destacado seleccionado se ve solo dorado, no dorado+verde). Base = sin seleccionar.
+const HILITE_GREEN = { border: '2px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(15,138,79,0.40), 0 0 0 3px rgba(15,138,79,0.22)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const };
+const HILITE_GOLD = { border: '2px solid #D8A52A', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(216,165,42,0.48), 0 0 0 3px rgba(216,165,42,0.34)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const };
+const HILITE_BASE = { border: '0.5px solid #E5E0D5', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(20,32,29,0.06)' };
+const hiliteStyle = (highlighted: boolean, destacado: boolean) =>
+  highlighted ? (destacado ? HILITE_GOLD : HILITE_GREEN) : HILITE_BASE;
+
 // Orden que elige el usuario (selector "Ordenar por" dentro del panel de filtros,
 // SharedFilters.orden). "destacados" = orden del server (pro-first); el resto
 // reordena por el campo elegido. Los destacados siguen fijos arriba (ver split).
@@ -216,9 +224,8 @@ function ListingCard({
         data-tour="listing-card"
         className={`mls-card-enter overflow-hidden rounded-xl border${esDestacado(listing) ? " mls-spons" : ""}`}
         style={{
-          ...(highlighted
-            ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 12px rgba(29,158,117,0.18)' }
-            : { border: '0.5px solid #E5E0D5', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(20,32,29,0.06)' }),
+          ...hiliteStyle(highlighted, esDestacado(listing)),
+          transition: 'transform .18s ease, box-shadow .18s ease',
           animationDelay: enterDelay,
         }}
       >
@@ -312,9 +319,8 @@ function ListingCard({
       data-tour="listing-card"
       className={`mls-card-enter cursor-pointer rounded-lg border overflow-hidden transition-all hover:bg-[#F3F0E8]${esDestacado(listing) ? " mls-spons" : ""}`}
       style={{
-        ...(highlighted
-          ? { border: '1.5px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 2px 8px rgba(29,158,117,0.15)' }
-          : { border: '0.5px solid #E5E0D5', background: '#FFFFFF' }),
+        ...hiliteStyle(highlighted, esDestacado(listing)),
+        transition: 'transform .18s ease, box-shadow .18s ease',
         animationDelay: enterDelay,
       }}
     >
@@ -553,14 +559,6 @@ export function MLSPanel({
     ? premiumBarriosIncluidos
     : barriosIncluidos;
 
-  // Scroll highlighted card into view
-  useEffect(() => {
-    if (highlightedListingId == null) return;
-    const el = cardRefs.current[highlightedListingId];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }
-  }, [highlightedListingId]);
 
   const btnFilter = (active: boolean) =>
     `rounded-md px-2.5 py-1 text-xs font-medium transition ${
@@ -643,6 +641,20 @@ export function MLSPanel({
     io.observe(s);
     return () => io.disconnect();
   }, [hayMas, visibles.length]);
+
+  // Selección en el mapa → mueve la lista a esa card (y la resalta). Si la card aún
+  // no está renderizada (render progresivo), primero crece el lote hasta incluirla;
+  // al re-render el efecto vuelve a correr y ya hace el scroll. `block: center` para
+  // que se note el movimiento aunque estuviera a medias visible.
+  useEffect(() => {
+    if (highlightedListingId == null) return;
+    const idx = entretejidos.findIndex((l) => l.id === highlightedListingId);
+    if (idx < 0) return; // no está en el set actual (otro barrio/filtro)
+    if (idx >= visibleCount) { setVisibleCount(idx + RENDER_STEP); return; }
+    cardRefs.current[highlightedListingId]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [highlightedListingId, visibleCount]);
+
   const renderCard = (l: ApiListing, i: number) => (
     <ListingCard
       key={`${l.fuente ?? "x"}-${l.id}`}
