@@ -168,3 +168,79 @@ prod" con una regresión propia.
 - **Gate del repo (CLAUDE.md):** no está "listo" hasta verificar **efecto real en
   DEV** — correr 0149 en DEV, destacar un inmueble, confirmar que **dora en el
   mapa** y que respeta la **compuerta de filtro**. `/verify` maneja esto.
+
+## Update 2026-12-18: GHL products, flat USD prices, Real Estate section level
+
+Two GHL products now sell this: **Featured Sale Listing** and **Featured Rental Listing**.
+Each has three monthly prices, which map to the site's levels:
+
+| GHL price name | Site level (`nivel`) | USD / month |
+|---|---|---|
+| Barrio Featured Listing | `barrio` | 29 |
+| Comuna Featured Listing | `comuna` | 59 |
+| Real Estate Section Featured Listing | `seccion` | 99 |
+
+- Prices are flat (the old COP tiers by zone letter are gone). Migration `0180`.
+- `seccion` = featured on the Real Estate page and first in the citywide listing feed. Paid only
+  (no free credit for preferred agents). Cap: 12 listings (`listing_featured_cap`).
+- Checkout page per product, set as Railway variables (build not needed, API reads them):
+  `GHL_FEATURED_SALE_CHECKOUT_URL`, `GHL_FEATURED_RENTAL_CHECKOUT_URL`.
+  Optional per level: `GHL_FEATURED_SALE_CHECKOUT_URL_SECTION` / `_COMUNA` / `_BARRIO` (same for `RENTAL`).
+- The site opens the checkout with these URL parameters: `email`, `agent_email`, `agent_id`,
+  `listing_id`, `nivel`, `zona_codigo`, `meses`, `operacion`. The checkout page must keep them
+  (hidden fields) so the workflow can send them back.
+- GHL workflow "payment approved" → `POST /api/v1/webhook/ghl` with header `X-Webhook-Secret` and body:
+  `{"object_type":"listing_featured","agent_email":…,"listing_id":…,"nivel":…,"meses":1,
+    "pago_ref":"<order id>","precio_nombre":"<name of the price bought>","monto":<amount charged>}`
+- The webhook features the listing at the level that was **paid**: `precio_nombre` overrides `nivel`,
+  and `monto` must cover the level's price. With neither field it answers 400 and features nothing.
+
+### GHL checkout pages (built 2026-12-19, live)
+
+| Product | Funnel (id) | Checkout URL | Thank-you URL |
+|---|---|---|---|
+| Featured Sale Listing | Featured Sale Listing Checkout (`IVTKqVv4mhlVNltCbkgk`) | `https://pay.medellinsocial.com/featured-sale-listing` | `/featured-sale-listing-thank-you` |
+| Featured Rental Listing | Featured Rental Listing Checkout (`2eCN8PBupMxdJQ6XBPVP`) | `https://pay.medellinsocial.com/featured-rental-listing` | `/featured-rental-listing-thank-you` |
+
+- Each checkout step holds the three monthly prices (29 / 59 / 99 USD); the buyer picks one in step 2.
+- Set in Railway: `GHL_FEATURED_SALE_CHECKOUT_URL`, `GHL_FEATURED_RENTAL_CHECKOUT_URL` to the two checkout URLs.
+- NOT built yet: the "payment approved" workflow that calls the site webhook. Open point: the order form
+  does not carry `listing_id` back, so the site has to remember which listing the agent was paying for
+  (record the purchase intent before redirecting) or the form needs hidden fields.
+- Still open on the pages: browser-tab title of both thank-you pages (inherited "Comuna Expert Agent…"),
+  and the "Nombre del negocio" field label.
+
+## Purchase intent (2026-12-19): how the site knows which listing was paid
+
+GHL's order form cannot send `listing_id` back, so the site records it before redirecting.
+
+1. `POST /api/v1/listing-featured/checkout` stores a row in `listing_featured_intencion`
+   (agent, listing, level, operation) and returns the GHL checkout URL. Migration `0181`.
+2. The GHL "payment approved" workflow calls `POST /api/v1/webhook/ghl` with:
+
+   | Field | Value in GHL |
+   |---|---|
+   | `object_type` | `listing_featured` (fixed text) |
+   | `agent_email` | contact email |
+   | `pago_ref` | order / transaction id |
+   | `suscripcion_id` | subscription id (same every month) |
+   | `precio_nombre` | name of the price bought (`Barrio Featured Listing`, ...) |
+   | `monto` | amount charged in USD |
+   | `producto_nombre` | `Featured Sale Listing` or `Featured Rental Listing` |
+
+3. The webhook resolves the listing (`resolver_listing_pago`) and never guesses:
+   - same `pago_ref` as before (resend) → same listing;
+   - known `suscripcion_id` (monthly renewal) → same listing;
+   - new purchase → the unused intents of the last 72 h must point to ONE listing.
+     The level paid does not break ties, because the buyer can change it on the form.
+   - anything else → `409`, nothing is featured, a person decides (refund or assign from
+     `POST /api/v1/listing-featured/admin/asignar`).
+
+Known gaps (from review, not fixed): a paid level with no capacity left is only detected
+after the charge (409); two orders for the same listing arriving at the same instant can
+lose one month; without `suscripcion_id` a renewal that arrives after the featured period
+expired returns 409.
+
+GHL checkout pages (live, redesigned 2026-12-19): three level cards drive GHL's own product
+radio; products are matched by price (29/59/99), and if the three prices are not found the
+cards hide and GHL's selector is used. `?nivel=barrio|comuna|seccion` preselects a level.

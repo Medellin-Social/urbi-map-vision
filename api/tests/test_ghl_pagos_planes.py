@@ -173,12 +173,220 @@ async def test_listing_member_activa_agente(client, ghl_env, datos):
 @pytest.mark.require_db
 @pytest.mark.asyncio
 async def test_pago_sin_destinatario_404_y_no_queda_registrado(client, ghl_env, datos):
+    pool = datos["pool"]
+    # Plan de AGENTE sin agente: sigue siendo 404 y no queda registrado (el reenvío lo reintenta).
     ref = f"nadie-{datos['tag']}"
-    r = await _hook(client, {"object_type": "plan", "producto": "hot_spot", "email": f"nadie-{datos['tag']}@x.co",
+    r = await _hook(client, {"object_type": "plan", "producto": "listing_member", "email": f"nadie-{datos['tag']}@x.co",
                              "pago_ref": ref})
     assert r.status_code == 404
-    # La transacción se revirtió → el reenvío (tras crear el negocio) puede aplicarse.
-    assert await datos["pool"].fetchval("SELECT 1 FROM ghl_pago WHERE pago_ref = $1", ref) is None
+    assert await pool.fetchval("SELECT 1 FROM ghl_pago WHERE pago_ref = $1", ref) is None
+    # Plan de negocio con un tienda_id que no existe: error, no "pendiente".
+    ref2 = f"nadie2-{datos['tag']}"
+    r = await _hook(client, {"object_type": "plan", "producto": "hot_spot", "email": datos["email"],
+                             "tienda_id": 2_000_000_000, "pago_ref": ref2})
+    assert r.status_code == 404
+    assert await pool.fetchval("SELECT 1 FROM ghl_pago WHERE pago_ref = $1", ref2) is None
+
+
+async def _usuario(pool, email, verificado):
+    return await pool.fetchval(
+        "INSERT INTO usuarios (email, password_hash, nombre, email_verificado) VALUES ($1, 'x', 'Paga Primero', $2) "
+        "RETURNING id", email, verificado)
+
+
+async def _limpiar(pool, uid):
+    tids = [r["id"] for r in await pool.fetch("SELECT id FROM tiendas WHERE subido_por = $1", uid)]
+    await pool.execute("DELETE FROM deals WHERE tienda_id = ANY($1::int[])", tids)
+    await pool.execute("DELETE FROM suscripciones_negocio WHERE tienda_id = ANY($1::int[])", tids)
+    await pool.execute("DELETE FROM tiendas WHERE id = ANY($1::int[])", tids)
+    await pool.execute("DELETE FROM usuarios WHERE id = $1", uid)
+
+
+async def _crear_negocio_http(client, pool, uid, email, nombre):
+    """Alta real por POST /business/mi-negocio (el endpoint que usa /negocios/crear)."""
+    from api.dependencies import get_current_user
+    from api.main import app
+    barrio = await pool.fetchval("SELECT id FROM raw.barrios WHERE geometry IS NOT NULL ORDER BY id LIMIT 1")
+    app.dependency_overrides[get_current_user] = lambda: {"id": uid, "email": email}
+    try:
+        r = await client.post("/api/v1/business/mi-negocio", json={
+            "nombre": nombre, "categoria": "plomeria", "barrio_id": barrio, "telefono": "3001234567"})
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+@pytest.mark.require_db
+@pytest.mark.asyncio
+async def test_pago_antes_del_negocio_queda_pendiente_y_se_aplica_al_crearlo(client, ghl_env, datos):
+    """Botón "Pagar ahora": el checkout no exige cuenta. El pago queda en espera y se aplica una
+    sola vez cuando ese correo (verificado) crea su negocio por el endpoint real."""
+    pool, tag = datos["pool"], datos["tag"]
+    email = f"primero-pago-{tag}@test.local"
+    ref = f"antes-{tag}"
+    payload = {"object_type": "plan", "producto": "deal", "email": email.upper(), "pago_ref": ref}
+    r = await _hook(client, payload)
+    assert r.status_code == 200, r.text
+    fila = await pool.fetchrow("SELECT resultado->>'accion' AS accion, tienda_id FROM ghl_pago WHERE pago_ref = $1", ref)
+    assert fila["accion"] == "pendiente" and fila["tienda_id"] is None
+    # Reenvío del webhook sin negocio todavía: sigue pendiente, una sola fila.
+    assert (await _hook(client, payload)).status_code == 200
+    assert await pool.fetchval("SELECT COUNT(*) FROM ghl_pago WHERE pago_ref = $1", ref) == 1
+
+    uid = await _usuario(pool, email, True)
+    try:
+        out = await _crear_negocio_http(client, pool, uid, email, f"Nuevo {tag}")
+        tid = out["id"]
+        assert out["planes_aplicados"] == ["deal"] and out["pago_en_revision"] is False
+        fila = await pool.fetchrow("SELECT resultado->>'accion' AS accion, tienda_id, usuario_id FROM ghl_pago WHERE pago_ref = $1", ref)
+        assert fila["accion"] != "pendiente" and fila["tienda_id"] == tid and fila["usuario_id"] == uid
+        assert await pool.fetchval(
+            "SELECT COUNT(*) FROM suscripciones_negocio WHERE tienda_id = $1 AND estado = 'activo'", tid) == 1
+        # No se aplica dos veces: ni al crear OTRO negocio ni si GHL reenvía el webhook.
+        otro = await _crear_negocio_http(client, pool, uid, email, f"Segundo {tag}")
+        assert otro["planes_aplicados"] == [] and otro["pago_en_revision"] is False
+        assert (await _hook(client, payload)).status_code == 200
+        assert await pool.fetchval(
+            "SELECT COUNT(*) FROM suscripciones_negocio s JOIN tiendas t ON t.id = s.tienda_id WHERE t.subido_por = $1", uid) == 1
+    finally:
+        await _limpiar(pool, uid)
+
+
+@pytest.mark.require_db
+@pytest.mark.asyncio
+async def test_pago_en_espera_no_se_regala_a_un_correo_sin_verificar(client, ghl_env, datos):
+    """Cualquiera puede registrarse con el correo de quien pagó: sin correo verificado el plan NO se
+    activa solo (ni al crear el negocio ni por reenvío); lo activa un admin, una sola vez."""
+    from api.main import app
+    from api.routers.admin import require_admin
+    from api.services import planes_pago_service as svc
+    pool, tag = datos["pool"], datos["tag"]
+    email = f"victima-{tag}@test.local"
+    ref = f"espera-{tag}"
+    payload = {"object_type": "plan", "producto": "business_pro", "email": email, "pago_ref": ref}
+    assert (await _hook(client, payload)).status_code == 200
+    uid = await _usuario(pool, email, False)
+    try:
+        out = await _crear_negocio_http(client, pool, uid, email, f"Impostor {tag}")
+        tid = out["id"]
+        assert out["planes_aplicados"] == [] and out["pago_en_revision"] is True
+        assert (await _hook(client, payload)).status_code == 200  # reenvío: tampoco
+        assert await pool.fetchval("SELECT resultado->>'accion' FROM ghl_pago WHERE pago_ref = $1", ref) == "pendiente"
+        assert await pool.fetchval("SELECT COUNT(*) FROM suscripciones_negocio WHERE tienda_id = $1", tid) == 0
+        # Un reenvío con datos cambiados no puede convertirlo en otro producto ni mandarlo a otro negocio.
+        assert (await _hook(client, {**payload, "producto": "deal", "tienda_id": datos["tid"], "meses": 12})).status_code == 200
+        assert await pool.fetchval("SELECT resultado->>'accion' FROM ghl_pago WHERE pago_ref = $1", ref) == "pendiente"
+        assert await pool.fetchval("SELECT COUNT(*) FROM suscripciones_negocio WHERE tienda_id = $1", datos["tid"]) == 0
+
+        app.dependency_overrides[require_admin] = lambda: {"id": datos["uid"], "email": "admin@test.local"}
+        try:
+            lista = (await client.get("/api/v1/admin/pagos-en-espera")).json()
+            mio = next(x for x in lista if x["pago_ref"] == ref)
+            assert mio["correo_verificado"] is False and [n["id"] for n in mio["negocios"]] == [tid]
+            r = await client.post("/api/v1/admin/pagos-en-espera/aplicar", json={"pago_ref": ref, "tienda_id": tid})
+            assert r.status_code == 200, r.text
+            assert (await client.post("/api/v1/admin/pagos-en-espera/aplicar", json={"pago_ref": ref, "tienda_id": tid})).status_code == 409
+        finally:
+            app.dependency_overrides.pop(require_admin, None)
+        assert await pool.fetchval("SELECT plan FROM tiendas WHERE id = $1", tid) == "featured"
+        assert await pool.fetchval("SELECT COUNT(*) FROM suscripciones_negocio WHERE tienda_id = $1", tid) == 1
+        # Ya verificado y aplicado: el barrido diario no lo repite.
+        await pool.execute("UPDATE usuarios SET email_verificado = TRUE WHERE id = $1", uid)
+        async with pool.acquire() as conn:
+            await svc.barrer_pendientes(conn)
+        assert await pool.fetchval("SELECT COUNT(*) FROM suscripciones_negocio WHERE tienda_id = $1", tid) == 1
+    finally:
+        await _limpiar(pool, uid)
+
+
+@pytest.mark.require_db
+@pytest.mark.asyncio
+async def test_pendiente_reenvios_simultaneos_y_barrido_aplican_una_sola_vez(client, ghl_env, datos):
+    import asyncio
+    from api.services import planes_pago_service as svc
+    pool, tag = datos["pool"], datos["tag"]
+    email = f"reenvio-{tag}@test.local"
+    ref = f"reenvio-{tag}"
+    payload = {"object_type": "plan", "producto": "business_pro", "email": email, "pago_ref": ref}
+    assert (await _hook(client, payload)).status_code == 200
+    uid = await _usuario(pool, email, True)
+    tid = await pool.fetchval(
+        "INSERT INTO tiendas (nombre, categoria, subido_por) VALUES ($1, 'cafes', $2) RETURNING id", f"Reenvio {tag}", uid)
+    try:
+        # Tres caminos a la vez sobre el mismo pago: dos reenvíos del webhook y el barrido diario.
+        async def barrer():
+            async with pool.acquire() as conn:
+                return await svc.barrer_pendientes(conn)
+        rs = await asyncio.gather(
+            svc.procesar_pago_plan(pool, pago_ref=ref, producto="business_pro", email=email),
+            svc.procesar_pago_plan(pool, pago_ref=ref, producto="business_pro", email=email),
+            barrer())
+        assert rs is not None
+        fila = await pool.fetchrow("SELECT resultado->>'accion' AS accion, tienda_id FROM ghl_pago WHERE pago_ref = $1", ref)
+        assert fila["accion"] != "pendiente" and fila["tienda_id"] == tid
+        assert await pool.fetchval("SELECT plan FROM tiendas WHERE id = $1", tid) == "featured"
+        assert await pool.fetchval("SELECT COUNT(*) FROM suscripciones_negocio WHERE tienda_id = $1", tid) == 1
+        un_mes = await pool.fetchval(
+            "SELECT fecha_fin <= (CURRENT_DATE + INTERVAL '35 days') FROM suscripciones_negocio WHERE tienda_id = $1", tid)
+        assert un_mes, "el plan se extendió más de un mes: el pago se aplicó dos veces"
+    finally:
+        await _limpiar(pool, uid)
+
+
+@pytest.mark.require_db
+@pytest.mark.asyncio
+async def test_dos_pagos_en_espera_del_mismo_correo_sin_interbloqueo_ni_mes_perdido(client, ghl_env, datos):
+    """Dos pagos distintos del mismo correo, reenviados a la vez junto con el barrido: los dos quedan
+    aplicados, cada uno una vez, y el negocio recibe los DOS meses pagados."""
+    import asyncio
+    from api.services import planes_pago_service as svc
+    pool, tag = datos["pool"], datos["tag"]
+    email = f"doble-{tag}@test.local"
+    refs = [f"doble-a-{tag}", f"doble-b-{tag}"]
+    for ref in refs:
+        assert (await _hook(client, {"object_type": "plan", "producto": "business_pro", "email": email, "pago_ref": ref})).status_code == 200
+    uid = await _usuario(pool, email, True)
+    tid = await pool.fetchval(
+        "INSERT INTO tiendas (nombre, categoria, subido_por) VALUES ($1, 'cafes', $2) RETURNING id", f"Doble {tag}", uid)
+    try:
+        async def barrer():
+            async with pool.acquire() as conn:
+                return await svc.barrer_pendientes(conn)
+        await asyncio.gather(
+            svc.procesar_pago_plan(pool, pago_ref=refs[0], producto="business_pro", email=email),
+            svc.procesar_pago_plan(pool, pago_ref=refs[1], producto="business_pro", email=email),
+            barrer(), barrer())
+        estados = await pool.fetch("SELECT resultado->>'accion' AS a, tienda_id FROM ghl_pago WHERE pago_ref = ANY($1::text[])", refs)
+        assert len(estados) == 2 and all(e["a"] != "pendiente" and e["tienda_id"] == tid for e in estados)
+        dos_meses = await pool.fetchval(
+            "SELECT MAX(fecha_fin) BETWEEN (CURRENT_DATE + INTERVAL '50 days') AND (CURRENT_DATE + INTERVAL '70 days') "
+            "FROM suscripciones_negocio WHERE tienda_id = $1 AND estado = 'activo'", tid)
+        assert dos_meses, "se esperaban exactamente dos meses pagados"
+    finally:
+        await _limpiar(pool, uid)
+
+
+@pytest.mark.require_db
+@pytest.mark.asyncio
+async def test_pago_en_espera_con_varios_negocios_no_adivina(client, ghl_env, datos):
+    """Correo verificado con DOS negocios y sin indicar cuál: ni el reenvío ni el barrido eligen; queda para el admin."""
+    from api.services import planes_pago_service as svc
+    pool, tag = datos["pool"], datos["tag"]
+    email = f"varios-{tag}@test.local"
+    ref = f"varios-{tag}"
+    payload = {"object_type": "plan", "producto": "deal", "email": email, "pago_ref": ref}
+    assert (await _hook(client, payload)).status_code == 200
+    uid = await _usuario(pool, email, True)
+    for n in ("A", "B"):
+        await pool.execute("INSERT INTO tiendas (nombre, categoria, subido_por) VALUES ($1, 'cafes', $2)", f"Varios {n} {tag}", uid)
+    try:
+        assert (await _hook(client, payload)).status_code == 200
+        async with pool.acquire() as conn:
+            await svc.barrer_pendientes(conn)
+        assert await pool.fetchval("SELECT resultado->>'accion' FROM ghl_pago WHERE pago_ref = $1", ref) == "pendiente"
+    finally:
+        await _limpiar(pool, uid)
 
 
 @pytest.mark.require_db

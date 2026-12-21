@@ -1,3 +1,4 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { formatAntiguedad } from "@/lib/antiguedad";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -1657,7 +1658,13 @@ function RealtorColumn({
     card = <RealtorPrimaryCard listingId={listingId} agente={barrio!} onSchedule={onSchedule} onContactWa={onContactWa} />;
   }
   // Botón "Información del agente" eliminado por pedido: el card de realtor basta.
-  return card;
+  // Debajo: aviso para agentes — este es justo el espacio que da la zona preferente.
+  return (
+    <>
+      {card}
+      <RealtorUpsell variante="linea" publico origen="listing" style={{ textAlign: "center", marginTop: 10 }} />
+    </>
+  );
 }
 
 // ─── main component ────────────────────────────────────────────────────────────

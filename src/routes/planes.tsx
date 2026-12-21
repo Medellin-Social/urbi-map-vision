@@ -5,7 +5,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { PLAN_PRICES as PP } from "@/config/ghl";
 import { K } from "@/design/tokens";
-import { Faq, LinkButton, PK_MAX, PlanHero, PlanStyles, CheckIcon, TriBar } from "@/components/planes/PlanKit";
+import { Faq, LinkButton, PK_MAX, PlanHero, PlanStyles, CheckIcon, TriBar, buttonStyle } from "@/components/planes/PlanKit";
+import { ArrowRight } from "lucide-react";
+import { BuyLink } from "@/components/ventas/ProductCta";
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 
 type Audience = "realtors" | "businesses";
 
@@ -101,6 +104,9 @@ function PlanesPage() {
           <div style={{ maxWidth: PK_MAX, margin: "0 auto", padding: "56px 24px 88px" }}>
 
             {showRealtors && (
+              <RealtorUpsell variante="tarjeta" publico origen="planes" style={{ marginBottom: 28 }} />
+            )}
+            {showRealtors && (
               <Group title="For real estate agents" note="CRM, communications and marketing tools integrated with the Aburrá Valley MLS.">
                 <ProductCard
                   name="Listing Member"
@@ -154,6 +160,20 @@ function PlanesPage() {
                   cta="View Deal"
                   href="/planes/deal"
                   tone="blue"
+                  buy={<BuyLink plan="deal" origen="planes" style={{ ...buttonStyle("primary", "blue"), textDecoration: "none" }}>Publish my Deal <ArrowRight size={16} aria-hidden /></BuyLink>}
+                />
+                <ProductCard
+                  name="Featured Business"
+                  tagline="Stand out in your neighborhood."
+                  description="Your business featured in the directory and on your neighborhood page, with a featured-business badge."
+                  highlights={["Featured in the directory", "Featured on your neighborhood page", "Featured-business badge", "More visibility with residents and visitors"]}
+                  regularPrice={null}
+                  specialPrice={PP.business_pro!.special}
+                  setup="Per month · no setup fee"
+                  cta="View Featured Business"
+                  href="/negocios/unirse"
+                  tone="blue"
+                  buy={<BuyLink plan="business_pro" origen="planes" style={{ ...buttonStyle("primary", "blue"), textDecoration: "none" }}>Feature my business <ArrowRight size={16} aria-hidden /></BuyLink>}
                 />
               </Group>
             )}
@@ -195,7 +215,7 @@ function Group({ title, note, children }: { title: string; note: string; childre
   );
 }
 
-function ProductCard({ name, tagline, description, highlights, regularPrice, specialPrice, setup, cta, href, featured = false, badge, tone = "green" }: {
+function ProductCard({ name, tagline, description, highlights, regularPrice, specialPrice, setup, cta, href, featured = false, badge, tone = "green", buy }: {
   tone?: "green" | "blue";
   name: string;
   tagline: string;
@@ -208,6 +228,8 @@ function ProductCard({ name, tagline, description, highlights, regularPrice, spe
   href: string;
   featured?: boolean;
   badge?: string;
+  /** Botón de compra directa (va arriba del enlace de detalle). */
+  buy?: ReactNode;
 }) {
   const accent = tone === "blue" ? K.azul : K.teal;
   return (
@@ -254,8 +276,9 @@ function ProductCard({ name, tagline, description, highlights, regularPrice, spe
         ))}
       </ul>
 
-      <div style={{ marginTop: "auto" }}>
-        <LinkButton href={href} kind={featured ? "primary" : "secondary"} tone={tone}>{cta}</LinkButton>
+      <div style={{ marginTop: "auto", display: "grid", gap: 10 }}>
+        {buy}
+        <LinkButton href={href} kind={buy ? "secondary" : featured ? "primary" : "secondary"} tone={tone}>{cta}</LinkButton>
       </div>
     </article>
   );

@@ -103,8 +103,8 @@ def _validar_checkout(producto: str, ag: dict, est: dict, listing_url: Optional[
     if ag["estado"] != "activo":
         raise HTTPException(status_code=403, detail="Tu cuenta de agente debe estar aprobada para este pago")
     if producto == "cert_cuota":
-        if not est["certificacion"]:
-            raise HTTPException(status_code=409, detail="Primero envía tu solicitud de certificación")
+        # El pago puede ir ANTES de la solicitud (compra → examen → revisión). Pagar no concede
+        # la insignia: recalcular_certificado sigue exigiendo examen y revisión aprobados.
         if est["cert_cuota_pagada_at"]:
             raise HTTPException(status_code=409, detail="La tarifa de certificación ya está pagada")
 

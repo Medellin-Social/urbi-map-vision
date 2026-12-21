@@ -1491,6 +1491,33 @@ async def list_tiendas_admin(
     }
 
 
+class AplicarPagoBody(BaseModel):
+    pago_ref: str = Field(min_length=1, max_length=200)
+    tienda_id: int
+
+
+@router.get("/pagos-en-espera")
+@limiter.limit("30/minute")
+async def pagos_en_espera(request: Request, admin: dict = Depends(require_admin)):
+    """Pagos de plan de negocio hechos antes de que el pagador tuviera negocio en el sitio."""
+    from api.services import planes_pago_service
+    async with get_pool().acquire() as conn:
+        return await planes_pago_service.pendientes_admin(conn)
+
+
+@router.post("/pagos-en-espera/aplicar")
+@limiter.limit("30/minute")
+async def aplicar_pago_en_espera(request: Request, body: AplicarPagoBody = Body(...), admin: dict = Depends(require_admin)):
+    """El admin confirma a qué negocio pertenece un pago en espera y lo activa."""
+    from api.services import planes_pago_service
+    try:
+        r = await planes_pago_service.aplicar_pendiente_admin(get_pool(), body.pago_ref, body.tienda_id)
+    except planes_pago_service.PlanError as e:
+        raise HTTPException(status_code=e.status, detail=str(e))
+    log.info("admin %s aplicó el pago en espera %s al negocio %s", admin.get("email"), body.pago_ref, body.tienda_id)
+    return r
+
+
 @router.patch("/tiendas/{tienda_id}")
 @limiter.limit("30/minute")
 async def editar_tienda(request: Request, tienda_id: int, body: DestacadoPatch = Body(...), admin: dict = Depends(require_admin)):

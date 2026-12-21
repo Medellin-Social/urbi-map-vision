@@ -1,5 +1,10 @@
 import { K as TOKENS } from "@/design/tokens";
+import type { CSSProperties } from "react";
 import { Wordmark } from "@/components/Wordmark";
+import { useRouterState } from "@tanstack/react-router";
+import { BuyLink, precioPlan } from "@/components/ventas/ProductCta";
+import { CERT_PAGO } from "@/components/agentes/RealtorUpsell";
+import { PRECIOS_USD, usd } from "@/lib/agentProgram";
 const K = TOKENS;
 
 export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
@@ -14,6 +19,7 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
 
   const participa: [string, string][] = [
     [t('Suscribirte gratis', 'Subscribe free'), '/suscribirse'],
+    [t('Planes y precios', 'Plans & pricing'), '/planes'],
     [t('Lista tu negocio', 'List your business'), '/negocios/unirse'],
     [t('Ingresa tu evento', 'Submit your event'), '/eventos/crear'],
     [t('Vende o arrienda tu propiedad', 'List your property'), '/vender'],
@@ -23,7 +29,41 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
     [t('Guía de estados de agentes', 'Agent status guide'), '/agentes/estados'],
   ]
 
+  // Franja de venta en todo el sitio. No se repite donde ya hay un flujo de compra o un formulario.
+  const ruta = useRouterState({ select: (s) => s.location.pathname })
+  const sinFranja = /^\/(planes|negocios|login|register|suscribirse|admin|realtor)(\/|$)|^\/agentes\/(registro|certificacion|mi-programa)/.test(ruta)
+  const mes = t('/mes', '/mo')
+  const chip: CSSProperties = {
+    display: 'inline-block', borderRadius: 999, padding: '9px 16px', fontWeight: 800, fontSize: '.86rem',
+    textDecoration: 'none', whiteSpace: 'nowrap',
+  }
+  const chipLleno: CSSProperties = { ...chip, background: K.amarillo, color: K.ink }
+  const chipLinea: CSSProperties = { ...chip, color: '#fff', boxShadow: 'inset 0 0 0 1.5px rgba(255,255,255,.6)' }
+  const ojo: CSSProperties = { fontSize: '.72rem', fontWeight: 800, letterSpacing: '1.4px', textTransform: 'uppercase', color: K.amarillo, marginBottom: 8 }
+
   return (
+    <>
+    {!sinFranja && (
+      <aside data-testid="franja-ventas" aria-label={t('Planes para negocios y agentes', 'Plans for businesses and agents')}
+        style={{ background: '#111418', color: '#fff', padding: '26px 26px', borderBottom: '1px solid rgba(255,255,255,.12)' }}>
+        <div className="franja-ventas" style={{ maxWidth: 1200, margin: '0 auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24 }}>
+          <div>
+            <div style={ojo}>{t('Para negocios locales', 'For local businesses')}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <BuyLink plan="deal" origen="pie" style={chipLleno}>{t(`Publicar una oferta · ${precioPlan('deal')}${mes}`, `Publish a deal · ${precioPlan('deal')}${mes}`)} →</BuyLink>
+              <BuyLink plan="business_pro" origen="pie" style={chipLinea}>{t(`Destacar mi negocio · ${precioPlan('business_pro')}${mes}`, `Feature my business · ${precioPlan('business_pro')}${mes}`)}</BuyLink>
+            </div>
+          </div>
+          <div>
+            <div style={ojo}>{t('Para agentes inmobiliarios', 'For real estate agents')}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <a href={CERT_PAGO} data-testid="pie-certificarme" style={chipLleno}>{t(`Certificarme · ${usd(PRECIOS_USD.cert_cuota)} + ${usd(PRECIOS_USD.cert_mensual)}${mes}`, `Get certified · ${usd(PRECIOS_USD.cert_cuota)} + ${usd(PRECIOS_USD.cert_mensual)}${mes}`)} →</a>
+              <a href="/planes/featured-realtor#zona" style={chipLinea}>{t('Ser el agente preferente de mi zona', 'Be my area’s preferred agent')}</a>
+            </div>
+          </div>
+        </div>
+      </aside>
+    )}
     <footer style={{ background: K.ink, color: '#C9D9CE', padding: '0 26px 30px' }}>
       {/* Franja tricolor a todo el ancho, igual que bajo el navbar */}
       <div aria-hidden="true" style={{ display: 'flex', height: 3, margin: '0 -26px 46px' }}>
@@ -93,5 +133,6 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
         </span>
       </div>
     </footer>
+    </>
   )
 }

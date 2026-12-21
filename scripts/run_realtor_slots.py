@@ -74,10 +74,20 @@ async def main() -> int:
         feat_gratis = await feat.sincronizar_gratis(conn)
         # Planes de /planes pagados por GHL (Hot Spot / Business Pro / Deal) vencidos.
         negocios = await planes_pago.vencer(conn)
+        # Pagos de plan hechos antes de tener negocio: reintento diario (red de seguridad).
+        en_espera = await planes_pago.barrer_pendientes(conn)
+        if en_espera["aplicados"]:
+            from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
+            await send_email(ADMIN_EMAIL, "Pagos en espera aplicados por el barrido diario", _wrap("".join(
+                f"<p>{esc(a.get('email') or '')}: <b>{esc(a['producto'])}</b> (orden {esc(a['pago_ref'])}) activo en el "
+                f"negocio #{esc(str(a.get('tienda_id')))} hasta {esc(str(a.get('fecha_fin') or ''))}."
+                + (f" Falta publicar el deal ligado a la suscripción #{esc(str(a.get('suscripcion_id')))}." if a["producto"] == "deal" else "")
+                + "</p>" for a in en_espera["aplicados"])))
+            en_espera = {"en_espera": en_espera["en_espera"], "aplicados": len(en_espera["aplicados"])}
         avisos = await svc.por_vencer(conn)
         enviados = await _avisar(avisos)
-        log.info("vencidos=%s seed=%s planes=%s tiers=%s feat_venc=%s feat_gratis=%s negocios=%s avisos=%s/%s",
-                 vencidos, seed, planes, tiers, feat_venc, feat_gratis, negocios, enviados, len(avisos))
+        log.info("vencidos=%s seed=%s planes=%s tiers=%s feat_venc=%s feat_gratis=%s negocios=%s en_espera=%s avisos=%s/%s",
+                 vencidos, seed, planes, tiers, feat_venc, feat_gratis, negocios, en_espera, enviados, len(avisos))
     finally:
         await conn.close()
     return 0

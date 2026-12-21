@@ -1,3 +1,4 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -119,6 +120,7 @@ function MisPropiedades() {
           </Link>
         </div>
 
+        <RealtorUpsell variante="tarjeta" origen="mis-propiedades" cerrable style={{ marginBottom: 20 }} />
         {isLoading && <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>}
         {error && <p className="text-sm" style={{ color: "#CE1126" }}>No pudimos cargar tus propiedades.</p>}
         {!isLoading && !error && props.length === 0 && (

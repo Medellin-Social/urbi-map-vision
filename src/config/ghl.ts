@@ -42,13 +42,24 @@ export function validateGhlUrl(url: string | undefined | null, extra: string[] =
 
 const env = (k: string) => (import.meta.env?.[k] as string | undefined) ?? "";
 
+/**
+ * Checkout pages that already exist on our GHL funnel domain (verified 2026-12-18).
+ * Used when the env var is empty, so a missing build variable never hides a working
+ * checkout behind "coming soon". The env var still wins when it is set.
+ */
+const DEFAULT_URLS: Partial<Record<GhlPlan, string>> = {
+  deal: "https://pay.medellinsocial.com/special-offer-listing",
+  business_pro: "https://pay.medellinsocial.com/featured-business",
+};
+const envOr = (k: string, plan: GhlPlan) => env(k) || DEFAULT_URLS[plan] || "";
+
 /** Raw env values (unvalidated). Use getGhlUrl() to consume. */
 export const GHL: Record<GhlPlan, string> = {
   listing_member: env("VITE_GHL_LISTING_MEMBER_URL"),
   featured_realtor: env("VITE_GHL_FEATURED_REALTOR_URL"),
   hot_spot: env("VITE_GHL_HOT_SPOT_URL"),
-  deal: env("VITE_GHL_DEAL_URL"),
-  business_pro: env("VITE_GHL_BUSINESS_PRO_URL"),
+  deal: envOr("VITE_GHL_DEAL_URL", "deal"),
+  business_pro: envOr("VITE_GHL_BUSINESS_PRO_URL", "business_pro"),
   featured_realtor_a: env("VITE_GHL_FEATURED_REALTOR_A_URL"),
   featured_realtor_b: env("VITE_GHL_FEATURED_REALTOR_B_URL"),
 };
@@ -60,6 +71,12 @@ export function getGhlUrl(plan: GhlPlan): string | null {
 
 /** Contact address shown when a checkout link is not available yet. */
 export const GHL_CONTACT_EMAIL = "hola@medellin.social";
+
+/** Sales WhatsApp (same number the Preferred Realtor page uses). */
+export const SALES_WHATSAPP = "573122502394";
+export function salesWhatsapp(text: string): string {
+  return `https://wa.me/${SALES_WHATSAPP}?text=${encodeURIComponent(text)}`;
+}
 
 export function contactMailto(planLabel: string): string {
   return `mailto:${GHL_CONTACT_EMAIL}?subject=${encodeURIComponent(`Plan ${planLabel}`)}`;
@@ -84,10 +101,19 @@ export const PLAN_PRICES: Partial<Record<GhlPlan, { regular?: string; special: s
  * when the URL is missing or invalid, so callers show the "coming soon" state.
  */
 export function ghlRedirect(plan: GhlPlan, params: Record<string, string | number> = {}): boolean {
-  const url = getGhlUrl(plan);
+  const url = ghlCheckoutHref(plan, params);
   if (!url) return false;
-  const u = new URL(url);
-  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, String(v));
-  window.location.href = u.toString();
+  window.location.href = url;
   return true;
+}
+
+/** Checkout URL with params, or null when the plan has no checkout page yet. */
+export function ghlCheckoutHref(plan: GhlPlan, params: Record<string, string | number | null | undefined> = {}): string | null {
+  const url = getGhlUrl(plan);
+  if (!url) return null;
+  const u = new URL(url);
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== null && v !== undefined && v !== "") u.searchParams.set(k, String(v));
+  }
+  return u.toString();
 }

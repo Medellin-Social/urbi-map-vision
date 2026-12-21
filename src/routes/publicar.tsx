@@ -1,3 +1,4 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useTrm } from "@/hooks/useTrm";
@@ -1637,7 +1638,7 @@ function SuccessAgente({ listingId: _listingId, mapId }: { listingId: string; ma
         Tu propiedad está activa en el MLS
       </h2>
       <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 28 }}>
-        Ya aparece en el mapa de Medellín Social con tu badge de agente verificado.
+        Ya aparece en el mapa de Medellín Social con tu perfil de agente.
       </p>
       <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
         {/* href plano (no <Link>): /map lee ?listing= de window.location, no de search
@@ -1663,6 +1664,7 @@ function SuccessAgente({ listingId: _listingId, mapId }: { listingId: string; ma
           Publicar otra →
         </Link>
       </div>
+      <RealtorUpsell variante="tarjeta" origen="publicar-exito" style={{ marginTop: 28, textAlign: "left" }} />
     </div>
   );
 }

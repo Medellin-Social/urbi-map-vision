@@ -396,3 +396,38 @@ body.drawer-open .mapboxgl-canvas {
 body.drawer-open {
   overscroll-behavior: none;
 }
+
+/* ── Subtle polish (2026-12-19): colour, focus and motion details site-wide.
+   Nothing here changes layout or content; all motion respects reduced-motion. ── */
+html { -webkit-tap-highlight-color: transparent; }
+body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+::selection { background: #FCD116; color: #111418; }
+h1, h2, h3 { text-wrap: balance; }
+main p { text-wrap: pretty; }
+:where(a, button, [role="button"], input, select, textarea, summary):focus-visible {
+  outline: 2px solid #0F8A4F; outline-offset: 2px; border-radius: 6px;
+}
+:where(main, footer, header, nav) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+:where(main) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus {
+  box-shadow: 0 0 0 3px rgba(15, 138, 79, .16);
+}
+main img { transition: opacity .35s ease, filter .25s ease; }
+.neg-card:hover { box-shadow: 0 10px 26px rgba(17, 20, 24, .09); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .neg-card { transition: box-shadow .2s ease, border-color .2s ease, transform .2s ease; }
+  .neg-card:hover { transform: translateY(-2px); }
+  main :where(a, button):not(:disabled):not([class*="translate"]):not([class*="rotate"]):not([class*="scale"]):hover { filter: brightness(1.03); }
+}
+@keyframes ms-page-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  main { animation: ms-page-in .32s ease backwards; }
+}
+@supports (scrollbar-width: thin) {
+  html { scrollbar-width: thin; scrollbar-color: #C9C3B4 transparent; }
+}
+/* Alto contraste del sistema: el degradado de la bandera se suprime; el texto no puede quedar transparente. */
+@media (forced-colors: active) {
+  .ms-flag-text { background-image: none !important; color: CanvasText !important; -webkit-text-fill-color: currentColor !important; }
+}

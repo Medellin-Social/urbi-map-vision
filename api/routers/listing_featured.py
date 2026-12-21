@@ -26,21 +26,30 @@ import logging
 log = logging.getLogger(__name__)
 
 router = APIRouter()
-Nivel = Literal["barrio", "comuna"]
+Nivel = Literal["barrio", "comuna", "seccion"]
 
 
 def _simulacion_habilitada() -> bool:
     return os.getenv("ENABLE_SIMULATED_PAYMENTS", "").lower() in ("1", "true", "yes")
 
 
-def _checkout_vars(nivel: str) -> list[str]:
-    """Env vars del link de pago, por prioridad: la del nivel (barrio y comuna tienen
-    precio distinto → producto GHL distinto) y la genérica como respaldo."""
-    return [f"GHL_FEATURED_CHECKOUT_URL_{nivel.upper()}", "GHL_FEATURED_CHECKOUT_URL"]
+_OP_ENV = {"venta": "SALE", "arriendo": "RENTAL"}
+_NIVEL_ENV = {"barrio": "BARRIO", "comuna": "COMUNA", "seccion": "SECTION"}
 
 
-def _checkout_link(nivel: str, params: dict) -> Optional[str]:
-    for var in _checkout_vars(nivel):
+def _checkout_vars(nivel: str, operacion: Optional[str] = None) -> list[str]:
+    """Env vars del link de pago, por prioridad. En GHL hay un producto por operación
+    ("Featured Sale Listing" / "Featured Rental Listing"), cada uno con 3 precios (nivel):
+    primero la página de esa operación y nivel, luego la de la operación (la persona elige
+    el precio ahí), luego las genéricas de antes."""
+    op = _OP_ENV.get(operacion or "")
+    nv = _NIVEL_ENV.get(nivel, nivel.upper())
+    propias = [f"GHL_FEATURED_{op}_CHECKOUT_URL_{nv}", f"GHL_FEATURED_{op}_CHECKOUT_URL"] if op else []
+    return propias + [f"GHL_FEATURED_CHECKOUT_URL_{nv}", "GHL_FEATURED_CHECKOUT_URL"]
+
+
+def _checkout_link(nivel: str, params: dict, operacion: Optional[str] = None) -> Optional[str]:
+    for var in _checkout_vars(nivel, operacion):
         url = ghl_client.checkout_link(var, params)
         if url:
             return url
@@ -48,13 +57,13 @@ def _checkout_link(nivel: str, params: dict) -> Optional[str]:
 
 
 def _link_configurado() -> bool:
-    return any(ghl_client.checkout_link(v, {}) for v in _checkout_vars("barrio") + _checkout_vars("comuna"))
+    return any(ghl_client.checkout_link(v, {}) for n in _NIVEL_ENV for o in (None, *_OP_ENV) for v in _checkout_vars(n, o))
 
 
-def _modo_pago(nivel: str) -> str:
+def _modo_pago(nivel: str, operacion: Optional[str] = None) -> str:
     """'ghl_stripe' si hay link real para ese nivel, 'simulado' si DEV lo permite,
     'no_disponible' si no hay forma de cobrar (el UI lo explica en vez de fallar)."""
-    if _checkout_link(nivel, {}):
+    if _checkout_link(nivel, {}, operacion):
         return "ghl_stripe"
     if not _link_configurado() and _simulacion_habilitada():
         return "simulado"
@@ -88,7 +97,7 @@ async def opciones(listing_id: str = Query(max_length=64), user: dict = Depends(
     # Cómo se cobra cada nivel: el UI no ofrece "Comprar" si no hay forma de pagar.
     for nivel, info in (r.get("niveles") or {}).items():
         if info:
-            info["modo_pago"] = _modo_pago(nivel)
+            info["modo_pago"] = _modo_pago(nivel, r.get("operacion"))
     return r
 
 class RedeemIn(BaseModel):
@@ -132,16 +141,22 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), poo
         email = await conn.fetchval("SELECT email FROM agent WHERE id = $1", agent_id)
     base = {"listing_id": body.listing_id, "nivel": body.nivel, "zona_codigo": info["zona_codigo"],
             "zona_nombre": info["zona_nombre"], "meses": body.meses,
-            "precio_mensual": info["precio_mensual"], "total": info["precio_mensual"] * body.meses}
+            "precio_mensual": info["precio_mensual"], "total": info["precio_mensual"] * body.meses,
+            "moneda": svc.MONEDA}
     # El workflow GHL "Pago aprobado" devuelve estos campos al webhook (object_type
     # "listing_featured"): agent_id/agent_email, listing_id, nivel, meses + pago_ref.
     link = _checkout_link(body.nivel, {
         "email": email, "agent_email": email, "agent_id": agent_id, "listing_id": body.listing_id,
         "nivel": body.nivel, "zona_codigo": info["zona_codigo"], "meses": body.meses,
-    })
+        "operacion": opts.get("operacion"),
+    }, opts.get("operacion"))
     if link:
+        # GHL no devuelve el listing_id: el sitio recuerda qué inmueble iba a pagar el agente
+        # (el webhook de pago lo busca por agente + nivel pagado). Ver registrar_intencion.
+        async with pool.acquire() as conn:
+            await svc.registrar_intencion(conn, agent_id, body.listing_id, body.nivel, opts.get("operacion"), body.meses)
         return {**base, "modo": "ghl_stripe", "checkout_url": link}
-    modo = _modo_pago(body.nivel)
+    modo = _modo_pago(body.nivel, opts.get("operacion"))
     if modo == "simulado":
         return {**base, "modo": "simulado", "mensaje": "Pago simulado (entorno de pruebas)."}
     raise HTTPException(status_code=503, detail="El pago en línea para destacar aún no está activo. "

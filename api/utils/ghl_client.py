@@ -54,7 +54,7 @@ _RETRY_BACKOFF = 0.5          # seconds; doubles each attempt (patched to 0 in t
 _RETRY_AFTER_CAP = 5.0        # never sleep longer than this for a Retry-After header
 _IDEMPOTENT = {"GET", "PUT", "DELETE", "HEAD"}
 _ALLOWED_METHODS = {"POST", "PUT"}
-_ALLOWED_PATH_PREFIXES = ("/contacts/", "/businesses/", "/objects/", "/associations/relations", "/opportunities/upsert", "/calendars/")
+_ALLOWED_PATH_PREFIXES = ("/contacts/", "/businesses/", "/objects/", "/associations/relations", "/opportunities/upsert", "/calendars/", "/conversations/messages")
 _RETRY_STATUS_ALWAYS = {429, 502, 503, 504}   # request not processed (or safe to replay)
 _RETRY_STATUS_IDEMPOTENT = {500}
 
@@ -113,7 +113,7 @@ def spawn(coro) -> None:
     task.add_done_callback(_done)
 
 
-async def _request(method: str, path: str, *, version: str = _VERSION, **kwargs) -> httpx.Response:
+async def _request(method: str, path: str, *, version: str = _VERSION, retry: bool = True, **kwargs) -> httpx.Response:
     """HTTP call to GHL with timeout + bounded retries (see _should_retry).
     Raises httpx.HTTPStatusError / httpx.TransportError after the last attempt.
     `version` overrides el header Version (Calendars usa una distinta a la default)."""
@@ -130,7 +130,7 @@ async def _request(method: str, path: str, *, version: str = _VERSION, **kwargs)
             exc = last_exc = e
         if resp is not None and resp.status_code < 400:
             return resp
-        if attempt < _MAX_ATTEMPTS and _should_retry(method, exc, resp):
+        if retry and attempt < _MAX_ATTEMPTS and _should_retry(method, exc, resp):
             delay = _RETRY_BACKOFF * (2 ** (attempt - 1))
             ra = resp.headers.get("retry-after") if resp is not None else None
             if ra and ra.isdigit():
@@ -193,6 +193,27 @@ async def upsert_contact(
         body["tags"] = list(tags)
     resp = await _request("POST", "/contacts/upsert", json=body)
     return resp.json()["contact"]["id"]
+
+
+async def send_email(to: str, subject: str, html: str) -> str:
+    """Envía un correo transaccional por GHL (Conversations API): busca o crea el
+    contacto por email y le manda el mensaje. Devuelve el id del mensaje.
+    No toca nombre, tags ni source del contacto. Levanta si GHL lo rechaza (por
+    ejemplo, contacto con DND de email): quien llama decide el plan B.
+    Remitente: GHL_EMAIL_FROM (opcional; si falta, el de la location)."""
+    resp = await _request("POST", "/contacts/upsert", json={"locationId": _GHL_LOCATION_ID, "email": to})
+    contact_id = resp.json()["contact"]["id"]
+    body = {"type": "Email", "contactId": contact_id, "emailTo": to, "subject": subject, "html": html}
+    sender = (os.getenv("GHL_EMAIL_FROM") or "").strip()
+    if sender:
+        body["emailFrom"] = sender
+    # Sin reintentos: si GHL ya aceptó el mensaje, repetir el POST lo manda dos veces.
+    resp = await _request("POST", "/conversations/messages", retry=False, json=body)
+    data = resp.json() if resp.content else {}
+    message_id = str((data or {}).get("messageId") or (data or {}).get("emailMessageId") or "")
+    if not message_id:
+        raise RuntimeError("GHL no devolvió id de mensaje: el correo no quedó confirmado")
+    return message_id
 
 
 # --- Opportunities (pipelines creados en GHL; IDs no son secretos) -------------

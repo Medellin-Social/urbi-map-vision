@@ -1,5 +1,6 @@
 // Panel del agente en el Programa: estado de la cuenta (registro gratis), anuncios
 // vinculados (gratis e ilimitado), certificación (único cobro) y zona preferente.
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { seo } from "@/lib/seo";
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
@@ -54,6 +55,7 @@ function MiProgramaPage() {
             <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: K.teal, margin: "0 0 6px" }}>{t("Programa de agentes", "Agent program")}</p>
             <h1 style={{ fontFamily: K.serif, fontSize: "clamp(1.6rem,4vw,2.2rem)", fontWeight: 900, color: K.ink, margin: 0 }}>{t("Mi programa", "My program")}</h1>
           </div>
+          <RealtorUpsell variante="banda" origen="mi-programa" />
           {nuevo && (
             <div role="status" style={{ ...pCard, background: K.tealLight, border: "none", fontSize: 14, color: K.tealDeep }}>
               {t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas — es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent — it's free and unlimited.")}

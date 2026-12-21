@@ -120,6 +120,8 @@ type Props = {
   // Página de barrio: encuadra y resalta UNA comuna/municipio (resto en gris,
   // nombre fijo). Mapa estático: sin drill al click (lo maneja onComunaClick).
   focusComuna?: { cd: number | null; municipio?: string | null } | null;
+  /** Con focusComuna: solo la resalta, sin mover la cámara (home: la lista enciende el mapa). */
+  focusSinEncuadre?: boolean;
   onComunaClick?: (cd: number | null, nombre: string, isMunicipio: boolean) => void;
 };
 
@@ -290,6 +292,7 @@ export function MapView({
   fitValle = false,
   onReady,
   focusComuna = null,
+  focusSinEncuadre = false,
   onComunaClick,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1380,7 +1383,7 @@ export function MapView({
   // ── Página de barrio: foco estático en una comuna ─────────────────────────
   // /map también: la comuna que viene filtrada (deep-link o dropdown) queda
   // resaltada igual que con un click, pero sin re-encuadrar la cámara.
-  const fitFocus = focusComuna != null;
+  const fitFocus = focusComuna != null && !focusSinEncuadre;
   const focusCd = focusComuna?.cd ?? mlsCdComuna ?? null;
   const focusMuni = focusComuna ? (focusComuna.municipio ?? null) : (mlsCdComuna == null ? (mlsMunicipio ?? null) : null);
   useEffect(() => {
@@ -1402,6 +1405,13 @@ export function MapView({
       markSelectedComuna(map, id);
       // Fuente única de "qué comuna está elegida" para el re-encuadre al redimensionar.
       const fb = featureBounds(feat as mapboxgl.MapboxGeoJSONFeature);
+      if (focusSinEncuadre) {
+        // La lista "enciende" la zona: se centra sin cambiar el zoom, para que siempre se vea.
+        // No toca lastComunaBoundsRef: al redimensionar el mapa sigue encuadrando el valle.
+        const c = fb.getCenter();
+        if (!map.getBounds()?.contains(c)) map.easeTo({ center: c, duration: 500 });
+        return;
+      }
       lastComunaBoundsRef.current = fb;
       if (!fitFocus) return;
       map.fitBounds(fb, {
@@ -1411,7 +1421,7 @@ export function MapView({
     loadComunaFeatures().then(apply);
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapLoaded, focusCd, focusMuni, fitFocus, mapView, comunasMetrics]);
+  }, [mapLoaded, focusCd, focusMuni, fitFocus, focusSinEncuadre, mapView, comunasMetrics]);
 
   // ── Vista 1 ↔ Vista 2: toggle capas (solo depende de mapView) ──────────────
   useEffect(() => {

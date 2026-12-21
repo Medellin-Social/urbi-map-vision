@@ -1,3 +1,4 @@
+import { BuyLink } from '@/components/ventas/ProductCta'
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -262,8 +263,12 @@ function NegociosUnirsePage() {
                   fontFamily: 'inherit', fontSize: '.96rem',
                 }}
               >
-                Publicar una oferta →
+                Prefiero que me llamen →
               </button>
+              <BuyLink plan="deal" origen="unirse" style={{ display: 'block', marginTop: 10, textAlign: 'center', padding: '12px', borderRadius: 8, background: K.coral, color: '#fff', fontWeight: 800, textDecoration: 'none', fontSize: '.96rem' }}>
+                Pagar ahora · {PRECIO_OFERTA}/mes →
+              </BuyLink>
+              <p style={{ fontSize: '.78rem', color: K.muted, textAlign: 'center', margin: '8px 0 0' }}>Pago seguro con tarjeta. Sin llamada previa.</p>
             </div>
 
             {/* PATH B — FEATURED */}
@@ -319,8 +324,12 @@ function NegociosUnirsePage() {
                   fontFamily: 'inherit', fontSize: '.96rem',
                 }}
               >
-                Reservar mi categoría →
+                Prefiero que me llamen →
               </button>
+              <BuyLink plan="business_pro" origen="unirse" style={{ display: 'block', marginTop: 10, textAlign: 'center', padding: '12px', borderRadius: 8, background: K.teal, color: '#fff', fontWeight: 800, textDecoration: 'none', fontSize: '.96rem' }}>
+                Pagar ahora · {PRECIO_FEATURED}/mes →
+              </BuyLink>
+              <p style={{ fontSize: '.78rem', color: K.muted, textAlign: 'center', margin: '8px 0 0' }}>Pago seguro con tarjeta. Sin llamada previa.</p>
             </div>
           </div>
         </div>
@@ -483,6 +492,11 @@ function NegociosUnirsePage() {
                 <p style={{ color: K.muted, lineHeight: 1.6 }}>
                   Te contactamos en menos de 24 horas para coordinar los detalles de tu presencia en Medellín Social.
                 </p>
+                <p style={{ color: K.ink, fontWeight: 700, margin: '18px 0 10px' }}>¿No quieres esperar? Activa tu plan ahora:</p>
+                <BuyLink plan={plan === 'featured' ? 'business_pro' : 'deal'} origen="unirse-gracias"
+                  style={{ display: 'inline-block', background: plan === 'featured' ? K.teal : K.coral, color: '#fff', fontWeight: 800, padding: '13px 28px', borderRadius: 10, textDecoration: 'none' }}>
+                  Pagar ahora · {plan === 'featured' ? PRECIO_FEATURED : PRECIO_OFERTA}/mes →
+                </BuyLink>
               </div>
             ) : (
               <>

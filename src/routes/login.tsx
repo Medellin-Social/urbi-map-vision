@@ -1,3 +1,4 @@
+import { guardarDestinoLogin, rutaInterna } from "@/lib/rutaInterna";
 import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -17,7 +18,8 @@ import { K as TOKENS } from "@/design/tokens";
 export function safeRedirect(fallback = "/map"): string {
   try {
     const r = new URLSearchParams(window.location.search).get("redirect");
-    if (r && r.startsWith("/") && !r.startsWith("//") && !r.startsWith("/\\")) return r;
+    const ok = rutaInterna(r);
+    if (ok) return ok;
   } catch { /* SSR / no window */ }
   return fallback;
 }
@@ -65,6 +67,8 @@ function LoginPage() {
     setError("");
     try {
       await magicLink.mutateAsync({ email, habeas_data: habeas });
+      // Quien venía a comprar vuelve a su compra al abrir el enlace, no al mapa.
+      guardarDestinoLogin(new URLSearchParams(window.location.search).get("redirect"));
       setMagicSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo enviar el link.");
@@ -74,7 +78,7 @@ function LoginPage() {
   if (mode === "magic") {
     return (
       <AuthShell
-        title="Ingresa sin contraseña"
+        title="Ingresa con un link a tu correo"
         subtitle="Te mandamos un link a tu correo — un clic y entras"
         editorial={"Tu ciudad, tus datos,\ntus decisiones."}
       >
@@ -159,7 +163,7 @@ function LoginPage() {
             onClick={() => { setError(""); setMode("magic"); }}
             style={{ background: "none", border: "none", padding: 0, color: K.teal, fontSize: 13, fontFamily: K.manrope, fontWeight: 600, cursor: "pointer" }}
           >
-            {t("Ingresar sin contraseña", "Sign in without a password")}
+            {t("Recibir un link de ingreso por correo", "Email me a sign-in link")}
           </button>
           <Link
             to="/forgot-password"
@@ -185,7 +189,12 @@ function LoginPage() {
         </div>
         <Link
           to="/register"
-          onClick={() => localStorage.setItem("registro_origen", "mls")}
+          onClick={(ev) => {
+            localStorage.setItem("registro_origen", "mls");
+            // Conserva a dónde iba (?redirect=) al pasar a "Crear cuenta".
+            const r = safeRedirect("");
+            if (r) { ev.preventDefault(); navigate({ to: "/register", search: { redirect: r } as never }); }
+          }}
           style={{
             display: "flex", alignItems: "center", justifyContent: "center",
             width: "100%", padding: "13px", borderRadius: 999,

@@ -28,7 +28,7 @@ from api.services.realtor_preferido_service import CAPACIDAD
 logger = logging.getLogger(__name__)
 
 # Fallback si la tabla config aún no existe en el env (dbt/migración sin correr).
-CAP_DEFAULT = {"comuna": 24, "barrio": 12}
+CAP_DEFAULT = {"comuna": 24, "barrio": 12, "seccion": 12}
 # Créditos gratis por agente preferente y zona: uno por operación (venta, arriendo).
 OPERACIONES = ("venta", "arriendo")
 _LIMPIAR = (
@@ -42,8 +42,8 @@ class FeaturedError(Exception):
 
 
 def _validar_nivel(nivel: str) -> None:
-    if nivel not in ("barrio", "comuna"):
-        raise FeaturedError("nivel debe ser 'barrio' o 'comuna'")
+    if nivel not in ("barrio", "comuna", "seccion"):
+        raise FeaturedError("nivel debe ser 'barrio', 'comuna' o 'seccion'")
 
 
 async def cap_total(conn, nivel: str) -> int:
@@ -51,37 +51,29 @@ async def cap_total(conn, nivel: str) -> int:
     return int(v if v is not None else CAP_DEFAULT.get(nivel, 0))
 
 
-# Precio mensual del destacado escalonado por el nivel A/B/C/D de la zona: El Poblado (A)
-# paga más que Bello (D). Coherente (A>B>C>D) y comuna > barrio (más cobertura). Ajustable.
-# ponytail: matriz en código (regla de negocio simple); mover a tabla si marketing la edita sola.
-_PRECIO_FEATURED: dict[str, dict[str, int]] = {
-    "comuna": {"A": 450_000, "B": 350_000, "C": 250_000, "D": 160_000},
-    "barrio": {"A": 180_000, "B": 140_000, "C": 100_000, "D":  60_000},
+# Precio mensual del destacado, FIJO y en USD (productos GHL "Featured Sale Listing" y
+# "Featured Rental Listing", 18-dic-2026): Barrio $29, Comuna $59, sección Real Estate $99.
+# La tabla listing_featured_cap puede ajustarlo sin deploy; esto es el respaldo.
+MONEDA = "USD"
+NIVELES = ("barrio", "comuna", "seccion")
+ZONA_SECCION = "real-estate"   # el nivel 'seccion' no es una zona del mapa: es la página Real Estate
+_PRECIO_USD: dict[str, int] = {"barrio": 29, "comuna": 59, "seccion": 99}
+# Nombre del precio en GHL → nivel. El webhook lo usa para destacar lo que la persona PAGÓ.
+NIVEL_POR_PRECIO_GHL = {
+    "barrio featured listing": "barrio",
+    "comuna featured listing": "comuna",
+    "real estate section featured listing": "seccion",
 }
 
 
-async def _nivel_letra(conn, nivel: str, zona_codigo: str | None) -> str | None:
-    """Letra A/B/C/D de la zona (analytics.zonas_nivel_precio) para escalonar el precio.
-    Si el modelo dbt aún no está en el env, degrada a None → precio base (no rompe)."""
-    if not zona_codigo:
-        return None
-    try:
-        return await conn.fetchval(
-            "SELECT nivel FROM analytics.zonas_nivel_precio WHERE zona_nivel = $1 AND zona_codigo = $2",
-            nivel, str(zona_codigo),
-        )
-    except Exception:
-        return None
-
-
 async def precio(conn, nivel: str, zona_codigo: str | None = None) -> float:
-    """Precio mensual del destacado en esa zona, escalonado por su nivel A/B/C/D.
-    Si no hay letra (zona sin clasificar), cae al precio base de listing_featured_cap."""
-    letra = await _nivel_letra(conn, nivel, zona_codigo)
-    if letra and letra in _PRECIO_FEATURED.get(nivel, {}):
-        return float(_PRECIO_FEATURED[nivel][letra])
-    v = await conn.fetchval("SELECT precio_mensual FROM listing_featured_cap WHERE nivel = $1", nivel)
-    return float(v or 0)
+    """Precio mensual (USD) del destacado en ese nivel. Igual en todas las zonas."""
+    try:
+        v = await conn.fetchval(
+            "SELECT precio_mensual FROM listing_featured_cap WHERE nivel = $1 AND NOT es_ejemplo", nivel)
+    except Exception:
+        v = None
+    return float(v) if v else float(_PRECIO_USD.get(nivel, 0))
 
 
 async def cupo_pago(conn, nivel: str) -> int:
@@ -94,6 +86,8 @@ async def zona_del_listing(conn, listing_id, nivel: str) -> str | None:
     """zona_codigo del propio inmueble: barrio = barrio_id (snap espacial 300m, igual
     que cache._ls); comuna = cd_comuna real o pseudo-código del municipio del Valle."""
     _validar_nivel(nivel)
+    if nivel == "seccion":
+        return ZONA_SECCION
     bid = await conn.fetchval(
         "SELECT b.id FROM public.listing l JOIN raw.barrios b "
         "  ON ST_DWithin(b.geometry::geography, l.geom::geography, 300) "
@@ -132,6 +126,8 @@ async def _listing_del_agente(conn, listing_id, agent_id):
 
 
 async def _es_preferente(conn, agent_id, nivel: str, zona: str) -> bool:
+    if nivel == "seccion":   # la sección Real Estate no tiene agentes preferentes ni cupo gratis
+        return False
     return bool(await conn.fetchval(
         "SELECT 1 FROM realtor_preferido_slot WHERE agent_id = $1 AND zona_nivel = $2 AND zona_codigo = $3 "
         "AND estado = 'activo' AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE) LIMIT 1",
@@ -160,6 +156,8 @@ async def redimir_gratis(conn, agent_id, listing_id, nivel: str) -> dict:
     """Canjea o MUEVE el único crédito gratis del preferente en (nivel, zona del listing).
     Correr dentro de una transacción."""
     _validar_nivel(nivel)
+    if nivel == "seccion":
+        raise FeaturedError("El destacado en la sección Real Estate es solo de pago")
     lst = await _listing_del_agente(conn, listing_id, agent_id)
     if lst["destacado"] and lst["destacado_tipo"] == "pago":
         raise FeaturedError("Ese inmueble ya está destacado por pago")
@@ -231,6 +229,77 @@ async def procesar_pago_featured(pool, agent_id, listing_id, nivel: str,
             "fecha_fin": fin.isoformat()}
 
 
+# ── Intención de compra: GHL no devuelve el listing_id, lo recuerda el sitio ──────────────
+INTENCION_HORAS = 72
+OPERACION_POR_PRODUCTO_GHL = {"featured sale listing": "venta", "featured rental listing": "arriendo"}
+
+
+async def registrar_intencion(conn, agent_id, listing_id, nivel: str, operacion: str | None, meses: int = 1) -> None:
+    """Al pedir el link de pago: deja asentado qué inmueble y nivel iba a pagar el agente."""
+    _validar_nivel(nivel)
+    await conn.execute(
+        "INSERT INTO listing_featured_intencion (agent_id, listing_id, nivel, operacion, meses) "
+        "VALUES ($1, $2, $3, $4, $5)", agent_id, listing_id, nivel, operacion, max(1, int(meses or 1)))
+
+
+async def resolver_listing_pago(conn, agent_id, nivel: str, operacion: str | None, pago_ref: str,
+                                suscripcion_id: str | None = None) -> str:
+    """¿Qué inmueble paga esta orden, si GHL no mandó listing_id? Nunca se adivina:
+      1. una intención ya casada con este pago_ref (reenvío del webhook);
+      2. la suscripción de GHL ya conocida (renovación mensual): su mismo inmueble;
+      3. compra nueva: las intenciones sin usar de las últimas 72 h (de esa operación, si se
+         sabe) deben apuntar a UN solo inmueble. El nivel pagado NO desempata: el comprador
+         puede cambiarlo en el formulario de pago.
+      Si GHL no manda id de suscripción no se distingue compra nueva de renovación: ahí cuentan
+      también los inmuebles del agente ya destacados (pago) en ese nivel, y debe quedar uno solo.
+    En cualquier otro caso FeaturedError → 409: lo decide una persona."""
+    ya = await conn.fetchval(
+        "SELECT listing_id::text FROM listing_featured_intencion WHERE agent_id = $1 AND pago_ref = $2 LIMIT 1",
+        agent_id, pago_ref)
+    if ya:
+        return ya
+    if suscripcion_id:
+        de_susc = await conn.fetchval(
+            "SELECT listing_id::text FROM listing_featured_intencion WHERE agent_id = $1 AND suscripcion_id = $2 "
+            "ORDER BY created_at DESC LIMIT 1", agent_id, suscripcion_id)
+        if de_susc:
+            return de_susc
+    filas = await conn.fetch(
+        "SELECT DISTINCT listing_id::text AS listing_id FROM listing_featured_intencion "
+        "WHERE agent_id = $1 AND pago_ref IS NULL AND created_at > now() - make_interval(hours => $2) "
+        "AND ($3::text IS NULL OR operacion IS NULL OR operacion = $3)",
+        agent_id, INTENCION_HORAS, operacion)
+    candidatos = {f["listing_id"] for f in filas}
+    if not suscripcion_id:
+        activos = await conn.fetch(
+            "SELECT id::text AS id FROM public.listing WHERE agent_id = $1 AND destacado AND destacado_tipo = 'pago' "
+            "AND destacado_nivel = $2 AND ($3::text IS NULL OR operacion::text = $3)",
+            agent_id, nivel, operacion)
+        candidatos |= {a["id"] for a in activos}
+    if len(candidatos) == 1:
+        return next(iter(candidatos))
+    if candidatos:
+        raise FeaturedError("El agente tiene varios inmuebles posibles para este pago: no se sabe cuál destacar")
+    raise FeaturedError("No se sabe qué inmueble destacar con este pago (sin intención de compra reciente)")
+
+
+async def marcar_intencion_usada(conn, agent_id, listing_id, pago_ref: str, suscripcion_id: str | None = None) -> None:
+    """Casa el pago con la intención MÁS RECIENTE sin usar de ese inmueble (una sola fila) y
+    guarda el id de la suscripción para las renovaciones. Si el pago llegó sin intención
+    (renovación), deja asentada la fila igual para que su reenvío resuelva lo mismo."""
+    n = await conn.fetchval(
+        "WITH f AS (SELECT id FROM listing_featured_intencion WHERE agent_id = $1 AND listing_id = $2 "
+        "           AND pago_ref IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE) "
+        "UPDATE listing_featured_intencion i SET pago_ref = $3, suscripcion_id = $4 FROM f WHERE i.id = f.id RETURNING i.id",
+        agent_id, listing_id, pago_ref, suscripcion_id)
+    if n is None:
+        nivel = await conn.fetchval("SELECT destacado_nivel FROM public.listing WHERE id = $1", listing_id)
+        if nivel in NIVELES:
+            await conn.execute(
+                "INSERT INTO listing_featured_intencion (agent_id, listing_id, nivel, pago_ref, suscripcion_id) "
+                "VALUES ($1, $2, $3, $4, $5)", agent_id, listing_id, nivel, pago_ref, suscripcion_id)
+
+
 async def opciones(conn, agent_id, listing_id) -> dict:
     """Para la UI: por cada nivel (barrio/comuna del inmueble), si el agente es
     preferente, si tiene el gratis disponible, el cupo de pago restante y el precio.
@@ -242,7 +311,7 @@ async def opciones(conn, agent_id, listing_id) -> dict:
                   "tipo": lst["destacado_tipo"],
                   "fecha_fin": lst["destacado_fecha_fin"].isoformat() if lst["destacado_fecha_fin"] else None}
     niveles = {}
-    for nivel in ("barrio", "comuna"):
+    for nivel in NIVELES:
         zona = await zona_del_listing(conn, listing_id, nivel)
         if zona is None:
             continue
@@ -265,11 +334,14 @@ async def opciones(conn, agent_id, listing_id) -> dict:
             "gratis_disponible": bool(es_pref and (gratis_usado is None or gratis_usado == str(listing_id))),
             "cupo_pago_restante": max(0, await cupo_pago(conn, nivel) - int(pago_usados or 0)),
             "precio_mensual": await precio(conn, nivel, zona),
+            "moneda": MONEDA,
         }
     return {"listing_id": str(listing_id), "operacion": lst["operacion"], "actual": actual, "niveles": niveles}
 
 
 async def _nombre_zona(conn, nivel: str, zona: str) -> str | None:
+    if nivel == "seccion":
+        return "Real Estate"
     if nivel == "barrio":
         return await conn.fetchval("SELECT INITCAP(LOWER(nombre)) FROM raw.barrios WHERE id = $1",
                                    int(zona) if zona.isdigit() else -1)

@@ -5,11 +5,12 @@ import { useEffect, useRef, useState } from 'react'
 import { ItemDeslizante, PaginaDeslizante } from '@/components/ui/PaginaDeslizante'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useBarrio, type Barrio } from '@/components/comunidad/BarrioContext'
-import { EventCardMini, EventCardFeatured, type EventoData } from '@/components/comunidad/EventCard'
+import { EventCardMini, type EventoData } from '@/components/comunidad/EventCard'
 import { API_BASE_URL } from '@/config/api'
 import { CATEGORIAS_EVENTOS } from '@/lib/categorias_comunidad'
 import { FilterDropdown, FilterToggle } from '@/components/comunidad/FilterDropdown'
 import { ComunaSelect } from '@/components/comunidad/ComunaSelect'
+import { FeaturedSlider, type FeaturedSlide } from '@/components/comunidad/FeaturedSlider'
 import { K as TOKENS } from "@/design/tokens";
 
 export const Route = createFileRoute('/eventos/$barrio_slug')({
@@ -155,8 +156,22 @@ function EventosPage() {
     setCategoria('all'); setFecha('all'); setAudiencia('all'); setGratuito(false); reset()
   }
 
+  // Franja destacada a todo el ancho, arriba de todo: los eventos que alguien promociona.
+  const locale = lang === 'es' ? 'es-CO' : 'en-US'
+  const slides: FeaturedSlide[] = featured.map(e => {
+    const d = new Date(e.fecha_inicio.replace(' ', 'T'))
+    const cuando = isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })
+    return {
+      id: e.id, image: e.foto_url, title: e.titulo, href: e.url_externo,
+      kicker: [cuando, e.barrio_nombre].filter(Boolean).join(' · '),
+      meta: [e.organizador, e.gratuito ? t('Entrada libre', 'Free entry') : ''].filter(Boolean).join(' · ') || (e.descripcion ?? undefined),
+      cta: t('Ver evento', 'See event'),
+    }
+  })
+
   return (
     <>
+      {!isLoading && hasData && <FeaturedSlider slides={slides} label={t('Eventos destacados', 'Featured events')} />}
       {/* ── Header ── */}
       <div style={{ background: K.surface, borderBottom: `1px solid ${K.line}`, padding: '36px 26px 28px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
@@ -189,25 +204,6 @@ function EventosPage() {
           </a>
         </div>
       </div>
-
-      {/* ── Destacados — row above filters ── */}
-      {!isLoading && hasData && featured.length > 0 && (
-        <section style={{ background: '#FAF8F3', borderBottom: `0.5px solid #E5E0D5`, padding: '28px 26px' }}>
-          <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '1.25rem' }}>
-              <h2 style={{ fontFamily: K.serif, fontSize: '20px', fontWeight: 700, color: '#111418', margin: 0 }}>
-                {t('Eventos destacados', 'Featured Events')}
-              </h2>
-              <span style={{ fontSize: '11px', color: '#6E726E', fontWeight: 500, letterSpacing: '0.05em' }}>
-                {t('PATROCINADO', 'SPONSORED')}
-              </span>
-            </div>
-            <div className="eventos-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
-              {featured.map(e => <EventCardFeatured key={e.id} evento={e} />)}
-            </div>
-          </div>
-        </section>
-      )}
 
       {/* ── Todos los eventos + filtros ── */}
       <div style={{ maxWidth: 1252, margin: '0 auto', padding: '32px 26px' }}>
@@ -270,7 +266,7 @@ function EventosPage() {
         )}
 
         {!isLoading && hasData && (
-          regular.length === 0 ? (
+          regular.length === 0 && featured.length > 0 ? null : regular.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 0' }}>
               <p style={{ color: K.muted, fontSize: '1.05rem', marginBottom: 12 }}>
                 {t('Aún no hay eventos aquí.', 'No events here yet.')}
