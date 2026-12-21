@@ -71,7 +71,7 @@ const BENEFITS: { es: string; en: string }[] = [
 /** Botón de "Explora tu barrio". Navega dentro de la app (sin recargar) y precarga:
  *  el código de la página (preload="intent") y sus datos al pasar el mouse / enfocar /
  *  tocar — al hacer click la página del barrio ya tiene todo en caché. */
-function BarrioTile({ barrio, activo, onActivo, compacto }: { barrio: Barrio; activo: boolean; onActivo: () => void; compacto: boolean }) {
+function BarrioTile({ barrio, activo, onActivo }: { barrio: Barrio; activo: boolean; onActivo: () => void }) {
   const [precargar, setPrecargar] = useState(false)
   const on = () => { setPrecargar(true); onActivo() }
   return (
@@ -79,11 +79,10 @@ function BarrioTile({ barrio, activo, onActivo, compacto }: { barrio: Barrio; ac
       onMouseEnter={on} onFocus={on} onTouchStart={on}
       aria-current={activo ? 'true' : undefined}
       style={{
-        // Mismo botón de antes (papel, borde fino, esquinas de 12); en escritorio un poco más
-        // bajo para que los 21 quepan en una sola columna junto al mapa.
+        // Mismo botón del 14-dic, sin cambios de tamaño.
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-        padding: compacto ? '4px 14px' : '12px 14px', borderRadius: 12, background: K.paper, border: `1px solid ${K.line}`,
-        textDecoration: 'none', color: K.ink, fontWeight: 700, fontSize: compacto ? '.9rem' : '.95rem',
+        padding: '12px 14px', borderRadius: 12, background: K.paper, border: `1px solid ${K.line}`,
+        textDecoration: 'none', color: K.ink, fontWeight: 700, fontSize: '.95rem',
       }}>
       {(precargar || activo) && <PrecargarBarrio barrio={barrio} />}
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Name>{barrio.nombre}</Name></span>
@@ -99,9 +98,9 @@ function BarrioLista({ barrios, activo, setActivo, isMobile }: { barrios: Barrio
   return (
     <div role="list" className="barrio-lista" style={isMobile
       ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, alignContent: 'start' }
-      : { display: 'flex', flexDirection: 'column', gap: 5, alignContent: 'start' }}>
+      : { display: 'flex', flexDirection: 'column', gap: 10 }}>
       {barrios.map((b) => (
-        <BarrioTile key={b.slug} barrio={b} activo={b.slug === activo} onActivo={() => setActivo(b.slug)} compacto={!isMobile} />
+        <BarrioTile key={b.slug} barrio={b} activo={b.slug === activo} onActivo={() => setActivo(b.slug)} />
       ))}
     </div>
   )
@@ -255,11 +254,13 @@ function HomeContent() {
       <section id="explorar" data-tour="home-explorar" style={{ padding: isMobile ? '36px 16px' : '64px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <SecTitle>{t('Explora tu barrio', 'Explore your barrio')}</SecTitle>
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) 240px', gap: isMobile ? 14 : 24, alignItems: 'stretch' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 588px) 280px', justifyContent: 'center', gap: 24, alignItems: 'start' }}>
             <div style={{
               position: 'relative', overflow: 'hidden', borderRadius: 16,
-              // Escritorio: el mapa toma el alto de la columna de nombres.
-              height: isMobile ? '52vh' : '100%', minHeight: isMobile ? 320 : 600,
+              // Caja vertical a media página, como el 14-dic. La columna de nombres es más alta
+              // que el mapa: en escritorio el mapa acompaña el scroll (sticky).
+              ...(isMobile ? {} : { position: 'sticky' as const, top: 84 }),
+              height: isMobile ? '48vh' : 'min(70vh, 640px)', minHeight: isMobile ? 300 : 460,
               boxShadow: '0 8px 30px rgba(20,32,29,.12)',
             }}>
               <MapView
