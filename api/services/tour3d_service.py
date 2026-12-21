@@ -97,8 +97,8 @@ def _leer_rooms(arr) -> list[dict]:
         out.append({"t": r.get("t") if r.get("t") in _TIPOS else "social",
                     "n": r["n"] if isinstance(r.get("n"), str) else "",
                     "w": r["w"], "h": r["h"],
-                    # JS corta por unidades UTF-16; se replica para que dos grupos largos coincidan igual
-                    "g": g.encode("utf-16-le")[:32].decode("utf-16-le", "ignore") if isinstance(g, str) and g else None})
+                    # JS corta por unidades UTF-16: se comparan esos mismos bytes (un emoji partido sigue distinguiendo)
+                    "g": g.encode("utf-16-le", "surrogatepass")[:32] if isinstance(g, str) and g else None})
     return out
 
 
@@ -261,6 +261,12 @@ async def registrar_pago_sin_aplicar(pool, pago_ref: str, listing_id, motivo: st
             "INSERT INTO listing_tour3d_pago (pago_ref, listing_id, estado, motivo, detalle) "
             "VALUES ($1, $2, 'sin_aplicar', $3, $4) ON CONFLICT (pago_ref) DO NOTHING RETURNING 1",
             pago_ref, listing_id, motivo, (detalle or "")[:500] or None))
+
+
+async def estado_pago(pool, pago_ref: str) -> str | None:
+    """Estado en el libro de una orden ('aplicado', 'sin_aplicar'…) o None si no está."""
+    async with pool.acquire() as conn:
+        return await conn.fetchval("SELECT estado::text FROM listing_tour3d_pago WHERE pago_ref = $1", pago_ref)
 
 
 async def quitar(conn, agent_id, listing_id) -> bool:

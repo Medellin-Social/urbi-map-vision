@@ -1015,7 +1015,7 @@ class Tour3DIn(BaseModel):
         return v
 
 
-def mezclar_tour3d(guardado: dict | None, pedido: dict[str, str]) -> dict:
+def mezclar_tour3d(guardado: dict | None, pedido: dict[str, str], reintentar: bool = True) -> dict:
     """Nuevo caracteristicas.tour3d: conserva el estado de los espacios cuya foto no cambió;
     un espacio con foto nueva vuelve a 'pendiente'; los que ya no vienen se quitan."""
     previos = (guardado or {}).get("rooms") if isinstance(guardado, dict) else None
@@ -1024,7 +1024,7 @@ def mezclar_tour3d(guardado: dict | None, pedido: dict[str, str]) -> dict:
     for clave, foto in pedido.items():
         antes = previos.get(clave) if isinstance(previos.get(clave), dict) else {}
         # misma foto: se conserva tal cual (video, o clip en curso). Un clip fallido vuelve a la cola al guardar.
-        if antes.get("foto") == foto and antes.get("estado") != "error":
+        if antes.get("foto") == foto and (antes.get("estado") != "error" or not reintentar):
             rooms[clave] = antes
         else:
             rooms[clave] = {"foto": foto, "estado": "pendiente"}
@@ -1096,25 +1096,32 @@ async def guardar_tour3d(
                     guardado = json.loads(guardado)
                 except ValueError:
                     guardado = None
+            # 1) versión: antes que cualquier otra regla, para que quien edita sobre algo viejo se entere
+            #    (412, distinto de los 409/422 de negocio: el editor lo trata como choque entre pestañas)
+            if body.version is not None and body.version != version_tour3d(guardado):
+                raise HTTPException(status_code=412, detail="La vista 3D cambió en otra pestaña o dispositivo.")
             previos = guardado.get("rooms") if isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
-            # nuevo = espacio que no estaba, o que cambia de foto. Quitar fotos siempre se puede
-            # (con el plano oculto, con más espacios que el tope de hoy o con un cuarto ya borrado).
-            nuevos = [k for k, url in body.rooms.items() if not isinstance(previos.get(k), dict) or previos[k].get("foto") != url]
+            previos = {k: v for k, v in previos.items() if isinstance(v, dict)}
+            validas = claves_del_plano(c)
+            # 2) nuevo = espacio que no estaba, o que cambia de foto. Lo que ya estaba se puede dejar o
+            #    quitar siempre (plano oculto, más espacios que el tope de hoy, foto ya borrada de la galería).
+            nuevos = [k for k, url in body.rooms.items() if k not in previos or previos[k].get("foto") != url]
             if nuevos and not plan_listo(c):
                 raise HTTPException(status_code=409, detail="El plano de este inmueble está oculto: muéstralo de nuevo para agregar fotos a la vista 3D")
-            validas = claves_del_plano(c)
             sobran = sorted(k for k in nuevos if k not in validas)
             if sobran:
                 raise HTTPException(status_code=422, detail=f"«{sobran[0]}» no es un espacio del plano guardado. Recarga la página.")
-            if len(body.rooms) > max(_TOUR3D_MAX_ESPACIOS, len(previos)) or (len(body.rooms) > _TOUR3D_MAX_ESPACIOS and len(body.rooms) > len(previos)):
-                raise HTTPException(status_code=422, detail=f"Máximo {_TOUR3D_MAX_ESPACIOS} espacios con foto")
             propias = set(row["fotos"] or [])
-            ajenas = [k for k, url in body.rooms.items() if url not in propias]
+            ajenas = [k for k in nuevos if body.rooms[k] not in propias]
             if ajenas:
                 raise HTTPException(status_code=422, detail=f"La foto de «{ajenas[0]}» no es de este aviso")
-            if body.version is not None and body.version != version_tour3d(guardado):
-                raise HTTPException(status_code=409, detail="La vista 3D cambió en otra pestaña. Recarga para ver lo último y vuelve a guardar.")
-            nuevo = mezclar_tour3d(guardado, body.rooms)
+            # 3) el plano que manda es el guardado: lo que ya no es un espacio suyo se suelta aquí (el
+            #    editor manda de vuelta lo que no reconoce en vez de borrarlo con un plano desactualizado)
+            pedido = {k: url for k, url in body.rooms.items() if k in validas}
+            if len(pedido) > _TOUR3D_MAX_ESPACIOS and len(pedido) > sum(1 for k in previos if k in validas):
+                raise HTTPException(status_code=422, detail=f"Máximo {_TOUR3D_MAX_ESPACIOS} espacios con foto")
+            # sin videos disponibles, un clip fallido no vuelve a la cola (se quedaría 'pendiente' para siempre)
+            nuevo = mezclar_tour3d(guardado, pedido, reintentar=int(row["clips"] or 0) < _TOUR3D_MAX_CLIPS)
             await conn.execute(
                 "UPDATE listing SET caracteristicas = COALESCE(caracteristicas, '{}'::jsonb) "
                 "|| jsonb_build_object('tour3d', $2::jsonb), updated_at = NOW() WHERE id = $1",

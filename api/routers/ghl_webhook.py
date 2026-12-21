@@ -811,7 +811,7 @@ def _tour3d_revisar_pago(payload: dict, props: dict) -> tuple[str, str] | None:
     from api.services.tour3d_service import PRECIO_EXTRA_USD
 
     def campo(*nombres):
-        vistos = [d.get(n) for d in (props, payload) if isinstance(d, dict) for n in nombres if d.get(n) not in (None, "")]
+        vistos = [d.get(n) for d in (props, payload) if isinstance(d, dict) for n in nombres if d.get(n) is not None and d.get(n) != ""]
         return vistos
 
     estados = {v.strip().lower() for v in campo("payment_status", "paymentStatus") if isinstance(v, str) and v.strip()}
@@ -820,7 +820,7 @@ def _tour3d_revisar_pago(payload: dict, props: dict) -> tuple[str, str] | None:
         return "no_pagado", f"el evento dice que el pago no entró (payment_status={sorted(malos)[0]})"
     for v in campo("amount_usd"):
         if isinstance(v, bool):
-            continue
+            return "revisar", "amount_usd ilegible"
         try:
             monto = Decimal(str(v).strip())
         except InvalidOperation:
@@ -837,7 +837,7 @@ async def _pago_tour3d_extra(payload: dict) -> None:
     Idempotente por pago_ref (tabla listing_tour3d_pago). Si la plata entró pero el aviso no puede
     tener vista, la orden queda 'sin_aplicar' con su motivo y se responde 409 (acción humana:
     reembolsar o corregir el aviso); el reintento de GHL ya es 'duplicado'."""
-    from api.services.tour3d_service import procesar_pago_extra, registrar_pago_sin_aplicar
+    from api.services.tour3d_service import estado_pago, procesar_pago_extra, registrar_pago_sin_aplicar
 
     props = payload.get("properties") or payload
     agent_id = props.get("agent_id")
@@ -854,12 +854,24 @@ async def _pago_tour3d_extra(payload: dict) -> None:
         raise HTTPException(status_code=400, detail=objecion[1])
     pool = get_pool()
 
+    async def _aviso_duplicado():
+        # Un reenvío NUNCA aplica solo una orden que quedó sin aplicar (podría estar reembolsada):
+        # eso lo resuelve una persona. Pero no pasa en silencio: queda como error en el registro.
+        try:
+            estado = await estado_pago(pool, pago_ref)
+        except Exception:
+            estado = None
+        if estado == "sin_aplicar":
+            logger.error("tour3d_extra pago_ref=%s llegó de nuevo y SIGUE SIN APLICAR: requiere revisión manual", pago_ref)
+        else:
+            logger.info("tour3d_extra pago %s → duplicado", pago_ref)
+
     async def _sin_aplicar(status: int, motivo: str, lid=None):
         # La orden ya está cobrada: antes de rechazar queda en el libro, para reembolsarla.
         nuevo = await registrar_pago_sin_aplicar(
             pool, pago_ref, lid, motivo, f"agent_id={agent_id!r} email={email!r} listing_id={listing_id!r}")
-        if not nuevo:      # reintento de una orden que ya está en el libro (aplicada o no): nada nuevo que avisar
-            logger.info("tour3d_extra pago %s → duplicado", pago_ref)
+        if not nuevo:      # reintento de una orden que ya está en el libro: no se vuelve a procesar
+            await _aviso_duplicado()
             return
         logger.error("tour3d_extra PAGO SIN VISTA 3D (reembolsar) pago_ref=%s: %s", pago_ref, motivo)
         raise HTTPException(status_code=status, detail=motivo)
@@ -886,7 +898,9 @@ async def _pago_tour3d_extra(payload: dict) -> None:
         logger.error("tour3d_extra PAGO SIN VISTA 3D (reembolsar) pago_ref=%s agent=%s listing=%s: %s",
                      pago_ref, agent_id, listing_id, r.get("motivo"))
         raise HTTPException(status_code=409, detail=r.get("motivo") or "pago sin aplicar")
-    if r.get("accion") != "duplicado":
+    if r.get("accion") == "duplicado":
+        await _aviso_duplicado()
+    else:
         await _campanita_pago(agent_id, pago_ref, "Tu inmueble ya tiene vista 3D.")
 
 

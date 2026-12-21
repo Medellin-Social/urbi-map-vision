@@ -58,6 +58,8 @@ def test_version_cambia_con_las_fotos_no_con_el_estado():
     ({"properties": {"amount_usd": "NaN"}}, "revisar"),
     ({"properties": {"amount_usd": "Infinity"}}, "revisar"),
     ({"properties": {"amount_usd": 40}}, None),
+    ({"properties": {"payment_status": "paid", "amount_usd": False}}, "revisar"),   # un booleano no es un monto
+    ({"properties": {"amount_usd": True}}, "revisar"),
 ])
 def test_evento_de_pago(payload, esperado):
     r = _tour3d_revisar_pago(payload, payload["properties"])
@@ -72,6 +74,8 @@ def test_claves_como_readfloorplan():
     # tipo desconocido = social; grupo no texto se ignora; grupos largos se comparan recortados a 16
     assert claves_del_plano(_plan([[_r("xx", ""), _r("alc", "A", g=["L"]),
                                     _r("alc", "B", g="abcdefghijklmnopA", w=3), _r("alc", "C", g="abcdefghijklmnopB")]])) == {"social", "a", "b"}
+    # un emoji partido por el corte a 16 unidades sigue distinguiendo dos grupos, como en JS
+    assert claves_del_plano(_plan([[_r("alc", "A", g="abcdefghijklmno"), _r("alc", "B", g="abcdefghijklmno\U0001F600")]])) == {"a", "b"}
 
 
 def test_tope_y_generador_comparten_constantes():
@@ -86,3 +90,9 @@ def test_simulacion_apagada_en_produccion(monkeypatch):
     assert tour3d_router._simulacion_habilitada() is False
     monkeypatch.setenv("RAILWAY_ENVIRONMENT", "Medellin social DEV")
     assert tour3d_router._simulacion_habilitada() is True
+
+
+def test_clip_fallido_no_vuelve_a_la_cola_sin_videos_disponibles():
+    antes = {"rooms": {"sala": {"foto": "https://x/1.jpg", "estado": "error"}}}
+    assert mezclar_tour3d(antes, {"sala": "https://x/1.jpg"})["rooms"]["sala"]["estado"] == "pendiente"
+    assert mezclar_tour3d(antes, {"sala": "https://x/1.jpg"}, reintentar=False)["rooms"]["sala"]["estado"] == "error"

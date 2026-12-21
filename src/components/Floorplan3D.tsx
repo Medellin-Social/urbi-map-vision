@@ -17,7 +17,7 @@ export function readTour3D(c: unknown): { media: Tour3DMedia } | null {
 }
 
 type ViewId = "exterior" | "plan" | (string & {});
-type Engine = { go: (v: ViewId, cardOpen: boolean) => void; dispose: () => void };
+type Engine = { go: (v: ViewId, cardOpen: boolean) => void; relayout: () => void; dispose: () => void };
 
 const COLORS: Record<Mat3D, string> = {
   slab: "#8c8a86", floor: "#dccfb9", tile: "#c4b8a4", deck: "#b98556", wall: "#eadfca", ext: "#cdb994",
@@ -217,7 +217,9 @@ async function mountEngine(
       if (m.kind === "entry") {
         // la entrada es la referencia para ubicarse: se ve también dentro de un espacio, y si su
         // punto cae fuera del cuadro (apartamento largo, tarjeta abierta) se pega al borde
-        px = Math.min(Math.max(px, bw / 2 + 8), w - bw / 2 - 8); py = Math.min(Math.max(py, 64), h - bh / 2 - 64);
+        // márgenes para la barra de arriba y los botones de abajo; en un visor bajo se reducen hasta centrar
+        const mx = Math.min(bw / 2 + 8, w / 2), my = Math.min(64 + bh / 2, h / 2);
+        px = Math.min(Math.max(px, mx), w - mx); py = Math.min(Math.max(py, my), h - my);
       } else if (!hide && choca(px - bw / 2, py - bh / 2, px + bw / 2, py + bh / 2)) hide = true;
       el.style.opacity = hide ? "0" : "1";
       if (m.kind === "entry") el.setAttribute("aria-hidden", hide ? "true" : "false");
@@ -247,6 +249,7 @@ async function mountEngine(
 
   return {
     go: (v, open) => go(v, open),
+    relayout: () => { need = 3; },   // cambió qué espacios llevan foto: se recolocan los rótulos aunque la cámara esté quieta
     dispose: () => {
       dead = true; cancelAnimationFrame(raf); ro.disconnect();
       canvas.removeEventListener("pointerdown", down); canvas.removeEventListener("pointermove", move);
@@ -308,6 +311,8 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
   }, [scene3d]);
 
   useEffect(() => { engineRef.current?.go(view, !!card); }, [view, card, state]);
+  const firmaMedia = scene3d.spots.map((s) => (hasMedia(s.key) ? "1" : "0")).join("");
+  useEffect(() => { engineRef.current?.relayout(); }, [firmaMedia, state]);
 
   // Pantalla completa: la nativa donde existe (computador, Android); en iPhone, que no la ofrece
   // para elementos, el contenedor pasa a ocupar toda la ventana.
