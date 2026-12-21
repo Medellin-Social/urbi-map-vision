@@ -68,5 +68,6 @@ const STEPS: TourStep[] = [
 ];
 
 export function RegistroTourModal() {
-  return <SpotlightTour steps={STEPS} storageKey="registro_tour_seen" />;
+  // 21-dic: ya no se abre sola en la primera visita (tapaba la página); la abre el botón "Tutorial".
+  return <SpotlightTour steps={STEPS} storageKey="registro_tour_seen" autoShow={false} />;
 }

@@ -83,5 +83,6 @@ const STEPS: TourStep[] = [
 ];
 
 export function RealEstateTourModal() {
-  return <SpotlightTour steps={STEPS} storageKey="real_estate_tour_seen" />;
+  // 21-dic: ya no se abre sola en la primera visita (tapaba la página); la abre el botón "Tutorial".
+  return <SpotlightTour steps={STEPS} storageKey="real_estate_tour_seen" autoShow={false} />;
 }

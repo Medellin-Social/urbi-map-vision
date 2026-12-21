@@ -1,7 +1,7 @@
 import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { BusinessCta } from "@/components/ventas/ProductCta";
 import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
@@ -44,7 +44,7 @@ function BarrioRoot() {
   const { slug } = Route.useParams()
   return (
     <ComunidadLayout initialSlug={slug}>
-      <BarrioPage slug={slug} />
+      <BarrioPage key={slug} slug={slug} />
     </ComunidadLayout>
   )
 }
@@ -82,7 +82,7 @@ function Section({ id, kicker: kickerText, title, children, tone = 'paper', acti
   return (
     <section id={id} style={{ background: tone === 'surface' ? K.surface : 'transparent', borderTop: `1px solid ${K.line}`, padding: isMobile ? '32px 16px' : '56px 26px' }}>
       <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', marginBottom: 22 }}>
+        <div className="ms-sechead" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', marginBottom: 22, borderTop: `3px solid ${K.ink}`, paddingTop: 14 }}>
           <div>
             <div style={{ ...kicker(K.rojo), marginBottom: 6 }}>{kickerText}</div>
             <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.5rem, 4vw, 2.2rem)', letterSpacing: '-.5px', color: K.ink, margin: 0, lineHeight: 1.05 }}>{title}</h2>
@@ -167,6 +167,8 @@ function BarrioPage({ slug }: { slug: string }) {
   // Categorías de negocios presentes, para el filtro "por categoría".
   const [cat, setCat] = useState<string | null>(null)
   const [verTodas, setVerTodas] = useState(false)
+  const navigate = useNavigate()
+  const otrosBarrios = useMemo(() => BARRIOS.filter((x) => x.slug !== 'todos' && (!x.oculto || x.slug === slug)), [slug])
   const [verNegocios, setVerNegocios] = useState(false)
   // MI BARRIO del menú: recuerda el último barrio abierto en este dispositivo.
   useEffect(() => { if (b) { try { localStorage.setItem('ms_mi_barrio', b.slug) } catch { /* sin storage */ } } }, [b])
@@ -211,7 +213,18 @@ function BarrioPage({ slug }: { slug: string }) {
         <div style={{ position: 'relative', maxWidth: 1200, margin: '0 auto', padding: isMobile ? '28px 16px 20px' : '64px 26px 30px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0,1.35fr) minmax(0,1fr)', gap: isMobile ? 24 : 44, alignItems: 'end' }}>
             <div>
-              <div style={{ ...kicker(K.amarillo), marginBottom: 8 }}>{t('Tu barrio', 'Your neighborhood')}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
+                <div style={kicker(K.amarillo)}>{t('Tu barrio', 'Your neighborhood')}</div>
+                {/* Cambiar de barrio sin volver al mapa (antes la página no tenía salida a otro barrio). */}
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '.8rem', fontWeight: 700, color: 'rgba(255,255,255,.9)' }}>
+                  <span>{t('Cambiar', 'Change')}</span>
+                  <select data-testid="cambiar-barrio" value={b.slug} aria-label={t('Cambiar de barrio', 'Change neighborhood')}
+                    onChange={(e) => navigate({ to: '/barrio/$slug', params: { slug: e.target.value } })}
+                    style={{ minHeight: 36, padding: '0 10px', borderRadius: 999, border: '1px solid rgba(255,255,255,.6)', background: 'rgba(17,20,24,.6)', color: '#fff', fontWeight: 700, fontSize: '.85rem', fontFamily: 'inherit', cursor: 'pointer' }}>
+                    {otrosBarrios.map((x) => <option key={x.slug} value={x.slug} style={{ color: '#111418' }}>{x.nombre}</option>)}
+                  </select>
+                </label>
+              </div>
               <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.6rem, 8vw, 5rem)', letterSpacing: '-2px', lineHeight: .95, margin: '0 0 16px' }}>
                 <Name>{b.nombre}</Name>
               </h1>
@@ -324,8 +337,8 @@ function BarrioPage({ slug }: { slug: string }) {
           {t('Estas son las personas que te ayudan a encontrar un lugar aquí.', 'Here are the people who can help you find a place here.')}
         </p>
         <RealtorUpsell variante="linea" publico origen="barrio" style={{ margin: '0 0 18px' }} />
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: 16, marginBottom: 16 }}>
-          {[0, 1].map((i) => {
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile || realtors.length === 0 ? '1fr' : '1fr 1fr', gap: 16, marginBottom: 16 }}>
+          {(realtors.length === 0 ? [0] : [0, 1]).map((i) => {
             const r = realtors[i]
             return r ? (
               <a key={r.id} href={`/agentes?agente=${r.id}`} style={{ display: 'flex', gap: 16, alignItems: 'center', background: K.paper, border: `1px solid ${K.line}`, borderRadius: 16, padding: 16, textDecoration: 'none', color: K.ink }}>
@@ -361,7 +374,7 @@ function BarrioPage({ slug }: { slug: string }) {
             </a>
           )}
         </div>
-        <div style={{ ...kicker(K.rojo), marginBottom: 12 }}>{t('Propiedades destacadas', 'Featured listings')}</div>
+        {listings.length > 0 && <div style={{ ...kicker(K.rojo), marginBottom: 12 }}>{t('Propiedades destacadas', 'Featured listings')}</div>}
         {listings.length > 0 ? (
           <Carousel label={t('Listings', 'Listings')}>
             {listings.map((l) => (
@@ -378,7 +391,7 @@ function BarrioPage({ slug }: { slug: string }) {
               </Slide>
             ))}
           </Carousel>
-        ) : <Empty>{t('Sin propiedades publicadas aquí todavía.', 'No listings here yet.')}</Empty>}
+        ) : null}
       </Section>
 
       {/* ── 4. Ofertas del barrio ── */}
@@ -407,7 +420,7 @@ function BarrioPage({ slug }: { slug: string }) {
               </Slide>
             ))}
           </Carousel>
-        ) : <Empty>{t('Aún no hay ofertas en este barrio. La tuya puede ser la primera.', 'No deals in this neighborhood yet. Yours can be the first.')}</Empty>}
+        ) : null}
         <BusinessCta variante="tarjeta" origen="barrio-ofertas" zona={b.nombre} style={{ marginTop: 20 }} />
       </Section>
 

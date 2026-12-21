@@ -68,6 +68,9 @@ export const getRouter = () => {
     routeTree,
     context: {},
     scrollRestoration: true,
+    // El que hace scroll es <body>, no window. Sin esto el router copia la posición del
+    // body de la página anterior a la nueva y la página abre a media altura (21-dic).
+    scrollToTopSelectors: ['body'],
     defaultPreloadStaleTime: 0,
     defaultErrorComponent: DefaultErrorComponent,
   });

@@ -15,9 +15,13 @@ import type { CSSProperties } from "react"
 const FLAG_FILL = "linear-gradient(180deg, #E0A800 0 SPLIT1, #003893 SPLIT1 SPLIT2, #CE1126 SPLIT2 100%)"
   .replace(/SPLIT1/g, "49.6%").replace(/SPLIT2/g, "68.8%")
 
-function flagText(extra?: CSSProperties): CSSProperties {
+// Sobre fondo oscuro (menú fijo, pie) el azul de la bandera casi no se lee: ahí sube
+// de tono. Mismo orden y proporción de franjas.
+const FLAG_FILL_OSCURO = FLAG_FILL.replace(/#003893/g, "#3D6FE0").replace("#E0A800", "#F2BC1B").replace("#CE1126", "#E8354A")
+
+function flagText(extra?: CSSProperties, oscuro = false): CSSProperties {
   return {
-    backgroundImage: FLAG_FILL,
+    backgroundImage: oscuro ? FLAG_FILL_OSCURO : FLAG_FILL,
     WebkitBackgroundClip: "text",
     backgroundClip: "text",
     WebkitTextFillColor: "transparent",
@@ -27,13 +31,14 @@ function flagText(extra?: CSSProperties): CSSProperties {
   }
 }
 
-export function Wordmark({ teal = "#0F8A4F", coral = "#CE1126", paper = "#FAF8F3", pinTop = "0.1em", flag = true }: {
+export function Wordmark({ teal = "#0F8A4F", coral = "#CE1126", paper = "#FAF8F3", pinTop = "0.1em", flag = true, oscuro = false }: {
   teal?: string
   coral?: string
   amarillo?: string
   paper?: string
   pinTop?: string
   flag?: boolean
+  oscuro?: boolean
 }) {
   // "i" normal con su punto RECORTADO (clipPath) — el pin coral es el punto.
   // No usar ı U+0131: en iOS cae al fallback (Georgia) y desentona. El clip es
@@ -67,7 +72,7 @@ export function Wordmark({ teal = "#0F8A4F", coral = "#CE1126", paper = "#FAF8F3
   return (
     <span data-i18n-skip role="img" aria-label="Medellín Social" style={{ whiteSpace: "nowrap" }}>
       <span aria-hidden="true">
-        {flag ? <span className="ms-flag-text" style={flagText({ display: "inline-block", lineHeight: "1" })}>Medellín</span> : "Medellín"}{" "}
+        {flag ? <span className="ms-flag-text" style={flagText({ display: "inline-block", lineHeight: "1" }, oscuro)}>Medellín</span> : "Medellín"}{" "}
         <span style={flag ? undefined : { color: teal }}>
           {seg("Soc")}{i}{seg("al")}
         </span>

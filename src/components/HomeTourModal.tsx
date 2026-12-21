@@ -93,5 +93,6 @@ const ALL_STEPS: HomeStep[] = [
 
 export function HomeTourModal({ isMobile }: { isMobile: boolean }) {
   const steps: TourStep[] = ALL_STEPS.filter((s) => (!s.mobileOnly || isMobile) && (!s.desktopOnly || !isMobile));
-  return <SpotlightTour steps={steps} storageKey="home_tour_seen" />;
+  // 21-dic: ya no se abre sola en la primera visita (tapaba la página); la abre el botón "Tutorial".
+  return <SpotlightTour steps={steps} storageKey="home_tour_seen" autoShow={false} />;
 }

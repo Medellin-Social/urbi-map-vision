@@ -431,3 +431,11 @@ main img { transition: opacity .35s ease, filter .25s ease; }
 @media (forced-colors: active) {
   .ms-flag-text { background-image: none !important; color: CanvasText !important; -webkit-text-fill-color: currentColor !important; }
 }
+
+/* Estilo de revista (21-dic): letra capital al abrir un artículo y entradilla más grande.
+   Solo tipografía; no cambia contenido ni estructura. */
+.ms-article > p:first-of-type { font-size: 1.14em; line-height: 1.6; }
+.ms-article > p:first-of-type::first-letter {
+  float: left; font-family: "Fraunces", Georgia, serif; font-weight: 900;
+  font-size: 3.9em; line-height: .82; padding: .06em .1em 0 0; color: #111418;
+}

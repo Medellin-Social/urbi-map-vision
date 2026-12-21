@@ -269,7 +269,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
 
       {/* ── Masthead (hidden in compact mode) ───────── */}
       {!compact && (
-        <header ref={mastheadRef} style={{ borderBottom: `1px solid ${K.line}`, background: K.paper, textAlign: 'center', padding: 'clamp(13px,3.5vw,24px) 26px clamp(10px,2.5vw,16px)' }}>
+        <header ref={mastheadRef} style={{ borderBottom: `3px double ${K.ink}`, background: K.paper, textAlign: 'center', padding: 'clamp(13px,3.5vw,24px) 26px clamp(10px,2.5vw,16px)' }}>
           <a href="/" style={{ textDecoration: 'none', color: K.ink }}>
             <div data-i18n-skip className="masthead-logo" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,7.5vw,4.5rem)', letterSpacing: -2, lineHeight: .92 }}>
               <Wordmark coral={K.coral} />
@@ -300,7 +300,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0, overflow: 'hidden' }}>
             {compact ? (
               <a data-i18n-skip href="/" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1 }}>
-                <Wordmark coral={K.coral} />
+                <Wordmark coral={K.coral} oscuro />
               </a>
             ) : (
               <>
@@ -309,7 +309,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
                 </span>
                 {mastheadOculto && (
                   <a data-i18n-skip href="/" className="mobile-only k-nav-wordmark" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1, flexShrink: 0 }}>
-                    <Wordmark coral={K.coral} />
+                    <Wordmark coral={K.coral} oscuro />
                   </a>
                 )}
               </>

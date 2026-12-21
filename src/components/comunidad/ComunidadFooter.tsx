@@ -78,7 +78,7 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
       }}>
         <div className="footer-brand">
           <div style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: '#fff', letterSpacing: -1 }}>
-            <Wordmark paper={K.ink} />
+            <Wordmark paper={K.ink} oscuro />
           </div>
           <p style={{ marginTop: 12, fontSize: '.9rem', lineHeight: 1.55, maxWidth: 300 }}>
             {t(
