@@ -48,6 +48,8 @@ async function mountEngine(
   const cx = (scene3d.minX + scene3d.maxX) / 2, cz = (scene3d.minZ + scene3d.maxZ) / 2;
   const sx = scene3d.maxX - scene3d.minX, sz = scene3d.maxZ - scene3d.minZ;
   const R = Math.max(sx, sz, 4);
+  const entrada = scene3d.marks.find((m) => m.kind === "entry") ?? null;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const sun = new THREE.DirectionalLight("#ffd7a8", 2.4);
   sun.position.set(-R * 0.45, R * 2.2, R * 0.55);   // alto: los muros no dejan los cuartos en sombra
@@ -85,7 +87,7 @@ async function mountEngine(
     return mesh;
   };
   const byMat = new Map<Mat3D, Scene3D["boxes"]>();
-  for (const b of scene3d.boxes) byMat.set(b.m, [...(byMat.get(b.m) ?? []), b]);
+  for (const b of scene3d.boxes) { const l = byMat.get(b.m); if (l) l.push(b); else byMat.set(b.m, [b]); }
   byMat.forEach((boxes, m) => instanced(boxes, m, scene));
   const roof = new THREE.Group(); scene.add(roof);
   const roofMesh = scene3d.roof.length ? instanced(scene3d.roof, "slab", roof, true) : null;
@@ -98,7 +100,12 @@ async function mountEngine(
   const target = (x: number, y: number, z: number) => new THREE.Vector3(x - cx, y, z - cz);
   const VIEWS = {
     exterior: () => ({ t: target(cx, portrait() ? -R * 0.12 : scene3d.alt * 0.4, cz), theta: 0.6, phi: 1.26, r: (R * 1.55 + 6) * fit() }),
-    plan: () => ({ t: target(cx, 0.6, cz), theta: sx >= sz === portrait() ? Math.PI / 2 : 0.3, phi: portrait() ? 0.3 : 0.5, r: (R * 1.5 + 5) * fit() }),
+    plan: () => {
+      let theta = sx >= sz === portrait() ? Math.PI / 2 : 0.3;
+      // la cámara queda del lado (sin θ, cos θ) del centro: si la entrada está del otro lado, se da la vuelta
+      if (entrada && Math.sin(theta) * (entrada.x - cx) + Math.cos(theta) * (entrada.z - cz) < 0) theta += Math.PI;
+      return { t: target(cx, 0.6, cz), theta, phi: portrait() ? 0.3 : 0.5, r: (R * 1.5 + 5) * fit() };
+    },
   };
   const cam = { ...VIEWS.exterior() };
   let view: ViewId = "exterior", cardOpen = false, roofOn = true, vel = 0, lastInput = 0, need = 3, raf = 0, dead = false;
@@ -106,7 +113,7 @@ async function mountEngine(
   const tweens = new Set<Tw>();
   let camTween: Tw | null = null, roofTween: Tw | null = null;
   const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
-  const tween = (dur: number, step: Tw["step"], done?: Tw["done"]) => { const tw = { t0: performance.now(), dur, step, done }; tweens.add(tw); return tw; };
+  const tween = (dur: number, step: Tw["step"], done?: Tw["done"]) => { const tw = { t0: performance.now(), dur: reduce ? 1 : dur, step, done }; tweens.add(tw); return tw; };
   const flyTo = (to: { t: import("three").Vector3; theta: number; phi: number; r: number }, dur: number) => {
     if (camTween) tweens.delete(camTween);
     const from = { t: cam.t.clone(), theta: cam.theta, phi: cam.phi, r: cam.r };
@@ -169,7 +176,6 @@ async function mountEngine(
   };
   const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
 
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const v3 = new THREE.Vector3();
   const frame = (now: number) => {
     if (dead) return;
@@ -191,18 +197,32 @@ async function mountEngine(
     camera.setViewOffset(w, h, cardOpen && wide ? w * 0.17 : 0, cardOpen && !wide ? h * 0.24 : 0, w, h);
     camera.lookAt(cam.t);
     renderer.render(scene, camera);
-    for (const sp of scene3d.spots) {
+    const puestos: [number, number, number, number][] = [];   // cajas ya ocupadas (x0, y0, x1, y1)
+    const choca = (x0: number, y0: number, x1: number, y1: number) => puestos.some((p) => x0 < p[2] && x1 > p[0] && y0 < p[3] && y1 > p[1]);
+    const fila = w >= 640, grande = wrap.dataset.full === "1";
+    // primero los espacios con foto o video: si dos rótulos chocan, el que cede es el que no lleva nada
+    const orden = [...scene3d.spots].sort((a, b) => Number(spotEls.get(b.key)?.dataset.pri ?? 0) - Number(spotEls.get(a.key)?.dataset.pri ?? 0));
+    for (const sp of orden) {
       const el = spotEls.get(sp.key); if (!el) continue;
       v3.set(sp.x - cx, 1.1, sp.z - cz).project(camera);
       const hide = view === "exterior" || roofOn || v3.z > 1 || sp.key === view;
       el.style.opacity = hide ? "0" : "1"; el.style.pointerEvents = hide ? "none" : "auto"; (el as HTMLElement & { inert: boolean }).inert = hide;
-      el.style.transform = `translate(-50%,-50%) translate(${(((v3.x + 1) / 2) * w).toFixed(1)}px,${(((1 - v3.y) / 2) * h).toFixed(1)}px)`;
+      const px = ((v3.x + 1) / 2) * w, py = ((1 - v3.y) / 2) * h;
+      el.style.transform = `translate(-50%,-50%) translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
+      if (hide) continue;
+      // ancho estimado por el largo del nombre: medir el DOM en cada cuadro obligaría a recalcular el diseño
+      const tw = 26 + sp.name.length * (grande ? 7.6 : 6.6), bw = fila ? tw + 30 : tw, bh = fila ? 30 : 46;
+      const lleno = choca(px - bw / 2, py - bh / 2, px + bw / 2, py + bh / 2);
+      const texto = el.lastElementChild as HTMLElement | null;
+      if (texto) texto.style.display = lleno ? "none" : "";
+      if (lleno) puestos.push([px - 11, py - 11, px + 11, py + 11]); else puestos.push([px - bw / 2, py - bh / 2, px + bw / 2, py + bh / 2]);
     }
     // rótulos de orientación: la entrada se ve siempre; los pasillos solo con la planta abierta
     for (const m of scene3d.marks) {
       const el = spotEls.get(`@${m.key}`); if (!el) continue;
       v3.set(m.x - cx, m.kind === "entry" ? 1.4 : 0.3, m.z - cz).project(camera);
-      const hide = v3.z > 1 || (m.kind === "hall" && (view !== "plan" || roofOn)) || (m.kind === "entry" && view !== "plan" && view !== "exterior");
+      // la entrada es la referencia para ubicarse: se ve también dentro de un espacio
+      const hide = v3.z > 1 || (m.kind === "hall" && (view !== "plan" || roofOn));
       el.style.opacity = hide ? "0" : "1";
       if (m.kind === "entry") el.setAttribute("aria-hidden", hide ? "true" : "false");
       el.style.transform = `translate(-50%,-50%) translate(${(((v3.x + 1) / 2) * w).toFixed(1)}px,${(((1 - v3.y) / 2) * h).toFixed(1)}px)`;
@@ -248,6 +268,7 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scene3d = useMemo(() => buildScene3D(plan, level), [planKey, level]);
   const hasMedia = (k: string) => !!(media[k]?.video || media[k]?.foto);
+  const quieto = useMemo(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   const current = scene3d.spots.find((s) => s.key === view);
   const card = current && hasMedia(current.key) ? media[current.key] : null;
 
@@ -334,7 +355,23 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
     return () => document.removeEventListener("keydown", onKey, true);
   }, [card, full]);
 
-  if (state === "failed") return null;   // sin WebGL queda el plano 2D, que va justo encima
+  if (state === "failed") {
+    // sin WebGL queda el plano 2D (va justo encima) y, debajo, lo que el realtor subió de cada espacio
+    const conMedio = plan.levels.flatMap((_, li) => buildScene3D(plan, li).spots).filter((s) => hasMedia(s.key));
+    if (!conMedio.length) return null;
+    return (
+      <ul data-testid="vista-3d-lista" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {conMedio.map((s) => (
+          <li key={s.key} className="overflow-hidden rounded-lg border border-border bg-white">
+            {media[s.key]?.video
+              ? <video src={media[s.key]!.video} poster={media[s.key]!.poster ?? media[s.key]!.foto} muted playsInline controls className="aspect-[4/3] w-full object-cover" />
+              : <img src={media[s.key]!.foto} alt={s.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />}
+            <p className="px-2 py-1.5 text-xs font-medium text-[#3A3D3A]">{s.name}</p>
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   const pick = (v: ViewId) => { touched.current = true; setHint(false); setView(v); };
   const withMedia = scene3d.spots.filter((s) => hasMedia(s.key));
@@ -415,7 +452,7 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
         {/* Puntos de cada espacio */}
         <div className="pointer-events-none absolute inset-0 z-[3]">
           {scene3d.spots.map((s) => (
-            <button key={s.key} type="button" onClick={() => pick(s.key)} aria-label={s.name}
+            <button key={s.key} type="button" onClick={() => pick(s.key)} aria-label={s.name} data-pri={hasMedia(s.key) ? 1 : 0}
                     ref={(el) => { if (el) spotEls.current.set(s.key, el); else spotEls.current.delete(s.key); }}
                     style={{ opacity: 0, pointerEvents: "none" }}
                     className="absolute left-0 top-0 flex flex-col items-center gap-1 p-1.5 text-white transition-opacity duration-300 sm:flex-row sm:gap-2">
@@ -431,8 +468,8 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
                   style={{ opacity: 0 }}
                   className={`absolute left-0 top-0 whitespace-nowrap transition-opacity duration-300 ${m.kind === "entry"
                     ? `flex items-center gap-1 rounded-full bg-[#0B7A45] font-semibold text-white shadow-[0_4px_14px_rgba(0,0,0,.45)] ${full ? "px-3 py-1.5 text-[13px] max-sm:px-2 max-sm:py-1 max-sm:text-[11px]" : "px-2.5 py-1 text-[11px] sm:text-xs"}`
-                    : `font-medium uppercase tracking-[.12em] text-white/60 ${full ? "text-[11px]" : "text-[9px]"}`}`}>
-              {m.kind === "entry" ? <><svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></svg>{t("Entrada", "Entrance")}</> : /^(pasillo|circulaci[oó]n|hall)$/i.test(m.name.trim()) ? t("Pasillo", "Hallway") : m.name}
+                    : `rounded bg-[#0B0D12]/45 px-1.5 py-0.5 font-semibold uppercase tracking-[.12em] text-white/85 ${full ? "text-[11px]" : "text-[10px]"}`}`}>
+              {m.kind === "entry" ? <><svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 21V4h12v17M3 21h18M14.5 12.5h.01" /></svg>{t("Entrada", "Entrance")}</> : /^(pasillo|circulaci[oó]n|hall)$/i.test(m.name.trim()) ? t("Pasillo", "Hallway") : m.name}
             </span>
           ))}
         </div>
@@ -468,7 +505,7 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
                     className="absolute right-2.5 top-2.5 z-10 grid h-11 w-11 place-items-center rounded-full bg-[#0B0D12]/70 text-2xl leading-none">×</button>
             <div className={`relative min-h-0 flex-none bg-black sm:h-auto sm:flex-1 ${full ? "max-sm:h-[31vh]" : "max-sm:h-44"}`}>
               {card.video
-                ? <video key={card.video} src={card.video} poster={card.poster ?? card.foto} muted loop playsInline autoPlay className="h-full w-full object-cover" />
+                ? <video key={card.video} src={card.video} poster={card.poster ?? card.foto} muted playsInline loop={!quieto} autoPlay={!quieto} controls={quieto} className="h-full w-full object-cover" />
                 : <img src={card.foto} alt={current.name} className="h-full w-full object-cover" />}
             </div>
             <div className={full ? "flex flex-col gap-2 px-5 pb-5 pt-[18px]" : "flex flex-col gap-1.5 px-3.5 py-3"}>

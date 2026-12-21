@@ -32,7 +32,7 @@ export function Tour3DPanel() {
   const [confirmando, setConfirmando] = useState<string | null>(null);
 
   const post = (url: string, listing_id: string) => apiFetch(url, { method: "POST", body: JSON.stringify({ listing_id }) });
-  const refrescar = () => qc.invalidateQueries({ queryKey: KEY });
+  const refrescar = () => { void qc.invalidateQueries({ queryKey: KEY }); void qc.invalidateQueries({ queryKey: ["listing-drawer"] }); };
   const fallo = (e: unknown) => toast.error(e instanceof Error ? e.message : t("No se pudo completar", "Could not complete"));
 
   const activar = useMutation({

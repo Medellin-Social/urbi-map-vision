@@ -1368,6 +1368,7 @@ LEFT JOIN (
                JOIN sponsorship sp ON sp.agency_id = t3.agency_id AND sp.estado = 'activa'
                     AND sp.zona_nivel = 'comuna' AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
                WHERE t3.listing_id = lo.id AND t3.agency_id = lo.agency_id AND t3.activa
+                 AND lo.deleted_at IS NULL AND lo.estado::text = 'publicado'
            ) AS tour3d_ok
     FROM public.listing lo
     -- LEFT: los avisos que crea el realtor no tienen owner_id. Con JOIN se caía la fila

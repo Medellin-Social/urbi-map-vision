@@ -5,6 +5,7 @@ public.user_events (event_type='listing_view', entity_id = listing.id::text | sl
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from datetime import date, datetime, time as _time
@@ -981,14 +982,24 @@ async def subir_plano(
 # espacio del plano una de las fotos del aviso; scripts/tour3d_videos.py
 # convierte cada foto en un clip corto. Todo vive en caracteristicas.tour3d.rooms[clave] =
 # {foto, video, poster, estado}; el público solo lo recibe vía con_tour3d (api/utils/plano.py).
-from api.services.tour3d_service import SQL_LISTING_CON_VISTA as _TOUR3D_SQL, espacios_del_plano  # noqa: E402
+from api.services.tour3d_service import SQL_LISTING_CON_VISTA as _TOUR3D_SQL, claves_del_plano, plan_listo  # noqa: E402
 
-_TOUR3D_MAX_ESPACIOS = 24
+_TOUR3D_MAX_ESPACIOS = 16   # por debajo del tope de clips por vista (scripts/tour3d_videos.py): deja reintentos
+
+
+def version_tour3d(guardado) -> str:
+    """Huella de lo guardado (clave → foto). El editor la devuelve al guardar: si otra pestaña
+    guardó entre tanto, no se pisa su cambio (409) en vez de borrarlo en silencio."""
+    rooms = guardado.get("rooms") if isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
+    plano = sorted((str(k), str(v.get("foto") or "")) for k, v in rooms.items() if isinstance(v, dict))
+    return hashlib.sha256(json.dumps(plano).encode()).hexdigest()[:16]
 
 
 class Tour3DIn(BaseModel):
     # clave del espacio (roomKeys del front) → URL de una foto de ESTE aviso
     rooms: dict[str, str] = Field(default_factory=dict)
+    # huella que devolvió el GET (version_tour3d). Sin ella se guarda como antes.
+    version: str | None = Field(default=None, max_length=32)
 
     @field_validator("rooms")
     @classmethod
@@ -1036,11 +1047,14 @@ async def tour3d_del_listing(listing_id: str, user: dict = Depends(get_current_u
             guardado = json.loads(guardado)
         except ValueError:
             guardado = None
-    rooms = guardado.get("rooms") if isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
+    habilitado = bool(await pool.fetchval(_TOUR3D_SQL, row["id"]))
+    # Sin vista vigente (p. ej. el aviso pasó a otra agencia) no se devuelven los medios guardados.
+    rooms = guardado.get("rooms") if habilitado and isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
     return {
-        "habilitado": bool(await pool.fetchval(_TOUR3D_SQL, row["id"])),
+        "habilitado": habilitado,
         "fotos": list(row["fotos"] or []),
         "rooms": rooms,
+        "version": version_tour3d(guardado if habilitado else None),
     }
 
 
@@ -1057,7 +1071,7 @@ async def guardar_tour3d(
         # JSON; sin el candado, guardar aquí podía pisar un video recién terminado (y ya pagado).
         async with conn.transaction():
             row = await conn.fetchrow(
-                "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas->'floorplan' AS fp, "
+                "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas AS c, "
                 "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id) AS fotos "
                 "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL FOR UPDATE OF l",
                 listing_id, agent.id,
@@ -1066,10 +1080,13 @@ async def guardar_tour3d(
                 raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
             if not await conn.fetchval(_TOUR3D_SQL, row["id"]):
                 raise HTTPException(status_code=403, detail="Este inmueble no tiene vista 3D activa")
-            fp = row["fp"]
-            fp = json.loads(fp) if isinstance(fp, str) else fp
-            if len(body.rooms) > espacios_del_plano({"floorplan": fp}):
-                raise HTTPException(status_code=422, detail="Hay más espacios con foto que espacios en el plano guardado")
+            c = row["c"]
+            c = json.loads(c) if isinstance(c, str) else c
+            if not plan_listo(c):
+                raise HTTPException(status_code=409, detail="El plano de este inmueble ya no está visible: vuelve a mostrarlo para editar la vista 3D")
+            sobran = sorted(set(body.rooms) - claves_del_plano(c))
+            if sobran:
+                raise HTTPException(status_code=422, detail=f"«{sobran[0]}» no es un espacio del plano guardado. Recarga la página.")
             propias = set(row["fotos"] or [])
             ajenas = [k for k, url in body.rooms.items() if url not in propias]
             if ajenas:
@@ -1080,13 +1097,15 @@ async def guardar_tour3d(
                     guardado = json.loads(guardado)
                 except ValueError:
                     guardado = None
+            if body.version is not None and body.version != version_tour3d(guardado):
+                raise HTTPException(status_code=409, detail="La vista 3D cambió en otra pestaña. Recarga para ver lo último y vuelve a guardar.")
             nuevo = mezclar_tour3d(guardado, body.rooms)
             await conn.execute(
                 "UPDATE listing SET caracteristicas = COALESCE(caracteristicas, '{}'::jsonb) "
                 "|| jsonb_build_object('tour3d', $2::jsonb), updated_at = NOW() WHERE id = $1",
                 row["id"], json.dumps(nuevo),
             )
-    return {"id": listing_id, "tour3d": nuevo}
+    return {"id": listing_id, "tour3d": nuevo, "version": version_tour3d(nuevo)}
 
 
 # Gap C: avisar al propietario cuando su inmueble se publica o se verifica.

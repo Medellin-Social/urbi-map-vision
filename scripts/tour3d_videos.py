@@ -41,17 +41,20 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 FAL_MODEL = os.getenv("TOUR3D_FAL_MODEL", "fal-ai/kling-video/v2.1/standard/image-to-video")
+# Talal (2026-12-19): el clip debe MOSTRAR el resto del espacio, no acercarse a un detalle; y un
+# cuarto vacío debe seguir vacío (al abrir el plano, el modelo tendía a inventar muebles).
 PROMPT = (
-    "Slow, steady cinematic push-in through this exact room, like a real-estate walkthrough. "
-    "Only the camera moves. Nothing changes shape, nothing is added or removed, no people, no text."
+    "Wide-angle real-estate walkthrough of this exact room. The camera slowly pulls back and pans, "
+    "revealing more of the same room in the same materials and light. If the room is empty it stays "
+    "empty: no furniture, objects, people or text are added, and nothing in the photo changes."
 )
 TIMEOUT_S = 600            # tope TOTAL por clip (cola + descarga): muy por debajo de RECLAMO_VENCE_S
 MAX_CLIPS_POR_VISTA = int(os.getenv("TOUR3D_MAX_CLIPS_POR_VISTA", "20"))   # tope de gasto por vista asignada
 
 PENDIENTES_SQL = """
-SELECT l.id::text AS id, l.caracteristicas->'tour3d' AS tour3d
+SELECT l.id::text AS id, l.caracteristicas->'tour3d' AS tour3d, l.caracteristicas AS c
 FROM listing l
-WHERE l.deleted_at IS NULL
+WHERE l.deleted_at IS NULL AND l.estado::text = 'publicado'
   AND jsonb_typeof(l.caracteristicas->'tour3d'->'rooms') = 'object'
   AND ($1::text IS NULL OR l.id::text = $1)
   AND EXISTS (
@@ -73,7 +76,7 @@ RECLAMAR_SQL = """
 UPDATE listing l SET caracteristicas = jsonb_set(
            l.caracteristicas, ARRAY['tour3d','rooms',$2::text],
            (l.caracteristicas->'tour3d'->'rooms'->$2::text) || jsonb_build_object('estado', 'generando', 'desde', $4::bigint, 'ficha', $6::text))
-WHERE l.id::text = $1 AND l.deleted_at IS NULL
+WHERE l.id::text = $1 AND l.deleted_at IS NULL AND l.estado::text = 'publicado'
   AND l.caracteristicas->'tour3d'->'rooms'->$2::text->>'foto' = $3
   AND l.caracteristicas->'tour3d'->'rooms'->$2::text->>'video' IS NULL
   AND (COALESCE(l.caracteristicas->'tour3d'->'rooms'->$2::text->>'estado', 'pendiente') = 'pendiente'
@@ -123,6 +126,9 @@ async def reservar(conn, lid: str, clave: str, foto: str) -> str | None:
     except _NoAplica:
         return None
     return ficha
+
+
+from api.services.tour3d_service import claves_del_plano, plan_listo  # noqa: E402
 
 
 def pendientes(tour3d: dict, ahora: float | None = None) -> list[tuple[str, str]]:
@@ -186,7 +192,14 @@ async def main() -> int:
         for r in rows:
             t = r["tour3d"]
             t = json.loads(t) if isinstance(t, str) else t
-            cola += [(r["id"], clave, foto) for clave, foto in pendientes(t)]
+            # Misma regla que el editor: plano dibujado y visible, y solo espacios que siguen en él
+            # (no se paga un clip para una vista que el público no puede abrir).
+            c = r["c"]
+            c = json.loads(c) if isinstance(c, str) else c
+            if not plan_listo(c):
+                continue
+            validas = claves_del_plano(c)
+            cola += [(r["id"], clave, foto) for clave, foto in pendientes(t) if clave in validas]
         print(f"{len(cola)} clip(s) pendiente(s) en {len({c[0] for c in cola})} aviso(s); tope de esta corrida: {args.max_clips}")
         for lid, clave, _ in cola[: args.max_clips]:
             print(f"  {lid}  {clave}")

@@ -793,6 +793,33 @@ async def _pago_listing_featured(payload: dict) -> None:
         await _campanita_pago(agent_id, pago_ref, f"Tu inmueble quedó destacado{hasta}.")
 
 
+_TOUR3D_ESTADOS_PAGADOS = {"paid", "succeeded", "success", "completed", "complete", "approved", "aprobado", "pagado"}
+
+
+def _tour3d_pago_no_valido(props: dict) -> str | None:
+    """Motivo por el que el evento NO es un pago aprobado de la vista 3D, o None si no hay nada que
+    objetar. Solo mira los campos que vengan: un workflow que no los manda se comporta como antes."""
+    from api.services.tour3d_service import PRECIO_EXTRA_USD
+    for campo in ("payment_status", "status", "order_status"):
+        v = props.get(campo)
+        if isinstance(v, str) and v.strip() and v.strip().lower() not in _TOUR3D_ESTADOS_PAGADOS:
+            return f"la orden no está pagada ({campo}={v.strip()[:40]})"
+    moneda = props.get("currency")
+    if isinstance(moneda, str) and moneda.strip() and moneda.strip().upper() != "USD":
+        return f"moneda inesperada ({moneda.strip()[:10]})"
+    for campo in ("amount", "total", "amount_paid"):
+        v = props.get(campo)
+        if v is None or isinstance(v, bool) or v == "":
+            continue
+        try:
+            monto = float(str(v).replace(",", "").replace("$", "").strip())
+        except ValueError:
+            return f"monto ilegible ({campo})"
+        if monto < PRECIO_EXTRA_USD:
+            return f"monto menor al precio de la vista ({campo}={monto:g})"
+    return None
+
+
 async def _pago_tour3d_extra(payload: dict) -> None:
     """Pago aprobado (GHL → Stripe) de una VISTA 3D adicional de un inmueble.
 
@@ -810,6 +837,12 @@ async def _pago_tour3d_extra(payload: dict) -> None:
     pago_ref = str(props.get("pago_ref") or "").strip()
     if _pago_ref_invalido(pago_ref) or pago_ref.lower() == "admin":   # 'admin'/'simulado' no son órdenes
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
+    # Defensa ante un workflow mal armado en GHL: si el evento trae estado o monto y no corresponden
+    # a una orden pagada de la vista 3D, no entró la plata → no se da la vista ni se anota la orden.
+    motivo = _tour3d_pago_no_valido(props)
+    if motivo:
+        logger.error("tour3d_extra evento rechazado pago_ref=%s: %s", pago_ref, motivo)
+        raise HTTPException(status_code=400, detail=motivo)
     pool = get_pool()
 
     async def _sin_aplicar(status: int, motivo: str, lid=None):

@@ -1,7 +1,7 @@
 // Editor del realtor: a cada espacio del plano se le asigna una foto del aviso. Con eso la vista
 // 3D pública abre ese espacio con su foto y, cuando el sistema lo genera, con su video corto.
 // Solo los inmuebles con vista 3D asignada (3 incluidas + adicionales pagadas): si no, se explica dónde activarla.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/apiClient";
 import { API_BASE_URL } from "@/config/api";
@@ -10,7 +10,7 @@ import { planSpots } from "@/lib/floorplan3d";
 import { useT } from "@/lib/i18n";
 
 type RoomMedia = { foto?: string; video?: string; estado?: string };
-type Tour3DEstado = { habilitado: boolean; fotos: string[]; rooms: Record<string, RoomMedia> };
+type Tour3DEstado = { habilitado: boolean; fotos: string[]; rooms: Record<string, RoomMedia>; version?: string };
 
 export function Tour3DFotos({ listingId, plan }: { listingId: string; plan: FloorPlan }) {
   const t = useT();
@@ -21,13 +21,24 @@ export function Tour3DFotos({ listingId, plan }: { listingId: string; plan: Floo
   const variosPisos = plan.levels.length > 1;
   const [sel, setSel] = useState<Record<string, string>>({});
   const [abierto, setAbierto] = useState<string | null>(null);
+  // Lo último que llegó del servidor. Un refresco en segundo plano solo reemplaza la selección si
+  // el realtor no tiene cambios sin guardar (antes los borraba).
+  const base = useRef("{}");
   useEffect(() => {
-    if (q.data) setSel(Object.fromEntries(Object.entries(q.data.rooms).flatMap(([k, m]) => (m.foto ? [[k, m.foto]] : []))));
+    if (!q.data) return;
+    const servidor = Object.fromEntries(Object.entries(q.data.rooms).flatMap(([k, m]) => (m.foto ? [[k, m.foto]] : [])));
+    setSel((actual) => (JSON.stringify(actual) === base.current || base.current === "{}" && !Object.keys(actual).length ? servidor : actual));
+    base.current = JSON.stringify(servidor);
   }, [q.data]);
   const guardar = useMutation({
-    mutationFn: (rooms: Record<string, string>) => apiFetch(url, { method: "PUT", body: JSON.stringify({ rooms }) }),
+    // version: si otra pestaña guardó entre tanto, el servidor responde 409 en vez de pisar su cambio
+    mutationFn: (rooms: Record<string, string>) => apiFetch(url, { method: "PUT", body: JSON.stringify({ rooms, version: q.data?.version }) }),
     // el prefijo también refresca el panel "Vista 3D de tus inmuebles" (cuántos espacios llevan foto)
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["realtor", "tour3d"] }),
+    onSuccess: (_r, rooms) => {
+      base.current = JSON.stringify(rooms);
+      void qc.invalidateQueries({ queryKey: ["realtor", "tour3d"] });
+      void qc.invalidateQueries({ queryKey: ["listing-drawer"] });   // la ficha pública abierta en esta sesión
+    },
   });
 
   if (q.isLoading) return <p className="text-xs text-[#6B6B6B]">{t("Cargando la vista 3D…", "Loading the 3D view…")}</p>;
@@ -102,7 +113,7 @@ export function Tour3DFotos({ listingId, plan }: { listingId: string; plan: Floo
                 className="inline-flex min-h-[44px] items-center rounded-lg bg-[#0F8A4F] px-4 text-sm font-semibold text-white disabled:opacity-50">
           {guardar.isPending ? t("Guardando…", "Saving…") : t("Guardar fotos de la vista 3D", "Save 3D view photos")}
         </button>
-        {guardar.isError && <span className="text-xs text-[#B42318]">{t("No se pudo guardar. Intenta de nuevo.", "Couldn't save. Try again.")}</span>}
+        {guardar.isError && <span className="text-xs text-[#B42318]">{t("No se pudo guardar. Si tienes esta vista abierta en otra pestaña, recarga la página y vuelve a intentar.", "Couldn't save. If this view is open in another tab, reload the page and try again.")}</span>}
         {guardar.isSuccess && !cambio && <span className="text-xs text-[#0F8A4F]">{t("Guardado", "Saved")}</span>}
       </div>
     </div>

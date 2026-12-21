@@ -23,6 +23,9 @@ CHECKOUT_VAR = "GHL_TOUR3D_CHECKOUT_URL"
 
 
 def _simulacion_habilitada() -> bool:
+    # Nunca en producción, aunque la variable quede encendida por error: regalaría vistas adicionales.
+    if os.getenv("RAILWAY_ENVIRONMENT", "").strip().lower() in ("production", "prod"):
+        return False
     return os.getenv("ENABLE_SIMULATED_PAYMENTS", "").lower() in ("1", "true", "yes")
 
 

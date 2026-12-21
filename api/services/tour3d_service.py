@@ -10,6 +10,8 @@ Reglas (Talal, 2026-12-19):
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 
 from api.utils.plano import plano_visible
 
@@ -31,6 +33,7 @@ SQL_LISTING_CON_VISTA = """
 SELECT EXISTS (
     SELECT 1 FROM listing_tour3d t3
     JOIN public.listing l ON l.id = t3.listing_id AND l.agency_id = t3.agency_id AND l.deleted_at IS NULL
+         AND l.estado::text = 'publicado'
     JOIN sponsorship sp ON sp.agency_id = t3.agency_id AND sp.estado = 'activa' AND sp.zona_nivel = 'comuna'
          AND CURRENT_DATE BETWEEN sp.fecha_inicio AND sp.fecha_fin
     WHERE t3.listing_id = $1 AND t3.activa)
@@ -75,6 +78,51 @@ def plan_listo(c) -> bool:
 
 
 _SIN_PUNTO = ("hall", "closet", "void", "stairs")   # mismos tipos que spotRooms() del front
+
+
+def _niveles(c) -> list:
+    c = _dict(c) or {}
+    fp = c.get("floorplan") if isinstance(c.get("floorplan"), dict) else {}
+    niveles = fp.get("levels") if isinstance(fp.get("levels"), list) else [{"rooms": fp.get("rooms")}]
+    return [n["rooms"] for n in niveles if isinstance(n, dict) and isinstance(n.get("rooms"), list)]
+
+
+def _clave_base(r: dict) -> str:
+    """Igual que roomKeys() de src/lib/floorplan3d.ts: nombre sin tildes, en minúsculas, con guiones."""
+    n = unicodedata.normalize("NFD", str(r.get("n") or ""))
+    n = "".join(ch for ch in n if not ("\u0300" <= ch <= "\u036f")).lower()
+    return re.sub(r"[^a-z0-9]+", "-", n).strip("-") or str(r.get("t") or "")
+
+
+def claves_del_plano(c) -> set[str]:
+    """Claves de los espacios que pueden llevar foto, tal como las calcula el front (levelKeys +
+    spotRooms). El servidor solo acepta fotos para estas: una clave inventada, o la de un espacio
+    que ya no está en el plano, no se guarda ni se le genera video."""
+    out: set[str] = set()
+    for li, rooms in enumerate(_niveles(c)):
+        rooms = [r for r in rooms if isinstance(r, dict)]
+        usadas = {"exterior", "plan"}
+        claves = []
+        for r in rooms:
+            base = _clave_base(r)
+            k, n = base, 2
+            while k in usadas:
+                k, n = f"{base}-{n}", n + 1
+            usadas.add(k)
+            claves.append(k if li == 0 else f"p{li + 1}--{k}")
+        grupos: set[str] = set()
+        area = lambda r: (r.get("w") or 0) * (r.get("h") or 0) if _coord(r.get("w")) and _coord(r.get("h")) else 0  # noqa: E731
+        for i in sorted(range(len(rooms)), key=lambda i: -area(rooms[i])):   # sort estable, como en JS
+            r = rooms[i]
+            if r.get("t") in _SIN_PUNTO:
+                continue
+            g = r.get("g")
+            if g:
+                if g in grupos:
+                    continue
+                grupos.add(g)
+            out.add(claves[i])
+    return out
 
 
 def espacios_del_plano(c) -> int:
