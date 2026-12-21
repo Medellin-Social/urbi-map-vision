@@ -20,6 +20,14 @@ describe("buildScene3D", () => {
         expect(b.z).toBeGreaterThanOrEqual(s.minZ - 0.35); expect(b.z + b.d).toBeLessThanOrEqual(s.maxZ + 0.35);
         expect(b.y + b.h).toBeLessThanOrEqual(s.alt + 0.01);
       }
+      // orientación: la planta baja marca la entrada por fuera de la fachada; los rótulos no chocan en clave
+      const entradas = s.marks.filter((m) => m.kind === "entry");
+      if (li === 0) {
+        expect(entradas.length).toBe(1);
+        const e = entradas[0];
+        expect(lv.rooms.some((r) => e.x > r.x && e.x < r.x + r.w && e.z > r.y && e.z < r.y + r.h && r.t !== "garden")).toBe(false);
+      }
+      expect(new Set(s.marks.map((m) => m.key)).size).toBe(s.marks.length);
       expect(s.spots.length).toBe(spotRooms(lv.rooms).length);
       expect(new Set(s.spots.map((p) => p.key)).size).toBe(s.spots.length);
     });

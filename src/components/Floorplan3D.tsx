@@ -198,6 +198,15 @@ async function mountEngine(
       el.style.opacity = hide ? "0" : "1"; el.style.pointerEvents = hide ? "none" : "auto"; (el as HTMLElement & { inert: boolean }).inert = hide;
       el.style.transform = `translate(-50%,-50%) translate(${(((v3.x + 1) / 2) * w).toFixed(1)}px,${(((1 - v3.y) / 2) * h).toFixed(1)}px)`;
     }
+    // rótulos de orientación: la entrada se ve siempre; los pasillos solo con la planta abierta
+    for (const m of scene3d.marks) {
+      const el = spotEls.get(`@${m.key}`); if (!el) continue;
+      v3.set(m.x - cx, m.kind === "entry" ? 1.4 : 0.3, m.z - cz).project(camera);
+      const hide = v3.z > 1 || (m.kind === "hall" && (view !== "plan" || roofOn)) || (m.kind === "entry" && view !== "plan" && view !== "exterior");
+      el.style.opacity = hide ? "0" : "1";
+      if (m.kind === "entry") el.setAttribute("aria-hidden", hide ? "true" : "false");
+      el.style.transform = `translate(-50%,-50%) translate(${(((v3.x + 1) / 2) * w).toFixed(1)}px,${(((1 - v3.y) / 2) * h).toFixed(1)}px)`;
+    }
   };
   raf = requestAnimationFrame(frame);
 
@@ -415,6 +424,16 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
               </i>
               <span className={`whitespace-nowrap rounded-full border border-white/15 backdrop-blur ${full ? "px-[11px] py-1.5 text-[13px] max-sm:px-2 max-sm:py-[3px] max-sm:text-[11px]" : "px-2.5 py-1 text-[11px] sm:text-xs"} ${hasMedia(s.key) ? "bg-[#0B0D12]/80 font-semibold" : "bg-[#0B0D12]/50 font-medium text-[#D1D5DB]"}`}>{s.name}</span>
             </button>
+          ))}
+          {scene3d.marks.map((m) => (
+            <span key={m.key} aria-hidden="true" data-testid={m.kind === "entry" ? "vista-3d-entrada" : undefined}
+                  ref={(el) => { if (el) spotEls.current.set(`@${m.key}`, el); else spotEls.current.delete(`@${m.key}`); }}
+                  style={{ opacity: 0 }}
+                  className={`absolute left-0 top-0 whitespace-nowrap transition-opacity duration-300 ${m.kind === "entry"
+                    ? `flex items-center gap-1 rounded-full bg-[#0B7A45] font-semibold text-white shadow-[0_4px_14px_rgba(0,0,0,.45)] ${full ? "px-3 py-1.5 text-[13px] max-sm:px-2 max-sm:py-1 max-sm:text-[11px]" : "px-2.5 py-1 text-[11px] sm:text-xs"}`
+                    : `font-medium uppercase tracking-[.12em] text-white/60 ${full ? "text-[11px]" : "text-[9px]"}`}`}>
+              {m.kind === "entry" ? <><svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h5v16h-5M4 12h11M11 8l4 4-4 4" /></svg>{t("Entrada", "Entrance")}</> : /^(pasillo|circulaci[oó]n|hall)$/i.test(m.name.trim()) ? t("Pasillo", "Hallway") : m.name}
+            </span>
           ))}
         </div>
 

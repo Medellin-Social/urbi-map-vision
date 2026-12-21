@@ -2,7 +2,7 @@
 // cajas (piso, muros con sus vanos, vidrio, muebles) y puntos tocables por espacio.
 // Es geometría pura (sin three.js ni DOM) para poder probarla; la pinta Floorplan3D.tsx.
 import { ALT_DEFAULT, winHeights, type FloorPlan, type Room, type RoomType } from "@/lib/floorplan";
-import { planOpenings, planWindows } from "@/components/FloorplanSvg";
+import { isEntry, planOpenings, planWindows } from "@/components/FloorplanSvg";
 
 export type Mat3D =
   | "slab" | "floor" | "tile" | "deck" | "wall" | "ext" | "glass" | "frame"
@@ -12,9 +12,11 @@ export type Mat3D =
 export interface Box3D { x: number; y: number; z: number; w: number; h: number; d: number; m: Mat3D }
 /** Punto tocable de un espacio. `key` es estable frente a ediciones del plano (nombre normalizado). */
 export interface Spot3D { key: string; name: string; type: RoomType; x: number; z: number }
+/** Rótulo de orientación (no tocable): la puerta principal y los pasillos. */
+export interface Mark3D { key: string; kind: "entry" | "hall"; name: string; x: number; z: number }
 export interface Scene3D {
   minX: number; minZ: number; maxX: number; maxZ: number; alt: number;
-  boxes: Box3D[]; spots: Spot3D[];
+  boxes: Box3D[]; spots: Spot3D[]; marks: Mark3D[];
   /** Losa de cubierta (una por pieza construida): la vista la levanta al entrar. */
   roof: Box3D[];
 }
@@ -149,7 +151,7 @@ export function buildScene3D(plan: FloorPlan, levelIndex = 0): Scene3D {
   const add = (x: number, z: number, w: number, d: number, y: number, h: number, m: Mat3D) => {
     if (w > 0.005 && d > 0.005 && h > 0.005) boxes.push({ x: r3(x), y: r3(y), z: r3(z), w: r3(w), h: r3(h), d: r3(d), m });
   };
-  if (!rooms.length) return { minX: 0, minZ: 0, maxX: plan.W, maxZ: plan.H, alt, boxes, spots: [], roof: [] };
+  if (!rooms.length) return { minX: 0, minZ: 0, maxX: plan.W, maxZ: plan.H, alt, boxes, spots: [], marks: [], roof: [] };
 
   const minX = Math.min(...rooms.map((r) => r.x)), maxX = Math.max(...rooms.map((r) => r.x + r.w));
   const minZ = Math.min(...rooms.map((r) => r.y)), maxZ = Math.max(...rooms.map((r) => r.y + r.h));
@@ -207,8 +209,23 @@ export function buildScene3D(plan: FloorPlan, levelIndex = 0): Scene3D {
     const r = rooms[i];
     return { key: keys[i], name: r.n, type: r.t, x: r3(r.x + r.w / 2), z: r3(r.y + r.h / 2) };
   });
+  // Orientación: por dónde se entra (con tapete en la puerta) y dónde están los pasillos.
+  const marks: Mark3D[] = [];
+  const inside = (x: number, z: number) => rooms.some((r) => isSolid(r) && x > r.x && x < r.x + r.w && z > r.y && z < r.y + r.h);
+  for (const op of planOpenings(rooms, plan.W, plan.H)) {
+    if (op.k !== "main") continue;
+    const mid = (op.from + op.to) / 2, len = op.to - op.from;
+    const out = op.o === "v" ? (inside(op.at - 0.3, mid) ? 1 : -1) : (inside(mid, op.at - 0.3) ? 1 : -1);
+    // tapete por dentro de la puerta (nada se sale de la huella); el rótulo va por fuera
+    if (op.o === "v") add(out > 0 ? op.at - 0.82 : op.at + 0.12, op.from, 0.7, len, -0.06, 0.07, "frame");
+    else add(op.from, out > 0 ? op.at - 0.82 : op.at + 0.12, len, 0.7, -0.06, 0.07, "frame");
+    marks.push({ key: "entry", kind: "entry", name: "Entrada", x: r3(op.o === "v" ? op.at + out * 0.75 : mid), z: r3(op.o === "v" ? mid : op.at + out * 0.75) });
+  }
+  rooms.forEach((r, i) => {
+    if (r.t === "hall" && !isEntry(r)) marks.push({ key: `hall-${i}`, kind: "hall", name: r.n, x: r3(r.x + r.w / 2), z: r3(r.y + r.h / 2) });
+  });
   const roof: Box3D[] = rooms.filter(isSolid).map((r) => ({ x: r3(r.x - 0.2), z: r3(r.y - 0.2), w: r3(r.w + 0.4), d: r3(r.h + 0.4), y: r3(alt), h: 0.25, m: "slab" as Mat3D }));
-  return { minX: r3(minX), minZ: r3(minZ), maxX: r3(maxX), maxZ: r3(maxZ), alt, boxes, spots, roof };
+  return { minX: r3(minX), minZ: r3(minZ), maxX: r3(maxX), maxZ: r3(maxZ), alt, boxes, spots, marks, roof };
 }
 
 // ---------- mobiliario (volúmenes simples, dentro del cuarto) ----------
