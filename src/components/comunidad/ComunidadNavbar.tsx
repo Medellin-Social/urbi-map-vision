@@ -2,6 +2,7 @@ import { useT } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BARRIOS, useBarrio } from './BarrioContext'
 import { useTicker } from '../../hooks/useTicker'
+import { useBlogFeatures } from '../../hooks/useBlogFeatures'
 import { useLang, LanguageToggle } from '../../lib/i18n'
 import { Wordmark } from '../Wordmark'
 import { GraduationCap } from '@/lib/icons'
@@ -131,7 +132,18 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
     setToday(d.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))
   }, [lang])
 
-  const tickerItems = apiItems.length > 0 ? apiItems : (lang === 'es' ? FALLBACK_ITEMS_ES : FALLBACK_ITEMS_EN)
+  // En inglés la cinta no puede mostrar titulares en español (las noticias llegan de medios
+  // locales y no hay traducción): se muestran nuestros artículos, que sí tienen versión en
+  // inglés escrita, junto con los eventos. En español no cambia nada.
+  const { data: articulos = [] } = useBlogFeatures(8)
+  const tickerItems = useMemo(() => {
+    if (lang === 'es') return apiItems.length > 0 ? apiItems : FALLBACK_ITEMS_ES
+    const enIngles = articulos.filter(a => a.lang === 'en').map(a => ({
+      tipo: 'noticia' as const, titulo: a.title, link: `/blog/${a.key}`, fecha: null, categoria: null as string | null,
+    }))
+    const items = [...enIngles, ...apiItems.filter(i => i.tipo === 'evento')]
+    return items.length > 0 ? items : FALLBACK_ITEMS_EN
+  }, [apiItems, articulos, lang])
 
   const hasEventos = tickerItems.some(i => i.tipo === 'evento')
 

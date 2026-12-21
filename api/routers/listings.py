@@ -1750,6 +1750,69 @@ _PRECIO_RANGO_TTL_S = 3600
 _precio_rango_cache: dict = {"t": 0.0, "data": None}
 
 
+_resumen_mercado_cache: dict = {"t": 0.0, "data": None}
+_resumen_mercado_lock = asyncio.Lock()
+_RESUMEN_MERCADO_TTL_S = 3600
+
+
+async def _calcular_resumen_mercado() -> dict:
+    vivos = """(u.precio_cop >= 500000 OR (u.tipo_operacion = 'arriendo' AND u.precio_cop >= 150000))
+          AND u.tipo_operacion IN ('venta', 'arriendo')
+          AND NOT (u.tipo_operacion = 'arriendo' AND u.precio_cop > 50000000)
+          AND NOT (u.tipo_operacion = 'venta'    AND u.precio_cop > 50000000000)
+          AND u.lat IS NOT NULL AND u.lat != 0 AND u.lon IS NOT NULL AND u.lon != 0 AND u.url IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM public.listing_link_health _h
+                          WHERE _h.url = u.url AND _h.url_status = 'gone')"""
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        ops = await conn.fetch(f"""
+            SELECT u.tipo_operacion AS op, COUNT(*)::int AS n,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY u.precio_cop)::float8 AS precio_mediano,
+                   (percentile_cont(0.5) WITHIN GROUP (ORDER BY u.precio_m2)
+                        FILTER (WHERE u.precio_m2 BETWEEN 500000 AND 40000000))::float8 AS m2_mediano
+            FROM staging.stg_listings_unificado u
+            WHERE {vivos}
+            GROUP BY 1""")
+        zonas = await conn.fetchrow(f"""
+            SELECT COUNT(DISTINCT u.barrio_id)::int AS barrios, COUNT(DISTINCT b.municipio)::int AS municipios,
+                   MAX(u.fecha_scraping) AS actualizado
+            FROM staging.stg_listings_unificado u LEFT JOIN raw.barrios b ON b.id = u.barrio_id
+            WHERE {vivos}""")
+    por = {r["op"]: r for r in ops}
+    v, a = por.get("venta"), por.get("arriendo")
+    data = {
+        "total": (v["n"] if v else 0) + (a["n"] if a else 0),
+        "venta": {"n": v["n"] if v else 0, "precio_mediano_cop": v["precio_mediano"] if v else None,
+                  "m2_mediano_cop": v["m2_mediano"] if v else None},
+        "arriendo": {"n": a["n"] if a else 0, "canon_mediano_cop": a["precio_mediano"] if a else None},
+        "barrios": zonas["barrios"] if zonas else 0,
+        "municipios": zonas["municipios"] if zonas else 0,
+        "actualizado": zonas["actualizado"].isoformat() if zonas and zonas["actualizado"] else None,
+    }
+    return data
+
+
+@router.get("/resumen-mercado")
+@limiter.limit("60/minute")
+async def resumen_mercado(request: Request, response: Response):
+    """Resumen del mercado para la página Real Estate: cuántos inmuebles hay hoy en venta y
+    en arriendo, en cuántos barrios y municipios, y los valores medianos. Mismos filtros de
+    calidad que el feed público (precios mínimo y máximo, con coordenadas, enlace vivo). Cache 1 h."""
+    def _fresco():
+        d = _resumen_mercado_cache["data"]
+        return d if d is not None and time.monotonic() - _resumen_mercado_cache["t"] < _RESUMEN_MERCADO_TTL_S else None
+
+    data = _fresco()
+    if data is None:
+        async with _resumen_mercado_lock:   # una sola consulta a la vez: sin estampida al vencer el cache
+            data = _fresco()
+            if data is None:
+                data = await _calcular_resumen_mercado()
+                _resumen_mercado_cache.update(t=time.monotonic(), data=data)
+    response.headers["Cache-Control"] = "public, max-age=900"
+    return data
+
+
 @router.get("/precio-rango")
 @limiter.limit("60/minute")
 async def precio_rango(request: Request, response: Response):

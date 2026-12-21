@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { BlogFeatureCard } from '@/components/comunidad/BlogFeatureCard'
+import { BlogMeta } from '@/components/comunidad/BlogMeta'
 import { useBlogFeature, useBlogFeatures } from '@/hooks/useBlogFeatures'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useLang, useT } from '@/lib/i18n'
@@ -58,10 +59,11 @@ function BlogArticle() {
               lineHeight: 1.08, letterSpacing: '-.5px', margin: '20px 0 14px',
             }}>{post.title}</h1>
             {post.published_at && (
-              <p style={{ color: K.muted, fontSize: '.85rem', margin: '0 0 28px' }}>
+              <p style={{ color: K.muted, fontSize: '.85rem', margin: '0 0 14px' }}>
                 {new Date(post.published_at).toLocaleDateString(post.lang === 'es' ? 'es-CO' : 'en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
               </p>
             )}
+            <div style={{ margin: '0 0 28px' }}><BlogMeta post={post} max={12} /></div>
             {post.lang !== lang && (
               <p style={{ background: K.surface, borderRadius: 10, padding: '10px 14px', fontSize: '.9rem', color: K.muted, margin: '0 0 24px', fontFamily: K.sans }}>
                 {t('Este artículo todavía solo está disponible en inglés.', 'This article is only available in Spanish for now.')}

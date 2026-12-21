@@ -1,8 +1,8 @@
 import { seo } from "@/lib/seo";
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { numberLocale } from "@/lib/format";
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { HabeasCheckbox } from '@/components/ConsentFields'
 import { API_BASE_URL } from '@/config/api'
 import { BARRIOS } from '@/components/comunidad/BarrioContext'
@@ -10,11 +10,16 @@ import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useNoticias } from '@/hooks/useNoticias'
 import { useBlogFeatures } from '@/hooks/useBlogFeatures'
 import { BlogFeatureCard } from '@/components/comunidad/BlogFeatureCard'
+import { etiquetaTag, partesDelArticulo } from '@/components/comunidad/BlogMeta'
+import { useT } from '@/lib/i18n'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { K as TOKENS } from "@/design/tokens";
 
 export const Route = createFileRoute('/blog')({
   component: BlogPage,
+  // /blog?tag=<tag>: artículos con ese tag (autor, comuna, barrio o tema).
+  validateSearch: (s: Record<string, unknown>): { tag?: string } =>
+    typeof s.tag === 'string' && s.tag.trim().length > 0 && s.tag.length <= 120 ? { tag: s.tag } : {},
   head: () => seo({ title: "Blog del Barrio · Medellín Social", description: "Historias, noticias y voces de tu comunidad. Contenido de embajadores y vecinos de Medellín.", path: "/blog" }),
 })
 
@@ -49,7 +54,32 @@ function BlogPage() {
   const isMobile = useIsMobile()
   const { data: noticias = [], isLoading: noticiasLoading } = useNoticias(12)
   const { data: posts = [] } = usePosts()
-  const { data: features = [] } = useBlogFeatures(30)
+  const { tag } = Route.useSearch()
+  // El filtro por tag lo hace la API: un tag de cualquiera de las dos versiones (ES/EN) cuenta.
+  const { data: features = [] } = useBlogFeatures(100, tag)
+  const { data: todos = [] } = useBlogFeatures(100)
+  const t = useT()
+  const [buscar, setBuscar] = useState('')
+  // Buscador por etiqueta: compara contra autor, comuna, barrios, temas y título.
+  const visibles = useMemo(() => {
+    const q = buscar.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    return features.filter((f) => {
+      if (!q) return true
+      const p = partesDelArticulo(f)
+      const texto = [f.title, p.autor, p.comuna?.nombre ?? '', ...p.barrios.map(etiquetaTag), ...p.temas.map(etiquetaTag), ...f.tags]
+        .join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      return q.split(/\s+/).every((w) => texto.includes(w))
+    })
+  }, [features, buscar])
+  // Etiquetas más usadas (para explorar sin escribir).
+  const populares = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const f of todos) {
+      const p = partesDelArticulo(f)
+      for (const x of [...(p.comuna ? [p.comuna.tag] : []), ...p.barrios, ...p.temas]) n.set(x, (n.get(x) ?? 0) + 1)
+    }
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 14).map(([x]) => x)
+  }, [todos])
 
   // Form
   const [nombre, setNombre] = useState('')
@@ -157,9 +187,31 @@ function BlogPage() {
             <p style={{ color: K.muted, fontSize: '.96rem', margin: '0 0 24px' }}>
               Historias de cada comuna, para quien llega y para quien siempre ha estado.
             </p>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
-              {features.map((f) => <BlogFeatureCard key={f.key} post={f} />)}
+            <div data-i18n-skip style={{ display: 'flex', flexDirection: 'column', gap: 12, margin: '0 0 22px' }}>
+              <input type="search" value={buscar} onChange={(e) => setBuscar(e.target.value)}
+                aria-label={t('Buscar artículos por etiqueta', 'Search articles by tag')}
+                placeholder={t('Busca por comuna, barrio, tema o autor…', 'Search by comuna, barrio, topic or author…')}
+                style={{ width: '100%', maxWidth: 460, padding: '11px 14px', borderRadius: 10, border: `1px solid ${K.line}`, fontSize: '.95rem', fontFamily: K.sans, background: '#fff', color: K.ink }} />
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                {tag && (
+                  <Link to="/blog" search={{}} style={{ fontFamily: K.sans, fontSize: '.78rem', fontWeight: 800, padding: '6px 11px', borderRadius: 999, background: K.ink, color: '#fff', textDecoration: 'none' }}>
+                    {etiquetaTag(tag.replace(/^comuna-\d+-/, ''))} ✕
+                  </Link>
+                )}
+                {populares.filter((x) => x !== tag).map((x) => (
+                  <Link key={x} to="/blog" search={{ tag: x }} style={{ fontFamily: K.sans, fontSize: '.78rem', fontWeight: 700, padding: '6px 11px', borderRadius: 999, background: K.surface, color: K.muted, textDecoration: 'none' }}>
+                    {etiquetaTag(x.replace(/^comuna-\d+-/, ''))}
+                  </Link>
+                ))}
+              </div>
             </div>
+            {visibles.length === 0 ? (
+              <p data-i18n-skip style={{ color: K.muted }}>{t('No hay artículos con esa etiqueta todavía.', 'No articles with that tag yet.')}</p>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(auto-fill, minmax(320px, 1fr))', gap: 20 }}>
+                {visibles.map((f) => <BlogFeatureCard key={f.key} post={f} />)}
+              </div>
+            )}
           </div>
         </section>
       )}

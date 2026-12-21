@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useT } from '@/lib/i18n'
 import { apiFetch } from '@/lib/apiClient'
-import { API_ENDPOINTS } from '@/config/api'
+import { API_BASE_URL, API_ENDPOINTS } from '@/config/api'
 import type { ApiListingsResponse, ApiListing } from '@/lib/adapters'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { useCiudadStats } from '@/hooks/useBarrios'
@@ -307,6 +307,62 @@ function ListingsDestacadosSection({ isMobile }: { isMobile: boolean }) {
 
 // ── Section 3: La historia ─────────────────────────────────────────────────────
 
+// Resumen del mercado (Ken, 15-dic-2026): cifras reales, calculadas por la API sobre los
+// inmuebles que hoy están publicados (no un número fijo escrito a mano).
+interface ResumenMercado {
+  total: number
+  venta: { n: number; precio_mediano_cop: number | null; m2_mediano_cop: number | null }
+  arriendo: { n: number; canon_mediano_cop: number | null }
+  barrios: number
+  municipios: number
+  actualizado: string | null
+}
+
+function ResumenMercadoSection({ isMobile }: { isMobile: boolean }) {
+  const t = useT()
+  const { data } = useQuery<ResumenMercado>({
+    queryKey: ['resumen-mercado'],
+    queryFn: () => apiFetch(`${API_BASE_URL}/listings/resumen-mercado`),
+    staleTime: 30 * 60 * 1000,
+  })
+  if (!data || !data.total) return null
+  const miles = (n: number) => n.toLocaleString(t('es-CO', 'en-US'))
+  const cifras: { val: string; lbl: string }[] = [
+    { val: miles(data.total), lbl: t('propiedades disponibles', 'properties currently listed') },
+    { val: miles(data.venta.n), lbl: t('en venta', 'for sale') },
+    { val: miles(data.arriendo.n), lbl: t('en arriendo', 'for rent') },
+    ...(data.venta.m2_mediano_cop ? [{ val: formatMoney(data.venta.m2_mediano_cop, "COP"), lbl: t('precio mediano por m² (venta)', 'median price per m² (sale)') }] : []),
+    ...(data.arriendo.canon_mediano_cop ? [{ val: formatMoney(data.arriendo.canon_mediano_cop, "COP"), lbl: t('canon mediano (arriendo)', 'median monthly rent') }] : []),
+    { val: miles(data.barrios), lbl: t(`barrios en ${data.municipios} municipios`, `barrios across ${data.municipios} municipalities`) },
+  ]
+  const fecha = data.actualizado ? new Date(data.actualizado).toLocaleDateString(t('es-CO', 'en-US'), { day: 'numeric', month: 'long', year: 'numeric' }) : null
+  return (
+    <section data-i18n-skip style={{ background: K.ink, padding: isMobile ? '36px 16px' : '56px 26px' }}>
+      <div style={{ maxWidth: 1200, margin: '0 auto' }}>
+        <div style={{ fontFamily: K.manrope, fontSize: '.66rem', fontWeight: 800, color: K.amarillo, textTransform: 'uppercase', letterSpacing: '1.6px', marginBottom: 10 }}>
+          {t('Resumen del mercado', 'Market summary')}
+        </div>
+        <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.5rem, 3.5vw, 2.1rem)', color: '#fff', margin: '0 0 26px', letterSpacing: '-.6px', lineHeight: 1.15 }}>
+          {t('El Valle de Aburrá, en cifras', 'The Aburrá Valley in numbers')}
+        </h2>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : `repeat(${Math.min(cifras.length, 6)}, 1fr)`, gap: isMobile ? 18 : 22 }}>
+          {cifras.map(c => (
+            <div key={c.lbl} style={{ borderTop: '3px solid rgba(255,255,255,.25)', paddingTop: 12 }}>
+              <div style={{ fontFamily: K.serif, fontWeight: 900, fontSize: isMobile ? '1.35rem' : '1.7rem', color: '#fff', lineHeight: 1.05, marginBottom: 6, fontVariantNumeric: 'tabular-nums' }}>{c.val}</div>
+              <div style={{ fontFamily: K.manrope, fontSize: '.78rem', color: 'rgba(255,255,255,.75)', lineHeight: 1.35 }}>{c.lbl}</div>
+            </div>
+          ))}
+        </div>
+        {fecha && (
+          <p style={{ fontFamily: K.manrope, fontSize: '.74rem', color: 'rgba(255,255,255,.55)', margin: '20px 0 0' }}>
+            {t(`Datos de anuncios públicos, actualizados el ${fecha}.`, `From public listings, updated ${fecha}.`)}
+          </p>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function HistoriaSection({ isMobile }: { isMobile: boolean }) {
   const t = useT()
   const { data: ciudad } = useCiudadStats()
@@ -401,6 +457,7 @@ function RealEstatePage() {
       <AccionesSection isMobile={isMobile} />
       <RealtorsSection isMobile={isMobile} />
       <ListingsDestacadosSection isMobile={isMobile} />
+      <ResumenMercadoSection isMobile={isMobile} />
       <HistoriaSection isMobile={isMobile} />
       <StatsSection isMobile={isMobile} />
       <FinalCTASection isMobile={isMobile} />

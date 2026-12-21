@@ -154,3 +154,16 @@ def test_key_needs_both_suffix_and_tag_and_tag_filter_spans_versions(monkeypatch
     assert asyncio.run(blog_ghl.get_post("festival-de-flores-es", lang="en"))["title"] == "Lores EN (slug ends -es)"
     # el ES no trae el tag del barrio, pero el artículo sí aparece en español
     assert [p["title"] for p in asyncio.run(blog_ghl.list_posts(limit=30, tag="belen", lang="es"))["posts"]] == ["X ES"]
+
+
+def test_clasificar_autor_comuna_y_temas():
+    tags = ["feature-comuna-14-el-poblado-es", "medellin", "comuna-14-el-poblado", "el-poblado", "provenza",
+            "author-ana-maria-gomez", "feature", "lang-es"]
+    out = blog_ghl._clasificar(tags, "feature-comuna-14-el-poblado-es")
+    assert out == {"author": "Ana Maria Gomez", "comuna": {"numero": 14, "tag": "comuna-14-el-poblado"},
+                   "topics": ["el-poblado", "provenza"]}
+    # El autor del post en GHL manda sobre el tag; sin tags no hay nada que mostrar.
+    assert blog_ghl._clasificar(["autor-x-y"], "s", "Laura P.")["author"] == "Laura P."
+    assert blog_ghl._clasificar([], "s") == {"author": None, "comuna": None, "topics": []}
+    s = blog_ghl._summary({"urlSlug": "a-b", "tags": ["comuna-3-manrique", "tango"], "author": "u1"}, {"u1": "Juan"})
+    assert s["author"] == "Juan" and s["comuna"]["numero"] == 3 and s["topics"] == ["tango"] and s["tags"] == ["comuna-3-manrique", "tango"]
