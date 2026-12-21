@@ -79,16 +79,15 @@ function BarrioTile({ barrio, activo, onActivo, compacto }: { barrio: Barrio; ac
       onMouseEnter={on} onFocus={on} onTouchStart={on}
       aria-current={activo ? 'true' : undefined}
       style={{
-        // Escritorio: fila baja para que los 21 nombres quepan en una sola columna al alto del mapa.
-        flex: compacto ? '1 1 0' : undefined, minHeight: compacto ? 24 : undefined,
+        // Mismo botón de antes (papel, borde fino, esquinas de 12); en escritorio un poco más
+        // bajo para que los 21 quepan en una sola columna junto al mapa.
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-        padding: compacto ? '0 12px' : '10px 12px', borderRadius: compacto ? 8 : 12,
-        background: activo ? K.ink : K.paper, border: `1px solid ${activo ? K.ink : K.line}`,
-        textDecoration: 'none', color: activo ? '#fff' : K.ink, fontWeight: 700, fontSize: compacto ? '.84rem' : '.92rem',
+        padding: compacto ? '4px 14px' : '12px 14px', borderRadius: 12, background: K.paper, border: `1px solid ${K.line}`,
+        textDecoration: 'none', color: K.ink, fontWeight: 700, fontSize: compacto ? '.9rem' : '.95rem',
       }}>
       {(precargar || activo) && <PrecargarBarrio barrio={barrio} />}
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Name>{barrio.nombre}</Name></span>
-      <span style={{ color: activo ? K.amarillo : K.rojo }}>→</span>
+      <span style={{ color: K.rojo }}>→</span>
     </Link>
   )
 }
@@ -100,7 +99,7 @@ function BarrioLista({ barrios, activo, setActivo, isMobile }: { barrios: Barrio
   return (
     <div role="list" className="barrio-lista" style={isMobile
       ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, alignContent: 'start' }
-      : { display: 'flex', flexDirection: 'column', gap: 3, padding: 8, borderRadius: 16, background: K.surface, border: `1px solid ${K.line}`, boxSizing: 'border-box', height: '100%', overflowY: 'auto' }}>
+      : { display: 'flex', flexDirection: 'column', gap: 5, alignContent: 'start' }}>
       {barrios.map((b) => (
         <BarrioTile key={b.slug} barrio={b} activo={b.slug === activo} onActivo={() => setActivo(b.slug)} compacto={!isMobile} />
       ))}
@@ -256,10 +255,11 @@ function HomeContent() {
       <section id="explorar" data-tour="home-explorar" style={{ padding: isMobile ? '36px 16px' : '64px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <SecTitle>{t('Explora tu barrio', 'Explore your barrio')}</SecTitle>
-          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) 220px', gap: isMobile ? 14 : 16, alignItems: 'stretch' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) 240px', gap: isMobile ? 14 : 24, alignItems: 'stretch' }}>
             <div style={{
               position: 'relative', overflow: 'hidden', borderRadius: 16,
-              height: isMobile ? '52vh' : 'min(74vh, 680px)', minHeight: isMobile ? 320 : 600,
+              // Escritorio: el mapa toma el alto de la columna de nombres.
+              height: isMobile ? '52vh' : '100%', minHeight: isMobile ? 320 : 600,
               boxShadow: '0 8px 30px rgba(20,32,29,.12)',
             }}>
               <MapView
@@ -277,7 +277,7 @@ function HomeContent() {
             </div>
             <BarrioLista barrios={barriosExplorar} activo={barrioActivo} setActivo={setBarrioActivo} isMobile={isMobile} />
           </div>
-          <style>{`.barrio-tile { transition: border-color .12s ease, background .12s ease, color .12s ease; } .barrio-tile:hover { border-color: ${K.ink}; }`}</style>
+          <style>{`.barrio-tile { transition: transform .12s ease, border-color .12s ease; } .barrio-tile:hover, .barrio-tile[aria-current] { transform: translateY(-1px); border-color: ${K.ink}; }`}</style>
         </div>
       </section>
 
