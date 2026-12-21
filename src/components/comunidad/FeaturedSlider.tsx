@@ -102,7 +102,15 @@ export function FeaturedSlider({ slides, label, sponsored = true, intervalMs = 6
           <button type="button" aria-label={t('Anterior', 'Previous')} onClick={() => ir(idx - 1)} className="ms-fs-arrow" style={flecha('left')}>‹</button>
           <button type="button" aria-label={t('Siguiente', 'Next')} onClick={() => ir(idx + 1)} className="ms-fs-arrow" style={flecha('right')}>›</button>
           <div style={{ position: 'absolute', left: 0, right: 0, bottom: 4, zIndex: 3, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-            {slides.map((s, k) => (
+            {/* Con muchas diapositivas los puntos no caben en un celular: contador con anterior / siguiente. */}
+            {n > 8 && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#fff', fontFamily: K.manrope, fontSize: 12, fontWeight: 700 }}>
+                <button type="button" aria-label={t('Anterior', 'Previous')} onClick={() => ir(idx - 1)} style={{ width: 28, height: 28, border: 0, background: 'none', color: '#fff', fontSize: 18, cursor: 'pointer', lineHeight: 1 }}>‹</button>
+                <span aria-live="off" style={{ fontVariantNumeric: 'tabular-nums' }}>{idx + 1} / {n}</span>
+                <button type="button" aria-label={t('Siguiente', 'Next')} onClick={() => ir(idx + 1)} style={{ width: 28, height: 28, border: 0, background: 'none', color: '#fff', fontSize: 18, cursor: 'pointer', lineHeight: 1 }}>›</button>
+              </span>
+            )}
+            {n <= 8 && slides.map((s, k) => (
               <button key={s.id} type="button" onClick={() => ir(k)} aria-label={`${k + 1} / ${n}`} aria-current={k === idx}
                 style={{ minWidth: 26, height: 28, border: 0, padding: '0 3px', cursor: 'pointer', background: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
                 <span style={{ display: 'block', width: k === idx ? 22 : 8, height: 8, borderRadius: 999, background: k === idx ? K.amarillo : 'rgba(255,255,255,.55)', transition: 'width .3s ease, background .3s ease' }} />
@@ -110,7 +118,7 @@ export function FeaturedSlider({ slides, label, sponsored = true, intervalMs = 6
             ))}
             <button type="button" onClick={() => setDetenido((v) => !v)} aria-pressed={detenido}
               aria-label={detenido ? t('Reanudar', 'Resume') : t('Pausar', 'Pause')}
-              style={{ marginLeft: 6, width: 28, height: 28, borderRadius: 999, border: '1px solid rgba(255,255,255,.4)', background: 'rgba(17,20,24,.45)', color: '#fff', fontSize: 11, cursor: 'pointer', lineHeight: 1 }}>
+              style={{ marginLeft: 6, width: 28, height: 28, flex: '0 0 28px', borderRadius: 999, border: '1px solid rgba(255,255,255,.4)', background: 'rgba(17,20,24,.45)', color: '#fff', fontSize: 11, cursor: 'pointer', lineHeight: 1 }}>
               {detenido ? '▶' : '❚❚'}
             </button>
           </div>

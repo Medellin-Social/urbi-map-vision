@@ -266,7 +266,7 @@ function EventosPage() {
         )}
 
         {!isLoading && hasData && (
-          regular.length === 0 ? (
+          regular.length === 0 && featured.length > 0 ? null : regular.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '60px 0' }}>
               <p style={{ color: K.muted, fontSize: '1.05rem', marginBottom: 12 }}>
                 {t('Aún no hay eventos aquí.', 'No events here yet.')}

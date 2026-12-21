@@ -326,10 +326,13 @@ function useResumenMercado() {
   })
 }
 
-/** "99.000+" con la cifra real (redondeada hacia abajo al millar); "54.000+" mientras carga. */
+/** "99.000+" con la cifra real (redondeada hacia abajo al millar). Mientras carga, "54.000+";
+ *  si la API responde con menos de mil, no se inventa un número. */
 function useConteoPropiedades(): { es: string; en: string } {
   const { data } = useResumenMercado()
-  const miles = data?.total ? Math.floor(data.total / 1000) : 54
+  if (!data) return { es: '54.000+', en: '54,000+' }
+  if (data.total < 1000) return { es: 'miles de', en: 'thousands of' }
+  const miles = Math.floor(data.total / 1000)
   return { es: `${miles}.000+`, en: `${miles},000+` }
 }
 

@@ -18,8 +18,11 @@ import { K as TOKENS } from "@/design/tokens";
 export const Route = createFileRoute('/blog')({
   component: BlogPage,
   // /blog?tag=<tag>: artículos con ese tag (autor, comuna, barrio o tema).
-  validateSearch: (s: Record<string, unknown>): { tag?: string } =>
-    typeof s.tag === 'string' && s.tag.trim().length > 0 && s.tag.length <= 120 ? { tag: s.tag } : {},
+  // El router convierte "?tag=2026" en número: se acepta y se vuelve a texto.
+  validateSearch: (s: Record<string, unknown>): { tag?: string } => {
+    const tag = typeof s.tag === 'string' || typeof s.tag === 'number' ? String(s.tag).trim() : ''
+    return tag.length > 0 && tag.length <= 120 ? { tag } : {}
+  },
   head: () => seo({ title: "Blog del Barrio · Medellín Social", description: "Historias, noticias y voces de tu comunidad. Contenido de embajadores y vecinos de Medellín.", path: "/blog" }),
 })
 
