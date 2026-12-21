@@ -8,13 +8,13 @@ Section $99 (USD). Reemplazan los precios de ejemplo en COP escalonados por zona
   - listing_featured_cap: precio_mensual pasa a USD (29 / 59) y se agrega 'seccion' (99).
     El nivel 'seccion' no tiene cupos gratis de agente preferente: todo su cupo es de pago.
 
-Revision ID: 0179
-Revises: 0178
+Revision ID: 0180
+Revises: 0179
 """
 from alembic import op
 
-revision = "0179"
-down_revision = "0178"
+revision = "0180"
+down_revision = "0179"
 branch_labels = None
 depends_on = None
 

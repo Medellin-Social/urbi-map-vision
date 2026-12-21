@@ -6,13 +6,13 @@ inmueble y nivel eligió el agente ANTES de mandarlo a pagar; el webhook de pago
 esa fila para saber qué destacar. Al casar el primer pago se guarda el id de la
 suscripción de GHL: las renovaciones mensuales llegan con ese id y van al mismo inmueble.
 
-Revision ID: 0180
-Revises: 0179
+Revision ID: 0181
+Revises: 0180
 """
 from alembic import op
 
-revision = "0180"
-down_revision = "0179"
+revision = "0181"
+down_revision = "0180"
 branch_labels = None
 depends_on = None
 

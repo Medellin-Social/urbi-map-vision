@@ -180,7 +180,7 @@ Each has three monthly prices, which map to the site's levels:
 | Comuna Featured Listing | `comuna` | 59 |
 | Real Estate Section Featured Listing | `seccion` | 99 |
 
-- Prices are flat (the old COP tiers by zone letter are gone). Migration `0179`.
+- Prices are flat (the old COP tiers by zone letter are gone). Migration `0180`.
 - `seccion` = featured on the Real Estate page and first in the citywide listing feed. Paid only
   (no free credit for preferred agents). Cap: 12 listings (`listing_featured_cap`).
 - Checkout page per product, set as Railway variables (build not needed, API reads them):
@@ -215,7 +215,7 @@ Each has three monthly prices, which map to the site's levels:
 GHL's order form cannot send `listing_id` back, so the site records it before redirecting.
 
 1. `POST /api/v1/listing-featured/checkout` stores a row in `listing_featured_intencion`
-   (agent, listing, level, operation) and returns the GHL checkout URL. Migration `0180`.
+   (agent, listing, level, operation) and returns the GHL checkout URL. Migration `0181`.
 2. The GHL "payment approved" workflow calls `POST /api/v1/webhook/ghl` with:
 
    | Field | Value in GHL |
