@@ -4,7 +4,7 @@ import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
 import { observeImpression } from "@/lib/impressions";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { useState, useCallback, useEffect, useRef, type CSSProperties } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { MapView } from '@/components/MapView'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { BARRIOS, comunaRep, type Barrio } from '@/components/comunidad/BarrioContext'
@@ -71,72 +71,39 @@ const BENEFITS: { es: string; en: string }[] = [
 /** Botón de "Explora tu barrio". Navega dentro de la app (sin recargar) y precarga:
  *  el código de la página (preload="intent") y sus datos al pasar el mouse / enfocar /
  *  tocar — al hacer click la página del barrio ya tiene todo en caché. */
-function BarrioTile({ barrio, activo, onActivo }: { barrio: Barrio; activo: boolean; onActivo: () => void }) {
+function BarrioTile({ barrio, activo, onActivo, compacto }: { barrio: Barrio; activo: boolean; onActivo: () => void; compacto: boolean }) {
   const [precargar, setPrecargar] = useState(false)
   const on = () => { setPrecargar(true); onActivo() }
   return (
     <Link to="/barrio/$slug" params={{ slug: barrio.slug }} preload="intent" className="barrio-tile" data-slug={barrio.slug}
-      onMouseEnter={on} onFocus={on}
+      onMouseEnter={on} onFocus={on} onTouchStart={on}
       aria-current={activo ? 'true' : undefined}
       style={{
-        flex: '0 0 auto', scrollSnapAlign: 'start', display: 'inline-flex', alignItems: 'center', gap: 8,
-        padding: '10px 16px', borderRadius: 999, whiteSpace: 'nowrap',
+        // Escritorio: fila baja para que los 21 nombres quepan en una sola columna al alto del mapa.
+        flex: compacto ? '1 1 0' : undefined, minHeight: compacto ? 24 : undefined,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+        padding: compacto ? '0 12px' : '10px 12px', borderRadius: compacto ? 8 : 12,
         background: activo ? K.ink : K.paper, border: `1px solid ${activo ? K.ink : K.line}`,
-        textDecoration: 'none', color: activo ? '#fff' : K.ink, fontWeight: 700, fontSize: '.95rem',
+        textDecoration: 'none', color: activo ? '#fff' : K.ink, fontWeight: 700, fontSize: compacto ? '.84rem' : '.92rem',
       }}>
       {(precargar || activo) && <PrecargarBarrio barrio={barrio} />}
-      <span><Name>{barrio.nombre}</Name></span>
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Name>{barrio.nombre}</Name></span>
       <span style={{ color: activo ? K.amarillo : K.rojo }}>→</span>
     </Link>
   )
 }
 
-/** Explora tu barrio (Ken 15-dic): una sola fila de nombres que se desliza; el nombre que
- *  queda al centro (o bajo el mouse) enciende su zona en el mapa grande de abajo. */
-function BarrioStrip({ barrios, activo, setActivo }: { barrios: Barrio[]; activo: string; setActivo: (slug: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const raf = useRef(0)
-  const alCentro = useCallback(() => {
-    cancelAnimationFrame(raf.current)
-    raf.current = requestAnimationFrame(() => {
-      const el = ref.current
-      if (!el) return
-      // El nombre que queda primero a la izquierda enciende su zona (antes era el del
-      // centro, lo que obligaba a dejar media fila vacía a la izquierda).
-      const ini = el.getBoundingClientRect().left + 4
-      let best: string | null = null
-      let dist = Infinity
-      for (const c of Array.from(el.children) as HTMLElement[]) {
-        const r = c.getBoundingClientRect()
-        const d = Math.abs(r.left - ini)
-        if (d < dist && c.dataset.slug) { dist = d; best = c.dataset.slug }
-      }
-      if (best) setActivo(best)
-    })
-  }, [setActivo])
-  useEffect(() => () => cancelAnimationFrame(raf.current), [])
-  const t = useT()
-  const mover = (dir: 1 | -1) => ref.current?.scrollBy({ left: dir * Math.max(240, ref.current.clientWidth * 0.6), behavior: 'smooth' })
-  const flecha: CSSProperties = {
-    flex: '0 0 auto', width: 44, height: 44, borderRadius: 999, border: `1px solid ${K.ink}`, background: K.paper, color: K.ink,
-    fontSize: '1.2rem', fontWeight: 800, lineHeight: 1, cursor: 'pointer',
-  }
+/** Explora tu barrio (Ken 21-dic): vuelve el mapa con la caja de nombres al lado, pero la
+ *  caja es angosta y lleva todos los nombres en UNA columna. Pasar el mouse por un nombre
+ *  enciende su zona en el mapa. En celular la lista va debajo, a dos columnas. */
+function BarrioLista({ barrios, activo, setActivo, isMobile }: { barrios: Barrio[]; activo: string; setActivo: (slug: string) => void; isMobile: boolean }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 14 }}>
-      <button type="button" className="barrio-flecha" aria-label={t('Barrios anteriores', 'Previous barrios')} onClick={() => mover(-1)} style={flecha}>‹</button>
-      <div style={{ position: 'relative', flex: '1 1 auto', minWidth: 0 }}>
-        <div ref={ref} onScroll={alCentro} className="barrio-strip" role="list"
-          style={{ display: 'flex', gap: 10, overflowX: 'auto', scrollSnapType: 'x proximity', padding: '2px 56px 12px 2px' }}>
-          {barrios.map((b) => (
-            <BarrioTile key={b.slug} barrio={b} activo={b.slug === activo} onActivo={() => setActivo(b.slug)} />
-          ))}
-          {/* Cola vacía: deja que el último nombre llegue al borde izquierdo y encienda su zona. */}
-          <span aria-hidden style={{ flex: '0 0 calc(100% - 200px)' }} />
-        </div>
-        {/* Los nombres se desvanecen a la derecha: se entiende que la fila sigue. */}
-        <div aria-hidden style={{ position: 'absolute', top: 0, right: 0, bottom: 12, width: 56, pointerEvents: 'none', background: 'linear-gradient(90deg, rgba(250,248,243,0), #FAF8F3)' }} />
-      </div>
-      <button type="button" className="barrio-flecha" aria-label={t('Más barrios', 'More barrios')} onClick={() => mover(1)} style={flecha}>›</button>
+    <div role="list" className="barrio-lista" style={isMobile
+      ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8, alignContent: 'start' }
+      : { display: 'flex', flexDirection: 'column', gap: 3, padding: 8, borderRadius: 16, background: K.surface, border: `1px solid ${K.line}`, boxSizing: 'border-box', height: '100%', overflowY: 'auto' }}>
+      {barrios.map((b) => (
+        <BarrioTile key={b.slug} barrio={b} activo={b.slug === activo} onActivo={() => setActivo(b.slug)} compacto={!isMobile} />
+      ))}
     </div>
   )
 }
@@ -289,27 +256,28 @@ function HomeContent() {
       <section id="explorar" data-tour="home-explorar" style={{ padding: isMobile ? '36px 16px' : '64px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <SecTitle>{t('Explora tu barrio', 'Explore your barrio')}</SecTitle>
-          <BarrioStrip barrios={barriosExplorar} activo={barrioActivo} setActivo={setBarrioActivo} />
-          <div style={{
-            position: 'relative', overflow: 'hidden', borderRadius: 16,
-            // El mapa usa todo el ancho; la fila de nombres de arriba lo va encendiendo.
-            height: isMobile ? '58vh' : 'min(74vh, 680px)', minHeight: isMobile ? 340 : 480,
-            boxShadow: '0 8px 30px rgba(20,32,29,.12)',
-          }}>
-            <MapView
-              mapView="zonas"
-              selectedId={null}
-              onSelect={() => {}}
-              onComunaClick={(cd, nombre) => handleComunaClick(cd, nombre)}
-              focusComuna={{ cd: bActivo.cd_comuna ?? null, municipio: bActivo.cd_comuna == null ? bActivo.municipio_nombre : undefined }}
-              focusSinEncuadre
-              cooperativeGestures={isMobile}
-              fitValle
-              pitch={0}
-              bearing={0}
-            />
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) 220px', gap: isMobile ? 14 : 16, alignItems: 'stretch' }}>
+            <div style={{
+              position: 'relative', overflow: 'hidden', borderRadius: 16,
+              height: isMobile ? '52vh' : 'min(74vh, 680px)', minHeight: isMobile ? 320 : 600,
+              boxShadow: '0 8px 30px rgba(20,32,29,.12)',
+            }}>
+              <MapView
+                mapView="zonas"
+                selectedId={null}
+                onSelect={() => {}}
+                onComunaClick={(cd, nombre) => handleComunaClick(cd, nombre)}
+                focusComuna={{ cd: bActivo.cd_comuna ?? null, municipio: bActivo.cd_comuna == null ? bActivo.municipio_nombre : undefined }}
+                focusSinEncuadre
+                cooperativeGestures={isMobile}
+                fitValle
+                pitch={0}
+                bearing={0}
+              />
+            </div>
+            <BarrioLista barrios={barriosExplorar} activo={barrioActivo} setActivo={setBarrioActivo} isMobile={isMobile} />
           </div>
-          <style>{`.barrio-tile { transition: transform .12s ease, border-color .12s ease, background .12s ease; } .barrio-tile:hover { transform: translateY(-1px); border-color: ${K.ink}; } .barrio-strip { scrollbar-width: none; } .barrio-strip::-webkit-scrollbar { display: none; } .barrio-flecha:hover { background: #111418 !important; color: #fff !important; } @media (max-width: 640px) { .barrio-flecha { display: none; } }`}</style>
+          <style>{`.barrio-tile { transition: border-color .12s ease, background .12s ease, color .12s ease; } .barrio-tile:hover { border-color: ${K.ink}; }`}</style>
         </div>
       </section>
 
