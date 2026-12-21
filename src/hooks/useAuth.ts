@@ -71,7 +71,7 @@ export type RegisterResponse = { ok: boolean; verification_required: boolean; me
 
 export function useRegister() {
   return useMutation({
-    mutationFn: async (data: { email: string; password: string; nombre?: string; telefono?: string; origen?: string; habeas_data: boolean; consent_whatsapp?: boolean }) => {
+    mutationFn: async (data: { email: string; password: string; nombre?: string; apellido?: string; telefono?: string; origen?: string; habeas_data: boolean; consent_whatsapp?: boolean }) => {
       return apiFetch<RegisterResponse>(API_ENDPOINTS.register, {
         method: "POST",
         body: JSON.stringify(data),

@@ -59,6 +59,32 @@ function expireSession(): void {
 
 type FetchOptions = RequestInit & { skipAuth?: boolean };
 
+/** Texto legible del cuerpo de un error de la API. FastAPI manda `detail` como string
+ *  (HTTPException) o como lista de {loc,msg} (validación 422); antes la lista terminaba
+ *  en pantalla como "[object Object]" (Ken 15-dic, al publicar un evento). */
+export function mensajeDeError(err: unknown): string | null {
+  if (!err || typeof err !== "object") return null;
+  const { detail, message } = err as { detail?: unknown; message?: unknown };
+  if (typeof detail === "string" && detail) return detail;
+  if (Array.isArray(detail)) {
+    const partes = detail
+      .map((d) => {
+        if (typeof d === "string") return d;
+        if (!d || typeof d !== "object") return "";
+        const { loc, msg } = d as { loc?: unknown; msg?: unknown };
+        const txt = typeof msg === "string" ? msg.replace(/^Value error,\s*/i, "") : "";
+        const campo = Array.isArray(loc) ? loc.filter((x) => x !== "body").join(".") : "";
+        return txt ? (campo ? `${campo}: ${txt}` : txt) : "";
+      })
+      .filter(Boolean);
+    if (partes.length) return partes.join(" · ");
+  } else if (detail && typeof detail === "object") {
+    const inner = (detail as { message?: unknown; msg?: unknown }).message ?? (detail as { msg?: unknown }).msg;
+    if (typeof inner === "string" && inner) return inner;
+  }
+  return typeof message === "string" && message ? message : null;
+}
+
 export async function apiFetch<T>(url: string, options: FetchOptions = {}): Promise<T> {
   const { skipAuth, ...init } = options;
 
@@ -92,7 +118,7 @@ export async function apiFetch<T>(url: string, options: FetchOptions = {}): Prom
     let msg = `Error ${res.status}`;
     try {
       const err = await res.json();
-      msg = (err as { detail?: string; message?: string }).detail ?? (err as { message?: string }).message ?? msg;
+      msg = mensajeDeError(err) ?? msg;
     } catch {
       // ignore parse error
     }

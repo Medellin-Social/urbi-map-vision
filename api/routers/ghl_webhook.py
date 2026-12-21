@@ -67,6 +67,7 @@ from api.limiter import limiter
 from api.utils import ghl_client
 
 import logging
+import os
 import uuid
 
 logger = logging.getLogger(__name__)
@@ -746,14 +747,39 @@ async def _pago_sponsorship(payload: dict) -> None:
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
 
 
+def _monto_usd(valor) -> float | None:
+    """'$1,299.00', '29,00', '29.5', 29 → float. None si no es un número finito y positivo."""
+    import math
+    import re
+    t = re.sub(r"[^0-9.,]", "", str(valor))
+    if not t:
+        return None
+    if "," in t and "." in t:
+        t = t.replace(",", "")                      # 1,299.00 → miles con coma
+    elif "," in t:
+        t = t.replace(",", ".") if re.fullmatch(r"\d+,\d{1,2}", t) else t.replace(",", "")  # 29,00 → decimal
+    try:
+        n = float(t)
+    except ValueError:
+        return None
+    return n if math.isfinite(n) and n > 0 else None
+
+
 async def _pago_listing_featured(payload: dict) -> None:
     """Pago aprobado (GHL → Stripe) de un INMUEBLE DESTACADO (listing featured).
 
     Payload: {object_type:"listing_featured", agent_email | agent_id, listing_id,
-    nivel:"barrio"|"comuna", meses (def. 1), pago_ref (id de la orden)}.
+    nivel:"barrio"|"comuna"|"seccion", meses (def. 1), pago_ref (id de la orden o del cobro),
+    suscripcion_id (id de la suscripción en GHL: casa las renovaciones mensuales con su inmueble),
+    producto_nombre ("Featured Sale Listing" | "Featured Rental Listing"); listing_id es opcional,
+    precio_nombre (nombre del precio comprado en GHL) y/o monto (USD cobrados)}.
+    El nivel que se activa es el que la persona PAGÓ: precio_nombre manda sobre `nivel`
+    (que viene del link y se puede alterar), y `monto` debe cubrir el precio del nivel.
     Idempotente por pago_ref. 409 si no queda cupo de pago en la zona (dinero cobrado
     sin destacar → acción humana: reembolsar o liberar)."""
-    from api.services.listing_featured_service import FeaturedError, procesar_pago_featured
+    from api.services.listing_featured_service import (
+        NIVEL_POR_PRECIO_GHL, NIVELES, OPERACION_POR_PRODUCTO_GHL, FeaturedError, marcar_intencion_usada,
+        precio as precio_featured, procesar_pago_featured, resolver_listing_pago)
 
     props = payload.get("properties") or payload
     agent_id = props.get("agent_id")
@@ -763,12 +789,27 @@ async def _pago_listing_featured(payload: dict) -> None:
     pago_ref = str(props.get("pago_ref") or "").strip()
     if _pago_ref_invalido(pago_ref):
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
-    if nivel not in ("barrio", "comuna") or not listing_id or (not agent_id and not email):
-        raise HTTPException(status_code=400, detail="falta nivel, listing_id o agent_id/agent_email")
-    try:
-        listing_id = str(uuid.UUID(listing_id))
-    except ValueError:
-        raise HTTPException(status_code=400, detail="listing_id inválido")
+    precio_nombre = str(props.get("precio_nombre") or props.get("price_name") or "").strip().lower()
+    if precio_nombre:
+        if precio_nombre not in NIVEL_POR_PRECIO_GHL:
+            raise HTTPException(status_code=400, detail=f"precio_nombre desconocido: {precio_nombre!r}")
+        nivel = NIVEL_POR_PRECIO_GHL[precio_nombre]
+    if nivel not in NIVELES or (not agent_id and not email):
+        raise HTTPException(status_code=400, detail="falta nivel o agent_id/agent_email")
+    # listing_id es opcional: el formulario de pago de GHL no lo devuelve. Sin él, el inmueble
+    # sale de la intención de compra que el sitio guardó al dar el link (o de la renovación).
+    if listing_id:
+        try:
+            listing_id = str(uuid.UUID(listing_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="listing_id inválido")
+    operacion = str(props.get("operacion") or "").strip().lower() or None
+    producto = str(props.get("producto_nombre") or props.get("product_name") or "").strip().lower()
+    if producto in OPERACION_POR_PRODUCTO_GHL:
+        operacion = OPERACION_POR_PRODUCTO_GHL[producto]     # lo comprado manda sobre el link
+    if operacion not in (None, "venta", "arriendo"):
+        operacion = None
+    suscripcion_id = str(props.get("suscripcion_id") or props.get("subscription_id") or "").strip()[:120] or None
     try:
         meses = max(1, min(12, int(props.get("meses") or 1)))
     except (TypeError, ValueError):
@@ -780,8 +821,34 @@ async def _pago_listing_featured(payload: dict) -> None:
                 "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text = 'activo'", email)
         if not agent_id:
             raise HTTPException(status_code=404, detail="agente activo no encontrado")
+        # El workflow de GHL debe decir QUÉ se pagó: el nombre del precio y/o el monto. Sin eso el
+        # nivel y los meses vendrían solo del link (alterable): no se destaca, lo revisa una persona.
+        monto = props.get("monto") if props.get("monto") not in (None, "") else props.get("amount")
+        if monto in (None, "") and not precio_nombre:
+            logger.error("listing_featured SIN precio_nombre NI monto pago_ref=%s agent=%s", pago_ref, agent_id)
+            raise HTTPException(status_code=400, detail="falta precio_nombre o monto (lo que se pagó)")
+        if monto in (None, ""):
+            meses = 1   # sin monto no se puede comprobar un pago de varios meses
+        else:
+            pagado = _monto_usd(monto)
+            if pagado is None:
+                raise HTTPException(status_code=400, detail="monto inválido")
+            debe = await precio_featured(conn, nivel) * meses
+            if pagado + 0.01 < debe:
+                logger.error("listing_featured MONTO INSUFICIENTE pago_ref=%s nivel=%s pagado=%s debe=%s",
+                             pago_ref, nivel, pagado, debe)
+                raise HTTPException(status_code=409, detail=f"el pago ({pagado}) no cubre el nivel {nivel} ({debe})")
+        if not listing_id:
+            try:
+                listing_id = await resolver_listing_pago(conn, agent_id, nivel, operacion, pago_ref, suscripcion_id)
+            except FeaturedError as e:
+                logger.error("listing_featured PAGO SIN INMUEBLE pago_ref=%s agent=%s nivel=%s: %s", pago_ref, agent_id, nivel, e)
+                raise HTTPException(status_code=409, detail=str(e))
     try:
         r = await procesar_pago_featured(pool, str(agent_id), listing_id, nivel, meses, pago_ref)
+        if r.get("accion") != "duplicado":      # un reenvío no vuelve a consumir intenciones
+            async with pool.acquire() as conn:
+                await marcar_intencion_usada(conn, agent_id, listing_id, pago_ref, suscripcion_id)
         logger.info("listing_featured pago %s listing=%s nivel=%s agent=%s → %s",
                     pago_ref, listing_id, nivel, agent_id, r.get("accion"))
     except FeaturedError as e:
@@ -880,7 +947,28 @@ async def _pago_plan(payload: dict) -> None:
                 _wrap(f"<p>Llegó un pago de <b>{esc(producto)}</b> (orden {esc(pago_ref)}, {esc(email)}) "
                       f"pero no se pudo aplicar: {esc(str(e))}. Revisar y activar a mano o reembolsar.</p>")))
         raise HTTPException(status_code=e.status, detail=str(e))
+    # Un pago que estaba en espera se aplica con sus datos GUARDADOS: los avisos usan esos.
+    producto, meses, email = r.get("producto") or producto, r.get("meses") or meses, r.get("email") or email
     logger.info("plan pago %s producto=%s → %s", pago_ref, producto, r.get("accion"))
+    if r.get("accion") == "pendiente":
+        # Pagó antes de tener negocio en el sitio: se aplica solo cuando lo cree con ese correo.
+        if r.get("reintento"):
+            return  # reenvío del mismo webhook: ya se avisó la primera vez
+        from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
+        crear = os.getenv("APP_URL", "https://medellinsocial.com").rstrip("/") + "/negocios/crear"
+        ghl_client.spawn(send_email(
+            ADMIN_EMAIL, f"Pago de {producto} en espera de negocio",
+            _wrap(f"<p>Llegó un pago de <b>{esc(producto)}</b> (orden {esc(pago_ref)}, {esc(email)}). Ese correo aún "
+                  f"no tiene negocio en el sitio: el plan se activa solo cuando lo cree en {esc(crear)} con el mismo "
+                  "correo. Si no lo hace, escribirle para ayudarle.</p>")))
+        if email:
+            ghl_client.spawn(send_email(
+                email, "Recibimos tu pago · Falta un paso / We got your payment · One step left",
+                _wrap("<p>¡Gracias! Recibimos tu pago en Medellín Social. Para activar tu plan, agrega tu negocio "
+                      f"(2 minutos) con este mismo correo: <a href=\"{esc(crear)}\">{esc(crear)}</a></p>"
+                      "<p>Thank you! We received your payment. To activate your plan, add your business "
+                      f"(2 minutes) using this same email: <a href=\"{esc(crear)}\">{esc(crear)}</a></p>")))
+        return
     if r.get("accion") != "duplicado":
         from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
         ghl_client.spawn(send_email(

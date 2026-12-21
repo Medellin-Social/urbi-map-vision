@@ -443,6 +443,9 @@ class MiNegocioIn(BaseModel):
 class MiNegocioOut(BaseModel):
     id: int
     estado: str
+    # Pagos hechos antes de crear el negocio (botón "Pagar ahora" sin cuenta):
+    planes_aplicados: list[str] = []   # productos que quedaron activos al crearlo
+    pago_en_revision: bool = False     # hay un pago en espera que el equipo confirma a mano
 
 
 @router.post("/mi-negocio", response_model=MiNegocioOut, status_code=201)
@@ -494,7 +497,38 @@ async def submit_negocio(
     ghl_client.spawn(notify_admin_negocio("Negocio nuevo pendiente de aprobar", body.nombre,
                                           current_user.get("email") or "", body.telefono or body.whatsapp or "",
                                           "Aprobar en /admin → tiendas pendientes"))
-    return MiNegocioOut(id=row["id"], estado="pendiente")
+    # Pagos de plan que este correo hizo antes de tener negocio: se aplican ahora si el correo de la
+    # cuenta está verificado; si no, quedan en espera y el equipo los confirma. Nunca tumban el alta.
+    planes_aplicados: list[str] = []
+    en_revision = False
+    try:
+        from api.services.planes_pago_service import aplicar_pendientes
+        from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
+        res = await aplicar_pendientes(pool, current_user.get("email"), row["id"])
+        planes_aplicados = [a["producto"] for a in res["aplicados"]]
+        en_revision = res["en_revision"] > 0
+        quien = f"{esc(current_user.get('email') or '')} creó <b>{esc(body.nombre)}</b> (negocio #{row['id']})"
+        if planes_aplicados:
+            logger.info("negocio %s: pago(s) en espera aplicado(s): %s", row["id"], planes_aplicados)
+            ghl_client.spawn(send_email(
+                ADMIN_EMAIL, "Pago en espera aplicado a un negocio nuevo",
+                _wrap(f"<p>{quien} y se le aplicaron los pagos que estaban en espera: "
+                      f"{esc(', '.join(planes_aplicados))}.</p>"
+                      + "".join(f"<p>Falta publicar el deal ligado a la suscripción #{esc(str(a.get('suscripcion_id')))}.</p>"
+                                for a in res["aplicados"] if a["producto"] == "deal"))))
+        if en_revision:
+            ghl_client.spawn(send_email(
+                ADMIN_EMAIL, "Pago en espera: confirmar dueño y activar",
+                _wrap(f"<p>{quien}. Hay {res['en_revision']} pago(s) en espera con ese correo, pero la cuenta "
+                      "no tiene el correo verificado, así que NO se activó solo. Confirma con la persona que "
+                      "pagó y actívalo: GET /api/v1/admin/pagos-en-espera y "
+                      "POST /api/v1/admin/pagos-en-espera/aplicar.</p>")))
+    except Exception:
+        # El cron diario (barrer_pendientes) lo reintenta.
+        logger.exception("no se pudieron aplicar pagos en espera al negocio %s", row["id"])
+        en_revision = True
+    return MiNegocioOut(id=row["id"], estado="pendiente", planes_aplicados=planes_aplicados,
+                        pago_en_revision=en_revision)
 
 
 class MiNegocioItem(BaseModel):

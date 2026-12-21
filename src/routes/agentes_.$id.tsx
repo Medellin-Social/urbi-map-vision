@@ -1,3 +1,4 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { Name } from "@/lib/i18n";
 import { seo, SITE_URL } from "@/lib/seo";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -242,6 +243,7 @@ function AgentePerfilPage() {
                     )}
                   </div>
                   {p.titulo && <div className="mt-0.5 text-sm font-semibold" style={{ color: K.muted }}>{p.titulo}</div>}
+                  {p.verificado ? <RealtorUpsell variante="linea" publico origen="perfil-agente" style={{ marginTop: 4 }} /> : null}
                   {p.rating_promedio != null ? (
                     <div className="mt-1 flex items-center gap-1.5">
                       <Stars value={p.rating_promedio} /><span className="text-sm font-semibold" style={{ color: K.ink }}>{p.rating_promedio.toFixed(1)}</span>

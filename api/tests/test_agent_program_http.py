@@ -168,3 +168,23 @@ async def test_lead_servicio(client, ctx):
     assert r.status_code == 422
     leads = (await client.get("/api/v1/agent-program/admin/leads-servicio")).json()
     assert any(x["nombre"] == f"Lead {ctx['tag']}" and x["tipo"] == "property_manager" for x in leads)
+
+
+@pytest.mark.require_db
+@pytest.mark.asyncio
+async def test_certificacion_se_puede_pagar_antes_de_la_solicitud(client, ctx):
+    """Compra primero (botones "Certificarme" del sitio): el agente activo paga sin haber enviado
+    la solicitud. Pagar no concede la insignia: faltan examen y revisión."""
+    pool, aid = ctx["pool"], ctx["aid"]
+    pre = "/api/v1/agent-program"
+    await pool.execute("UPDATE agent SET estado = 'activo' WHERE id = $1::uuid", aid)
+    assert (await client.get(f"{pre}/mi-estado")).json()["certificacion"] is None
+    r = await client.post(f"{pre}/checkout", json={"producto": "cert_cuota"})
+    assert r.status_code == 200, r.text
+    res = await _pagar(client, "cert_cuota")
+    assert res["certificado"] is False
+    est = (await client.get(f"{pre}/mi-estado")).json()
+    assert est["cert_cuota_pagada_at"] and est["certificado"] is False
+    # Ya pagada: no se cobra dos veces la inscripción desde el sitio.
+    r = await client.post(f"{pre}/checkout", json={"producto": "cert_cuota"})
+    assert r.status_code == 409

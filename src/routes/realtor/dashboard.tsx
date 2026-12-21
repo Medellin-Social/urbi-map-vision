@@ -33,6 +33,7 @@ import { Switch } from "@/components/ui/switch";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { motion } from "framer-motion";
 import { ResumenTab } from "./ResumenTab";
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
 import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
@@ -240,6 +241,7 @@ function RealtorDashboardPage() {
         tabIndex={-1}
         className="mx-auto max-w-6xl scroll-mt-28 px-4 pb-[calc(88px+env(safe-area-inset-bottom))] pt-4 outline-none sm:px-6 sm:pb-20 sm:pt-8"
       >
+        {section === "inicio"       && <RealtorUpsell variante="banda" origen="panel-realtor" cerrable style={{ marginBottom: 18 }} />}
         {section === "inicio"       && <InicioSection />}
         {section === "listings"     && <ListingsTab />}
         {section === "bandeja"      && <BandejaSection />}
@@ -3760,14 +3762,19 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
 
 type FeaturedNivelInfo = {
   zona_codigo: string; zona_nombre: string | null; es_preferente: boolean;
-  gratis_disponible: boolean; cupo_pago_restante: number; precio_mensual: number;
+  gratis_disponible: boolean; cupo_pago_restante: number; precio_mensual: number; moneda?: string;
   /** ghl_stripe = link real · simulado = DEV · no_disponible = aún no se cobra en línea. */
   modo_pago?: "ghl_stripe" | "simulado" | "no_disponible";
 };
 type FeaturedOpciones = {
   listing_id: string;
   actual: { nivel: string; zona_codigo: string; tipo: string; fecha_fin: string | null } | null;
-  niveles: { barrio?: FeaturedNivelInfo; comuna?: FeaturedNivelInfo };
+  niveles: { barrio?: FeaturedNivelInfo; comuna?: FeaturedNivelInfo; seccion?: FeaturedNivelInfo };
+};
+
+type FeaturedNivel = "barrio" | "comuna" | "seccion";
+const FEATURED_NIVEL_LABEL: Record<FeaturedNivel, string> = {
+  seccion: "Sección Real Estate (toda la ciudad)", comuna: "Comuna", barrio: "Barrio",
 };
 
 // Destacar un inmueble en el mapa (barrio/comuna). El preferente tiene 1 gratis por
@@ -3794,7 +3801,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
   });
 
   const comprar = useMutation({
-    mutationFn: async (nivel: "barrio" | "comuna") => {
+    mutationFn: async (nivel: FeaturedNivel) => {
       const body = { listing_id: listing.id, nivel, meses: 1 };
       const r = await apiFetch<{ modo: string; checkout_url?: string }>(API_ENDPOINTS.featuredCheckout, { method: "POST", body: JSON.stringify(body) });
       if (r.checkout_url) { window.location.href = r.checkout_url; return "redirigido" as const; }
@@ -3815,9 +3822,10 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
   });
 
   const busy = redimir.isPending || comprar.isPending || quitar.isPending;
-  const niveles = (["comuna", "barrio"] as const)  // comuna primero (cobertura > barrio)
+  const niveles = (["seccion", "comuna", "barrio"] as const)  // de mayor a menor alcance
     .map((nivel) => ({ nivel, info: data?.niveles?.[nivel] }))
-    .filter((x): x is { nivel: "comuna" | "barrio"; info: FeaturedNivelInfo } => !!x.info);
+    .filter((x): x is { nivel: FeaturedNivel; info: FeaturedNivelInfo } => !!x.info);
+  const precioMes = (info: FeaturedNivelInfo) => `$${info.precio_mensual} USD`;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
@@ -3851,7 +3859,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
           {data?.actual && (
             <div className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3" style={{ borderColor: "#E7C200", background: "rgba(252,209,22,0.10)" }}>
               <p className="text-[12.5px] leading-snug" style={{ color: C.ink }}>
-                Destacado en <strong className="capitalize">{data.actual.nivel}</strong>
+                Destacado en <strong>{FEATURED_NIVEL_LABEL[data.actual.nivel as FeaturedNivel] ?? data.actual.nivel}</strong>
                 {data.actual.tipo === "gratis" ? " (gratis · preferente)" : ""}.
               </p>
               <button onClick={() => quitar.mutate()} disabled={busy}
@@ -3867,8 +3875,8 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
             return (
               <div key={nivel} className="rounded-xl border p-3.5" style={{ borderColor: C.line, background: C.card }}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13px] font-semibold capitalize" style={{ color: C.ink }}>
-                    {nivel}{info.zona_nombre ? ` · ${info.zona_nombre}` : ""}
+                  <span className="text-[13px] font-semibold" style={{ color: C.ink }}>
+                    {FEATURED_NIVEL_LABEL[nivel]}{nivel !== "seccion" && info.zona_nombre ? ` · ${info.zona_nombre}` : ""}
                   </span>
                   {info.es_preferente && (
                     <span className="rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: TONE.brand.bg, color: TONE.brand.fg }}>
@@ -3879,7 +3887,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
                 {!esActual && (
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     {info.gratis_disponible && (
-                      <button onClick={() => redimir.mutate(nivel)} disabled={busy}
+                      <button onClick={() => nivel !== "seccion" && redimir.mutate(nivel)} disabled={busy}
                         className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-3 text-[12.5px] font-semibold text-white disabled:opacity-50"
                         style={{ background: C.brand }}>
                         <Sparkles className="h-3.5 w-3.5" /> Destacar gratis · {listing.operacion === "arriendo" ? "arriendo" : "venta"}
@@ -3887,13 +3895,13 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
                     )}
                     {info.cupo_pago_restante > 0 && info.modo_pago === "no_disponible" ? (
                       <span className="text-[11.5px] leading-snug" style={{ color: C.muted }}>
-                        Pagar en línea aún no está activo · {formatCOP(info.precio_mensual)}/mes
+                        Pagar en línea aún no está activo · {precioMes(info)}/mes
                       </span>
                     ) : info.cupo_pago_restante > 0 ? (
                       <button onClick={() => comprar.mutate(nivel)} disabled={busy}
                         className="inline-flex min-h-[36px] items-center rounded-lg px-3 text-[12.5px] font-semibold disabled:opacity-50"
                         style={{ background: C.card, color: C.ink, border: `1px solid ${C.line}` }}>
-                        {info.gratis_disponible ? "Comprar otro" : "Destacar"} · {formatCOP(info.precio_mensual)}/mes
+                        {info.gratis_disponible ? "Comprar otro" : "Destacar"} · {precioMes(info)}/mes
                       </button>
                     ) : !info.gratis_disponible && (
                       <span className="text-[11.5px]" style={{ color: C.muted }}>Sin cupo disponible en esta zona</span>

@@ -1,6 +1,7 @@
 import { seo } from '@/lib/seo'
 import { createFileRoute } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { BuyLink, precioPlan } from '@/components/ventas/ProductCta'
 import { useMemo, useState } from 'react'
 import { API_ENDPOINTS } from '@/config/api'
 import { apiFetch, getToken } from '@/lib/apiClient'
@@ -25,6 +26,7 @@ interface BarrioForm { id: number; nombre: string; municipio: string; comuna: st
 
 function CrearNegocioPage() {
   const loggedIn = !!getToken()
+  const qc = useQueryClient()
 
   const [nombre, setNombre] = useState('')
   const [categoria, setCategoria] = useState('')
@@ -40,6 +42,7 @@ function CrearNegocioPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const [creado, setCreado] = useState<{ id: number; planes_aplicados?: string[]; pago_en_revision?: boolean } | null>(null)
 
   // Barrio REAL (no la comuna): de ahí sale el pin del mapa y en qué zona aparece.
   const { data: barriosRaw, isLoading: cargandoBarrios } = useQuery<BarrioForm[]>({
@@ -77,7 +80,7 @@ function CrearNegocioPage() {
     }
     setLoading(true); setError('')
     try {
-      await apiFetch(API_ENDPOINTS.crearNegocio, {
+      const r = await apiFetch<{ id: number; planes_aplicados?: string[]; pago_en_revision?: boolean }>(API_ENDPOINTS.crearNegocio, {
         method: 'POST',
         body: JSON.stringify({
           nombre: nombre.trim(),
@@ -92,6 +95,9 @@ function CrearNegocioPage() {
           foto_url: fotoUrl.trim() || null,
         }),
       })
+      // El botón de pago manda ESTE negocio al checkout (tienda_id), sin esperar otra consulta.
+      setCreado(r)
+      void qc.invalidateQueries({ queryKey: ['mis-negocios'] })
       setSuccess(true)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error al enviar. Intenta de nuevo.')
@@ -128,12 +134,15 @@ function CrearNegocioPage() {
                 Inicia sesión para registrar tu servicio
               </h2>
               <p style={{ color: K.muted, marginBottom: 20 }}>Necesitas una cuenta para publicar y luego ver el estado de tu registro.</p>
-              <a href="/login?redirect=/negocios/crear" style={{
+              <a href="/register?redirect=/negocios/crear" style={{
                 display: 'inline-block', background: K.coral, color: '#fff', fontWeight: 800,
                 padding: '13px 32px', borderRadius: 10, textDecoration: 'none',
               }}>
-                Iniciar sesión →
+                Crear mi cuenta gratis →
               </a>
+              <p style={{ margin: '14px 0 0', fontSize: '.9rem' }}>
+                <a href="/login?redirect=/negocios/crear" style={{ color: K.coral, fontWeight: 700, textDecoration: 'none' }}>Ya tengo cuenta: iniciar sesión</a>
+              </p>
             </div>
           ) : success ? (
             <div style={{ ...card, textAlign: 'center' }}>
@@ -144,9 +153,30 @@ function CrearNegocioPage() {
               <p style={{ color: K.muted, lineHeight: 1.6 }}>
                 Queda pendiente de aprobación. Cuando lo aprobemos te avisamos por correo y aparece en el mapa de tu zona.
               </p>
-              <a href="/negocios/unirse#planes" style={{ display: 'inline-block', marginTop: 16, color: K.coral, fontWeight: 700, textDecoration: 'none' }}>
-                ¿Quieres salir primero en tu comuna? Ver planes destacados →
+              {creado?.planes_aplicados?.length ? (
+                <p data-testid="pago-aplicado" style={{ color: K.ink, fontWeight: 700, margin: '20px 0 0', lineHeight: 1.5 }}>
+                  Tu pago ya quedó aplicado a este negocio. No tienes que pagar de nuevo: el plan se muestra apenas lo aprobemos.
+                </p>
+              ) : creado?.pago_en_revision ? (
+                <p data-testid="pago-en-revision" style={{ color: K.ink, fontWeight: 700, margin: '20px 0 0', lineHeight: 1.5 }}>
+                  Recibimos tu pago. Lo estamos ligando a este negocio y te confirmamos por correo. No tienes que pagar de nuevo.
+                </p>
+              ) : (
+                <>
+              <p style={{ color: K.ink, fontWeight: 700, margin: '20px 0 12px' }}>¿Quieres salir primero en tu zona? Actívalo ahora:</p>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <BuyLink plan="business_pro" origen="crear-gracias" tiendaId={creado?.id} style={{ background: K.coral, color: '#fff', fontWeight: 800, padding: '12px 22px', borderRadius: 10, textDecoration: 'none' }}>
+                  Destacar mi negocio · {precioPlan('business_pro')}/mes →
+                </BuyLink>
+                <BuyLink plan="deal" origen="crear-gracias" tiendaId={creado?.id} style={{ color: K.coral, fontWeight: 800, padding: '12px 22px', borderRadius: 10, textDecoration: 'none', boxShadow: `inset 0 0 0 2px ${K.coral}` }}>
+                  Publicar una oferta · {precioPlan('deal')}/mes
+                </BuyLink>
+              </div>
+              <a href="/negocios/unirse#planes" style={{ display: 'inline-block', marginTop: 14, color: K.muted, fontWeight: 600, fontSize: '.88rem' }}>
+                Ver qué incluye cada plan
               </a>
+                </>
+              )}
             </div>
           ) : (
             <div style={card}>

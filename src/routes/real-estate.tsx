@@ -1,8 +1,9 @@
+import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
 import { formatMoney } from "@/lib/format";
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useT } from '@/lib/i18n'
 import { apiFetch } from '@/lib/apiClient'
 import { API_ENDPOINTS } from '@/config/api'
@@ -92,7 +93,7 @@ function MapHero({ isMobile }: { isMobile: boolean }) {
             {t('Buscá tu próxima casa, un barrio a la vez.', 'Find your next home, one barrio at a time.')}
           </h1>
           <p style={{ fontSize: isMobile ? '1.02rem' : '1.2rem', lineHeight: 1.5, color: 'rgba(255,255,255,.9)', margin: '0 0 22px', maxWidth: 620 }}>
-            {t('Todas las plataformas en una sola búsqueda. Y al explorar una zona, te recomendamos el agente preferido que la conoce.', 'Every listing platform in one search. And as you explore an area, we recommend the preferred agent who knows it.')}
+            {t('Todos los inmuebles en venta o arriendo. Y al explorar una zona, te recomendamos el agente preferido que la conoce.', 'Every property for sale or rent. And as you explore an area, we recommend the preferred agent who knows it.')}
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <a href="/map" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none' }}>
@@ -153,58 +154,44 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
   )
 }
 
-// ── Para realtors: tiers + rotación (bloque teal-gradient, como "qué hacer esta semana"). ──
+// ── Para profesionales inmobiliarios: los 4 estados (Ken 15-dic: sin "Listing gratis",
+//    sin "Rotación justa", sin fondo verde; orden Registered → Certified → Barrio → Comuna). ──
 function RealtorsSection({ isMobile }: { isMobile: boolean }) {
   const t = useT()
   const tiers = [
-    { h: t('Listing gratis', 'Free listing'), p: t('Tu inmueble aparece porque reunimos todos los listings de la ciudad.', 'Your listing shows up because we aggregate every listing in the city.') },
-    { h: t('Registrado', 'Registered'), p: t('Gratis. Tu perfil sale en tus listings y recibís tus leads directo.', 'Free. Your profile shows on your listings and you get your leads directly.') },
+    { h: t('Registrado', 'Registered'), p: t('Gratis. Publicás inmuebles a tu nombre, tu perfil sale en tus listings y recibís tus leads directo.', 'Free. You post listings under your name, your profile shows on your listings and you get your leads directly.') },
+    { h: t('Certificado', 'Certified'), p: t('Presentás un examen y detallás tu trayectoria; así identificamos que sos un profesional inmobiliario de verdad.', 'Take a test and list your background, and we identify you as an actual professional real estate agent.') },
     { h: 'Barrio Preferred', p: t('4 cupos por barrio. Rotás en los listings sin agente de ese barrio.', '4 slots per barrio. You rotate on that barrio’s unregistered listings.') },
     { h: 'Comuna Preferred', p: t('8 cupos por comuna. Rotás en toda la comuna, visibilidad premium.', '8 slots per comuna. You rotate across the whole comuna, premium visibility.') },
   ]
   return (
     <section data-tour="re-realtors" style={{ padding: isMobile ? '28px 16px' : '56px 26px' }}>
+      <RealtorUpsell variante="tarjeta" publico origen="real-estate" style={{ maxWidth: 1200, margin: '0 auto 18px', boxSizing: 'border-box' }} />
       <div style={{
         maxWidth: 1200, margin: '0 auto',
-        background: `linear-gradient(125deg, ${K.tealDeep}, ${K.teal})`, color: '#fff',
-        borderRadius: 20, padding: isMobile ? '28px 20px' : '44px', boxShadow: '0 18px 44px rgba(8,80,65,.25)',
+        background: K.ink, color: '#fff',
+        borderRadius: 20, padding: isMobile ? '28px 20px' : '44px', boxShadow: '0 18px 44px rgba(17,20,24,.25)',
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 26 }}>
           <div>
             <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: isMobile ? '1.5rem' : '2rem', margin: 0, letterSpacing: '-.6px' }}>
-              {t('Para agentes inmobiliarios', 'For realtors')}
+              {t('Para profesionales inmobiliarios', 'For real estate professionals')}
             </h2>
             <p style={{ opacity: .9, fontSize: '1rem', margin: '6px 0 0', maxWidth: 560 }}>
-              {t('Hacete el agente preferido de tu zona: aparecés primero cuando buscan ahí.', 'Become your area’s preferred agent: you show up first when people search there.')}
+              {t('Publicá inmuebles en venta y arriendo gratis como agente registrado en Medellín Social.', 'List properties for sale and rent for free as a registered agent on Medellín Social.')}
             </p>
           </div>
           <a href="/agentes/registro" style={{ background: '#fff', color: K.ink, padding: '12px 24px', borderRadius: 999, fontWeight: 800, fontSize: '.88rem', textDecoration: 'none', whiteSpace: 'nowrap' }}>
-            {t('Registrate como agente inmobiliario →', 'Become a realtor →')}
+            {t('Registrate como profesional inmobiliario →', 'Register as a real estate professional →')}
           </a>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginBottom: 28 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
           {tiers.map((x) => (
-            <div key={x.h} style={{ background: 'rgba(255,255,255,.13)', border: '1px solid rgba(255,255,255,.22)', borderRadius: 14, padding: '18px 16px', backdropFilter: 'blur(8px)' }}>
+            <div key={x.h} style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.18)', borderRadius: 14, padding: '18px 16px' }}>
               <div style={{ fontFamily: K.serif, fontWeight: 800, fontSize: '1.1rem', marginBottom: 6 }}>{x.h}</div>
               <div style={{ fontFamily: K.manrope, fontSize: '.86rem', lineHeight: 1.5, opacity: .9 }}>{x.p}</div>
             </div>
           ))}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-          <span style={{ fontFamily: K.manrope, fontWeight: 800, fontSize: '.9rem', opacity: .95 }}>
-            {t('Rotación justa:', 'Fair rotation:')}
-          </span>
-          <div aria-hidden style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            {[1, 2, 3, 4].map((n) => (
-              <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 36, height: 36, borderRadius: 999, background: n === 1 ? K.amarillo : 'rgba(255,255,255,.15)', color: n === 1 ? K.ink : '#fff', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontFamily: K.manrope, fontWeight: 800 }}>{n}</span>
-                <span style={{ opacity: .7 }}>{n < 4 ? '→' : '↺'}</span>
-              </span>
-            ))}
-          </div>
-          <span style={{ fontFamily: K.manrope, fontSize: '.86rem', opacity: .85 }}>
-            {t('cada preferido recibe su turno.', 'each preferred agent takes a turn.')}
-          </span>
         </div>
       </div>
     </section>
@@ -279,12 +266,32 @@ function ListingsDestacadosSection({ isMobile }: { isMobile: boolean }) {
     queryFn: () => apiFetch(`${API_ENDPOINTS.allListings}?limit=24`),
     staleTime: 10 * 60_000,
   })
+  // Ken 15-dic: lo que está etiquetado como destacado (destacado_nivel) rota en este bloque.
+  // El turno cambia cada minuto y se fija tras montar (sin desfase SSR/cliente).
+  const [turno, setTurno] = useState(0)
+  useEffect(() => {
+    const tick = () => setTurno(Math.floor(Date.now() / 60_000))
+    tick()
+    const id = window.setInterval(tick, 60_000)
+    return () => window.clearInterval(id)
+  }, [])
   const featured = useMemo(() => {
     const all = data?.listings ?? []
-    const withPhoto   = all.filter(l => l.foto_principal)
-    const candidates  = withPhoto.length >= 4 ? withPhoto : all
-    return [...candidates].sort((a, b) => (b.buena_oferta ? 1 : 0) - (a.buena_oferta ? 1 : 0)).slice(0, 6)
-  }, [data])
+    const tagged = all.filter(l => l.destacado_nivel)
+    // Quien pagó el destacado de ESTA sección ($99, nivel 'seccion') va primero; después los de
+    // comuna y barrio. Cada grupo rota por turno para que todos pasen por el primer lugar.
+    const rotar = <T,>(xs: T[]) => { const k = xs.length ? turno % xs.length : 0; return [...xs.slice(k), ...xs.slice(0, k)] }
+    const rotados = [
+      ...rotar(tagged.filter(l => l.destacado_nivel === 'seccion')),
+      ...rotar(tagged.filter(l => l.destacado_nivel !== 'seccion')),
+    ]
+    // Si aún hay menos de 6 destacados, se completa con el criterio anterior.
+    const resto = all.filter(l => !l.destacado_nivel)
+    const withPhoto   = resto.filter(l => l.foto_principal)
+    const candidates  = withPhoto.length >= 4 ? withPhoto : resto
+    const relleno = [...candidates].sort((a, b) => (b.buena_oferta ? 1 : 0) - (a.buena_oferta ? 1 : 0))
+    return [...rotados, ...relleno].slice(0, 6)
+  }, [data, turno])
 
   return (
     <section data-tour="re-destacados" style={{ background: K.surface, borderTop: `1px solid ${K.line}`, borderBottom: `1px solid ${K.line}`, padding: isMobile ? '40px 16px' : '72px 26px' }}>

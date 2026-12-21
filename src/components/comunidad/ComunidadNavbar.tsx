@@ -1,6 +1,6 @@
 import { useT } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useBarrio } from './BarrioContext'
+import { BARRIOS, useBarrio } from './BarrioContext'
 import { useTicker } from '../../hooks/useTicker'
 import { useLang, LanguageToggle } from '../../lib/i18n'
 import { Wordmark } from '../Wordmark'
@@ -150,7 +150,8 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
   const scrollItems = [...formattedItems, ...formattedItems]
   const duracion = Math.max(60, formattedItems.length * 8)
 
-  function isActive(href: string) {
+  function isActive(href: string, activeSeg?: string) {
+    if (activeSeg) return path.split('/')[1] === activeSeg
     if (href === '/') return path === '/'
     // Compara por primer segmento: '/blog' activo solo en /blog, '/eventos/x'
     // activo en cualquier /eventos/*. El regex viejo colapsaba hrefs de un solo
@@ -163,8 +164,14 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
 
   // REAL ESTATE = link plano al hub /real-estate (sin dropdown; las antiguas
   // sub-páginas viven como bloques del hub). Decisión Ken 26-nov.
-  const links: { href: string; label: string }[] = [
+  // MI BARRIO (Ken 15-dic): lleva al mapa de todas las comunas; con sesión iniciada va
+  // directo al último barrio que la persona abrió (guardado en este dispositivo).
+  let miBarrioSlug: string | null = null
+  if (logged) { try { miBarrioSlug = localStorage.getItem('ms_mi_barrio') } catch { /* sin storage */ } }
+  const miBarrioHref = miBarrioSlug && BARRIOS.some((x) => x.slug === miBarrioSlug && x.slug !== 'todos') ? `/barrio/${miBarrioSlug}` : '/#explorar'
+  const links: { href: string; label: string; activeSeg?: string; skip?: boolean }[] = [
     { href: '/',                              label: t('HOME', 'HOME') },
+    { href: miBarrioHref,                     label: 'MI BARRIO', activeSeg: 'barrio', skip: true },
     { href: '/eventos/todos',                  label: t('EVENTOS', 'EVENTS') },
     { href: `/local-business/${barrio.slug}`,  label: t('NEGOCIOS', 'BUSINESSES') },
     { href: '/real-estate',                    label: 'REAL ESTATE' },
@@ -323,8 +330,9 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
                 key={lnk.label}
                 href={lnk.href}
                 className="k-nav-link"
-                aria-current={isActive(lnk.href) ? 'page' : undefined}
-                style={{ color: isActive(lnk.href) ? K.amarillo : 'rgba(255,255,255,0.85)' }}
+                data-i18n-skip={lnk.skip ? '' : undefined}
+                aria-current={isActive(lnk.href, lnk.activeSeg) ? 'page' : undefined}
+                style={{ color: isActive(lnk.href, lnk.activeSeg) ? K.amarillo : 'rgba(255,255,255,0.85)' }}
               >
                 {lnk.label}
               </a>
@@ -425,13 +433,14 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
               <a
                 key={link.href}
                 href={link.href}
+                data-i18n-skip={link.skip ? '' : undefined}
                 onClick={() => setMenuAbierto(false)}
                 style={{
                   display: 'block',
-                  color: isActive(link.href) ? K.amarillo : 'rgba(255,255,255,0.85)',
+                  color: isActive(link.href, link.activeSeg) ? K.amarillo : 'rgba(255,255,255,0.85)',
                   padding: '10px 0',
                   fontSize: 15,
-                  fontWeight: isActive(link.href) ? 700 : 500,
+                  fontWeight: isActive(link.href, link.activeSeg) ? 700 : 500,
                   textDecoration: 'none',
                   borderBottom: '0.5px solid rgba(255,255,255,0.08)',
                 }}

@@ -590,6 +590,9 @@ ORDER BY
     CASE WHEN $9::boolean IS TRUE THEN 0
          WHEN l.barrio_id = ANY(COALESCE($2, ARRAY[]::int[])) THEN 1
          ELSE 2 END,
+    -- Destacado de la sección Real Estate ($99/mes, nivel 'seccion'): primero en todo el listado,
+    -- así siempre entra en el bloque de destacados de /real-estate (que pide los primeros 24).
+    CASE WHEN _lp_owner.destacado_nivel = 'seccion' THEN 0 ELSE 1 END,
     -- Pro / agente verificado primero dentro de cada zona (visibilidad pagada).
     CASE WHEN l.tier IN ('agente_premium', 'agencia_premium')
               OR (l.fuente = 'propio' AND _lp_owner.owner_plan IN ('pro', 'agente'))

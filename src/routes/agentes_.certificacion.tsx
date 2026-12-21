@@ -1,8 +1,9 @@
-// Solicitud de certificación (Programa de agentes): trayectoria → examen EASE (externo,
-// el agente sube su evidencia) → revisión del equipo → tarifa única $99 (sin plan mensual).
+// Certificación (Programa de agentes). El pago va PRIMERO y en un clic (inscripción $99 + $9/mes);
+// después: trayectoria → examen EASE (externo, el agente sube su evidencia) → revisión del equipo.
 // La insignia se activa solo con TODO aprobado y pagado; el pago no concede la certificación.
+// ?pagar=1 (lo ponen los botones de compra del sitio) lleva directo al checkout.
 import { seo } from "@/lib/seo";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/apiClient";
@@ -10,7 +11,7 @@ import { API_ENDPOINTS } from "@/config/api";
 import { useLang, useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
-import { PRECIOS_USD as P, usd, type EstadoEval, type MiEstado } from "@/lib/agentProgram";
+import { PRECIOS_USD as P, pagarProducto, usd, type EstadoEval, type MiEstado } from "@/lib/agentProgram";
 import { BotonPago, Paso, fecha, pBtn, pCard, pH2, pInput, useMiEstado } from "@/components/agentes/ProgramaUI";
 
 export const Route = createFileRoute("/agentes_/certificacion")({
@@ -22,11 +23,16 @@ export const Route = createFileRoute("/agentes_/certificacion")({
   beforeLoad: () => {
     if (typeof window === "undefined") return;
     if (!localStorage.getItem("medellin-social.user")) {
-      throw redirect({ to: "/login", search: { redirect: "/agentes/certificacion" } as never });
+      // Sin cuenta: el registro de agente crea cuenta y perfil en un solo formulario y vuelve aquí a pagar.
+      throw redirect({ to: "/agentes/registro", search: { volver: VOLVER_PAGO } as never });
     }
   },
   component: CertificacionPage,
 });
+
+/** A dónde vuelve quien se registra para certificarse: aquí mismo, directo al pago. */
+export const VOLVER_PAGO = "/agentes/certificacion?pagar=1";
+const quierePagar = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("pagar") === "1";
 
 const ACUSE = {
   es: "Solicitud recibida. Tu estado de Agente certificado aparecerá después de la aprobación y del cumplimiento de los requisitos aplicables.",
@@ -36,15 +42,48 @@ const ACUSE = {
 function CertificacionPage() {
   const t = useT();
   const { data: e, isLoading, error } = useMiEstado();
+  // Sin cuenta, o con cuenta pero sin perfil de agente y viniendo de un botón de compra: directo al
+  // registro (un formulario) que vuelve aquí a pagar. beforeLoad no corre en la carga inicial (SSR).
+  const sinPerfil = !!error && /No eres agente/i.test(error instanceof Error ? error.message : "");
+  useEffect(() => {
+    const sinSesion = !localStorage.getItem("medellin-social.user");
+    if (sinSesion || (sinPerfil && quierePagar())) {
+      window.location.replace(`/agentes/registro?volver=${encodeURIComponent(VOLVER_PAGO)}`);
+    }
+  }, [sinPerfil]);
+  // ?pagar=1: va directo al checkout una sola vez, si el agente está activo y aún no pagó.
+  const arrancado = useRef(false);
+  const [auto, setAuto] = useState<"" | "yendo" | "fallo">("");
+  const [autoMsg, setAutoMsg] = useState("");
+  const puedePagar = !!e && e.estado === "activo" && !e.cert_cuota_pagada_at;
+  useEffect(() => {
+    if (!puedePagar || arrancado.current || !quierePagar()) return;
+    arrancado.current = true;
+    // Se quita ?pagar=1 del historial: volver atrás desde el pago no lo reabre solo.
+    window.history.replaceState(window.history.state, "", "/agentes/certificacion");
+    setAuto("yendo");
+    pagarProducto("cert_cuota")
+      .then((r) => { if (r.tipo !== "redirigiendo") setAuto("fallo"); })
+      .catch((err: unknown) => { setAuto("fallo"); setAutoMsg(err instanceof Error ? err.message : ""); });
+  }, [puedePagar]);
+  // Vuelta con "atrás" desde el checkout (página restaurada de caché): fuera el "te llevamos al pago…".
+  useEffect(() => {
+    const alVolver = (ev: PageTransitionEvent) => { if (ev.persisted) setAuto(""); };
+    window.addEventListener("pageshow", alVolver);
+    return () => window.removeEventListener("pageshow", alVolver);
+  }, []);
 
   if (isLoading) return <ComunidadLayout><p style={{ padding: 40, textAlign: "center", color: K.muted }}>{t("Cargando…", "Loading…")}</p></ComunidadLayout>;
   if (error || !e) {
     return (
       <ComunidadLayout>
         <div style={{ maxWidth: 560, margin: "48px auto", padding: "0 16px", textAlign: "center" }}>
-          <h1 style={{ fontFamily: K.serif, fontSize: 28, color: K.ink }}>{t("Primero regístrate como agente", "Register as an agent first")}</h1>
-          <p style={{ color: K.muted, fontSize: 14 }}>{t("La certificación requiere un perfil de Agente registrado aprobado.", "Certification requires an approved Registered agent profile.")}</p>
-          <Link to="/agentes/registro" style={pBtn()}>{t("Registrarme como agente", "Register as an agent")}</Link>
+          <h1 style={{ fontFamily: K.serif, fontSize: 28, color: K.ink }}>{t("Crea tu perfil de agente y certifícate", "Create your agent profile and get certified")}</h1>
+          <p style={{ color: K.muted, fontSize: 14 }}>
+            {t(`Un solo formulario (gratis) y pasas directo al pago: ${usd(P.cert_cuota)} de inscripción + ${usd(P.cert_mensual)} al mes.`,
+               `One form (free) and you go straight to payment: ${usd(P.cert_cuota)} enrollment + ${usd(P.cert_mensual)} per month.`)}
+          </p>
+          <a href={`/agentes/registro?volver=${encodeURIComponent(VOLVER_PAGO)}`} style={pBtn()} data-testid="cert-registrarme">{t("Crear mi perfil y pagar", "Create my profile and pay")}</a>
         </div>
       </ComunidadLayout>
     );
@@ -71,6 +110,28 @@ function CertificacionPage() {
             </div>
           ) : !e.certificacion || e.certificacion.examen_estado === "no_aprobado" || e.certificacion.revision_estado === "no_aprobado" ? (
             <>
+              {/* Paso 1: el pago. Va primero y es un clic; la solicitud queda como paso 2. */}
+              <section style={{ ...pCard, borderColor: e.cert_cuota_pagada_at ? K.line : K.teal }} data-testid="pago-primero">
+                <h2 style={pH2}>{t("Paso 1 · Tu inscripción", "Step 1 · Your enrollment")}</h2>
+                {e.cert_cuota_pagada_at ? (
+                  <p role="status" style={{ fontSize: 14, color: K.tealDeep, margin: 0 }}>✓ {t("Inscripción pagada. Sigue con tu trayectoria aquí abajo.", "Enrollment paid. Continue with your track record below.")}</p>
+                ) : (
+                  <>
+                    <p style={{ fontSize: 14, color: K.ink, margin: "0 0 12px" }}>
+                      {t(`${usd(P.cert_cuota)} de inscripción + ${usd(P.cert_mensual)} al mes, con tarjeta. Después presentas el examen y revisamos tu trayectoria; la insignia se activa cuando los tres pasos están completos.`,
+                         `${usd(P.cert_cuota)} enrollment + ${usd(P.cert_mensual)} per month, by card. Then you take the exam and we review your track record; the badge activates once all three steps are complete.`)}
+                    </p>
+                    {auto === "yendo"
+                      ? <p role="status" style={{ fontSize: 14, fontWeight: 700, color: K.teal, margin: 0 }}>{t("Te llevamos al pago seguro…", "Taking you to secure checkout…")}</p>
+                      : <BotonPago producto="cert_cuota" estado={e} label={t("Ir al pago seguro", "Go to secure checkout")} testId="pagar-cert-primero" />}
+                    {auto === "fallo" && (
+                      <p role="alert" style={{ fontSize: 12, color: K.rojo, margin: "8px 0 0" }}>
+                        {autoMsg || t("No pudimos abrir el pago. Usa el botón o escríbenos a hola@medellin.social.", "We couldn't open the payment. Use the button or email hola@medellin.social.")}
+                      </p>
+                    )}
+                  </>
+                )}
+              </section>
               {e.certificacion && (
                 <div role="alert" style={{ ...pCard, borderColor: K.rojo }}>
                   <p style={{ fontSize: 14, color: K.ink, margin: 0 }}>
@@ -121,7 +182,7 @@ function FormSolicitud() {
 
   return (
     <form onSubmit={enviar} style={{ ...pCard, display: "grid", gap: 12 }} data-testid="form-certificacion">
-      <h2 style={pH2}>{t("Tu trayectoria profesional", "Your professional track record")}</h2>
+      <h2 style={pH2}>{t("Paso 2 · Tu trayectoria profesional", "Step 2 · Your professional track record")}</h2>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}>
         <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700, color: K.ink }}>{t("Años de experiencia inmobiliaria", "Years of real estate experience")}
           <input style={pInput} type="number" min={0} max={80} value={anios} onChange={(ev) => setAnios(ev.target.value)} required />

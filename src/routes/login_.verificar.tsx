@@ -2,6 +2,7 @@ import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMagicLinkVerify } from "@/hooks/useAuth";
+import { tomarDestinoLogin } from "@/lib/rutaInterna";
 import { CheckCircle, XCircle, Loader2, Mail } from "@/lib/icons";
 
 export const Route = createFileRoute("/login_/verificar")({
@@ -33,7 +34,8 @@ function MagicLinkVerifyPage() {
       .mutateAsync({ token })
       .then(() => {
         setStep("done");
-        setTimeout(() => navigate({ to: "/map" }), 1200);
+        const destino = tomarDestinoLogin();
+        setTimeout(() => (destino ? navigate({ href: destino }) : navigate({ to: "/map" })), 1200);
       })
       .catch((e) => {
         setErrMsg(e instanceof Error ? e.message : "No se pudo verificar el link");

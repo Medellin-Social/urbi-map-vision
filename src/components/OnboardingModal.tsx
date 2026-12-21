@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Check } from "@/lib/icons";
 import { toast } from "sonner";
@@ -18,6 +18,11 @@ export function OnboardingModal() {
   const updatePerfil = useUpdateAuthPerfil();
   const { setTarget } = useTarget();
   const navigate = useNavigate();
+  // En plena compra (pago de certificación, zona preferente, planes, alta de negocio) la bienvenida
+  // NO se cruza delante del botón de pagar: sale después, en la siguiente página.
+  const enCompra = useRouterState({
+    select: (st) => /^\/(agentes\/(certificacion|registro)|planes(\/|$)|negocios\/(crear|unirse))/.test(st.location.pathname),
+  });
 
   // Triggered immediately after registration via window event
   useEffect(() => {
@@ -60,7 +65,7 @@ export function OnboardingModal() {
     }
   };
 
-  if (!show) return null;
+  if (!show || enCompra) return null;
 
   return (
     <AnimatePresence>
