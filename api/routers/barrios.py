@@ -17,6 +17,8 @@ from api.services.trm_service import get_usd_rate
 from api.services.personalizacion import PRESUPUESTO_MAX
 import logging
 
+import asyncpg
+
 log = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -296,6 +298,9 @@ class BarrioResponse(BaseModel):
 
 # ── SQL ───────────────────────────────────────────────────────────────────────
 
+_POT_MIXTURA_JOIN = "LEFT JOIN analytics.barrios_pot_mixtura pm ON pm.barrio_id = b.id"
+_POT_MIXTURA_STUB = ("LEFT JOIN (SELECT NULL::int AS barrio_id, NULL::int AS n_alta, NULL::int AS n_mixtura WHERE false) pm "
+                     "ON pm.barrio_id = b.id")
 _BARRIO_MAP_SQL = """
     SELECT
         b.id                                AS barrio_id,
@@ -991,7 +996,15 @@ async def list_barrios(
     _rkey = (fields, score_col, municipio, estrato, score_min)
     rows = _BARRIOS_ROWS_CACHE.get(_rkey)
     if rows is None:
-        rows = await pool.fetch(sql, municipio, estrato, score_min)
+        try:
+            rows = await pool.fetch(sql, municipio, estrato, score_min)
+        except asyncpg.exceptions.UndefinedTableError:
+            # analytics.barrios_pot_mixtura la construye dbt (cron). Si esa base aún no la tiene,
+            # el mapa sale sin el dato de POT en vez de responder 500.
+            if _POT_MIXTURA_JOIN not in sql:
+                raise
+            logging.getLogger(__name__).warning("barrios: falta analytics.barrios_pot_mixtura; mapa sin mixtura POT")
+            rows = await pool.fetch(sql.replace(_POT_MIXTURA_JOIN, _POT_MIXTURA_STUB), municipio, estrato, score_min)
         _BARRIOS_ROWS_CACHE.set(_rkey, rows)
     use_max = not effective_perfil
     # Browser cache: polygons/scores change hourly at most. `private` when the
