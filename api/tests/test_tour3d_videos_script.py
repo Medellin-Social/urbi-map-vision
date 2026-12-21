@@ -1,3 +1,4 @@
+import json
 """scripts/tour3d_videos.py: qué espacios entran a la cola de clips."""
 import importlib.util
 from pathlib import Path
@@ -42,8 +43,12 @@ def test_cada_clip_cuenta_contra_el_tope_de_su_vista_y_solo_escribe_quien_reserv
 
 class _Conn:
     """reservar(): bloquea, reserva y cuenta en UNA transacción; si algo no aplica, no queda nada."""
-    def __init__(self, reserva=1, cuenta=1):
+    PLAN = {"mostrar_plano": True, "plano_confirmado": True,
+            "floorplan": {"v": 2, "W": 5, "H": 5, "levels": [{"n": "P1", "rooms": [{"t": "social", "n": "Sala", "x": 0, "y": 0, "w": 5, "h": 5}]}]}}
+
+    def __init__(self, reserva=1, cuenta=1, plan=None):
         self.reserva, self.cuenta, self.log, self.rolled = reserva, cuenta, [], False
+        self.plan = self.PLAN if plan is None else plan
 
     def transaction(self):
         conn = self
@@ -61,6 +66,9 @@ class _Conn:
         self.log.append("lock" if "FOR UPDATE" in sql else "otro")
 
     async def fetchval(self, sql, *a):
+        if "FOR UPDATE" in sql:                 # bloquea el aviso y trae su plano de una vez
+            self.log.append("lock")
+            return json.dumps(self.plan)
         self.log.append("reserva" if sql is mod.RECLAMAR_SQL else "cuenta")
         return self.reserva if sql is mod.RECLAMAR_SQL else self.cuenta
 
@@ -74,6 +82,11 @@ def test_reservar_bloquea_primero_y_deshace_si_no_aplica():
     assert asyncio.run(mod.reservar(c, "L", "sala", "https://cdn/a.jpg")) is None and c.log == ["lock", "reserva"] and c.rolled
     c = _Conn(cuenta=None)                      # tope de clips de la vista: la reserva se deshace
     assert asyncio.run(mod.reservar(c, "L", "sala", "https://cdn/a.jpg")) is None and c.rolled
+    # con el aviso bloqueado: plano oculto, o un espacio que ya no está → ni reserva ni cobra
+    c = _Conn(plan={**_Conn.PLAN, "mostrar_plano": False})
+    assert asyncio.run(mod.reservar(c, "L", "sala", "https://cdn/a.jpg")) is None and c.log == ["lock"]
+    c = _Conn()
+    assert asyncio.run(mod.reservar(c, "L", "cuarto-borrado", "https://cdn/a.jpg")) is None and c.log == ["lock"]
 
 
 def test_upload_clip_mp4_rechaza_lo_que_no_es_mp4_y_no_finge_sin_bucket(monkeypatch):

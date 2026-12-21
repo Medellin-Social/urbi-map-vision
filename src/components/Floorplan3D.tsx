@@ -3,7 +3,7 @@
 // muestra en una tarjeta. La geometría sale de buildScene3D (mismo plano que el dibujo 2D).
 // three.js se carga solo cuando la sección entra en pantalla.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildScene3D, type Mat3D, type Scene3D } from "@/lib/floorplan3d";
+import { buildScene3D, type Mat3D, type Scene3D, planSpots } from "@/lib/floorplan3d";
 import type { FloorPlan } from "@/lib/floorplan";
 import { useT } from "@/lib/i18n";
 
@@ -177,6 +177,12 @@ async function mountEngine(
   const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
 
   const v3 = new THREE.Vector3();
+  let orden = [...scene3d.spots], firmaPri = "";
+  const ordenar = () => {
+    const f = scene3d.spots.map((sp) => spotEls.get(sp.key)?.dataset.pri ?? "0").join("");
+    if (f === firmaPri) return;
+    firmaPri = f; orden = [...scene3d.spots].sort((x, y) => Number(spotEls.get(y.key)?.dataset.pri ?? 0) - Number(spotEls.get(x.key)?.dataset.pri ?? 0));
+  };
   const frame = (now: number) => {
     if (dead) return;
     raf = requestAnimationFrame(frame);
@@ -197,11 +203,29 @@ async function mountEngine(
     camera.setViewOffset(w, h, cardOpen && wide ? w * 0.17 : 0, cardOpen && !wide ? h * 0.24 : 0, w, h);
     camera.lookAt(cam.t);
     renderer.render(scene, camera);
+    ordenar();
     const puestos: [number, number, number, number][] = [];   // cajas ya ocupadas (x0, y0, x1, y1)
     const choca = (x0: number, y0: number, x1: number, y1: number) => puestos.some((p) => x0 < p[2] && x1 > p[0] && y0 < p[3] && y1 > p[1]);
-    const fila = w >= 640, grande = wrap.dataset.full === "1";
-    // primero los espacios con foto o video: si dos rótulos chocan, el que cede es el que no lleva nada
-    const orden = [...scene3d.spots].sort((a, b) => Number(spotEls.get(b.key)?.dataset.pri ?? 0) - Number(spotEls.get(a.key)?.dataset.pri ?? 0));
+    // misma condición que las clases `sm:` de los rótulos (ancho de la VENTANA, no del visor)
+    const fila = window.innerWidth >= 640, grande = wrap.dataset.full === "1";
+    const marca = (m: Scene3D["marks"][number]) => {
+      const el = spotEls.get(`@${m.key}`); if (!el) return;
+      v3.set(m.x - cx, m.kind === "entry" ? 1.4 : 0.3, m.z - cz).project(camera);
+      let px = ((v3.x + 1) / 2) * w, py = ((1 - v3.y) / 2) * h;
+      const bw = 34 + m.name.length * 7.4, bh = 28;
+      let hide = v3.z > 1 || (m.kind === "hall" && (view !== "plan" || roofOn));
+      if (m.kind === "entry") {
+        // la entrada es la referencia para ubicarse: se ve también dentro de un espacio, y si su
+        // punto cae fuera del cuadro (apartamento largo, tarjeta abierta) se pega al borde
+        px = Math.min(Math.max(px, bw / 2 + 8), w - bw / 2 - 8); py = Math.min(Math.max(py, 64), h - bh / 2 - 64);
+      } else if (!hide && choca(px - bw / 2, py - bh / 2, px + bw / 2, py + bh / 2)) hide = true;
+      el.style.opacity = hide ? "0" : "1";
+      if (m.kind === "entry") el.setAttribute("aria-hidden", hide ? "true" : "false");
+      el.style.transform = `translate(-50%,-50%) translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
+      if (!hide) puestos.push([px - bw / 2, py - bh / 2, px + bw / 2, py + bh / 2]);
+    };
+    for (const m of scene3d.marks) if (m.kind === "entry") marca(m);
+    // después los espacios con foto o video: si dos rótulos chocan, el que cede es el que no lleva nada
     for (const sp of orden) {
       const el = spotEls.get(sp.key); if (!el) continue;
       v3.set(sp.x - cx, 1.1, sp.z - cz).project(camera);
@@ -217,16 +241,7 @@ async function mountEngine(
       if (texto) texto.style.display = lleno ? "none" : "";
       if (lleno) puestos.push([px - 11, py - 11, px + 11, py + 11]); else puestos.push([px - bw / 2, py - bh / 2, px + bw / 2, py + bh / 2]);
     }
-    // rótulos de orientación: la entrada se ve siempre; los pasillos solo con la planta abierta
-    for (const m of scene3d.marks) {
-      const el = spotEls.get(`@${m.key}`); if (!el) continue;
-      v3.set(m.x - cx, m.kind === "entry" ? 1.4 : 0.3, m.z - cz).project(camera);
-      // la entrada es la referencia para ubicarse: se ve también dentro de un espacio
-      const hide = v3.z > 1 || (m.kind === "hall" && (view !== "plan" || roofOn));
-      el.style.opacity = hide ? "0" : "1";
-      if (m.kind === "entry") el.setAttribute("aria-hidden", hide ? "true" : "false");
-      el.style.transform = `translate(-50%,-50%) translate(${(((v3.x + 1) / 2) * w).toFixed(1)}px,${(((1 - v3.y) / 2) * h).toFixed(1)}px)`;
-    }
+    for (const m of scene3d.marks) if (m.kind !== "entry") marca(m);   // los pasillos, donde quede sitio
   };
   raf = requestAnimationFrame(frame);
 
@@ -357,16 +372,17 @@ export function Floorplan3D({ plan, media = {}, info, onAgendar }: {
 
   if (state === "failed") {
     // sin WebGL queda el plano 2D (va justo encima) y, debajo, lo que el realtor subió de cada espacio
-    const conMedio = plan.levels.flatMap((_, li) => buildScene3D(plan, li).spots).filter((s) => hasMedia(s.key));
+    const conMedio = planSpots(plan).filter((s) => hasMedia(s.key));
+    const pisos = plan.levels.length > 1;
     if (!conMedio.length) return null;
     return (
       <ul data-testid="vista-3d-lista" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {conMedio.map((s) => (
           <li key={s.key} className="overflow-hidden rounded-lg border border-border bg-white">
             {media[s.key]?.video
-              ? <video src={media[s.key]!.video} poster={media[s.key]!.poster ?? media[s.key]!.foto} muted playsInline controls className="aspect-[4/3] w-full object-cover" />
-              : <img src={media[s.key]!.foto} alt={s.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />}
-            <p className="px-2 py-1.5 text-xs font-medium text-[#3A3D3A]">{s.name}</p>
+              ? <video aria-label={pisos ? `${s.name} · ${s.level}` : s.name} src={media[s.key]!.video} poster={media[s.key]!.poster ?? media[s.key]!.foto} muted playsInline controls className="aspect-[4/3] w-full object-cover" />
+              : <img src={media[s.key]!.foto} alt={pisos ? `${s.name} · ${s.level}` : s.name} loading="lazy" className="aspect-[4/3] w-full object-cover" />}
+            <p className="px-2 py-1.5 text-xs font-medium text-[#3A3D3A]">{s.name}{pisos ? ` · ${s.level}` : ""}</p>
           </li>
         ))}
       </ul>

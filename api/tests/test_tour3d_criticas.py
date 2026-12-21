@@ -3,8 +3,8 @@ evento de pago que no es un pago, simulación apagada en producción."""
 import pytest
 
 from api.routers import tour3d as tour3d_router
-from api.routers.ghl_webhook import _tour3d_pago_no_valido
-from api.routers.realtor import Tour3DIn, mezclar_tour3d, version_tour3d
+from api.routers.ghl_webhook import _tour3d_revisar_pago
+from api.routers.realtor import mezclar_tour3d, version_tour3d
 from api.services.tour3d_service import claves_del_plano
 
 
@@ -45,26 +45,39 @@ def test_version_cambia_con_las_fotos_no_con_el_estado():
     assert version_tour3d(None) == version_tour3d({"rooms": {}})
 
 
-def test_tope_de_espacios_por_debajo_del_tope_de_clips():
-    from scripts.tour3d_videos import MAX_CLIPS_POR_VISTA
-    with pytest.raises(ValueError):
-        Tour3DIn(rooms={f"e{i}": "https://x/1.jpg" for i in range(17)})
-    assert len(Tour3DIn(rooms={f"e{i}": "https://x/1.jpg" for i in range(16)}).rooms) == 16 < MAX_CLIPS_POR_VISTA
-
-
-@pytest.mark.parametrize("props,rechaza", [
-    ({}, False),                                            # workflow que no manda estado ni monto: como antes
-    ({"payment_status": "paid", "amount": "25.00", "currency": "usd"}, False),
-    ({"status": "succeeded", "total": 2500}, False),        # centavos
-    ({"payment_status": "pending"}, True),
-    ({"status": "failed", "amount": 25}, True),
-    ({"amount": "5"}, True),
-    ({"amount": "abc"}, True),
-    ({"currency": "COP", "amount": 100000}, True),
-    ({"amount": True}, False),
+@pytest.mark.parametrize("payload,esperado", [
+    ({"properties": {}}, None),                                              # workflow que no manda nada: como antes
+    ({"properties": {"payment_status": "paid", "amount_usd": "25.00"}}, None),
+    ({"properties": {"order_status": "processing", "status": "open"}}, None),  # no son el estado del pago
+    ({"properties": {"amount": "USD 25", "total": 2500}}, None),             # sin unidad declarada: no se interpreta
+    ({"properties": {"payment_status": "PENDING"}}, "no_pagado"),
+    ({"properties": {}, "paymentStatus": "failed"}, "no_pagado"),            # en la raíz y en camelCase
+    ({"properties": {"payment_status": "paid"}, "payment_status": "refunded"}, "no_pagado"),
+    ({"properties": {"amount_usd": 5}}, "revisar"),
+    ({"properties": {"amount_usd": "0,25"}}, "revisar"),                     # coma decimal: ilegible, a revisión
+    ({"properties": {"amount_usd": "NaN"}}, "revisar"),
+    ({"properties": {"amount_usd": "Infinity"}}, "revisar"),
+    ({"properties": {"amount_usd": 40}}, None),
 ])
-def test_evento_que_no_es_un_pago(props, rechaza):
-    assert bool(_tour3d_pago_no_valido(props)) is rechaza
+def test_evento_de_pago(payload, esperado):
+    r = _tour3d_revisar_pago(payload, payload["properties"])
+    assert (r[0] if r else None) == esperado
+
+
+def test_claves_como_readfloorplan():
+    # nivel vacío descartado: el siguiente es el primero (sin prefijo), igual que en el front
+    assert claves_del_plano({"floorplan": {"W": 5, "H": 5, "levels": [{"rooms": []}, {"rooms": [_r("social", "Sala")]}]}}) == {"sala"}
+    # un cuarto sin geometría no existe para el front: no se queda con la clave sin sufijo
+    assert claves_del_plano(_plan([[{"n": "Sala"}, _r("social", "Sala")]])) == {"sala"}
+    # tipo desconocido = social; grupo no texto se ignora; grupos largos se comparan recortados a 16
+    assert claves_del_plano(_plan([[_r("xx", ""), _r("alc", "A", g=["L"]),
+                                    _r("alc", "B", g="abcdefghijklmnopA", w=3), _r("alc", "C", g="abcdefghijklmnopB")]])) == {"social", "a", "b"}
+
+
+def test_tope_y_generador_comparten_constantes():
+    from api.services.tour3d_service import MAX_CLIPS_POR_VISTA, MAX_ESPACIOS
+    from scripts import tour3d_videos
+    assert tour3d_videos.MAX_CLIPS_POR_VISTA == MAX_CLIPS_POR_VISTA > MAX_ESPACIOS
 
 
 def test_simulacion_apagada_en_produccion(monkeypatch):

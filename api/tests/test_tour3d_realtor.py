@@ -30,7 +30,7 @@ def test_cuerpo_rechaza_claves_raras_y_exceso():
     with pytest.raises(ValidationError):
         Tour3DIn(rooms={"sala'; DROP": "https://cdn/a.jpg"})
     with pytest.raises(ValidationError):
-        Tour3DIn(rooms={f"e{i}": "https://cdn/a.jpg" for i in range(25)})
+        Tour3DIn(rooms={f"e{i}": "https://cdn/a.jpg" for i in range(65)})   # el tope real (16) se aplica al guardar
     assert Tour3DIn(rooms={"alcoba-2": "https://cdn/a.jpg"}).rooms
 
 

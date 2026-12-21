@@ -982,9 +982,12 @@ async def subir_plano(
 # espacio del plano una de las fotos del aviso; scripts/tour3d_videos.py
 # convierte cada foto en un clip corto. Todo vive en caracteristicas.tour3d.rooms[clave] =
 # {foto, video, poster, estado}; el público solo lo recibe vía con_tour3d (api/utils/plano.py).
-from api.services.tour3d_service import SQL_LISTING_CON_VISTA as _TOUR3D_SQL, claves_del_plano, plan_listo  # noqa: E402
+from api.services.tour3d_service import (  # noqa: E402
+    MAX_CLIPS_POR_VISTA as _TOUR3D_MAX_CLIPS, MAX_ESPACIOS as _TOUR3D_MAX_ESPACIOS,
+    SQL_LISTING_CON_VISTA as _TOUR3D_SQL, claves_del_plano, plan_listo,
+)
 
-_TOUR3D_MAX_ESPACIOS = 16   # por debajo del tope de clips por vista (scripts/tour3d_videos.py): deja reintentos
+_TOUR3D_TOPE_DURO = 64      # sanidad del cuerpo; el tope real (MAX_ESPACIOS) se aplica al guardar
 
 
 def version_tour3d(guardado) -> str:
@@ -1004,8 +1007,8 @@ class Tour3DIn(BaseModel):
     @field_validator("rooms")
     @classmethod
     def _limites(cls, v: dict[str, str]) -> dict[str, str]:
-        if len(v) > _TOUR3D_MAX_ESPACIOS:
-            raise ValueError(f"Máximo {_TOUR3D_MAX_ESPACIOS} espacios con foto")
+        if len(v) > _TOUR3D_TOPE_DURO:
+            raise ValueError("Demasiados espacios")
         for k in v:
             if not k or len(k) > 60 or not all(c.isalnum() or c == "-" for c in k):
                 raise ValueError("Clave de espacio inválida")
@@ -1033,7 +1036,8 @@ async def tour3d_del_listing(listing_id: str, user: dict = Depends(get_current_u
     """Lo que necesita el editor: si el realtor tiene el beneficio, las fotos del aviso y lo guardado."""
     agent = await _agent_del_usuario(user, pool)
     row = await pool.fetchrow(
-        "SELECT l.id, caracteristicas->'tour3d' AS t, "
+        "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas AS c, "
+        "       (SELECT t3.clips FROM listing_tour3d t3 WHERE t3.listing_id = l.id AND t3.agency_id = l.agency_id) AS clips, "
         "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id "
         "             ORDER BY m.es_portada DESC, m.orden ASC) AS fotos "
         "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL",
@@ -1055,6 +1059,10 @@ async def tour3d_del_listing(listing_id: str, user: dict = Depends(get_current_u
         "fotos": list(row["fotos"] or []),
         "rooms": rooms,
         "version": version_tour3d(guardado if habilitado else None),
+        # lo que el editor necesita para no ofrecer lo que el servidor va a rechazar
+        "plan_listo": plan_listo(row["c"]),
+        "max_espacios": max(_TOUR3D_MAX_ESPACIOS, len(rooms)),
+        "clips_restantes": max(0, _TOUR3D_MAX_CLIPS - int(row["clips"] or 0)),
     }
 
 
@@ -1082,21 +1090,28 @@ async def guardar_tour3d(
                 raise HTTPException(status_code=403, detail="Este inmueble no tiene vista 3D activa")
             c = row["c"]
             c = json.loads(c) if isinstance(c, str) else c
-            if not plan_listo(c):
-                raise HTTPException(status_code=409, detail="El plano de este inmueble ya no está visible: vuelve a mostrarlo para editar la vista 3D")
-            sobran = sorted(set(body.rooms) - claves_del_plano(c))
-            if sobran:
-                raise HTTPException(status_code=422, detail=f"«{sobran[0]}» no es un espacio del plano guardado. Recarga la página.")
-            propias = set(row["fotos"] or [])
-            ajenas = [k for k, url in body.rooms.items() if url not in propias]
-            if ajenas:
-                raise HTTPException(status_code=422, detail=f"La foto de «{ajenas[0]}» no es de este aviso")
             guardado = row["t"]
             if isinstance(guardado, str):
                 try:
                     guardado = json.loads(guardado)
                 except ValueError:
                     guardado = None
+            previos = guardado.get("rooms") if isinstance(guardado, dict) and isinstance(guardado.get("rooms"), dict) else {}
+            # nuevo = espacio que no estaba, o que cambia de foto. Quitar fotos siempre se puede
+            # (con el plano oculto, con más espacios que el tope de hoy o con un cuarto ya borrado).
+            nuevos = [k for k, url in body.rooms.items() if not isinstance(previos.get(k), dict) or previos[k].get("foto") != url]
+            if nuevos and not plan_listo(c):
+                raise HTTPException(status_code=409, detail="El plano de este inmueble está oculto: muéstralo de nuevo para agregar fotos a la vista 3D")
+            validas = claves_del_plano(c)
+            sobran = sorted(k for k in nuevos if k not in validas)
+            if sobran:
+                raise HTTPException(status_code=422, detail=f"«{sobran[0]}» no es un espacio del plano guardado. Recarga la página.")
+            if len(body.rooms) > max(_TOUR3D_MAX_ESPACIOS, len(previos)) or (len(body.rooms) > _TOUR3D_MAX_ESPACIOS and len(body.rooms) > len(previos)):
+                raise HTTPException(status_code=422, detail=f"Máximo {_TOUR3D_MAX_ESPACIOS} espacios con foto")
+            propias = set(row["fotos"] or [])
+            ajenas = [k for k, url in body.rooms.items() if url not in propias]
+            if ajenas:
+                raise HTTPException(status_code=422, detail=f"La foto de «{ajenas[0]}» no es de este aviso")
             if body.version is not None and body.version != version_tour3d(guardado):
                 raise HTTPException(status_code=409, detail="La vista 3D cambió en otra pestaña. Recarga para ver lo último y vuelve a guardar.")
             nuevo = mezclar_tour3d(guardado, body.rooms)

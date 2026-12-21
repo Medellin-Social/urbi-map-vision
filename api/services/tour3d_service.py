@@ -10,6 +10,7 @@ Reglas (Talal, 2026-12-19):
 from __future__ import annotations
 
 import json
+import os
 import re
 import unicodedata
 
@@ -80,27 +81,48 @@ def plan_listo(c) -> bool:
 _SIN_PUNTO = ("hall", "closet", "void", "stairs")   # mismos tipos que spotRooms() del front
 
 
-def _niveles(c) -> list:
+_TIPOS = ("social", "serv", "alc", "wet", "hall", "closet", "study", "stairs", "garden", "void")
+MAX_CLIPS_POR_VISTA = int(os.getenv("TOUR3D_MAX_CLIPS_POR_VISTA", "20"))   # tope de gasto por vista asignada
+MAX_ESPACIOS = 16   # espacios con foto por vista: por debajo del tope de clips, deja reintentos
+
+
+def _leer_rooms(arr) -> list[dict]:
+    """Igual que readRooms() de src/lib/floorplan.ts: solo cuartos con x, y, w, h numéricos; tipo
+    desconocido = social; nombre no texto = vacío; grupo = texto no vacío, recortado a 16."""
+    out = []
+    for r in arr if isinstance(arr, list) else []:
+        if not isinstance(r, dict) or not all(_coord(r.get(k)) for k in ("x", "y", "w", "h")):
+            continue
+        g = r.get("g")
+        out.append({"t": r.get("t") if r.get("t") in _TIPOS else "social",
+                    "n": r["n"] if isinstance(r.get("n"), str) else "",
+                    "w": r["w"], "h": r["h"],
+                    # JS corta por unidades UTF-16; se replica para que dos grupos largos coincidan igual
+                    "g": g.encode("utf-16-le")[:32].decode("utf-16-le", "ignore") if isinstance(g, str) and g else None})
+    return out
+
+
+def _niveles(c) -> list[list[dict]]:
+    """Niveles como los lee readFloorPlan(): los vacíos se descartan (el siguiente pasa a ser el 1)."""
     c = _dict(c) or {}
     fp = c.get("floorplan") if isinstance(c.get("floorplan"), dict) else {}
-    niveles = fp.get("levels") if isinstance(fp.get("levels"), list) else [{"rooms": fp.get("rooms")}]
-    return [n["rooms"] for n in niveles if isinstance(n, dict) and isinstance(n.get("rooms"), list)]
+    crudos = [n.get("rooms") if isinstance(n, dict) else None for n in fp["levels"]] if isinstance(fp.get("levels"), list) else [fp.get("rooms")]
+    return [rooms for rooms in (_leer_rooms(x) for x in crudos) if rooms]
 
 
 def _clave_base(r: dict) -> str:
     """Igual que roomKeys() de src/lib/floorplan3d.ts: nombre sin tildes, en minúsculas, con guiones."""
-    n = unicodedata.normalize("NFD", str(r.get("n") or ""))
+    n = unicodedata.normalize("NFD", r["n"])
     n = "".join(ch for ch in n if not ("\u0300" <= ch <= "\u036f")).lower()
-    return re.sub(r"[^a-z0-9]+", "-", n).strip("-") or str(r.get("t") or "")
+    return re.sub(r"[^a-z0-9]+", "-", n).strip("-") or r["t"]
 
 
 def claves_del_plano(c) -> set[str]:
-    """Claves de los espacios que pueden llevar foto, tal como las calcula el front (levelKeys +
-    spotRooms). El servidor solo acepta fotos para estas: una clave inventada, o la de un espacio
-    que ya no está en el plano, no se guarda ni se le genera video."""
+    """Claves de los espacios que pueden llevar foto, tal como las calcula el front (readFloorPlan +
+    levelKeys + spotRooms). El servidor solo acepta fotos para estas: una clave inventada, o la de
+    un espacio que ya no está en el plano, no se guarda ni se le genera video."""
     out: set[str] = set()
     for li, rooms in enumerate(_niveles(c)):
-        rooms = [r for r in rooms if isinstance(r, dict)]
         usadas = {"exterior", "plan"}
         claves = []
         for r in rooms:
@@ -111,16 +133,14 @@ def claves_del_plano(c) -> set[str]:
             usadas.add(k)
             claves.append(k if li == 0 else f"p{li + 1}--{k}")
         grupos: set[str] = set()
-        area = lambda r: (r.get("w") or 0) * (r.get("h") or 0) if _coord(r.get("w")) and _coord(r.get("h")) else 0  # noqa: E731
-        for i in sorted(range(len(rooms)), key=lambda i: -area(rooms[i])):   # sort estable, como en JS
+        for i in sorted(range(len(rooms)), key=lambda i: -(rooms[i]["w"] * rooms[i]["h"])):   # sort estable, como en JS
             r = rooms[i]
-            if r.get("t") in _SIN_PUNTO:
+            if r["t"] in _SIN_PUNTO:
                 continue
-            g = r.get("g")
-            if g:
-                if g in grupos:
+            if r["g"]:
+                if r["g"] in grupos:
                     continue
-                grupos.add(g)
+                grupos.add(r["g"])
             out.add(claves[i])
     return out
 

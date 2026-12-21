@@ -793,30 +793,40 @@ async def _pago_listing_featured(payload: dict) -> None:
         await _campanita_pago(agent_id, pago_ref, f"Tu inmueble quedó destacado{hasta}.")
 
 
-_TOUR3D_ESTADOS_PAGADOS = {"paid", "succeeded", "success", "completed", "complete", "approved", "aprobado", "pagado"}
+# Estados que dicen SIN DUDA que no entró plata. Cualquier otro texto (p. ej. "processing" de un
+# estado de despacho) no se interpreta: rechazar un pago real es peor que dejarlo pasar a revisión.
+_TOUR3D_NO_PAGADO = {"pending", "failed", "unpaid", "declined", "canceled", "cancelled", "voided", "abandoned",
+                     "draft", "refunded", "pendiente", "fallido", "rechazado", "cancelado", "reembolsado"}
 
 
-def _tour3d_pago_no_valido(props: dict) -> str | None:
-    """Motivo por el que el evento NO es un pago aprobado de la vista 3D, o None si no hay nada que
-    objetar. Solo mira los campos que vengan: un workflow que no los manda se comporta como antes."""
+def _tour3d_revisar_pago(payload: dict, props: dict) -> tuple[str, str] | None:
+    """Contrato OPCIONAL del workflow de GHL para la vista 3D (campos en `properties` o en la raíz):
+        payment_status / paymentStatus   estado del PAGO
+        amount_usd                       monto cobrado, en dólares (no centavos)
+    Devuelve None si no hay nada que objetar, ("no_pagado", motivo) si el evento dice que no entró
+    plata, o ("revisar", motivo) si entró pero no cuadra: esa orden se anota para una persona y no
+    da la vista. Campos ausentes o que no se entienden no rechazan nada (se comporta como antes)."""
+    from decimal import Decimal, InvalidOperation
+
     from api.services.tour3d_service import PRECIO_EXTRA_USD
-    for campo in ("payment_status", "status", "order_status"):
-        v = props.get(campo)
-        if isinstance(v, str) and v.strip() and v.strip().lower() not in _TOUR3D_ESTADOS_PAGADOS:
-            return f"la orden no está pagada ({campo}={v.strip()[:40]})"
-    moneda = props.get("currency")
-    if isinstance(moneda, str) and moneda.strip() and moneda.strip().upper() != "USD":
-        return f"moneda inesperada ({moneda.strip()[:10]})"
-    for campo in ("amount", "total", "amount_paid"):
-        v = props.get(campo)
-        if v is None or isinstance(v, bool) or v == "":
+
+    def campo(*nombres):
+        vistos = [d.get(n) for d in (props, payload) if isinstance(d, dict) for n in nombres if d.get(n) not in (None, "")]
+        return vistos
+
+    estados = {v.strip().lower() for v in campo("payment_status", "paymentStatus") if isinstance(v, str) and v.strip()}
+    malos = estados & _TOUR3D_NO_PAGADO
+    if malos:
+        return "no_pagado", f"el evento dice que el pago no entró (payment_status={sorted(malos)[0]})"
+    for v in campo("amount_usd"):
+        if isinstance(v, bool):
             continue
         try:
-            monto = float(str(v).replace(",", "").replace("$", "").strip())
-        except ValueError:
-            return f"monto ilegible ({campo})"
-        if monto < PRECIO_EXTRA_USD:
-            return f"monto menor al precio de la vista ({campo}={monto:g})"
+            monto = Decimal(str(v).strip())
+        except InvalidOperation:
+            return "revisar", "amount_usd ilegible"
+        if not monto.is_finite() or monto < PRECIO_EXTRA_USD:
+            return "revisar", f"monto distinto al precio de la vista (amount_usd={str(v).strip()[:20]})"
     return None
 
 
@@ -837,12 +847,11 @@ async def _pago_tour3d_extra(payload: dict) -> None:
     pago_ref = str(props.get("pago_ref") or "").strip()
     if _pago_ref_invalido(pago_ref) or pago_ref.lower() == "admin":   # 'admin'/'simulado' no son órdenes
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
-    # Defensa ante un workflow mal armado en GHL: si el evento trae estado o monto y no corresponden
-    # a una orden pagada de la vista 3D, no entró la plata → no se da la vista ni se anota la orden.
-    motivo = _tour3d_pago_no_valido(props)
-    if motivo:
-        logger.error("tour3d_extra evento rechazado pago_ref=%s: %s", pago_ref, motivo)
-        raise HTTPException(status_code=400, detail=motivo)
+    # Defensa ante un workflow mal armado en GHL (ver _tour3d_revisar_pago).
+    objecion = _tour3d_revisar_pago(payload, props)
+    if objecion and objecion[0] == "no_pagado":
+        logger.error("tour3d_extra evento rechazado pago_ref=%s: %s", pago_ref, objecion[1])
+        raise HTTPException(status_code=400, detail=objecion[1])
     pool = get_pool()
 
     async def _sin_aplicar(status: int, motivo: str, lid=None):
@@ -859,6 +868,8 @@ async def _pago_tour3d_extra(payload: dict) -> None:
         listing_id = str(uuid.UUID(listing_id))
     except ValueError:
         return await _sin_aplicar(400, "listing_id inválido o ausente")
+    if objecion:      # entró plata pero no cuadra: queda en el libro para una persona, sin dar la vista
+        return await _sin_aplicar(409, objecion[1], listing_id)
     try:
         agent_id = str(uuid.UUID(str(agent_id))) if agent_id else None
     except ValueError:

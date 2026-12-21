@@ -96,7 +96,7 @@ export async function apiFetch<T>(url: string, options: FetchOptions = {}): Prom
     } catch {
       // ignore parse error
     }
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), { status: res.status });
   }
 
   if (res.status === 204) return undefined as T;

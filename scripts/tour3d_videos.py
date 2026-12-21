@@ -49,7 +49,6 @@ PROMPT = (
     "empty: no furniture, objects, people or text are added, and nothing in the photo changes."
 )
 TIMEOUT_S = 600            # tope TOTAL por clip (cola + descarga): muy por debajo de RECLAMO_VENCE_S
-MAX_CLIPS_POR_VISTA = int(os.getenv("TOUR3D_MAX_CLIPS_POR_VISTA", "20"))   # tope de gasto por vista asignada
 
 PENDIENTES_SQL = """
 SELECT l.id::text AS id, l.caracteristicas->'tour3d' AS tour3d, l.caracteristicas AS c
@@ -118,7 +117,12 @@ async def reservar(conn, lid: str, clave: str, foto: str) -> str | None:
     ficha = uuid.uuid4().hex
     try:
         async with conn.transaction():
-            await conn.execute("SELECT 1 FROM listing WHERE id::text = $1 FOR UPDATE", lid)
+            c = await conn.fetchval("SELECT caracteristicas FROM listing WHERE id::text = $1 FOR UPDATE", lid)
+            c = json.loads(c) if isinstance(c, str) else c
+            # con el aviso ya bloqueado: el plano sigue visible y el espacio sigue en él (el realtor
+            # pudo ocultarlo o borrar el cuarto mientras se generaba otro clip)
+            if not plan_listo(c) or clave not in claves_del_plano(c):
+                raise _NoAplica
             if not await conn.fetchval(RECLAMAR_SQL, lid, clave, foto, int(time.time()), RECLAMO_VENCE_S, ficha):
                 raise _NoAplica
             if not await conn.fetchval(CONTAR_SQL, lid, MAX_CLIPS_POR_VISTA):
@@ -128,7 +132,7 @@ async def reservar(conn, lid: str, clave: str, foto: str) -> str | None:
     return ficha
 
 
-from api.services.tour3d_service import claves_del_plano, plan_listo  # noqa: E402
+from api.services.tour3d_service import MAX_CLIPS_POR_VISTA, claves_del_plano, plan_listo  # noqa: E402
 
 
 def pendientes(tour3d: dict, ahora: float | None = None) -> list[tuple[str, str]]:
@@ -194,12 +198,15 @@ async def main() -> int:
             t = json.loads(t) if isinstance(t, str) else t
             # Misma regla que el editor: plano dibujado y visible, y solo espacios que siguen en él
             # (no se paga un clip para una vista que el público no puede abrir).
-            c = r["c"]
-            c = json.loads(c) if isinstance(c, str) else c
-            if not plan_listo(c):
-                continue
-            validas = claves_del_plano(c)
-            cola += [(r["id"], clave, foto) for clave, foto in pendientes(t) if clave in validas]
+            try:      # un aviso con el plano dañado no tumba la corrida de los demás
+                c = r["c"]
+                c = json.loads(c) if isinstance(c, str) else c
+                if not plan_listo(c):
+                    continue
+                validas = claves_del_plano(c)
+                cola += [(r["id"], clave, foto) for clave, foto in pendientes(t) if clave in validas]
+            except Exception as e:
+                print(f"  ERROR leyendo {r['id']}: {e!r}")
         print(f"{len(cola)} clip(s) pendiente(s) en {len({c[0] for c in cola})} aviso(s); tope de esta corrida: {args.max_clips}")
         for lid, clave, _ in cola[: args.max_clips]:
             print(f"  {lid}  {clave}")
