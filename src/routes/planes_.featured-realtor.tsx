@@ -126,6 +126,7 @@ function RealtorPreferidoPage() {
     <ComunidadLayout>
       <PlanStyles />
       <PlanHero
+        tone="ink"
         eyebrow={t("Para agentes inmobiliarios", "For real estate agents")}
         title={t("Sé el Agente Inmobiliario Preferido de tu zona", "Be your zone's Preferred Realtor")}
         lede={t("Quien busca vivir, comprar o vender en tu barrio te ve primero. Pocos cupos por zona.", "People looking to live, buy or sell in your neighborhood see you first. Few spots per zone.")}
@@ -178,7 +179,7 @@ function RealtorPreferidoPage() {
 
           <div className="rp-intro">
             {/* Video */}
-            <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.tealDeep, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
+            <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.ink, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
               <span style={{ fontSize: 14, opacity: 0.85, padding: 12 }}>▶ {t("Video: cómo funciona (próximamente)", "Video: how it works (coming soon)")}</span>
             </div>
 
