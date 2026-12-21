@@ -318,21 +318,32 @@ interface ResumenMercado {
   actualizado: string | null
 }
 
-function ResumenMercadoSection({ isMobile }: { isMobile: boolean }) {
-  const t = useT()
-  const { data } = useQuery<ResumenMercado>({
+function useResumenMercado() {
+  return useQuery<ResumenMercado>({
     queryKey: ['resumen-mercado'],
     queryFn: () => apiFetch(`${API_BASE_URL}/listings/resumen-mercado`),
     staleTime: 30 * 60 * 1000,
   })
+}
+
+/** "99.000+" con la cifra real (redondeada hacia abajo al millar); "54.000+" mientras carga. */
+function useConteoPropiedades(): { es: string; en: string } {
+  const { data } = useResumenMercado()
+  const miles = data?.total ? Math.floor(data.total / 1000) : 54
+  return { es: `${miles}.000+`, en: `${miles},000+` }
+}
+
+function ResumenMercadoSection({ isMobile }: { isMobile: boolean }) {
+  const t = useT()
+  const { data } = useResumenMercado()
   if (!data || !data.total) return null
   const miles = (n: number) => n.toLocaleString(t('es-CO', 'en-US'))
   const cifras: { val: string; lbl: string }[] = [
     { val: miles(data.total), lbl: t('propiedades disponibles', 'properties currently listed') },
     { val: miles(data.venta.n), lbl: t('en venta', 'for sale') },
     { val: miles(data.arriendo.n), lbl: t('en arriendo', 'for rent') },
-    ...(data.venta.m2_mediano_cop ? [{ val: formatMoney(data.venta.m2_mediano_cop, "COP"), lbl: t('precio mediano por m² (venta)', 'median price per m² (sale)') }] : []),
-    ...(data.arriendo.canon_mediano_cop ? [{ val: formatMoney(data.arriendo.canon_mediano_cop, "COP"), lbl: t('canon mediano (arriendo)', 'median monthly rent') }] : []),
+    ...(data.venta.m2_mediano_cop ? [{ val: formatMoney(data.venta.m2_mediano_cop, "COP", undefined, { suffix: false }), lbl: t('COP por m², mediana en venta', 'COP per m², median for sale') }] : []),
+    ...(data.arriendo.canon_mediano_cop ? [{ val: formatMoney(data.arriendo.canon_mediano_cop, "COP", undefined, { suffix: false }), lbl: t('COP al mes, canon mediano', 'COP per month, median rent') }] : []),
     { val: miles(data.barrios), lbl: t(`barrios en ${data.municipios} municipios`, `barrios across ${data.municipios} municipalities`) },
   ]
   const fecha = data.actualizado ? new Date(data.actualizado).toLocaleDateString(t('es-CO', 'en-US'), { day: 'numeric', month: 'long', year: 'numeric' }) : null
@@ -364,6 +375,7 @@ function ResumenMercadoSection({ isMobile }: { isMobile: boolean }) {
 }
 
 function HistoriaSection({ isMobile }: { isMobile: boolean }) {
+  const conteo = useConteoPropiedades()
   const t = useT()
   const { data: ciudad } = useCiudadStats()
   // Solo cifras que la API entrega (g7); sin datos, el bloque queda con lo que no es numérico.
@@ -388,7 +400,7 @@ function HistoriaSection({ isMobile }: { isMobile: boolean }) {
             {t('Transparentamos el mercado más opaco de Colombia', 'Bringing transparency to Colombia’s most opaque market')}
           </h2>
           <p style={{ fontFamily: K.manrope, color: K.muted, fontSize: '.96rem', lineHeight: 1.75, margin: '0 0 28px' }}>
-            {t('Centralizamos datos reales de 54.000+ propiedades en 10 municipios del Valle de Aburrá: precios verificados, análisis por barrio y agentes de confianza — en un solo lugar.', 'We centralize real data from 54,000+ properties across 10 municipalities of the Aburrá Valley: verified prices, barrio-level analysis and trusted agents — all in one place.')}
+            {t(`Centralizamos datos reales de ${conteo.es} propiedades en 10 municipios del Valle de Aburrá: precios verificados, análisis por barrio y agentes de confianza — en un solo lugar.`, `We centralize real data from ${conteo.en} properties across 10 municipalities of the Aburrá Valley: verified prices, barrio-level analysis and trusted agents — all in one place.`)}
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
             {metrics.map(m => (
@@ -424,6 +436,7 @@ function StatsSection({ isMobile }: { isMobile: boolean }) {
 }
 
 function FinalCTASection({ isMobile }: { isMobile: boolean }) {
+  const conteo = useConteoPropiedades()
   const t = useT()
   return (
     <section style={{ padding: isMobile ? '12px 16px 40px' : '26px 26px 72px' }}>
@@ -438,7 +451,7 @@ function FinalCTASection({ isMobile }: { isMobile: boolean }) {
           {t('¿Listo para encontrar tu propiedad?', 'Ready to find your property?')}
         </h2>
         <p style={{ fontFamily: K.manrope, color: 'rgba(255,255,255,.72)', fontSize: '1rem', lineHeight: 1.7, margin: '0 auto 32px', maxWidth: 520 }}>
-          {t('Explorá 54.000+ propiedades con precios reales, análisis de barrios y agentes verificados.', 'Explore 54,000+ properties with real prices, barrio analysis and verified agents.')}
+          {t(`Explorá ${conteo.es} propiedades con precios reales, análisis de barrios y agentes verificados.`, `Explore ${conteo.en} properties with real prices, barrio analysis and verified agents.`)}
         </p>
         <a href="/map" style={{ display: 'inline-block', background: K.rojo, color: '#fff', fontFamily: K.manrope, fontWeight: 800, fontSize: '.95rem', padding: '15px 34px', borderRadius: 999, textDecoration: 'none' }}>
           {t('Ver el mapa de propiedades', 'See the property map')} →

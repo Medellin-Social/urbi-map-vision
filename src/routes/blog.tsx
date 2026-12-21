@@ -72,13 +72,18 @@ function BlogPage() {
     })
   }, [features, buscar])
   // Etiquetas más usadas (para explorar sin escribir).
+  const nombreTag = (x: string) => etiquetaTag(x.replace(/^comuna-\d+-/, ''))
   const populares = useMemo(() => {
     const n = new Map<string, number>()
     for (const f of todos) {
       const p = partesDelArticulo(f)
       for (const x of [...(p.comuna ? [p.comuna.tag] : []), ...p.barrios, ...p.temas]) n.set(x, (n.get(x) ?? 0) + 1)
     }
-    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 14).map(([x]) => x)
+    // Una píldora por nombre visible: 'comuna-14-el-poblado' y 'el-poblado' se leen igual ("El Poblado").
+    const vistos = new Set<string>()
+    return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([x]) => x)
+      .filter((x) => { const k = nombreTag(x); if (vistos.has(k)) return false; vistos.add(k); return true })
+      .slice(0, 14)
   }, [todos])
 
   // Form
@@ -198,7 +203,7 @@ function BlogPage() {
                     {etiquetaTag(tag.replace(/^comuna-\d+-/, ''))} ✕
                   </Link>
                 )}
-                {populares.filter((x) => x !== tag).map((x) => (
+                {populares.filter((x) => x !== tag && (!tag || nombreTag(x) !== nombreTag(tag))).map((x) => (
                   <Link key={x} to="/blog" search={{ tag: x }} style={{ fontFamily: K.sans, fontSize: '.78rem', fontWeight: 700, padding: '6px 11px', borderRadius: 999, background: K.surface, color: K.muted, textDecoration: 'none' }}>
                     {etiquetaTag(x.replace(/^comuna-\d+-/, ''))}
                   </Link>
