@@ -2409,7 +2409,7 @@ SELECT l.id::text, ('x'||substr(md5(l.id::text),1,8))::bit(32)::int AS map_id,
        l.operacion::text AS operacion, l.tipo_inmueble::text AS tipo_inmueble,
        l.area_m2::float8 AS area_m2, l.habitaciones, l.banos,
        l.municipio, l.barrio, l.estado::text AS estado,
-       (SELECT url FROM listing_media m WHERE m.listing_id = l.id AND m.es_portada LIMIT 1) AS foto_portada
+       (SELECT url FROM listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%' AND m.es_portada LIMIT 1) AS foto_portada
 FROM listing l
 WHERE l.agent_id = $1 AND l.estado IN ('publicado', 'cerrado')
 ORDER BY l.updated_at DESC

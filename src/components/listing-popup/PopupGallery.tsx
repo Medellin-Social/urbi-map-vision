@@ -1,3 +1,4 @@
+import { fotoReal } from "@/lib/fotos";
 import { useLang } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import {
@@ -44,7 +45,7 @@ type Props = {
 
 /** Gallery: carousel over fotos[] when available; single pin photo meanwhile;
  *  skeleton/placeholder when nothing. Plug-in ready for a bigger fotos[] later. */
-export function PopupGallery({ fotos, fallbackFoto, loading, alt }: Props) {
+export function PopupGallery({ fotos, fallbackFoto: pinFoto, loading, alt }: Props) {
   const [api, setApi] = useState<CarouselApi>();
   const [index, setIndex] = useState(0);
 
@@ -55,7 +56,8 @@ export function PopupGallery({ fotos, fallbackFoto, loading, alt }: Props) {
     return () => { api.off("select", onSelect); };
   }, [api]);
 
-  const gallery = (fotos ?? []).filter(Boolean);
+  const gallery = (fotos ?? []).filter((f) => fotoReal(f));
+  const fallbackFoto = fotoReal(pinFoto);
   const { lang } = useLang();
 
   if (gallery.length > 1) {

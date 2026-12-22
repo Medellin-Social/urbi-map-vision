@@ -61,7 +61,7 @@ _LISTINGS_SQL = f"""
     SELECT l.id::text AS id,
            COALESCE(l.titulo, initcap(l.tipo_inmueble::text) || ' en ' || COALESCE(l.barrio, l.municipio, '')) AS titulo,
            l.precio::bigint AS precio, l.operacion::text AS operacion, l.barrio,
-           (SELECT m.url FROM listing_media m WHERE m.listing_id = l.id
+           (SELECT m.url FROM listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%'
               ORDER BY m.es_portada DESC, m.orden ASC LIMIT 1) AS cover_url,
            GREATEST(0, (CURRENT_DATE - COALESCE(l.published_at, l.created_at)::date))::int AS dias_publicado,
            (SELECT count(*) FROM public.user_events e

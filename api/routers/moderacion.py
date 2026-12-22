@@ -79,7 +79,7 @@ async def listar_en_revision(admin: dict = Depends(require_admin), pool=Depends(
                    (SELECT to_jsonb(ac) - 'listing_id' - 'created_at' FROM listing_acceso ac
                      WHERE ac.listing_id = l.id)::text AS acceso,
                    (SELECT array_agg(m.url ORDER BY m.orden)
-                    FROM listing_media m WHERE m.listing_id = l.id) AS fotos,
+                    FROM listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%') AS fotos,
                    -- Posible duplicado: ya publicado a <100 m, misma operación, área ±5% y precio ±10%.
                    COALESCE((SELECT json_agg(d) FROM (
                        SELECT s.fuente, s.precio_cop::float8 AS precio_cop, s.area_m2::float8 AS area_m2,

@@ -1,3 +1,4 @@
+import { fotoReal } from "@/lib/fotos";
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { useImpression } from "@/lib/impressions";
@@ -230,8 +231,8 @@ function ListingCard({
         }}
       >
         <div onClick={(e) => onSelect(e)} className="relative w-full cursor-pointer overflow-hidden" style={{ height: 186, background: '#F3F0E8' }}>
-          {listing.foto_principal ? (
-            <img src={listing.foto_principal} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
+          {fotoReal(listing.foto_principal) ? (
+            <img src={fotoReal(listing.foto_principal)} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
           ) : (
             <div className="flex h-full w-full items-center justify-center" style={{ background: 'linear-gradient(135deg, #0F8A4F 0%, #0A5C36 100%)' }}>
               <span style={{ color: '#fff', opacity: 0.5, fontSize: 13, fontWeight: 700 }}>Medellín Social</span>
@@ -326,9 +327,9 @@ function ListingCard({
     >
       {/* Photo */}
       <div className="relative h-[172px] w-full overflow-hidden" style={{ background: '#F3F0E8' }}>
-        {listing.foto_principal ? (
+        {fotoReal(listing.foto_principal) ? (
           <img
-            src={listing.foto_principal}
+            src={fotoReal(listing.foto_principal)}
             alt=""
             className="h-full w-full object-cover"
             loading="lazy"

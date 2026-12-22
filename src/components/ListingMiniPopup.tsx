@@ -1,3 +1,4 @@
+import { fotoReal } from "@/lib/fotos";
 import { Name } from "@/lib/i18n";
 import { X, ChevronRight, Bed, Bath, Maximize2, Clock, MapPin, Plus, Check } from "@/lib/icons";
 import { isMobileWidth } from "@/lib/breakpoints";
@@ -90,8 +91,8 @@ export function ListingMiniPopup({ listing, onClose, onViewMore }: Props) {
       >
         {/* Photo */}
         <div className="relative h-[155px] overflow-hidden">
-          {listing.foto_principal ? (
-            <img src={listing.foto_principal} alt="" className="h-full w-full object-cover" loading="lazy" />
+          {fotoReal(listing.foto_principal) ? (
+            <img src={fotoReal(listing.foto_principal)} alt="" className="h-full w-full object-cover" loading="lazy" />
           ) : (
             <BuildingPlaceholder />
           )}

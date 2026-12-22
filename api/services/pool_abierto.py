@@ -133,8 +133,8 @@ SELECT i.id::text AS id, l.id::text AS listing_id, l.estado::text AS listing_est
        ST_Y(l.geom) AS lat, ST_X(l.geom) AS lon,
        i.declaraciones, i.created_at,
        COALESCE((SELECT array_agg(m.url ORDER BY m.es_portada DESC, m.orden) FROM listing_media m
-                  WHERE m.listing_id = l.id), '{}') AS fotos,
-       (SELECT COUNT(*) FROM listing_media m WHERE m.listing_id = l.id AND m.es_portada) AS fotos_portada,
+                  WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%'), '{}') AS fotos,
+       (SELECT COUNT(*) FROM listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%' AND m.es_portada) AS fotos_portada,
        ac.listing_id IS NOT NULL AS tiene_acceso, ac.urbanizacion_cerrada, ac.llaves_porteria,
        ac.contacto_nombre, ac.contacto_telefono, ac.contacto_relacion, ac.horario, ac.indicaciones,
        CASE WHEN l.agent_id = $1 THEN 'mio' WHEN l.agent_id IS NOT NULL THEN 'tomado' ELSE yo.estado END AS mi_estado,
@@ -231,7 +231,7 @@ SELECT i.id::text AS id, i.agent_id, i.estado::text AS intake_estado, i.abierto,
        COALESCE(ST_Y(l.geom), ST_Y(i.geom)) AS lat, COALESCE(ST_X(l.geom), ST_X(i.geom)) AS lon,
        i.declaraciones,
        COALESCE((SELECT array_agg(m.url ORDER BY m.es_portada DESC, m.orden) FROM listing_media m
-                  WHERE m.listing_id = l.id), '{}') AS fotos,
+                  WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%'), '{}') AS fotos,
        ac.listing_id IS NOT NULL AS tiene_acceso, ac.urbanizacion_cerrada, ac.llaves_porteria,
        ac.contacto_nombre, ac.contacto_telefono, ac.contacto_relacion, ac.horario, ac.indicaciones
 FROM intake i
@@ -352,7 +352,7 @@ async def quedarse(pool: Any, intake_id: str, agent_id: Any) -> dict:
                 "SELECT l.id, l.estado::text AS estado, l.published_at, l.tipo_inmueble::text AS tipo_inmueble, "
                 "l.operacion::text AS operacion, l.precio, (l.geom IS NOT NULL) AS geom, l.barrio, l.municipio, "
                 "l.area_m2, l.titulo, l.habitaciones, l.banos, (SELECT COUNT(*) FROM listing_media m "
-                "WHERE m.listing_id = l.id AND m.es_portada) AS fotos_portada FROM listing l WHERE l.id = $1", lid,
+                "WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%' AND m.es_portada) AS fotos_portada FROM listing l WHERE l.id = $1", lid,
             )
     listing = SimpleNamespace(**dict(ficha))
     # Si le faltan datos (o publicar falla) ya es suyo en borrador: lo completa y publica

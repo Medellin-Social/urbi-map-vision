@@ -486,6 +486,8 @@ export type VistaGuardada = {
 export type VistaGuardadaInput = { tipo: "comparador" | "simulador"; nombre?: string | null; guardado?: boolean; payload: Record<string, unknown> };
 export type VistaGuardadaPatch = { nombre?: string | null; guardado?: boolean };
 
+export type FotoListing = { id: string; url: string; es_portada: boolean };
+
 export interface RealtorDashboardApi {
   /** GET /api/v1/realtor/me */
   getPerfil(): Promise<PerfilAgente>;
@@ -538,6 +540,9 @@ export interface RealtorDashboardApi {
   actualizarListing(listingId: string, campos: ListingPatch): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/fotos (multipart) */
   subirFotosListing(listingId: string, files: File[]): Promise<void>;
+  fotosListing(listingId: string): Promise<FotoListing[]>;
+  borrarFotoListing(listingId: string, fotoId: string): Promise<void>;
+  portadaListing(listingId: string, fotoId: string): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/plano (multipart) — foto del plano, fuera de la galería */
   subirPlanoListing(listingId: string, file: File): Promise<void>;
   /** POST /api/v1/realtor/listings/:id/cerrar — marca vendido + graba el cierre (incentivo) */
@@ -905,6 +910,9 @@ const mockApi: RealtorDashboardApi = {
     await _d(500);
   },
 
+  async fotosListing() { return []; },
+  async borrarFotoListing() {},
+  async portadaListing() {},
   async subirFotosListing(_listingId, _files) {
     await _d(500);
   },
@@ -1043,6 +1051,9 @@ const httpApi: RealtorDashboardApi = {
       throw new Error((b as { detail?: string }).detail ?? `Error ${res.status}`);
     }
   },
+  fotosListing:      (id)       => apiFetch<FotoListing[]>(`${API_BASE_URL}/realtor/listings/${id}/fotos`),
+  borrarFotoListing: (id, foto) => apiFetch<void>(`${API_BASE_URL}/realtor/listings/${id}/fotos/${foto}`, { method: "DELETE" }),
+  portadaListing:    (id, foto) => apiFetch<void>(`${API_BASE_URL}/realtor/listings/${id}/fotos/${foto}/portada`, { method: "POST" }),
   async subirFotosListing(id, files) {
     // multipart — no puede pasar por apiFetch (fuerza Content-Type JSON)
     const fd = new FormData();

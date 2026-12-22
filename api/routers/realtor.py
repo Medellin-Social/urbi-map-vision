@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 from datetime import date, datetime, time as _time
+from uuid import UUID
 from types import SimpleNamespace
 
 import secrets
@@ -218,7 +219,7 @@ async def asignados(user: dict = Depends(get_current_user), pool=Depends(get_poo
                    l.titulo AS l_titulo, l.habitaciones AS l_hab, l.banos AS l_banos,
                    (l.caracteristicas->>'comision_pct')::float8 AS comision_pct,
                    (SELECT COUNT(*) FROM listing_media m
-                     WHERE m.listing_id = l.id AND m.es_portada) AS l_fotos_portada
+                     WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%' AND m.es_portada) AS l_fotos_portada
             FROM intake i
             JOIN owner o ON o.id = i.owner_id
             LEFT JOIN listing l ON l.id = i.listing_id
@@ -462,7 +463,9 @@ async def mis_listings(user: dict = Depends(get_current_user), pool=Depends(get_
                    -- intake de origen (si vino de un lead): permite re-abrir la
                    -- verificación de documentos (DD) desde "Mis listings" tras publicar.
                    (SELECT i.id::text FROM intake i WHERE i.listing_id = l.id LIMIT 1) AS intake_id,
+                   -- Las fotos perdidas (enlace de relleno, sin archivo) no cuentan como portada.
                    (SELECT m.url FROM listing_media m WHERE m.listing_id = l.id
+                      AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%'
                       ORDER BY m.es_portada DESC, m.orden ASC LIMIT 1) AS cover_url,
                    COALESCE(v.total, 0) AS vistas_total, COALESCE(v.v30, 0) AS vistas_30d,
                    COALESCE(f.favoritos, 0) AS favoritos
@@ -965,8 +968,73 @@ async def subir_fotos(
                     "VALUES ($1, $2, $3, $4)",
                     listing_id, url, sig + i, i == 0 and not portada,
                 )
+            await _portada_primero(conn, listing_id)
     await sincronizar_fotos_en_cache(pool, listing_id)
     return {"id": listing_id, "fotos": urls}
+
+
+async def _exigir_listing_propio(conn, listing_id: str, agent_id) -> None:
+    """404 si no es del agente. Deja el aviso bloqueado: cambios de fotos de a uno."""
+    if not await conn.fetchval(
+            "SELECT 1 FROM listing WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL FOR UPDATE",
+            listing_id, agent_id):
+        raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+
+
+async def _portada_primero(conn, listing_id: str, foto_id: str | None = None) -> None:
+    """Una sola portada y siempre de primera: el mapa toma la foto de menor orden.
+    Sin foto_id conserva la portada actual o, si no hay, usa la primera."""
+    await conn.execute(
+        """
+        UPDATE listing_media m SET orden = x.n - 1, es_portada = (x.n = 1)
+        FROM (SELECT id, ROW_NUMBER() OVER (
+                ORDER BY (id::text = $2) DESC,
+                         (url LIKE 'https://placeholder.s3.amazonaws.com/%'), es_portada DESC, orden, id) AS n
+              FROM listing_media WHERE listing_id = $1) x
+        WHERE m.id = x.id
+        """, listing_id, foto_id or "")
+
+
+@router.get("/listings/{listing_id}/fotos")
+async def listar_fotos(listing_id: UUID, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    agent = await _agent_del_usuario(user, pool)
+    if not await pool.fetchval(
+            "SELECT 1 FROM listing WHERE id = $1 AND agent_id = $2 AND deleted_at IS NULL", str(listing_id), agent.id):
+        raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
+    filas = await pool.fetch(
+        "SELECT id::text AS id, url, es_portada FROM listing_media "
+        "WHERE listing_id = $1 AND url NOT LIKE $2 ORDER BY es_portada DESC, orden",
+        str(listing_id), FOTO_PERDIDA_LIKE)
+    return [dict(f) for f in filas]
+
+
+@router.delete("/listings/{listing_id}/fotos/{foto_id}", status_code=204)
+async def borrar_foto(listing_id: UUID, foto_id: UUID, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Quita la foto del aviso (el archivo queda en el bucket). Si era la portada, la releva la siguiente."""
+    agent = await _agent_del_usuario(user, pool)
+    lid = str(listing_id)
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            await _exigir_listing_propio(conn, lid, agent.id)
+            if not await conn.fetchval(
+                    "DELETE FROM listing_media WHERE id = $1 AND listing_id = $2 RETURNING 1", str(foto_id), lid):
+                raise HTTPException(status_code=404, detail="Foto no encontrada")
+            await _portada_primero(conn, lid)
+    await sincronizar_fotos_en_cache(pool, lid)
+
+
+@router.post("/listings/{listing_id}/fotos/{foto_id}/portada", status_code=204)
+async def elegir_portada(listing_id: UUID, foto_id: UUID, user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    agent = await _agent_del_usuario(user, pool)
+    lid = str(listing_id)
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            await _exigir_listing_propio(conn, lid, agent.id)
+            if not await conn.fetchval(
+                    "SELECT 1 FROM listing_media WHERE id = $1 AND listing_id = $2", str(foto_id), lid):
+                raise HTTPException(status_code=404, detail="Foto no encontrada")
+            await _portada_primero(conn, lid, str(foto_id))
+    await sincronizar_fotos_en_cache(pool, lid)
 
 
 @router.post("/listings/{listing_id}/plano", status_code=201)
@@ -1056,7 +1124,7 @@ async def tour3d_del_listing(listing_id: str, user: dict = Depends(get_current_u
     row = await pool.fetchrow(
         "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas AS c, "
         "       (SELECT t3.clips FROM listing_tour3d t3 WHERE t3.listing_id = l.id AND t3.agency_id = l.agency_id) AS clips, "
-        "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id "
+        "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%' "
         "             ORDER BY m.es_portada DESC, m.orden ASC) AS fotos "
         "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL",
         listing_id, agent.id,
@@ -1098,7 +1166,7 @@ async def guardar_tour3d(
         async with conn.transaction():
             row = await conn.fetchrow(
                 "SELECT l.id, caracteristicas->'tour3d' AS t, caracteristicas AS c, "
-                "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id) AS fotos "
+                "       ARRAY(SELECT m.url FROM listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%') AS fotos "
                 "FROM listing l WHERE l.id = $1 AND l.agent_id = $2 AND l.deleted_at IS NULL FOR UPDATE OF l",
                 listing_id, agent.id,
             )
@@ -1239,7 +1307,7 @@ async def publicar(intake_id: str, user: dict = Depends(get_current_user), pool=
                    l.precio, (l.geom IS NOT NULL) AS geom, l.barrio, l.municipio,
                    l.area_m2, l.titulo, l.habitaciones, l.banos,
                    (SELECT COUNT(*) FROM listing_media m
-                     WHERE m.listing_id = l.id AND m.es_portada) AS fotos_portada
+                     WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%' AND m.es_portada) AS fotos_portada
             FROM intake i LEFT JOIN listing l ON l.id = i.listing_id WHERE i.id = $1
             """,
             intake_id,

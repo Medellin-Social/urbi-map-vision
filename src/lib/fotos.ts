@@ -21,3 +21,39 @@ export function fotoMiniatura(url: string | null | undefined, anchoCss: number):
   }
   return url;
 }
+
+/** undefined si la URL es el relleno que quedó cuando el sitio no tenía dónde guardar fotos:
+ *  no hay archivo detrás, así que se muestra "sin foto" y no una imagen rota. */
+export function fotoReal(url: string | null | undefined): string | undefined {
+  return url && !url.startsWith("https://placeholder.s3.amazonaws.com/") ? url : undefined;
+}
+
+const TIPOS_FOTO = ["image/jpeg", "image/png", "image/webp"];
+const PESO_MAX = 8 * 1024 * 1024; // el servidor corta en 10 MB
+const LADO_MAX = 2560;
+
+/** Deja la foto lista para subir: las muy pesadas o de otro formato (HEIC de iPhone)
+ *  se convierten a JPG en el navegador. Si no se puede leer, explica qué hacer. */
+export async function prepararFoto(f: File): Promise<File> {
+  if (TIPOS_FOTO.includes(f.type) && f.size <= PESO_MAX) return f;
+  let bmp: ImageBitmap;
+  try {
+    bmp = await createImageBitmap(f);
+  } catch {
+    throw new Error(`No pudimos leer "${f.name}". Guárdala como JPG o PNG y súbela de nuevo.`);
+  }
+  const k = Math.min(1, LADO_MAX / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(bmp.width * k);
+  cv.height = Math.round(bmp.height * k);
+  const cx = cv.getContext("2d");
+  if (cx) {
+    cx.fillStyle = "#fff"; // un PNG transparente no queda con fondo negro
+    cx.fillRect(0, 0, cv.width, cv.height);
+    cx.drawImage(bmp, 0, 0, cv.width, cv.height);
+  }
+  bmp.close();
+  const blob = await new Promise<Blob | null>((ok) => cv.toBlob(ok, "image/jpeg", 0.86));
+  if (!blob) throw new Error(`No pudimos preparar "${f.name}". Guárdala como JPG y súbela de nuevo.`);
+  return new File([blob], f.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+}

@@ -1,3 +1,4 @@
+import { prepararFoto } from "@/lib/fotos";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { realtorApi, type ItemPool, type PermisoAbierto, type ZonaNivel, type VistaGuardadaInput, type VistaGuardadaPatch } from "@/lib/realtorApi";
@@ -272,19 +273,64 @@ export function useSubirEvidenciaDD(intakeId: string) {
   });
 }
 
+function refrescarFotos(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of ["listings", "fotos", "asignados", "abiertos", "tour3d"]) qc.invalidateQueries({ queryKey: ["realtor", k] });
+  qc.invalidateQueries({ queryKey: ["listing-drawer"] });
+}
+
+export function useFotosListing(listingId: string) {
+  return useQuery({ queryKey: ["realtor", "fotos", listingId], queryFn: () => realtorApi.fotosListing(listingId) });
+}
+
+export function useCambiarFoto(listingId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ fotoId, accion }: { fotoId: string; accion: "borrar" | "portada" }) =>
+      accion === "borrar" ? realtorApi.borrarFotoListing(listingId, fotoId) : realtorApi.portadaListing(listingId, fotoId),
+    onError: (e) => toast.error(e instanceof Error && e.message ? e.message : "No se pudo cambiar la foto"),
+    onSettled: () => refrescarFotos(qc),
+  });
+}
+
+/** Sube fotos apenas se eligen (sin pasar por "Guardar cambios"). */
+export function useSubirFotosListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ listingId, fotos }: { listingId: string; fotos: File[] }) => {
+      // De a una: no llena la memoria del celular ni pasa el límite de peso por envío.
+      // Una que falle no frena las demás, y el aviso dice cuál repetir.
+      const fallas: string[] = [];
+      let motivo = "";
+      for (const f of fotos) {
+        try {
+          await realtorApi.subirFotosListing(listingId, [await prepararFoto(f)]);
+        } catch (e) {
+          fallas.push(f.name);
+          motivo ||= e instanceof Error ? e.message : "";
+        }
+      }
+      return { ok: fotos.length - fallas.length, fallas, motivo };
+    },
+    onSuccess: ({ ok, fallas, motivo }) => {
+      if (ok) toast.success(ok === 1 ? "Foto publicada." : `${ok} fotos publicadas.`);
+      if (fallas.length) toast.error(`No se subió: ${fallas.join(", ")}`, { description: motivo || undefined, duration: 12000 });
+    },
+    // También si falló a mitad de camino: las que sí subieron deben verse.
+    onSettled: () => refrescarFotos(qc),
+  });
+}
+
 export function useEditarListing() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ listingId, campos, fotos, planoFoto }: {
+    mutationFn: async ({ listingId, campos, planoFoto }: {
       listingId: string;
       campos: import("@/lib/realtorApi").ListingPatch;
-      fotos: File[];
       planoFoto?: File | null;
     }) => {
       // Primero la foto: si falla, no queda "Mostrar" activo sobre el plano anterior.
       if (planoFoto) await realtorApi.subirPlanoListing(listingId, planoFoto);
       if (Object.keys(campos).length > 0) await realtorApi.actualizarListing(listingId, campos);
-      if (fotos.length > 0) await realtorApi.subirFotosListing(listingId, fotos);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["realtor", "asignados"] });

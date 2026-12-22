@@ -83,6 +83,9 @@ import {
   useRealtorPerfil,
   useRealtorPool,
   useEditarListing,
+  useSubirFotosListing,
+  useFotosListing,
+  useCambiarFoto,
   useTomarDelPool,
   useVerificarDDItem,
   useSubirEvidenciaDD,
@@ -1370,7 +1373,6 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
   const [orient, setOrient] = useState(cs("orientacion"));
   const [vista, setVista] = useState(cs("vista"));
   const [closets, setClosets] = useState(cs("closets"));
-  const [fotos, setFotos] = useState<File[]>([]);
   // Planta editable (caracteristicas.floorplan)
   const [plano, setPlano] = useState<FloorPlan | null>(() => readFloorPlan(listing.caracteristicas));
   const [editarPlano, setEditarPlano] = useState(false);
@@ -1484,7 +1486,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
       caracs.mostrar_plano = mostrarPlano && (hayFotoPlano || !!plano);
     if (Object.keys(caracs).length) campos.caracteristicas = caracs;
 
-    if (Object.keys(campos).length === 0 && fotos.length === 0) {
+    if (Object.keys(campos).length === 0 && !planoFile) {
       setErr("No hay cambios para guardar");
       return;
     }
@@ -1499,7 +1501,7 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
     setFieldErrs({});
     setErr(null);
     try {
-      await editar.mutateAsync({ listingId: listing.id, campos, fotos, planoFoto: planoFile });
+      await editar.mutateAsync({ listingId: listing.id, campos, planoFoto: planoFile });
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo guardar");
@@ -1536,6 +1538,10 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
 
         {/* Body */}
         <div className="flex flex-col gap-4 overflow-y-auto px-5 py-5 sm:px-6" style={{ background: C.soft }}>
+          <EdSection icon={Camera} title="Fotos" hint="Se publican apenas las eliges. La primera queda como portada." grid={false}>
+            <GaleriaFotos listingId={listing.id} />
+          </EdSection>
+
           <EdSection icon={ClipboardList} title="Datos del aviso">
             <Field label="Título del aviso" counter={`${titulo.length}/90`} className="col-span-2 sm:col-span-3">
               <input value={titulo} maxLength={90} onChange={(e) => setTitulo(e.target.value)} className={edInputCls} placeholder="Apartamento en El Poblado con balcón" />
@@ -1694,16 +1700,6 @@ function EditorFichaModal({ listing, onClose }: { listing: MiListing; onClose: (
             <Field label="Texto del aviso" counter={`${descripcion.length} car.`}>
               <textarea value={descripcion} maxLength={FICHA_LIMITES.descripcionMax} onChange={(e) => setDescripcion(e.target.value)} className={`${edInputCls} min-h-28 resize-y`} placeholder="Describe el inmueble, el sector y lo que lo hace especial." />
             </Field>
-          </EdSection>
-
-          <EdSection icon={Camera} title={`Fotos${fotos.length > 0 ? ` · ${fotos.length} nuevas` : ""}`} hint="Se añaden a las existentes; la primera queda como portada" grid={false}>
-            <input
-              type="file"
-              accept="image/*"
-              multiple
-              onChange={(e) => setFotos(Array.from(e.target.files ?? []))}
-              className="w-full text-sm text-foreground file:mr-3 file:rounded-lg file:border file:border-border file:bg-surface file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-foreground hover:file:bg-muted/40"
-            />
           </EdSection>
 
           {/* Verificación de documentos (DD) — solo si el listing vino de un lead.
@@ -3590,9 +3586,72 @@ function proximoPasoListing(l: MiListing): { tone: Tone; texto: string } | null 
   // su zona (barrio/comuna) como asignado — el realtor es el revisor, no "el equipo".
   // No mostramos copy de revisión externa al realtor.
   if (l.estado === "pausado") return { tone: "neutral", texto: "Pausado: no aparece en el mapa hasta que lo reactives." };
-  if (l.estado === "publicado" && !l.cover_url) return { tone: "warn", texto: "Sin foto de portada: agrégala para destacar en el mapa." };
+  if (l.estado === "publicado" && !l.cover_url) return { tone: "warn", texto: "Sin foto: súbela para que el inmueble se vea en el mapa." };
   if (l.estado === "publicado" && !l.descripcion) return { tone: "info", texto: "Agrega una descripción para que los interesados entiendan el inmueble." };
   return null;
+}
+
+/** Elegir = subir. Sin "Guardar cambios": antes las fotos elegidas se perdían al cerrar. */
+function BotonFotos({ listingId, grande }: { listingId: string; grande?: boolean }) {
+  const subir = useSubirFotosListing();
+  return (
+    <label
+      data-testid="subir-fotos"
+      className={`pointer-events-auto inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg font-semibold text-white shadow-sm transition hover:opacity-90 focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 ${grande ? "min-h-[44px] w-full px-4 text-sm" : "min-h-[36px] px-3 text-[12px]"} ${subir.isPending ? "pointer-events-none opacity-70" : ""}`}
+      style={{ background: C.brand }}
+    >
+      <Camera className="h-4 w-4" />
+      <span aria-live="polite">{subir.isPending ? "Subiendo…" : "Subir fotos"}</span>
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+        multiple
+        disabled={subir.isPending}
+        className="sr-only"
+        aria-label="Subir fotos del inmueble"
+        onChange={(e) => {
+          const fotos = Array.from(e.target.files ?? []);
+          e.target.value = ""; // permite reintentar con la misma foto
+          if (fotos.length) subir.mutate({ listingId, fotos });
+        }}
+      />
+    </label>
+  );
+}
+
+/** Fotos actuales del aviso: ver, elegir portada, borrar y agregar. Todo se aplica al instante. */
+function GaleriaFotos({ listingId }: { listingId: string }) {
+  const { data: fotos = [], isLoading, isError } = useFotosListing(listingId);
+  const cambiar = useCambiarFoto(listingId);
+  const btn = "inline-flex min-h-[36px] flex-1 items-center justify-center rounded-md px-2 text-[11.5px] font-semibold transition hover:opacity-85 disabled:opacity-50";
+  return (
+    <div className="space-y-3" data-testid="galeria-fotos">
+      {isLoading ? <p className="text-xs" style={{ color: C.muted }}>Cargando…</p>
+        : isError ? <p className="text-xs" style={{ color: C.bad }}>No se pudieron cargar las fotos.</p>
+        : fotos.length === 0 ? <p className="text-xs" style={{ color: C.muted }}>Este inmueble no tiene fotos todavía.</p>
+        : (
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {fotos.map((f, i) => (
+              <li key={f.id} className="overflow-hidden rounded-xl border" style={{ borderColor: f.es_portada ? C.brand : C.line, background: C.card }}>
+                <img src={f.url} alt={`Foto ${i + 1}`} loading="lazy" className="h-28 w-full object-cover" />
+                <div className="flex items-center gap-1.5 p-1.5">
+                  {f.es_portada
+                    ? <span className="flex-1 text-center text-[11.5px] font-bold" style={{ color: C.brand }}>Portada</span>
+                    : <button type="button" disabled={cambiar.isPending} onClick={() => cambiar.mutate({ fotoId: f.id, accion: "portada" })}
+                        className={btn} style={{ background: C.soft, color: C.ink }}>Hacer portada</button>}
+                  <button type="button" disabled={cambiar.isPending} aria-label={`Borrar foto ${i + 1}`} title="Borrar foto"
+                    onClick={() => { if (window.confirm(document.documentElement.lang === "en" ? "Delete this photo from the listing?" : "¿Borrar esta foto del aviso?")) cambiar.mutate({ fotoId: f.id, accion: "borrar" }); }}
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition hover:opacity-80 disabled:opacity-50" style={{ color: C.bad }}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      <BotonFotos listingId={listingId} grande />
+    </div>
+  );
 }
 
 function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onPausar, onReactivar, onReabrir, onEliminar, onDestacar }: {
@@ -3619,7 +3678,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
       style={{ background: C.card, border: `1px solid ${C.line}`, opacity: l.estado === "cerrado" ? 0.85 : 1 }}
     >
       {/* Portada */}
-      <div className={`relative shrink-0 overflow-hidden ${l.cover_url ? "h-32" : "h-20"}`} style={{ background: `linear-gradient(135deg, ${C.soft}, #ECE7DA)` }}>
+      <div className={`relative shrink-0 overflow-hidden ${l.cover_url ? "h-32" : "h-32 pt-6"}`} style={{ background: `linear-gradient(135deg, ${C.soft}, #ECE7DA)` }}>
         {l.cover_url && l.estado === "publicado" && l.map_id != null ? (
           // La foto abre la ficha tal como la ve el público (misma ruta que "Ver en el mapa").
           <a
@@ -3638,8 +3697,8 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
         ) : (
           <div className="grid h-full w-full place-items-center">
             <div className="flex flex-col items-center gap-1" style={{ color: C.muted }}>
-              <PlaceIcon className="h-7 w-7 opacity-60" />
-              <span className="inline-flex items-center gap-1 text-[10px] font-medium"><Camera className="h-3 w-3" /> Sin foto</span>
+              <PlaceIcon className="h-6 w-6 opacity-60" />
+              {l.estado === "cerrado" ? <span className="text-[10px] font-medium">Sin foto</span> : <BotonFotos listingId={l.id} />}
             </div>
           </div>
         )}
@@ -3653,6 +3712,9 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
             {l.es_propio ? "Propio" : "Asignado"}
           </span>
         </div>
+        {l.cover_url && l.estado !== "cerrado" && (
+          <div className="absolute bottom-2 right-2"><BotonFotos listingId={l.id} /></div>
+        )}
       </div>
 
       {/* Info */}

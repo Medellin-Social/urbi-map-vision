@@ -285,7 +285,7 @@ WITH todas_fuentes_raw AS (
         l.geom,
         l.id::text                                                AS url,
         (SELECT array_agg(m.url ORDER BY m.orden) FROM listing_media m
-         WHERE m.listing_id = l.id)                              AS fotos,
+         WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%')                              AS fotos,
         COALESCE(l.published_at, l.created_at)                   AS fecha_scraping,
         md5(l.id::text || '_ls')                                 AS dedup_hash,
         l.estrato                                                 AS estrato_real,
@@ -618,6 +618,8 @@ async def _refresh_listings_cache_impl(pool: Any) -> None:
                 logger.info("[cache] stg_listings_unificado refreshed (swap)")
                 # Un pago que entró mientras se llenaba la tabla nueva no está en ella.
                 await sincronizar_destacados_en_cache(conn)
+                # Ni una foto subida, borrada o cambiada en ese rato.
+                await resincronizar_fotos_en_cache(conn)
 
                 # barrios_medianas: swap-table en vez de TRUNCATE+INSERT. El TRUNCATE
                 # toma ACCESS EXCLUSIVE; con lectores constantes de /barrios no conseguía
@@ -723,7 +725,7 @@ SELECT
     l.direccion_aprox,
     ST_Y(l.geom)::double precision, ST_X(l.geom)::double precision, l.geom,
     l.id::text,
-    (SELECT array_agg(m.url ORDER BY m.orden) FROM listing_media m WHERE m.listing_id = l.id),
+    (SELECT array_agg(m.url ORDER BY m.orden) FROM listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%'),
     COALESCE(l.published_at, l.created_at), 1, l.estrato,
     l.amoblado, l.antiguedad_anios::text, l.amenidades, l.administracion,
     l.nombre_edificio, false
@@ -801,10 +803,23 @@ async def sincronizar_fotos_en_cache(pool: Any, listing_id: str) -> None:
         await pool.execute(
             "UPDATE staging.stg_listings_unificado s SET fotos = ("
             "SELECT array_agg(m.url ORDER BY m.orden) FROM public.listing_media m "
-            "WHERE m.listing_id = $1::uuid) WHERE s.listing_uid = $2",
+            "WHERE m.listing_id = $1::uuid AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%') WHERE s.listing_uid = $2",
             str(listing_id), f"{listing_id}_ls")
     except Exception:
         logger.exception("[cache] no se pudieron sincronizar las fotos de %s", listing_id)
+
+
+async def resincronizar_fotos_en_cache(conn: Any) -> None:
+    """Tras el refresh: iguala las fotos de los avisos propios con listing_media. Best-effort."""
+    try:
+        await conn.execute(
+            "UPDATE staging.stg_listings_unificado s SET fotos = x.fotos FROM ("
+            "SELECT l.id::text || '_ls' AS uid, (SELECT array_agg(m.url ORDER BY m.orden) "
+            "FROM public.listing_media m WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%') AS fotos "
+            "FROM public.listing l WHERE l.estado = 'publicado') x "
+            "WHERE s.listing_uid = x.uid AND s.fotos IS DISTINCT FROM x.fotos")
+    except Exception:
+        logger.exception("[cache] no se pudieron resincronizar las fotos tras el refresh")
 
 
 async def remove_listing_from_cache(pool: Any, listing_id: str) -> None:

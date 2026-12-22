@@ -44,7 +44,7 @@ def test_sin_plano_oculto_none():
 class _Pool:
     """Pool de una sola conexión: todo queda en la transacción del test."""
     def __init__(self, conn):
-        self.conn, self.fetchval, self.execute = conn, conn.fetchval, conn.execute
+        self.conn, self.fetchval, self.execute, self.fetch = conn, conn.fetchval, conn.execute, conn.fetch
 
     @asynccontextmanager
     async def acquire(self):
@@ -141,3 +141,46 @@ async def test_foto_real_reemplaza_la_portada_perdida(ctx):
     assert r.status_code == 201
     assert await conn.fetchval(
         "SELECT count(*) FROM listing_media WHERE listing_id = $1::uuid AND es_portada", lid) == 1
+
+
+@pytest.mark.asyncio
+async def test_editar_fotos_portada_y_borrar(ctx):
+    c, lid, conn, _, _ = ctx
+    await conn.execute("DELETE FROM listing_media WHERE listing_id = $1::uuid", lid)
+    for i in range(3):
+        await conn.execute("INSERT INTO listing_media (listing_id, url, orden, es_portada) "
+                           "VALUES ($1::uuid, $2, $3, $4)", lid, f"https://x/{i}.jpg", i, i == 0)
+    base = f"/api/v1/realtor/listings/{lid}/fotos"
+
+    async def urls():
+        return [(f["url"][-5:], f["es_portada"]) for f in (await c.get(base)).json()]
+
+    r = await c.get(base)
+    assert r.status_code == 200, r.text
+    fotos = r.json()
+    assert (await c.post(f"{base}/{fotos[2]['id']}/portada")).status_code == 204
+    assert await urls() == [("2.jpg", True), ("0.jpg", False), ("1.jpg", False)]
+    # El mapa usa la de menor orden: tiene que ser la portada.
+    assert (await conn.fetchval("SELECT url FROM listing_media WHERE listing_id = $1::uuid "
+                                "ORDER BY orden LIMIT 1", lid)) == "https://x/2.jpg"
+    # Borrar la portada: la siguiente la releva.
+    assert (await c.delete(f"{base}/{fotos[2]['id']}")).status_code == 204
+    assert await urls() == [("0.jpg", True), ("1.jpg", False)]
+    assert (await c.delete(f"{base}/{fotos[2]['id']}")).status_code == 404
+    ajeno = "00000000-0000-0000-0000-000000000000"
+    assert (await c.get(f"/api/v1/realtor/listings/{ajeno}/fotos")).status_code == 404
+    assert (await c.delete(f"/api/v1/realtor/listings/{ajeno}/fotos/{fotos[0]['id']}")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_portada_nueva_queda_primera_en_el_mapa(ctx):
+    """Portada perdida (orden 0) + foto real sin portada (orden 1): la nueva portada va de primera."""
+    c, lid, conn, _, _ = ctx
+    await conn.execute("DELETE FROM listing_media WHERE listing_id = $1::uuid", lid)
+    for url, orden, portada in (("https://placeholder.s3.amazonaws.com/listings/x.jpg", 0, True), ("https://x/vieja.jpg", 1, False)):
+        await conn.execute("INSERT INTO listing_media (listing_id, url, orden, es_portada) VALUES ($1::uuid, $2, $3, $4)",
+                           lid, url, orden, portada)
+    r = await c.post(f"/api/v1/realtor/listings/{lid}/fotos", files=[("fotos", ("a.png", PNG, "image/png"))])
+    assert r.status_code == 201, r.text
+    filas = await conn.fetch("SELECT url, es_portada FROM listing_media WHERE listing_id = $1::uuid ORDER BY orden", lid)
+    assert [(f["url"], f["es_portada"]) for f in filas] == [(FOTO, True), ("https://x/vieja.jpg", False)]

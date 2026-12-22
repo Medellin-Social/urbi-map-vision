@@ -692,7 +692,7 @@ async def mis_listings(current_user: dict = Depends(get_current_user)):
                ST_Y(l.geom) AS lat, ST_X(l.geom) AS lon,
                COALESCE(
                    (SELECT array_agg(m.url ORDER BY m.orden) FROM listing_media m
-                    WHERE m.listing_id = l.id), '{}'
+                    WHERE m.listing_id = l.id AND m.url NOT LIKE 'https://placeholder.s3.amazonaws.com/%'), '{}'
                ) AS fotos,
                (SELECT i.estado::text FROM intake i WHERE i.listing_id = l.id
                 ORDER BY i.created_at DESC LIMIT 1) AS verificacion_estado,
