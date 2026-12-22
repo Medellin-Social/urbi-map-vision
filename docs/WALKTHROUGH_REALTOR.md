@@ -465,7 +465,7 @@ ficha abierta:
 **Distinto del pool.** Aquí no hay dueño ni permiso: solo decide **qué agente se
 muestra** en un listing scrapeado / en el carrusel del mapa.
 ([`realtor_preferido_service.py`](../api/services/realtor_preferido_service.py)).
-- **Capacidad:** 4 slots por barrio, 8 por comuna.
+- **Capacidad:** 2 slots por barrio, 4 por comuna.
 - **Round-robin:** un cursor (`realtor_preferido_rotacion.contador`) va rotando por
   posición → `activos[contador % n]`. Orden fijo y repetido, sin ponderar por
   velocidad de respuesta.
@@ -475,8 +475,8 @@ muestra** en un listing scrapeado / en el carrusel del mapa.
   (posición 1 pesa más, pero todas tienen peso > 0 → nadie invisible), estable por
   sesión.
 - **Pagar:** un agente que paga puede desplazar el último slot *gratis*; se activa
-  solo con webhook de pago verificado. El precio depende del nivel de zona A/B/C/D
-  (§1.4).
+  solo con webhook de pago verificado. El precio depende de la categoría A/B/C de la
+  comuna y es el del producto de GHL.
 
 | | Pool abierto | Rotación de portal |
 |---|---|---|

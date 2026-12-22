@@ -1,4 +1,4 @@
-"""Realtor Preferido: slots por zona (4 por barrio, 8 por comuna), rotación fija.
+"""Realtor Preferido: slots por zona (2 por barrio, 4 por comuna), rotación fija.
 
 Público: precios, ocupación de una zona, próximo realtor de la rotación.
 Realtor: checkout (link de pago Stripe en GHL) y confirmación simulada (solo dev).
@@ -47,7 +47,8 @@ async def _agente_activo(user: dict, pool) -> str:
 
 @router.get("/precios")
 async def precios(pool=Depends(get_pool)):
-    rows = await pool.fetch("SELECT zona_nivel, nivel, precio_mensual, es_ejemplo FROM realtor_preferido_precio ORDER BY 1, 2")
+    rows = await pool.fetch("SELECT zona_nivel, nivel, precio_mensual, cuota_activacion, es_ejemplo "
+                            "FROM realtor_preferido_precio WHERE nivel IN ('A', 'B', 'C') ORDER BY 1, 2")
     return {"capacidad": svc.CAPACIDAD, "precios": [dict(r) for r in rows]}
 
 
@@ -61,8 +62,8 @@ async def zona(request: Request, zona_nivel: Nivel, zona_codigo: str = Query(max
     cap = svc.CAPACIDAD[zona_nivel]
     pagos = sum(1 for r in activos if r["tipo"] == "pago")
     return {"zona_nivel": zona_nivel, "zona_codigo": zona_codigo, "nivel": nivel, "capacidad": cap,
-            "ocupados": len(activos), "pagos": pagos, "libres": cap - len(activos),
-            "disponibles_para_pagar": cap - pagos, "precio_mensual": precio}
+            "ocupados": len(activos), "pagos": pagos, "libres": max(cap - len(activos), 0),
+            "disponibles_para_pagar": max(cap - pagos, 0) if nivel else 0, "precio_mensual": precio}
 
 
 @router.get("/siguiente")
@@ -131,15 +132,20 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), poo
             await svc.validar_zona(conn, body.zona_nivel, body.zona_codigo)
         except svc.SlotError as e:
             raise HTTPException(status_code=422, detail=str(e))
-        activos = await svc.slots_activos(conn, body.zona_nivel, body.zona_codigo)
-        precio = await svc.precio_slot(conn, body.zona_nivel, body.zona_codigo)
+        # Ocupados (no solo activos): un agente suspendido conserva su cupo, y sin contarlo se cobraría uno que no existe.
+        activos = await svc.slots_ocupados(conn, body.zona_nivel, body.zona_codigo)
+        nivel = await svc.nivel_zona(conn, body.zona_nivel, body.zona_codigo)
+        p = (await svc.precios_zona(conn)).get((body.zona_nivel, nivel))
+        if not p:
+            raise HTTPException(status_code=409, detail="Esta zona todavía no está a la venta")
         email = await conn.fetchval("SELECT email FROM agent WHERE id = $1", agent_id)
     suyo = any(str(r["agent_id"]) == agent_id for r in activos)
     pagos = sum(1 for r in activos if r["tipo"] == "pago")
     if not suyo and pagos >= svc.CAPACIDAD[body.zona_nivel]:
         raise HTTPException(status_code=409, detail="No quedan slots de pago en esta zona")
     base = {"zona_nivel": body.zona_nivel, "zona_codigo": body.zona_codigo, "meses": body.meses,
-            "precio_mensual": precio, "total": precio * body.meses}
+            "precio_mensual": p["mensual"], "cuota_activacion": p["activacion"], "moneda": p["moneda"],
+            "total": p["mensual"] + p["activacion"]}
     link = _slot_checkout_link(body.zona_nivel, {"email": email, "zona_nivel": body.zona_nivel,
                                                  "zona_codigo": body.zona_codigo, "meses": body.meses})
     if link:
@@ -226,45 +232,34 @@ async def zonas(request: Request, pool=Depends(get_pool)):
     """Selector de zona de la landing: barrios y comunas con nivel, precio y cupos de pago."""
     from api.routers.admin import _MUNICIPIO_A_PSEUDO_COMUNA
     async with pool.acquire() as conn:
-        # moneda la agregó 0138 (USD para zonas reales, COP para ejemplos); si el env
-        # está driftado y no existe la columna, caemos a COP sin romper el selector.
-        try:
-            prows = await conn.fetch("SELECT zona_nivel, nivel, precio_mensual, COALESCE(moneda, 'COP') AS moneda FROM realtor_preferido_precio")
-        except Exception:
-            log.warning("zonas: columna moneda ausente (0138 no aplicada), fallback COP", exc_info=True)
-            prows = await conn.fetch("SELECT zona_nivel, nivel, precio_mensual, 'COP' AS moneda FROM realtor_preferido_precio")
-        precios = {(r["zona_nivel"], r["nivel"]): (float(r["precio_mensual"]), r["moneda"]) for r in prows}
+        precios = await svc.precios_zona(conn)
         ocup = {(r["zona_nivel"], r["zona_codigo"]): r["pagos"] for r in await conn.fetch(
             "SELECT zona_nivel, zona_codigo, COUNT(*) FILTER (WHERE tipo='pago')::int AS pagos "
             "FROM realtor_preferido_slot WHERE estado='activo' AND (fecha_fin IS NULL OR fecha_fin >= CURRENT_DATE) GROUP BY 1,2")}
-        try:
-            niv = {(r["zona_nivel"], r["zona_codigo"]): r["nivel"] for r in await conn.fetch(
-                "SELECT zona_nivel, zona_codigo::text AS zona_codigo, nivel FROM analytics.zonas_nivel_precio")}
-        except Exception:
-            log.warning("zonas: excepción suprimida (best-effort)", exc_info=True)
-            niv = {}
         barrios = await conn.fetch(
-            "SELECT id::text AS codigo, INITCAP(LOWER(nombre)) AS nombre, municipio FROM raw.barrios "
+            "SELECT id::text AS codigo, INITCAP(LOWER(nombre)) AS nombre, comuna, municipio FROM raw.barrios "
             "WHERE municipio IS NOT NULL ORDER BY municipio, nombre")
         comunas = await conn.fetch(
             "SELECT DISTINCT bc.cd_comuna::text AS codigo, INITCAP(LOWER(b.comuna)) AS nombre "
             "FROM analytics.barrios_cd bc JOIN raw.barrios b ON b.id = bc.barrio_id "
             "WHERE b.municipio = 'MEDELLIN' AND bc.cd_comuna IS NOT NULL ORDER BY 1")
 
-    def fila(nivel_z, codigo, nombre, extra=None):
-        n = niv.get((nivel_z, codigo), "C")
+    def fila(nivel_z, codigo, nombre, categoria, municipio):
+        p = precios.get((nivel_z, categoria))
+        if not p:  # GHL no vende esta zona: no se ofrece
+            return None
         cap = svc.CAPACIDAD[nivel_z]
-        precio, moneda = precios.get((nivel_z, n), (0.0, "COP"))
-        d = {"zona_nivel": nivel_z, "zona_codigo": codigo, "nombre": nombre, "nivel": n,
-             "precio_mensual": precio, "moneda": moneda, "cupos": max(cap - ocup.get((nivel_z, codigo), 0), 0)}
-        if extra:
-            d.update(extra)
-        return d
+        return {"zona_nivel": nivel_z, "zona_codigo": codigo, "nombre": nombre, "nivel": categoria,
+                "precio_mensual": p["mensual"], "cuota_activacion": p["activacion"],
+                "primer_pago": p["mensual"] + p["activacion"], "moneda": p["moneda"],
+                "cupos": max(cap - ocup.get((nivel_z, codigo), 0), 0), "municipio": municipio}
 
-    out_c = [fila("comuna", r["codigo"], r["nombre"] or r["codigo"], {"municipio": "MEDELLIN"}) for r in comunas]
-    out_c += [fila("comuna", cod, mun.title(), {"municipio": mun}) for mun, cod in _MUNICIPIO_A_PSEUDO_COMUNA.items()]
-    return {"barrios": [fila("barrio", r["codigo"], r["nombre"], {"municipio": r["municipio"]}) for r in barrios],
-            "comunas": out_c, "capacidad": svc.CAPACIDAD}
+    cat = svc.CATEGORIA_COMUNA
+    out_c = [fila("comuna", r["codigo"], r["nombre"] or r["codigo"], cat.get(r["codigo"]), "MEDELLIN") for r in comunas]
+    out_c += [fila("comuna", cod, mun.title(), cat.get(cod), mun) for mun, cod in _MUNICIPIO_A_PSEUDO_COMUNA.items()]
+    out_b = [fila("barrio", r["codigo"], r["nombre"],
+                  svc.categoria_barrio(r["nombre"], r["comuna"], r["municipio"]), r["municipio"]) for r in barrios]
+    return {"barrios": [z for z in out_b if z], "comunas": [z for z in out_c if z], "capacidad": svc.CAPACIDAD}
 
 
 class CasaIn(BaseModel):

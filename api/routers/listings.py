@@ -2005,7 +2005,7 @@ def _agente_directorio(r) -> "AgenteDirectorio":
 # de agent_review — pre-agregados en su propio CTE porque unirlos crudo al de sp
 # (otro 1-a-muchos) infla el array_agg de zonas por producto cartesiano.
 # Zonas VIGENTES de cada agente = patrocinio exclusivo (modelo viejo, `sponsorship`)
-# + cupos de Realtor Preferido (4/barrio, 8/comuna; pago o gratis). Mismo código
+# + cupos de Realtor Preferido (2/barrio, 4/comuna; pago o gratis). Mismo código
 # de zona en ambos: barrio = raw.barrios.id, comuna = cd_comuna. `exclusivo` solo
 # es true para sponsorship. CTE reutilizable: define `zonas_ag` y `sp` (con nombre).
 _ZONAS_AGENTE_CTE = """

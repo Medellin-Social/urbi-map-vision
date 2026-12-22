@@ -1,7 +1,7 @@
 # GHL — qué crear para Realtor Preferido
 
-> Todos los precios son **EJEMPLO** (COP/mes por slot). Cambiar en la tabla `realtor_preferido_precio` sin tocar código.
-> Reglas: 4 slots por barrio, 8 por comuna, rotación en orden fijo, dueño sin agente no paga, cobro Stripe vía GHL.
+> Los precios (USD/mes más una activación única igual a un mes) son los de los productos de GHL. Si cambian allá, cambiarlos también en `realtor_preferido_precio`.
+> Reglas: 2 slots por barrio, 4 por comuna, rotación en orden fijo, dueño sin agente no paga, cobro Stripe vía GHL.
 
 ## 1. Stripe + productos (Payments → Products)
 

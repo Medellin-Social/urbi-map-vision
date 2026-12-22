@@ -1,9 +1,10 @@
 """Realtor Preferido: slots por zona con rotación fija.
 
 Reglas (Israel, 20-nov-2026):
-  - 4 slots por barrio, 8 por comuna.
+  - 2 slots por barrio, 4 por comuna (Ken, dic-2026; igual al inventario de los productos de GHL).
   - Rotación en orden fijo y repetitivo por posición (sin regla de tiempo de respuesta).
-  - El precio depende de la zona (nivel A/B/C/D, tabla realtor_preferido_precio; valores de ejemplo).
+  - El precio depende de la COMUNA o municipio (categoría A/B/C, ver CATEGORIA_COMUNA) y es el mismo
+    del producto de GHL, que es donde se cobra. Además hay una activación única de un mes.
   - Toda zona arranca con >= 1 preferido, aunque no pague (tipo 'gratis').
   - El slot 'gratis' es un relleno: si la zona está llena y entra un pagador, lo reemplaza.
 
@@ -13,15 +14,34 @@ nunca desde el redirect de "éxito" del front.
 from __future__ import annotations
 
 import logging
+import re
 import time
+import unicodedata
 import uuid
 from datetime import date, timedelta
 
 logger = logging.getLogger(__name__)
 
-CAPACIDAD = {"barrio": 4, "comuna": 8}
+CAPACIDAD = {"barrio": 2, "comuna": 4}
+
+# Categoría de precio por comuna (código del sitio) = la de los productos "Comuna Expert" y "Barrio Expert"
+# de GHL. Un barrio usa la de su comuna. Las que no están (San Antonio de Prado, Santa Elena, Caldas,
+# Copacabana, Girardota, Barbosa) no tienen precio en GHL: no se venden.
+CATEGORIA_COMUNA = {
+    **dict.fromkeys(("14", "102", "104", "16", "11"), "A"),              # El Poblado, Envigado, Sabaneta, Belén, Laureles
+    **dict.fromkeys(("101", "9", "15", "103", "10", "12", "7"), "B"),    # Bello, Buenos Aires, Guayabal, Itagüí, Candelaria, América, Robledo
+    **dict.fromkeys(("4", "6", "105", "5", "13", "2", "3", "1", "8"), "C"),
+}
+# raw.barrios guarda el NOMBRE de la comuna (Medellín) o el municipio (resto del valle).
+_CODIGO_POR_NOMBRE = {
+    "popular": "1", "santa cruz": "2", "manrique": "3", "aranjuez": "4", "castilla": "5", "doce de octubre": "6",
+    "robledo": "7", "villa hermosa": "8", "buenos aires": "9", "la candelaria": "10", "laureles estadio": "11",
+    "la america": "12", "san javier": "13", "el poblado": "14", "guayabal": "15", "belen": "16",
+    "bello": "101", "envigado": "102", "itagui": "103", "sabaneta": "104", "la estrella": "105",
+}
+# Polígonos del mapa que no son un barrio a la venta en GHL (veredas y áreas sin desarrollar).
+_NO_ES_BARRIO = re.compile(r"^(vereda |areas? |zona (en|sin) )")
 ROTACION_SEG = 20  # ventana de rotación: sin escrituras por vista, estable detrás de caché/CDN
-NIVEL_DEFAULT = "C"
 
 
 class SlotError(Exception):
@@ -33,22 +53,45 @@ def _validar_zona(zona_nivel: str) -> None:
         raise SlotError("zona_nivel debe ser 'barrio' o 'comuna'")
 
 
-async def nivel_zona(conn, zona_nivel: str, zona_codigo: str) -> str:
-    try:
-        # savepoint: si la tabla no existe, no aborta la transacción del caller
-        async with conn.transaction():
-            n = await conn.fetchval(
-                "SELECT nivel FROM analytics.zonas_nivel_precio WHERE zona_nivel = $1 AND zona_codigo = $2",
-                zona_nivel, zona_codigo,
-            )
-    except Exception:  # dbt aún no corrió en este env → nivel por defecto
-        logger.warning("nivel_zona: excepción suprimida (best-effort)", exc_info=True)
-        return NIVEL_DEFAULT
-    return n or NIVEL_DEFAULT
+def _norm(s: str | None) -> str:
+    s = unicodedata.normalize("NFD", (s or "").strip().lower())
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
+def categoria_barrio(nombre: str | None, comuna: str | None, municipio: str | None) -> str | None:
+    """Categoría A/B/C de un barrio, o None si GHL no lo vende."""
+    if _NO_ES_BARRIO.match(_norm(nombre)):
+        return None
+    muni = _norm(municipio)
+    return CATEGORIA_COMUNA.get(_CODIGO_POR_NOMBRE.get(_norm(comuna) if muni == "medellin" else muni, ""))
+
+
+async def nivel_zona(conn, zona_nivel: str, zona_codigo: str) -> str | None:
+    """Categoría de precio de la zona, o None si no está a la venta."""
+    if zona_nivel == "comuna":
+        return CATEGORIA_COMUNA.get(str(zona_codigo))
+    cod = str(zona_codigo)
+    if not (cod.isascii() and cod.isdigit() and len(cod) <= 9):  # cabe en int4
+        return None
+    r = await conn.fetchrow("SELECT nombre, comuna, municipio FROM raw.barrios WHERE id = $1", int(cod))
+    return categoria_barrio(r["nombre"], r["comuna"], r["municipio"]) if r else None
+
+
+async def precios_zona(conn) -> dict:
+    """{(zona_nivel, categoría): {mensual, activacion, moneda}}. La activación se cobra una sola vez."""
+    rows = await conn.fetch(
+        "SELECT zona_nivel, nivel, precio_mensual, cuota_activacion, moneda FROM realtor_preferido_precio "
+        "WHERE nivel IN ('A', 'B', 'C')")
+    return {(r["zona_nivel"], r["nivel"]): {"mensual": float(r["precio_mensual"]),
+                                            "activacion": float(r["cuota_activacion"] or 0),
+                                            "moneda": r["moneda"] or "USD"} for r in rows}
 
 
 async def precio_slot(conn, zona_nivel: str, zona_codigo: str) -> float:
+    """Precio mensual (sin la activación). 0 si la zona no está a la venta."""
     nivel = await nivel_zona(conn, zona_nivel, zona_codigo)
+    if not nivel:
+        return 0.0
     p = await conn.fetchval(
         "SELECT precio_mensual FROM realtor_preferido_precio WHERE zona_nivel = $1 AND nivel = $2",
         zona_nivel, nivel,
@@ -126,6 +169,10 @@ async def asignar_slot(conn, agent_id: str, zona_nivel: str, zona_codigo: str,
 
     fin = None if tipo == "gratis" else hoy + timedelta(days=30 * meses)
     precio = 0.0 if tipo == "gratis" else await precio_slot(conn, zona_nivel, zona_codigo)
+    if tipo == "pago" and not precio:
+        # Ya se cobró: se respeta el pago, pero queda en el log para revisarlo.
+        logger.error("slot pagado en una zona sin precio de venta: %s %s agente=%s ref=%s",
+                     zona_nivel, zona_codigo, agent_id, pago_ref)
 
     propio = await conn.fetchrow(
         "SELECT id, tipo, fecha_fin FROM realtor_preferido_slot WHERE zona_nivel = $1 AND zona_codigo = $2 "
@@ -136,7 +183,7 @@ async def asignar_slot(conn, agent_id: str, zona_nivel: str, zona_codigo: str,
             return {"slot_id": str(propio["id"]), "accion": "sin_cambio"}
         base = max(propio["fecha_fin"] or hoy, hoy) if propio["tipo"] == "pago" else hoy
         await conn.execute(
-            "UPDATE realtor_preferido_slot SET tipo = 'pago', precio_mensual = $1, fecha_fin = $2, "
+            "UPDATE realtor_preferido_slot SET tipo = 'pago', precio_mensual = COALESCE(NULLIF($1::numeric, 0), precio_mensual), fecha_fin = $2, "
             "pago_ref = COALESCE($3, pago_ref), aviso_vencimiento_at = NULL, updated_at = now() WHERE id = $4",
             precio, base + timedelta(days=30 * meses), pago_ref, propio["id"],
         )
@@ -144,12 +191,15 @@ async def asignar_slot(conn, agent_id: str, zona_nivel: str, zona_codigo: str,
 
     activos = await slots_ocupados(conn, zona_nivel, zona_codigo)
     ocupadas = {r["posicion"] for r in activos}
-    libres = [p for p in range(1, CAPACIDAD[zona_nivel] + 1) if p not in ocupadas]
+    # Posiciones altas de cuando había más cupos también cuentan: no se vende por encima de la capacidad.
+    libres = [p for p in range(1, CAPACIDAD[zona_nivel] + 1) if p not in ocupadas] \
+        if len(ocupadas) < CAPACIDAD[zona_nivel] else []
     if libres:
         pos = libres[0]
     else:
         gratis = [r for r in activos if r["tipo"] == "gratis"]
-        if tipo != "pago" or not gratis:
+        pagos = len(activos) - len(gratis)
+        if tipo != "pago" or not gratis or pagos >= CAPACIDAD[zona_nivel]:
             raise SlotError("La zona no tiene slots disponibles")
         pos = gratis[-1]["posicion"]
         await conn.execute("UPDATE realtor_preferido_slot SET estado = 'cancelado', updated_at = now() WHERE id = $1",

@@ -90,7 +90,7 @@ function RealtorPreferidoPage() {
     t("Rotación justa y fija: todos los preferidos de la zona rotan por igual", "Fair, fixed rotation: every preferred realtor in the zone rotates equally"),
     t("Los contactos de compradores y vendedores de tu zona llegan a ti", "Buyer and seller contacts from your zone come to you"),
     t("Distinción «Agente preferente» con tu zona en tu perfil y en el directorio", "“Preferred agent” distinction with your zone on your profile and in the directory"),
-    t("Cupos limitados: 4 por barrio y 8 por comuna", "Limited spots: 4 per neighborhood and 8 per commune"),
+    t("Cupos limitados: 2 por barrio y 4 por comuna", "Limited spots: 2 per neighborhood and 4 per commune"),
   ];
 
   // Programa de agentes (USD): registrarse y vincular anuncios es gratis; la certificación
@@ -107,14 +107,14 @@ function RealtorPreferidoPage() {
     [t("¿Tu zona rinde?", "Is your zone paying off?"), t("Vistas y clics del aviso", "Listing views and clicks"), t("Leads y resultados de la zona que pagas, sin inflar", "Leads and results for the zone you pay for, no padding")],
     [t("Herramientas para cerrar", "Tools to close"), t("Precios de oferta", "Asking prices"), t("Comparador de barrios y simulador de inversión (Airbnb, renta larga, compra) para mostrarle números a tu cliente", "Neighborhood comparison and investment simulator (Airbnb, long-term rental, purchase) to show your client the numbers")],
     [t("Dónde te ven", "Where you're seen"), t("Avisos individuales entre miles", "Single listings among thousands"), t("Página de tu barrio y comuna, en la cima, junto a eventos, negocios e historias", "Your neighborhood and commune page, on top, next to events, businesses and stories")],
-    [t("Competencia en tu zona", "Competition in your zone"), t("Ilimitada", "Unlimited"), t("Máximo 4 por barrio / 8 por comuna", "At most 4 per neighborhood / 8 per commune")],
+    [t("Competencia en tu zona", "Competition in your zone"), t("Ilimitada", "Unlimited"), t("Máximo 2 por barrio / 4 por comuna", "At most 2 per neighborhood / 4 per commune")],
     [t("Exposición", "Exposure"), t("Sin posicionamiento destacado", "No featured placement"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
   ];
   const WA = `https://wa.me/573122502394?text=${encodeURIComponent(t("Hola, quiero ser Agente Inmobiliario Preferido de mi zona.", "Hi, I want to be the Preferred Realtor of my zone."))}`;
 
   const FAQ = [
     [t("¿Cómo funciona la rotación?", "How does the rotation work?"), t("Los preferidos de tu zona se muestran en orden fijo y repetitivo. Nadie tiene prioridad sobre otro.", "Preferred realtors in your zone are shown in a fixed, repeating order. Nobody gets priority over another.")],
-    [t("¿Por qué el precio cambia según la zona?", "Why does the price depend on the zone?"), t("Las zonas con más demanda cuestan más. El nivel (A a D) se calcula con datos del mercado.", "Higher-demand zones cost more. The level (A to D) is computed from market data.")],
+    [t("¿Por qué el precio cambia según la zona?", "Why does the price depend on the zone?"), t("Cada comuna tiene una categoría (A, B o C) y sus barrios usan la misma. Además del pago mensual hay una activación única, igual a un mes. Ves el total antes de pagar.", "Each comuna has a category (A, B or C) and its barrios share it. On top of the monthly fee there is a one-time activation fee equal to one month. You see the total before paying.")],
     [t("¿Qué pasa si la zona se llena?", "What if the zone is full?"), t("Verás 0 cupos y no se cobra. Escríbenos y te avisamos cuando se libere uno.", "You'll see 0 spots and nothing is charged. Email us and we'll tell you when one opens.")],
     [t("¿Cobran si el dueño vende sin agente?", "Do you charge if an owner sells without an agent?"), t("No. Solo se paga el lugar preferido, nunca comisión por ventas sin agente.", "No. You only pay for the preferred spot, never a commission on agent-free sales.")],
     [t("¿Cómo pago?", "How do I pay?"), t("Con tarjeta, de forma segura, a través de Stripe. Recibes confirmación por correo.", "By card, securely, via Stripe. You get an email confirmation.")],
@@ -143,6 +143,12 @@ function RealtorPreferidoPage() {
               <div style={{ fontFamily: K.serif, fontSize: "1.3rem", fontWeight: 600, color: K.ink }}>
                 {zona.nombre} · {money(zona.precio_mensual, zona.moneda)}{t("/mes", "/mo")}
               </div>
+              {!!zona.cuota_activacion && !!zona.primer_pago && (
+                <div style={{ fontSize: 13, color: K.ink }}>
+                  {t(`Más ${money(zona.cuota_activacion, zona.moneda)} de activación, una sola vez. Hoy pagas ${money(zona.primer_pago, zona.moneda)}.`,
+                     `Plus a one-time ${money(zona.cuota_activacion, zona.moneda)} activation fee. You pay ${money(zona.primer_pago, zona.moneda)} today.`)}
+                </div>
+              )}
               <div style={{ fontSize: 13, color: K.muted }}>
                 {zona.cupos > 0 ? t(`Quedan ${zona.cupos} cupos`, `${zona.cupos} spots left`) : t("Sin cupos por ahora", "No spots right now")}
                 {" · "}<a href="#zona" style={{ color: K.tealDeep, fontWeight: 600 }}>{t("Cambiar zona", "Change zone")}</a>

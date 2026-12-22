@@ -80,12 +80,12 @@ export function copiaPaso(id: PasoId, t: T, { sinInmuebles = false, pasos }: Pic
     },
     barrio: {
       nombre: t("Agente preferente de barrio", "Barrio preferred agent"), precio: t("Según el barrio", "Varies by barrio"),
-      gana: t("Tu tarjeta rota en los inmuebles sin agente de tu barrio. Solo 4 cupos.", "Your card rotates on your barrio's listings without an agent. Only 4 slots."),
+      gana: t("Tu tarjeta rota en los inmuebles sin agente de tu barrio. Solo 2 cupos.", "Your card rotates on your barrio's listings without an agent. Only 2 slots."),
       como: t("Elige tu barrio y paga. No exige certificación.", "Choose your barrio and pay. No certification needed."), boton: t("Elegir mi barrio", "Choose my barrio"),
     },
     comuna: {
       nombre: t("Agente preferente de comuna", "Comuna preferred agent"), precio: t("Según la comuna", "Varies by comuna"),
-      gana: t("Tu tarjeta rota en los inmuebles sin agente de toda tu comuna. Solo 8 cupos.", "Your card rotates on listings without an agent across your whole comuna. Only 8 slots."),
+      gana: t("Tu tarjeta rota en los inmuebles sin agente de toda tu comuna. Solo 4 cupos.", "Your card rotates on listings without an agent across your whole comuna. Only 4 slots."),
       como: t("Elige tu comuna y paga. No exige certificación.", "Choose your comuna and pay. No certification needed."), boton: t("Elegir mi comuna", "Choose my comuna"),
     },
   }[id];

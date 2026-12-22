@@ -37,36 +37,43 @@ def run(c):
 
 
 def test_capacidades():
-    assert svc.CAPACIDAD == {"barrio": 4, "comuna": 8}
+    assert svc.CAPACIDAD == {"barrio": 2, "comuna": 4}
 
 
 def test_toma_primera_posicion_libre():
     c = FakeConn([_slot(1), _slot(3)])
-    r = run(svc.asignar_slot(c, "nuevo", "barrio", "1"))
+    r = run(svc.asignar_slot(c, "nuevo", "comuna", "1"))
     assert r["posicion"] == 2
 
 
 def test_zona_llena_rechaza_pagador_si_todos_pagan():
-    c = FakeConn([_slot(i) for i in range(1, 5)])
+    c = FakeConn([_slot(i) for i in range(1, 3)])
     with pytest.raises(svc.SlotError):
         run(svc.asignar_slot(c, "nuevo", "barrio", "1", tipo="pago"))
 
 
 def test_pagador_reemplaza_slot_gratis():
-    c = FakeConn([_slot(1), _slot(2), _slot(3), _slot(4, "gratis")])
+    c = FakeConn([_slot(1), _slot(2, "gratis")])
     r = run(svc.asignar_slot(c, "nuevo", "barrio", "1", tipo="pago"))
-    assert r["posicion"] == 4 and c.cancelados == ["s4"]
+    assert r["posicion"] == 2 and c.cancelados == ["s2"]
+
+
+def test_no_vende_por_encima_del_cupo_aunque_quede_un_gratis_viejo():
+    c = FakeConn([_slot(1), _slot(2), _slot(4, "gratis")])
+    with pytest.raises(svc.SlotError):
+        run(svc.asignar_slot(c, "nuevo", "barrio", "1", tipo="pago"))
+    assert c.cancelados == []
 
 
 def test_gratis_no_desplaza_a_nadie():
-    c = FakeConn([_slot(i) for i in range(1, 5)])
+    c = FakeConn([_slot(i) for i in range(1, 3)])
     with pytest.raises(svc.SlotError):
         run(svc.asignar_slot(c, "nuevo", "barrio", "1", tipo="gratis"))
 
 
-def test_comuna_tiene_8():
-    c = FakeConn([_slot(i) for i in range(1, 8)])
-    assert run(svc.asignar_slot(c, "nuevo", "comuna", "3"))["posicion"] == 8
+def test_comuna_tiene_4():
+    c = FakeConn([_slot(i) for i in range(1, 4)])
+    assert run(svc.asignar_slot(c, "nuevo", "comuna", "3"))["posicion"] == 4
 
 
 def test_zona_invalida():

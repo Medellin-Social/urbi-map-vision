@@ -6,7 +6,7 @@
 //   agente con ambas                     → no se muestra
 // Los precios salen de PRECIOS_USD (fuente de verdad = producto de GHL). Los beneficios
 // que se nombran son los que el sitio ya entrega: insignia de certificado y rotación
-// preferente (4 cupos por barrio, 8 por comuna). No agregar promesas nuevas aquí.
+// preferente (2 cupos por barrio, 4 por comuna). No agregar promesas nuevas aquí.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { API_ENDPOINTS } from "@/config/api";
@@ -159,8 +159,8 @@ export function RealtorUpsell({ variante = "banda", publico = false, origen, cer
       ojo: t("Tu siguiente paso", "Your next step"),
       titulo: t("Sé el agente preferido de tu barrio o comuna", "Become the preferred agent in your barrio or comuna"),
       texto: t(
-        "Solo 4 cupos por barrio y 8 por comuna. Rotas en los inmuebles sin agente de esa zona: tu tarjeta aparece junto al inmueble.",
-        "Only 4 slots per barrio and 8 per comuna. You rotate on that area's listings without an agent: your card shows next to the listing."),
+        "Solo 2 cupos por barrio y 4 por comuna. Rotas en los inmuebles sin agente de esa zona: tu tarjeta aparece junto al inmueble.",
+        "Only 2 slots per barrio and 4 per comuna. You rotate on that area's listings without an agent: your card shows next to the listing."),
       cta: t("Elegir mi zona", "Choose my area"), a: "/planes/featured-realtor#zona",
       cta2: undefined, a2: undefined,
     },

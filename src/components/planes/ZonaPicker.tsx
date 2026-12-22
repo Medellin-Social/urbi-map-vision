@@ -7,7 +7,7 @@ import { TriBar } from "@/components/planes/PlanKit";
 export type Nivel = "barrio" | "comuna";
 export type Zona = {
   zona_nivel: Nivel; zona_codigo: string; nombre: string; nivel: string;
-  precio_mensual: number; cupos: number; municipio?: string; moneda?: string;
+  precio_mensual: number; cuota_activacion?: number; primer_pago?: number; cupos: number; municipio?: string; moneda?: string;
 };
 export type ZonasOut = { barrios: Zona[]; comunas: Zona[]; capacidad: Record<Nivel, number> };
 
@@ -60,7 +60,7 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
   const aside = useRef<HTMLDivElement>(null);
 
   const all = (nivel === "barrio" ? data?.barrios : data?.comunas) ?? [];
-  const cap = data?.capacidad?.[nivel] ?? (nivel === "barrio" ? 4 : 8);
+  const cap = data?.capacidad?.[nivel] ?? (nivel === "barrio" ? 2 : 4);
   const lista = useMemo(() => {
     const f = q.trim().toLowerCase();
     let rows = f ? all.filter((z) => z.nombre.toLowerCase().includes(f)) : all.slice();
@@ -92,8 +92,8 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
           {t("Elige tu zona", "Choose your zone")}
         </h2>
         <p style={{ margin: "6px 0 0", fontSize: 14.5, color: K.muted, lineHeight: 1.55 }}>
-          {t(`Máximo ${data?.capacidad?.barrio ?? 4} agentes por barrio y ${data?.capacidad?.comuna ?? 8} por comuna. Escoge dónde quieres que te vean primero.`,
-             `At most ${data?.capacidad?.barrio ?? 4} agents per neighborhood and ${data?.capacidad?.comuna ?? 8} per commune. Pick where you want to be seen first.`)}
+          {t(`Máximo ${data?.capacidad?.barrio ?? 2} agentes por barrio y ${data?.capacidad?.comuna ?? 4} por comuna. Escoge dónde quieres que te vean primero.`,
+             `At most ${data?.capacidad?.barrio ?? 2} agents per neighborhood and ${data?.capacidad?.comuna ?? 4} per commune. Pick where you want to be seen first.`)}
         </p>
       </div>
 
@@ -211,6 +211,16 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
                   <dt>{t("Precio mensual", "Monthly price")}</dt>
                   <dd style={{ margin: 0, color: K.ink, fontVariantNumeric: "tabular-nums" }}>{money(zona.precio_mensual, zona.moneda)}</dd>
                 </div>
+                {!!zona.cuota_activacion && !!zona.primer_pago && (<>
+                <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", fontSize: 13.5, color: K.muted, borderTop: `1px solid ${K.line}` }}>
+                  <dt>{t("Activación, una sola vez", "One-time activation")}</dt>
+                  <dd style={{ margin: 0, color: K.ink, fontVariantNumeric: "tabular-nums" }}>{money(zona.cuota_activacion, zona.moneda)}</dd>
+                </div>
+                <div data-testid="primer-pago" style={{ display: "flex", justifyContent: "space-between", padding: "12px 0", fontSize: 15, fontWeight: 600, color: K.ink, borderTop: `1px solid ${K.line}` }}>
+                  <dt>{t("Hoy pagas", "You pay today")}</dt>
+                  <dd style={{ margin: 0, fontVariantNumeric: "tabular-nums" }}>{money(zona.primer_pago, zona.moneda)}</dd>
+                </div>
+                </>)}
               </dl>
 
               {referral}

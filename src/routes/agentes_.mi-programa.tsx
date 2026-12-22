@@ -14,12 +14,12 @@ import { type Representacion } from "@/lib/agentProgram";
 import { pBtn, pCard, pH2, pInput, useMiEstado } from "@/components/agentes/ProgramaUI";
 
 export const Route = createFileRoute("/agentes_/mi-programa")({
-  validateSearch: (s: Record<string, unknown>) => ({ nuevo: s.nuevo ? 1 : undefined }),
+  validateSearch: (s: Record<string, unknown>): { nuevo?: number; pago?: number } => ({ nuevo: s.nuevo ? 1 : undefined, pago: s.pago ? 1 : undefined }),
   head: () => seo({ title: "Mi programa de agente · Medellín Social", description: "Estado de tu registro, certificación y anuncios.", path: "/agentes/mi-programa" }),
-  beforeLoad: () => {
+  beforeLoad: ({ search }) => {
     if (typeof window === "undefined") return;
     if (!localStorage.getItem("medellin-social.user")) {
-      throw redirect({ to: "/login", search: { redirect: "/agentes/mi-programa" } as never });
+      throw redirect({ to: "/login", search: { redirect: search.pago ? "/agentes/mi-programa?pago=1" : "/agentes/mi-programa" } as never });
     }
   },
   component: MiProgramaPage,
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/agentes_/mi-programa")({
 
 function MiProgramaPage() {
   const t = useT();
-  const { nuevo } = Route.useSearch();
+  const { nuevo, pago } = Route.useSearch();
   const { data: e, isLoading, error } = useMiEstado();
 
   if (isLoading) return <ComunidadLayout><p style={{ padding: 40, textAlign: "center", color: K.muted }}>{t("Cargando…", "Loading…")}</p></ComunidadLayout>;
@@ -48,6 +48,12 @@ function MiProgramaPage() {
     <ComunidadLayout>
       <div style={{ background: K.paper }}>
         <div style={{ maxWidth: 820, margin: "0 auto", padding: "28px 16px 0" }}>
+          {pago && (
+            <div role="status" data-testid="pago-recibido" style={{ ...pCard, background: K.tealLight, border: "none", fontSize: 14, color: K.tealDeep }}>
+              {t("Gracias por tu compra. Lo que pagaste se activa en unos minutos: recarga esta página para verlo. Si no aparece, escríbenos a hola@medellin.social.",
+                 "Thanks for your purchase. What you paid for activates within a few minutes: reload this page to see it. If it doesn't show up, email hola@medellin.social.")}
+            </div>
+          )}
           {nuevo && (
             <div role="status" style={{ ...pCard, background: K.tealLight, border: "none", fontSize: 14, color: K.tealDeep }}>
               {t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas — es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent — it's free and unlimited.")}

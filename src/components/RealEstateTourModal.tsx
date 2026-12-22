@@ -51,8 +51,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Para profesionales inmobiliarios", en: "For real estate professionals" },
     body: {
-      es: "Registrarte es gratis y publicás inmuebles en venta y arriendo. Certificate para mostrar que sos un profesional de verdad. Para salir primero en tu zona hay cupos de preferente: 4 por barrio y 8 por comuna.",
-      en: "Signing up is free and you can list properties for sale and rent. Get certified to show you are an actual professional. To show up first in your area there are preferred slots: 4 per neighborhood and 8 per commune.",
+      es: "Registrarte es gratis y publicás inmuebles en venta y arriendo. Certificate para mostrar que sos un profesional de verdad. Para salir primero en tu zona hay cupos de preferente: 2 por barrio y 4 por comuna.",
+      en: "Signing up is free and you can list properties for sale and rent. Get certified to show you are an actual professional. To show up first in your area there are preferred slots: 2 per neighborhood and 4 per commune.",
     },
     selector: '[data-tour="re-realtors"]',
   },

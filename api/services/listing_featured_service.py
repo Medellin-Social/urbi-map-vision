@@ -28,7 +28,7 @@ from api.services.realtor_preferido_service import CAPACIDAD
 logger = logging.getLogger(__name__)
 
 # Fallback si la tabla config aún no existe en el env (dbt/migración sin correr).
-CAP_DEFAULT = {"comuna": 24, "barrio": 12, "seccion": 12}
+CAP_DEFAULT = {"comuna": 16, "barrio": 8, "seccion": 12}
 # Créditos gratis por agente preferente y zona: uno por operación (venta, arriendo).
 OPERACIONES = ("venta", "arriendo")
 _LIMPIAR = (
