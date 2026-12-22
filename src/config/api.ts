@@ -191,6 +191,7 @@ export const API_ENDPOINTS = {
   agenteRegistro: `${API_BASE_URL}/suscripciones/agente/registro`,
 
   // Programa de agentes (registro pagado, certificación, cobertura de anuncios)
+  cuentaResumen: `${API_BASE_URL}/cuenta/resumen`,
   agentProgramMiEstado: `${API_BASE_URL}/agent-program/mi-estado`,
   agentProgramCheckout: `${API_BASE_URL}/agent-program/checkout`,
   agentProgramConfirmarSimulado: `${API_BASE_URL}/agent-program/confirmar-simulado`,

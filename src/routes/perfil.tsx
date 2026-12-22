@@ -1,5 +1,5 @@
 import { seo } from "@/lib/seo";
-import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/apiClient";
@@ -14,6 +14,7 @@ import {
   History,
   Search,
   Settings,
+  Star,
   Trash2,
   TrendingUp,
   User as UserIcon,
@@ -33,6 +34,7 @@ import { useT } from "@/lib/i18n";
 import { useFavoritos, useHistorial } from "@/hooks/useUser";
 import { formatCOP } from "@/lib/format";
 import { getSearches, removeSearch, describeSearch, type SavedSearch } from "@/lib/searchHistory";
+import { ResumenCuenta } from "@/components/perfil/ResumenCuenta";
 import { CuentaTab, FavoritosTab, Field, SectionTitle, titleCaseEs } from "@/components/perfil/account-tabs";
 
 export const Route = createFileRoute("/perfil")({
@@ -55,12 +57,13 @@ function PerfilRoute() {
   );
 }
 
-type Tab = "cuenta" | "inmuebles" | "busqueda" | "inversor" | "favoritos" | "historial";
+type Tab = "resumen" | "cuenta" | "inmuebles" | "busqueda" | "inversor" | "favoritos" | "historial";
 
 // `consumer`: concepto de persona-normal (intención de búsqueda / perfil
 // inversionista). HOY oculto para todos (decisión usuario nov-2026). El flag
 // queda para re-habilitar sin re-cablear: borrar el filtro de VISIBLE_TABS.
 const TABS: { id: Tab; label: string; Icon: typeof UserIcon; consumer?: boolean }[] = [
+  { id: "resumen", label: "Resumen", Icon: Star },
   { id: "cuenta", label: "Cuenta", Icon: UserIcon },
   { id: "inmuebles", label: "Tus inmuebles", Icon: Building2 },
   { id: "busqueda", label: "Perfil de búsqueda", Icon: Search, consumer: true },
@@ -72,23 +75,25 @@ const TABS: { id: Tab; label: string; Icon: typeof UserIcon; consumer?: boolean 
 const VISIBLE_TABS = TABS.filter((t) => !t.consumer);
 
 function PerfilPage() {
-  const [tab, setTab] = useState<Tab>(() => {
-    if (typeof window === "undefined") return "cuenta";
-    const t = new URLSearchParams(window.location.search).get("tab");
-    return (TABS.some((x) => x.id === t) ? t : "cuenta") as Tab;
-  });
-  const [user, setUser] = useState<UrbiUser | null>(() => auth.get());
+  const navigate = useNavigate();
+  // El menú enlaza a /perfil?tab=… también estando ya en /perfil: seguir la URL, no solo leerla al montar.
+  const enUrl = useRouterState({ select: (s) => new URLSearchParams(s.location.searchStr).get("tab") });
+  // Sesión y ?tab= se leen después de montar: el servidor no las conoce y leerlas en el
+  // primer render rompía la hidratación (error 418 de React).
+  const [tab, setTab] = useState<Tab>("resumen");
+  const [user, setUser] = useState<UrbiUser | null>(null);
 
   useEffect(() => {
     const sync = () => setUser(auth.get());
+    sync();
     window.addEventListener("medellin-social:user", sync);
     return () => window.removeEventListener("medellin-social:user", sync);
   }, []);
 
-  // Deep-link a un tab oculto (?tab=inversor) → cae a "cuenta".
   useEffect(() => {
-    if (!VISIBLE_TABS.some((t) => t.id === tab)) setTab("cuenta");
-  }, [tab]);
+    // Sin ?tab= o con uno oculto/desconocido (?tab=inversor) → resumen.
+    setTab(VISIBLE_TABS.find((x) => x.id === enUrl)?.id ?? "resumen");
+  }, [enUrl]);
 
   if (!user) return null;
 
@@ -103,10 +108,11 @@ function PerfilPage() {
 
         <div className="mt-4 flex items-center gap-1.5 text-[#6E726E]">
           <Settings className="h-3 w-3" />
-          <h1 className="text-[11px] font-bold uppercase tracking-[0.15em]">Configuración</h1>
+          <h1 className="text-[11px] font-bold uppercase tracking-[0.15em]">Mi cuenta</h1>
         </div>
 
-        <ProfileHeader user={user} />
+        {/* El resumen ya abre con la credencial (nombre y foto): no repetir la cabecera. */}
+        {tab !== "resumen" && <ProfileHeader user={user} />}
 
         <div className="mt-6 grid gap-6 md:grid-cols-[240px_1fr]">
           {/* Sidebar tabs */}
@@ -116,7 +122,7 @@ function PerfilPage() {
               return (
                 <button
                   key={t.id}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => { setTab(t.id); void navigate({ to: "/perfil", search: { tab: t.id } as never, replace: true, resetScroll: false }); }}
                   className={`group flex items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2 text-sm transition ${
                     active
                       ? "border-[#0F8A4F]/50 border-l-[3px] border-l-[#0F8A4F] bg-[#E7F4EC] text-[#0A5C36] font-semibold"
@@ -140,6 +146,7 @@ function PerfilPage() {
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.18 }}
               >
+                {tab === "resumen" && <ResumenCuenta user={user} />}
                 {tab === "cuenta" && <CuentaTab user={user} />}
                 {tab === "inmuebles" && <InmueblesTab />}
                 {tab === "busqueda" && <BusquedaTab user={user} />}

@@ -829,6 +829,7 @@ export const PHRASES: Array<[string, string]> = [
   ["Error al calcular. Intenta de nuevo.", "Calculation error. Try again."],
   ["Calculando...", "Calculating..."],
   ["Resumen", "Summary"],
+  ["Mi cuenta", "My account"],
   ["Año 5", "Year 5"],
   ["Año 3", "Year 3"],
   ["Año 1", "Year 1"],

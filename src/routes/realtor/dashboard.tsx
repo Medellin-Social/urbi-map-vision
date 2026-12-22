@@ -44,6 +44,7 @@ import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell,
 import { formatCOP } from "@/lib/format";
 import { Name } from "@/lib/i18n";
 import { auth } from "@/lib/auth";
+import { ResumenCuenta } from "@/components/perfil/ResumenCuenta";
 import { CuentaTab, FavoritosTab } from "@/components/perfil/account-tabs";
 import {
   datosMinimosCompletos,
@@ -4395,7 +4396,7 @@ function relativeTime(iso: string): string {
 
 // ── Sección: Cuenta (Cuenta + Favoritos, reusadas de /perfil) ─────────────────
 function CuentaSection() {
-  const [sub, setSub] = useState<"cuenta" | "favoritos">("cuenta");
+  const [sub, setSub] = useState<"resumen" | "cuenta" | "favoritos">("resumen");
   // Usuario de auth (no el perfil de realtor): CuentaTab/FavoritosTab operan
   // sobre la cuenta logueada. Mismo patrón de sync que /perfil.
   const [user, setUser] = useState(() => auth.get());
@@ -4414,11 +4415,13 @@ function CuentaSection() {
           value={sub}
           onChange={setSub}
           options={[
-            { v: "cuenta", label: "Cuenta" },
+            { v: "resumen", label: "Resumen" },
+            { v: "cuenta", label: "Datos" },
             { v: "favoritos", label: "Favoritos" },
           ]}
         />
       </div>
+      {sub === "resumen" && <ResumenCuenta user={user} />}
       {sub === "cuenta" && <CuentaTab user={user} />}
       {sub === "favoritos" && <FavoritosTab user={user} />}
     </section>
