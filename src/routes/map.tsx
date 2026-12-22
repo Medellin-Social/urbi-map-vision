@@ -654,6 +654,8 @@ function MapPageInner() {
     const resolvedId = (barrio as Neighborhood & { barrio_id?: number }).barrio_id ?? barrio.id;
     if (!resolvedId) return;
     setSelected(null);
+    setGlobalSearch(false);
+    applyGeoSelection(geoSelectionForBarrio(barrio)); // la lista de barrio solo sale con su comuna puesta
     setMlsBarrio({ ...barrio, id: resolvedId });
     setMapView("listings");
     setActiveBarrioInComune(null);

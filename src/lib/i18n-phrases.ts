@@ -4292,7 +4292,6 @@ export const PHRASES: Array<[string, string]> = [
   ["Barrios", "Neighborhoods"],
   ["Comuna o municipio", "Comuna or municipality"],
   ["Selecciona un barrio", "Select a neighborhood"],
-  ["Primero elige la comuna", "Choose the comuna first"],
   ["Cargando eventos", "Loading events"],
   ["Cargando negocios", "Loading businesses"],
   ["Cargando propiedades", "Loading properties"],

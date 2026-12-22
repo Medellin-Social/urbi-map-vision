@@ -30,7 +30,7 @@ export function CompararSetup({ allBarrios, onConfirm, onExplorar, onCerrar }: {
   const [zonaKey, setZonaKey] = useState("");
   const [barrio, setBarrio] = useState<BarrioOption | null>(null);
   const zona = zonas.find((z) => z.key === zonaKey);
-  const selectCls = "min-h-[48px] w-full rounded-xl border bg-white px-3 text-[16px] outline-none focus:ring-2 focus:ring-[#0F8A4F]/30 disabled:opacity-50";
+  const selectCls = "min-h-[48px] w-full rounded-xl border bg-white px-3 text-[16px] outline-none focus:ring-2 focus:ring-[#0F8A4F]/30";
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center" data-testid="comparar-setup">
@@ -77,12 +77,14 @@ export function CompararSetup({ allBarrios, onConfirm, onExplorar, onCerrar }: {
               <option value="">Comuna o municipio</option>
               {zonas.map((z) => <option data-i18n-skip key={z.key} value={z.key}>{titleCase(z.nombre)}</option>)}
             </select>
-            <select value={barrio?.id ?? ""} disabled={!zona}
-              onChange={(e) => setBarrio(zona?.barrios.find((b) => String(b.id) === e.target.value) ?? null)}
+            {zona && (
+            <select value={barrio?.id ?? ""}
+              onChange={(e) => setBarrio(zona.barrios.find((b) => String(b.id) === e.target.value) ?? null)}
               aria-label="Barrio" data-testid="comparar-setup-barrio" className={selectCls} style={{ borderColor: LINE, color: INK }}>
-              <option value="">{zona ? "Selecciona un barrio" : "Primero elige la comuna"}</option>
-              {zona?.barrios.map((b) => <option data-i18n-skip key={b.id} value={b.id}>{titleCase(b.nombre)}</option>)}
+              <option value="">Selecciona un barrio</option>
+              {zona.barrios.map((b) => <option data-i18n-skip key={b.id} value={b.id}>{titleCase(b.nombre)}</option>)}
             </select>
+            )}
           </div>
         </div>
 

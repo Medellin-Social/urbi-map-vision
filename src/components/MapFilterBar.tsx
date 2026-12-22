@@ -136,9 +136,9 @@ type MapFilterBarProps = {
   listWidthPct?: number;
 };
 
-/** Dos listas: [Comuna ▾] [Barrio ▾]. La de barrio siempre está: sin comuna elegida
- *  muestra todos los barrios agrupados por comuna. `full` = fila móvil a todo el ancho. */
-function ZonaDosFiltros({ full = false, allBarrios, activeComunaCd, activeMunicipio, selectedBarrioId, onComunaSelect, onBarrioNavigate }: {
+/** Dos listas: [Comuna ▾] [Barrio ▾]. La de barrio solo aparece con una comuna o municipio
+ *  elegido (pedido de Ken, 22-dic). `full` = fila móvil a todo el ancho. */
+function ZonaDosFiltros({ full = false, testPrefix = "filtro", allBarrios, activeComunaCd, activeMunicipio, selectedBarrioId, onComunaSelect, onBarrioNavigate }: {
   full?: boolean;
   allBarrios?: BarrioOption[];
   activeComunaCd?: number | null;
@@ -146,6 +146,7 @@ function ZonaDosFiltros({ full = false, allBarrios, activeComunaCd, activeMunici
   selectedBarrioId?: number | null;
   onComunaSelect?: (cd: number | null, nombre: string | null, municipio?: string | null) => void;
   onBarrioNavigate?: (opt: BarrioOption) => void;
+  testPrefix?: string;
 }) {
   const { lang } = useLang();
   const comunas       = useMemo(() => groupComunas(allBarrios),    [allBarrios]);
@@ -153,12 +154,12 @@ function ZonaDosFiltros({ full = false, allBarrios, activeComunaCd, activeMunici
 
   const activeGroup: ComunaGroup | null =
     activeComunaCd != null ? (comunas.find((c) => c.cd === activeComunaCd) ?? null) :
-    activeMunicipio ? (municipioGrps.find((m) => m.municipio === activeMunicipio) ?? null) :
+    activeMunicipio ? (municipioGrps.find((m) => m.municipio?.toUpperCase() === activeMunicipio.toUpperCase()) ?? null) :
     null;
 
   const comunaValue =
     activeComunaCd != null ? String(activeComunaCd) :
-    activeMunicipio ? `mun:${activeMunicipio}` : "";
+    activeMunicipio ? `mun:${activeGroup?.municipio ?? activeMunicipio}` : "";
 
   const selectStyle = (active: boolean): React.CSSProperties => ({
     height: full ? 44 : 32, padding: "0 24px 0 10px", appearance: "none" as const,
@@ -187,24 +188,20 @@ function ZonaDosFiltros({ full = false, allBarrios, activeComunaCd, activeMunici
     }
   };
 
-  const gruposBarrio = useMemo(
-    () => (activeGroup ? [activeGroup] : [...comunas, ...municipioGrps]).map((g) => ({
-      ...g, barrios: g.barrios.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)),
-    })),
-    [activeGroup, comunas, municipioGrps],
-  );
+  const barriosDeZona = activeGroup
+    ? activeGroup.barrios.slice().sort((a, b) => a.nombre.localeCompare(b.nombre))
+    : [];
   const barrioValue =
-    selectedBarrioId != null && gruposBarrio.some((g) => g.barrios.some((b) => b.id === selectedBarrioId))
+    selectedBarrioId != null && barriosDeZona.some((b) => b.id === selectedBarrioId)
       ? String(selectedBarrioId) : "";
   const handleBarrio = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const v = e.target.value;
     if (!v) {
       // "Todos los barrios" → vuelve al nivel comuna/municipio.
       if (activeGroup) onComunaSelect?.(activeGroup.cd, activeGroup.nombre, activeGroup.municipio ?? null);
-      else onComunaSelect?.(null, null);
       return;
     }
-    const b = allBarrios?.find((x) => String(x.id) === v);
+    const b = barriosDeZona.find((x) => String(x.id) === v);
     if (b) onBarrioNavigate?.(b);
   };
 
@@ -212,7 +209,7 @@ function ZonaDosFiltros({ full = false, allBarrios, activeComunaCd, activeMunici
     <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0, width: full ? "100%" : undefined }}>
       {/* Comunas */}
       <div style={{ position: "relative", flex: full ? 1 : undefined, minWidth: 0 }}>
-        <select data-testid="filtro-comuna" aria-label="Comuna" value={comunaValue} onChange={handleComuna} style={selectStyle(!!comunaValue)}>
+        <select data-testid={`${testPrefix}-comuna`} aria-label="Comuna" value={comunaValue} onChange={handleComuna} style={selectStyle(!!comunaValue)}>
           <option value="">Toda la ciudad</option>
           <optgroup label="Comunas Medellín">
             {comunas.map((c) => (
@@ -230,9 +227,10 @@ function ZonaDosFiltros({ full = false, allBarrios, activeComunaCd, activeMunici
       </div>
 
       {/* Barrio */}
+      {barriosDeZona.length > 0 && (
       <div style={{ position: "relative", flex: full ? 1 : undefined, minWidth: 0 }}>
         <select
-          data-testid="filtro-barrio"
+          data-testid={`${testPrefix}-barrio`}
           data-i18n-skip
           aria-label={lang === "en" ? "Neighborhood" : "Barrio"}
           value={barrioValue}
@@ -240,15 +238,12 @@ function ZonaDosFiltros({ full = false, allBarrios, activeComunaCd, activeMunici
           style={selectStyle(!!barrioValue)}
         >
           <option value="">{lang === "en" ? "All neighborhoods" : "Todos los barrios"}</option>
-          {gruposBarrio.map((g) => (
-            <optgroup key={g.cd ?? g.municipio} label={titleCase(g.nombre)}>
-              {g.barrios.map((b) => (
-                <option key={b.id} value={String(b.id)}>{titleCase(b.nombre)}</option>
-              ))}
-            </optgroup>
+          {barriosDeZona.map((b) => (
+            <option key={b.id} value={String(b.id)}>{titleCase(b.nombre)}</option>
           ))}
         </select>
       </div>
+      )}
     </div>
   );
 }
@@ -1401,65 +1396,17 @@ export function MapFilterBar({
         {/* Zona: Toda la ciudad → comuna → barrio (selects nativos) */}
         <div style={{ marginBottom: 20 }}>
           <span style={labelSm}>Zona</span>
-          <div style={{ display: "flex", gap: 8 }}>
-            <select
-              value={activeComunaCd != null ? String(activeComunaCd) : (activeMunicipio ? `mun:${activeMunicipio}` : "")}
-              onChange={(e) => {
-                const v = e.target.value;
-                // Cerrar la hoja tras elegir zona (igual que el sub-select de barrio):
-                // si no, la hoja tapa el mapa y el filtro parece no aplicar ("no filtra").
-                if (!v) { onComunaSelect?.(null, null); setMobileOpen(false); return; }
-                if (v.startsWith("mun:")) {
-                  const mun = v.slice(4);
-                  const g = groupMunicipios(allBarrios).find((x) => x.municipio === mun);
-                  if (g) onComunaSelect?.(null, g.nombre, g.municipio);
-                  setMobileOpen(false);
-                  return;
-                }
-                const c = groupComunas(allBarrios).find((g) => String(g.cd) === v);
-                if (c) onComunaSelect?.(c.cd as number, c.nombre);
-                setMobileOpen(false);
-              }}
-              style={{ flex: 1, minWidth: 0, boxSizing: "border-box", border: `1px solid ${C.border}`, borderRadius: 8, minHeight: 44, padding: "8px 10px", fontSize: 16, color: C.ink, background: "#fff" }}
-            >
-              <option value="">Toda la ciudad</option>
-              <optgroup label="Comunas Medellín">
-                {groupComunas(allBarrios).map((c) => (
-                  <option key={c.cd} value={c.cd!}>{titleCase(c.nombre)}</option>
-                ))}
-              </optgroup>
-              {groupMunicipios(allBarrios).length > 0 && (
-                <optgroup label="Otros municipios">
-                  {groupMunicipios(allBarrios).map((g) => (
-                    <option key={g.municipio} value={`mun:${g.municipio}`}>{titleCase(g.nombre)}</option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            {activeComunaCd != null && (() => {
-              const comunaG = groupComunas(allBarrios).find((g) => g.cd === activeComunaCd);
-              const barrios = comunaG?.barrios ?? [];
-              const selInZone =
-                selectedBarrioId != null && barrios.some((b) => b.id === selectedBarrioId)
-                  ? String(selectedBarrioId) : "";
-              return (
-              <select
-                value={selInZone}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (!v) { onComunaSelect?.(activeComunaCd, comunaG?.nombre ?? null); setMobileOpen(false); return; }
-                  const b = barrios.find((x) => String(x.id) === v);
-                  if (b) { onBarrioNavigate?.(b); setMobileOpen(false); }
-                }}
-                style={{ flex: 1, minWidth: 0, boxSizing: "border-box", border: `1px solid ${C.border}`, borderRadius: 8, minHeight: 44, padding: "8px 10px", fontSize: 16, color: C.ink, background: "#fff" }}
-              >
-                <option value="">Toda la comuna</option>
-                {barrios.slice().sort((a, b) => a.nombre.localeCompare(b.nombre))
-                  .map((b) => <option key={b.id} value={b.id}>{titleCase(b.nombre)}</option>)}
-              </select>
-              );
-            })()}
-          </div>
+          {/* Misma pieza que la barra; cierra la hoja al elegir para que se vea el resultado. */}
+          <ZonaDosFiltros
+            full
+            testPrefix="hoja"
+            allBarrios={allBarrios}
+            activeComunaCd={activeComunaCd}
+            activeMunicipio={activeMunicipio}
+            selectedBarrioId={selectedBarrioId}
+            onComunaSelect={(cd, nombre, municipio) => { onComunaSelect?.(cd, nombre, municipio); setMobileOpen(false); }}
+            onBarrioNavigate={(b) => { onBarrioNavigate?.(b); setMobileOpen(false); }}
+          />
         </div>
 
         {/* Precio */}
