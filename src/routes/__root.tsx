@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { track } from "@/lib/tracking";
 import { LanguageProvider } from "@/lib/i18n";
-import { refreshIfExpiringSoon } from "@/lib/auth";
+import { auth, refreshIfExpiringSoon } from "@/lib/auth";
 import { refreshMe } from "@/hooks/useAuth";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
@@ -200,7 +200,24 @@ function RootShell({ children }: { children: React.ReactNode }) {
 function AuthCacheSync() {
   const qc = useQueryClient();
   useEffect(() => {
-    const onUserChange = () => qc.clear();
+    const identidad = () => {
+      const u = auth.get();
+      return u ? `${u.email}|${u.plan ?? ""}|${u.esAgente ?? ""}` : null;
+    };
+    let previa = identidad();
+    const onUserChange = () => {
+      const actual = identidad();
+      const cambio = actual !== previa;
+      previa = actual;
+      if (!actual) { qc.clear(); return; } // cierre de sesión: no volver a pedir nada
+      // El evento también salta por historial y favoritos: ahí no se toca lo que está en pantalla.
+      qc.removeQueries({ type: "inactive" });
+      if (!cambio) return;
+      // Aquí qc.clear() dejaría la página abierta en "Cargando…" hasta recargar: quita las
+      // consultas que está usando. resetQueries las borra y las vuelve a pedir.
+      qc.getMutationCache().clear();
+      void qc.resetQueries();
+    };
     window.addEventListener("medellin-social:user", onUserChange);
     return () => window.removeEventListener("medellin-social:user", onUserChange);
   }, [qc]);

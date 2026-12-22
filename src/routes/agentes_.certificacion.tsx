@@ -74,7 +74,8 @@ function CertificacionPage() {
   }, []);
 
   if (isLoading) return <ComunidadLayout><p style={{ padding: 40, textAlign: "center", color: K.muted }}>{t("Cargando…", "Loading…")}</p></ComunidadLayout>;
-  if (error || !e) {
+  // Solo sin datos: si falla una recarga, se conserva la página en vez de ofrecer "crea tu perfil".
+  if (!e) {
     return (
       <ComunidadLayout>
         <div style={{ maxWidth: 560, margin: "48px auto", padding: "0 16px", textAlign: "center" }}>
@@ -110,16 +111,16 @@ function CertificacionPage() {
             </div>
           ) : !e.certificacion || e.certificacion.examen_estado === "no_aprobado" || e.certificacion.revision_estado === "no_aprobado" ? (
             <>
-              {/* Paso 1: el pago. Va primero y es un clic; la solicitud queda como paso 2. */}
+              {/* Un paso a la vez: la solicitud (paso 2) solo aparece cuando la inscripción está pagada. */}
               <section style={{ ...pCard, borderColor: e.cert_cuota_pagada_at ? K.line : K.teal }} data-testid="pago-primero">
                 <h2 style={pH2}>{t("Paso 1 · Tu inscripción", "Step 1 · Your enrollment")}</h2>
                 {e.cert_cuota_pagada_at ? (
-                  <p role="status" style={{ fontSize: 14, color: K.tealDeep, margin: 0 }}>✓ {t("Inscripción pagada. Sigue con tu trayectoria aquí abajo.", "Enrollment paid. Continue with your track record below.")}</p>
+                  <p role="status" style={{ fontSize: 14, color: K.tealDeep, margin: 0 }}>✓ {t("Inscripción pagada. Ahora completa el paso 2.", "Enrollment paid. Now complete step 2.")}</p>
                 ) : (
                   <>
                     <p style={{ fontSize: 14, color: K.ink, margin: "0 0 12px" }}>
-                      {t(`${usd(P.cert_cuota)} de inscripción + ${usd(P.cert_mensual)} al mes, con tarjeta. Después presentas el examen y revisamos tu trayectoria; la insignia se activa cuando los tres pasos están completos.`,
-                         `${usd(P.cert_cuota)} enrollment + ${usd(P.cert_mensual)} per month, by card. Then you take the exam and we review your track record; the badge activates once all three steps are complete.`)}
+                      {t(`${usd(P.cert_cuota)} de inscripción + ${usd(P.cert_mensual)} al mes, con tarjeta. Después nos envías tu trayectoria y presentas el examen; la insignia se activa cuando aprobamos los dos.`,
+                         `${usd(P.cert_cuota)} enrollment + ${usd(P.cert_mensual)} per month, by card. Then you send us your track record and take the exam; the badge activates once we approve both.`)}
                     </p>
                     {auto === "yendo"
                       ? <p role="status" style={{ fontSize: 14, fontWeight: 700, color: K.teal, margin: 0 }}>{t("Te llevamos al pago seguro…", "Taking you to secure checkout…")}</p>
@@ -129,6 +130,7 @@ function CertificacionPage() {
                         {autoMsg || t("No pudimos abrir el pago. Usa el botón o escríbenos a hola@medellin.social.", "We couldn't open the payment. Use the button or email hola@medellin.social.")}
                       </p>
                     )}
+                    {auto !== "yendo" && <YaPague />}
                   </>
                 )}
               </section>
@@ -137,11 +139,13 @@ function CertificacionPage() {
                   <p style={{ fontSize: 14, color: K.ink, margin: 0 }}>
                     <strong>{t("Tu solicitud anterior no fue aprobada.", "Your previous application wasn't approved.")}</strong>{" "}
                     {e.certificacion.motivo && <>{t("Motivo", "Reason")}: {e.certificacion.motivo}. </>}
-                    {t("Puedes enviar una nueva.", "You can submit a new one.")}
+                    {e.cert_cuota_pagada_at
+                      ? t("Puedes enviar una nueva.", "You can submit a new one.")
+                      : t("Podrás enviar una nueva cuando pagues tu inscripción.", "You can submit a new one once your enrollment is paid.")}
                   </p>
                 </div>
               )}
-              <FormSolicitud />
+              {e.cert_cuota_pagada_at && <FormSolicitud />}
             </>
           ) : (
             <Avance e={e} />
@@ -149,6 +153,32 @@ function CertificacionPage() {
         </div>
       </div>
     </ComunidadLayout>
+  );
+}
+
+/** El pago lo confirma un aviso que puede tardar: quien vuelve antes necesita poder comprobarlo. */
+function YaPague() {
+  const t = useT();
+  const { refetch, isFetching } = useMiEstado();
+  const [aviso, setAviso] = useState("");
+  async function comprobar() {
+    setAviso("");
+    const r = await refetch();
+    // Si ya figura pagada, esta sección desaparece y se abre el paso 2.
+    if (r.isError) setAviso(t("No pudimos comprobarlo. Inténtalo de nuevo.", "We couldn't check. Try again."));
+    else if (!r.data?.cert_cuota_pagada_at) {
+      setAviso(t("Aún no vemos tu pago. Espera un par de minutos y vuelve a comprobar; si pagaste con otro correo, escríbenos a hola@medellin.social.",
+                 "We don't see your payment yet. Wait a couple of minutes and check again; if you paid with a different email, write to hola@medellin.social."));
+    }
+  }
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button type="button" onClick={comprobar} disabled={isFetching} data-testid="ya-pague"
+        style={{ background: "none", border: 0, padding: "12px 0", minHeight: 44, font: "inherit", fontSize: 14, color: K.teal, textDecoration: "underline", cursor: "pointer" }}>
+        {isFetching ? t("Comprobando…", "Checking…") : t("Ya pagué, comprobar mi pago", "I already paid, check my payment")}
+      </button>
+      <p role="status" style={{ fontSize: 13, color: K.ink, margin: 0 }}>{aviso}</p>
+    </div>
   );
 }
 
