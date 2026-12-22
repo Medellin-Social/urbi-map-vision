@@ -794,6 +794,19 @@ async def sincronizar_destacados_en_cache(pool: Any) -> None:  # pool o conexió
         logger.exception("[cache] no se pudo sincronizar destacados (queda para el refresh horario)")
 
 
+async def sincronizar_fotos_en_cache(pool: Any, listing_id: str) -> None:
+    """Lleva las fotos recién subidas al mapa y la lista YA. Best-effort: el refresh horario
+    es el respaldo. Si el inmueble no está publicado no hay fila que tocar."""
+    try:
+        await pool.execute(
+            "UPDATE staging.stg_listings_unificado s SET fotos = ("
+            "SELECT array_agg(m.url ORDER BY m.orden) FROM public.listing_media m "
+            "WHERE m.listing_id = $1::uuid) WHERE s.listing_uid = $2",
+            str(listing_id), f"{listing_id}_ls")
+    except Exception:
+        logger.exception("[cache] no se pudieron sincronizar las fotos de %s", listing_id)
+
+
 async def remove_listing_from_cache(pool: Any, listing_id: str) -> None:
     """Saca un listing del mapa al instante (cerrar/pausar/rechazar/re-moderar).
     Best-effort: el refresh horario es el respaldo."""

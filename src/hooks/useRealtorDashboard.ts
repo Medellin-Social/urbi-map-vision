@@ -293,7 +293,7 @@ export function useEditarListing() {
       qc.invalidateQueries({ queryKey: ["listing-drawer"] }); // pop-up y detalle del mapa
       qc.invalidateQueries({ queryKey: ["realtor", "tour3d"] }); // un plano recién guardado habilita la vista 3D
     },
-    onError: () => toast.error("No se pudo guardar la ficha"),
+    onError: (e) => toast.error(e instanceof Error && e.message ? e.message : "No se pudo guardar la ficha"),
   });
 }
 

@@ -600,21 +600,24 @@ export function MLSPanel({
   // móvil) → la lista se ve natural, no un muro de dorados. Comuna antes que barrio en el
   // pool featured (cobertura > local). "Ocultar destacados" → sin salpicar, lista pura.
   // La compuerta de filtro se respeta: el pool ya está filtrado por el server.
-  const _rankNivel = (l: ApiListing) => (l.destacado_nivel === "comuna" ? 0 : l.destacado_nivel === "barrio" ? 1 : 2);
+  const _rankNivel = (l: ApiListing) => ({ seccion: 0, comuna: 1, barrio: 2 } as Record<string, number>)[l.destacado_nivel ?? ""] ?? 3;
   // Pool featured, comuna-first como orden base; luego ROTADO por la ventana → distinto
   // featured arranca arriba en cada visita (los de más abajo del pool igual se ven).
   const _pool = ef.ocultarDestacados
     ? []
     : ordenados.filter(esDestacado).sort((a, b) => _rankNivel(a) - _rankNivel(b));
-  const destacados = _pool.length
-    ? _pool.map((_, i) => _pool[(i + (rotWindow % _pool.length)) % _pool.length])
-    : _pool;
+  // Se rota por separado: quien COMPRÓ un destacado (tiene nivel) va siempre antes que los
+  // dorados por plan (propio_pro), así el primer puesto nunca se lo quita uno que no lo pagó.
+  const _rotar = (xs: ApiListing[]) => xs.map((_, i) => xs[(i + (rotWindow % xs.length)) % xs.length]);
+  const destacados = [
+    ..._rotar(_pool.filter((l) => l.destacado_nivel)),
+    ..._rotar(_pool.filter((l) => !l.destacado_nivel)),
+  ];
   const organicos = ef.ocultarDestacados ? ordenados : ordenados.filter((l) => !esDestacado(l));
-  // Entreteje: los primeros FEATURED_FIRST slots quedan ORGÁNICOS (como Zillow) — el
-  // top es el de más confianza/engagement; abrir con un sponsored lee como anuncio y
-  // mata la sensación de resultados relevantes. Recién ahí mete un destacado y luego
-  // cada EVERY. La rotación reparte el resto del pool en visitas siguientes. Tuneable.
-  const FEATURED_FIRST = 3, FEATURED_EVERY = 3;
+  // Entreteje: en el orden por defecto la lista ABRE con un destacado (es lo que promete
+  // la ventana de compra: "primero en la lista de su zona") y luego mete otro cada EVERY.
+  // Si el usuario ordena por precio/área, los 3 primeros quedan orgánicos. La rotación reparte el resto del pool en visitas siguientes. Tuneable.
+  const FEATURED_FIRST = sortBy === "destacados" ? 0 : 3, FEATURED_EVERY = 3;
   const entretejidos = (() => {
     if (destacados.length === 0) return organicos;
     const out: ApiListing[] = [];

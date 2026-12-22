@@ -27,7 +27,8 @@ from api.services.moderacion_service import aprobar
 from api.routers.listings_propios import _safe_embed_url
 from api.utils import ghl_client
 from api.utils.email import send_email, _wrap, esc
-from api.utils.storage import read_upload_bounded, upload_file
+from api.cache import sincronizar_fotos_en_cache
+from api.utils.storage import FOTO_PERDIDA_LIKE, read_upload_bounded, upload_file
 
 from api.services.trm_service import get_usd_rate
 
@@ -931,24 +932,40 @@ async def subir_fotos(
         )
         if not own:
             raise HTTPException(status_code=404, detail="Listing no encontrado o no es tuyo")
-        existentes = await conn.fetchval(
-            "SELECT COUNT(*) FROM listing_media WHERE listing_id = $1", listing_id
+        reales = await conn.fetchval(
+            "SELECT COUNT(*) FROM listing_media WHERE listing_id = $1 AND url NOT LIKE $2",
+            listing_id, FOTO_PERDIDA_LIKE,
         )
-        if existentes + len(fotos) > 60:
+        if reales + len(fotos) > 60:
             raise HTTPException(status_code=400, detail="Máximo 60 fotos por listing")
-        urls = []
-        for i, f in enumerate(fotos):
-            if not (f.filename and f.size):
-                continue
-            url = await upload_file(await read_upload_bounded(f), f.filename, folder="listings")
-            await conn.execute(
-                "INSERT INTO listing_media (listing_id, url, orden, es_portada) "
-                "VALUES ($1, $2, $3, $4)",
-                listing_id, url, existentes + i, existentes + i == 0,
-            )
-            urls.append(url)
+    # Se suben TODAS antes de tocar la base: si una falla, el aviso queda como estaba.
+    urls = [await upload_file(await read_upload_bounded(f), f.filename, folder="listings")
+            for f in fotos if f.filename and f.size]
     if not urls:
         raise HTTPException(status_code=400, detail="Ninguna foto válida")
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            # Candado del aviso: dos envíos a la vez no crean dos portadas ni pasan el tope.
+            await conn.execute("SELECT 1 FROM listing WHERE id = $1 FOR UPDATE", listing_id)
+            # Fotos "subidas" cuando no había almacenamiento: su URL nunca existió. Se quitan
+            # para que la primera foto real sea la portada.
+            await conn.execute(
+                "DELETE FROM listing_media WHERE listing_id = $1 AND url LIKE $2",
+                listing_id, FOTO_PERDIDA_LIKE)
+            sig = await conn.fetchval(
+                "SELECT COALESCE(MAX(orden) + 1, 0) FROM listing_media WHERE listing_id = $1", listing_id)
+            if await conn.fetchval(
+                    "SELECT COUNT(*) FROM listing_media WHERE listing_id = $1", listing_id) + len(urls) > 60:
+                raise HTTPException(status_code=400, detail="Máximo 60 fotos por listing")
+            portada = await conn.fetchval(
+                "SELECT EXISTS (SELECT 1 FROM listing_media WHERE listing_id = $1 AND es_portada)", listing_id)
+            for i, url in enumerate(urls):
+                await conn.execute(
+                    "INSERT INTO listing_media (listing_id, url, orden, es_portada) "
+                    "VALUES ($1, $2, $3, $4)",
+                    listing_id, url, sig + i, i == 0 and not portada,
+                )
+    await sincronizar_fotos_en_cache(pool, listing_id)
     return {"id": listing_id, "fotos": urls}
 
 

@@ -70,9 +70,10 @@ que canjea su gratis **debe pasar**.
   del pin (el inmueble está en su punto fijo).
 - **Lista — featured SALPICADOS + ROTADOS, no en bloque (patrón Zillow móvil, 3-dic-2026):**
   NO se agrupan arriba en una sección "Destacados". Se **entretejen** entre los orgánicos:
-  - Los primeros `FEATURED_FIRST=3` slots quedan **orgánicos** — el top es el de más
-    confianza; abrir con un sponsored lee como anuncio y mata la relevancia percibida
-    (por eso Zillow no lidera con pago). Recién ahí un destacado, luego cada `FEATURED_EVERY=3`.
+  - **Cambio 22-dic-2026 (pendiente de confirmar con Ken):** en el orden por defecto la lista
+    **abre con un destacado** y luego va otro cada `FEATURED_EVERY=3`, porque la ventana de
+    compra promete "primero en la lista de su zona". Antes los 3 primeros eran orgánicos;
+    eso se conserva solo cuando el usuario ordena por precio o área.
   - **Rotación:** el pool featured rota por ventana de 10 min (estable durante la vista,
     `useRef`) → todos pasan por los slots de arriba entre visitas, no solo los primeros
     del pool. Mismo espíritu que `elegir_rotados` del backend.

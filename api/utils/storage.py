@@ -15,31 +15,59 @@ Env vars:
 R2 no soporta ACL por objeto (el acceso público se configura a nivel bucket),
 por eso NO se envía ACL="public-read"; en S3 el acceso se da con bucket policy.
 
-If S3_BUCKET is unset, uploads are skipped and a placeholder URL is returned
-so the feature doesn't break in dev without credentials.
+Railway Buckets son PRIVADOS: S3_PUBLIC_URL apunta a nuestra propia ruta
+(https://<api>/api/v1/media), que redirige a un enlace firmado temporal
+(api/routers/media.py). S3_ADDRESSING_STYLE=virtual para Railway.
+
+Sin S3_BUCKET las subidas de usuarios fallan con 503: antes se descartaba la foto
+y se guardaba una URL falsa, así que el usuario creía que había subido.
 """
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import uuid
+from functools import lru_cache
 
 import boto3
-from botocore.exceptions import ClientError
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
+
+logger = logging.getLogger(__name__)
 
 # Acepta los nombres S3_* (originales) y los AWS_* que usa el .env de R2.
 _BUCKET       = os.getenv("S3_BUCKET")       or os.getenv("AWS_BUCKET", "")
 _REGION       = os.getenv("AWS_REGION")      or os.getenv("AWS_DEFAULT_REGION", "auto")
 _ENDPOINT_URL = os.getenv("S3_ENDPOINT_URL") or os.getenv("AWS_ENDPOINT", "")
 _PUBLIC_URL   = os.getenv("S3_PUBLIC_URL")   or os.getenv("AWS_URL", "")
+_PUBLIC_URL   = _PUBLIC_URL.rstrip("/")
 
 
+# URLs falsas que se guardaban cuando no había bucket (hasta dic-2026).
+FOTO_PERDIDA_LIKE = "https://placeholder.s3.amazonaws.com/%"
+
+
+@lru_cache(maxsize=1)   # crear el cliente cuesta ~10 ms; es seguro entre hilos
 def _client():
     return boto3.client(
         "s3",
         region_name=_REGION,
         endpoint_url=_ENDPOINT_URL or None,   # R2 usa endpoint propio; S3 = None
+        config=Config(signature_version="s3v4",
+                      s3={"addressing_style": os.getenv("S3_ADDRESSING_STYLE", "auto")}),
     )
+
+
+SIGNED_URL_SECONDS = 24 * 3600
+
+
+def signed_url(key: str, method: str = "GET") -> str | None:
+    """Enlace temporal de lectura. Firmar es local (sin red). None = no hay bucket."""
+    if not _BUCKET:
+        return None
+    return _client().generate_presigned_url(
+        "head_object" if method == "HEAD" else "get_object", Params={"Bucket": _BUCKET, "Key": key}, ExpiresIn=SIGNED_URL_SECONDS)
 
 
 def _public_url(key: str) -> str:
@@ -118,8 +146,18 @@ async def upload_file(
     ext = validate_image_upload(file_bytes)
     content_type = _IMAGE_TYPES[ext]
     key = f"{folder}/{uuid.uuid4().hex}{ext}"
+    from fastapi import HTTPException
+    error = HTTPException(status_code=503, detail="No pudimos guardar la foto. Intenta de nuevo en unos minutos.")
+    # Con endpoint propio (R2/Railway) y sin URL pública se guardaría un enlace muerto.
+    if not _BUCKET or (_ENDPOINT_URL and not _PUBLIC_URL):
+        logger.error("subida rechazada: falta S3_BUCKET o S3_PUBLIC_URL")
+        raise error
     loop = asyncio.get_event_loop()
-    return await loop.run_in_executor(None, _upload_sync, file_bytes, key, content_type)
+    try:
+        return await loop.run_in_executor(None, _upload_sync, file_bytes, key, content_type)
+    except (BotoCoreError, ClientError):
+        logger.exception("falló la subida de %s", key)
+        raise error
 
 
 MAX_CLIP_BYTES = 40 * 1024 * 1024

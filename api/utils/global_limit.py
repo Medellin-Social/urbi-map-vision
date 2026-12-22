@@ -13,7 +13,7 @@ from starlette.responses import JSONResponse
 
 from api.limiter import KeyedThrottle, client_ip, limiter
 
-_EXEMPT_PREFIXES = ("/health", "/admin/assets", "/api/v1/webhook", "/api/v1/ghl")
+_EXEMPT_PREFIXES = ("/health", "/admin/assets", "/api/v1/webhook", "/api/v1/ghl", "/api/v1/media/")
 
 global_throttle = KeyedThrottle(
     max_events=int(os.getenv("GLOBAL_RATE_PER_MINUTE", "600")), window_s=60

@@ -121,3 +121,23 @@ async def test_rechaza_no_imagen_y_listing_ajeno(ctx):
     r = await c.post(f"/api/v1/realtor/listings/{lid}/plano", files={"plano": ("p.png", PNG, "image/png")})
     assert r.status_code == 404
     assert subidas == [] and await caracs() == {"comision_pct": 3}
+
+
+@pytest.mark.asyncio
+async def test_foto_real_reemplaza_la_portada_perdida(ctx):
+    """Sin almacenamiento se guardaba una URL inexistente como portada: la primera foto real la releva."""
+    c, lid, conn, _, _ = ctx
+    await conn.execute("DELETE FROM listing_media WHERE listing_id = $1::uuid", lid)
+    await conn.execute(
+        "INSERT INTO listing_media (listing_id, url, orden, es_portada) "
+        "VALUES ($1::uuid, 'https://placeholder.s3.amazonaws.com/listings/x.jpg', 0, TRUE)", lid)
+    archivos = [("fotos", ("a.png", PNG, "image/png")), ("fotos", ("b.png", PNG, "image/png"))]
+    r = await c.post(f"/api/v1/realtor/listings/{lid}/fotos", files=archivos)
+    assert r.status_code == 201, r.text
+    filas = await conn.fetch(
+        "SELECT url, orden, es_portada FROM listing_media WHERE listing_id = $1::uuid ORDER BY orden", lid)
+    assert [(f["url"], f["orden"], f["es_portada"]) for f in filas] == [(FOTO, 0, True), (FOTO, 1, False)]
+    r = await c.post(f"/api/v1/realtor/listings/{lid}/fotos", files=archivos[:1])
+    assert r.status_code == 201
+    assert await conn.fetchval(
+        "SELECT count(*) FROM listing_media WHERE listing_id = $1::uuid AND es_portada", lid) == 1
