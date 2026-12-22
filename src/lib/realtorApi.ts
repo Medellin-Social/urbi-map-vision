@@ -125,6 +125,10 @@ export type MiListing = {
   // id numérico del mapa (md5 del id) → link /map?listing=<map_id>. Solo publicados
   // están en el mapa; opcional porque los mocks no lo traen.
   map_id?: number | null;
+  // Destacado vigente (pagado o crédito gratis): etiqueta de la tarjeta.
+  destacado?: boolean;
+  destacado_nivel?: "barrio" | "comuna" | "seccion" | null;
+  destacado_hasta?: string | null;  // YYYY-MM-DD
   vistas_total: number;    // aperturas de detalle (event_type='listing_view')
   vistas_30d: number;
   favoritos: number;       // veces guardado como favorito (raw.favoritos_listings)

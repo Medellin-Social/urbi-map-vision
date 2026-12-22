@@ -1123,6 +1123,7 @@ export function MapFilterBar({
   const isMobile = useIsTablet();
   const barRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const capaMapaRef = useRef<HTMLDivElement>(null);
 
   // <1180px: layout móvil de 2 filas (buscador arriba = filtro principal estilo
   // Zillow, controles abajo). Render JS (no CSS dual) → un solo <input>/ref de
@@ -1234,6 +1235,25 @@ export function MapFilterBar({
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, []);
+
+  // El menú abierto se cierra al hacer clic en CUALQUIER lugar de afuera (lista, encabezado, mapa)
+  // o con Escape. La barra queda fuera: sus botones ya abren/cierran con toggle().
+  useEffect(() => {
+    if (open === null) return;
+    const fuera = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (capaMapaRef.current === t) return;
+      if (!dropdownRef.current?.contains(t) && !barRef.current?.contains(t)) setOpen(null);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(null); };
+    // La capa del mapa (aria-hidden) se cierra sola en onClick para que el clic no elija una zona.
+    document.addEventListener("pointerdown", fuera);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", fuera);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
 
   if (activeTab === "agent" || activeTab === "simulator" || activeTab === "comparador") return null;
 
@@ -2269,7 +2289,7 @@ export function MapFilterBar({
         // Capa transparente bajo el pop-up: un click afuera SOLO lo cierra y no llega
         // al mapa (antes seleccionaba otra zona y cambiaba la búsqueda). Empieza bajo
         // la barra, así clickear otra pill sigue cambiando de filtro directo.
-        <div aria-hidden onClick={close} style={{ position: "fixed", left: `${listWidthPct}%`, right: 0, bottom: 0, top: barRef.current?.getBoundingClientRect().bottom ?? 0, zIndex: 199 }} />
+        <div ref={capaMapaRef} aria-hidden onClick={close} style={{ position: "fixed", left: `${listWidthPct}%`, right: 0, bottom: 0, top: barRef.current?.getBoundingClientRect().bottom ?? 0, zIndex: 199 }} />
       )}
       {activePanel}
       {mobileSheet}

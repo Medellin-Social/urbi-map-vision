@@ -62,6 +62,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, Request
 
+from api.cache import sincronizar_destacados_en_cache
 from api.db import get_pool
 from api.limiter import limiter
 from api.utils import ghl_client
@@ -855,6 +856,7 @@ async def _pago_listing_featured(payload: dict) -> None:
         logger.error("listing_featured PAGO SIN DESTACAR pago_ref=%s agent=%s listing=%s: %s",
                      pago_ref, agent_id, listing_id, e)
         raise HTTPException(status_code=409, detail=str(e))
+    await sincronizar_destacados_en_cache(pool)
     if r.get("accion") != "duplicado":
         hasta = f" hasta el {r['fecha_fin']}" if r.get("fecha_fin") else ""
         await _campanita_pago(agent_id, pago_ref, f"Tu inmueble quedó destacado{hasta}.")

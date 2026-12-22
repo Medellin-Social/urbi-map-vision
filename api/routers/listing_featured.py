@@ -15,6 +15,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from api.cache import sincronizar_destacados_en_cache
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
@@ -115,6 +116,7 @@ async def redeem(body: RedeemIn, user: dict = Depends(get_current_user), pool=De
                 r = await svc.redimir_gratis(conn, agent_id, body.listing_id, body.nivel)
     except svc.FeaturedError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    await sincronizar_destacados_en_cache(pool)
     return r
 
 
@@ -173,6 +175,7 @@ async def confirmar_simulado(body: CheckoutIn, user: dict = Depends(get_current_
         r = await svc.procesar_pago_featured(pool, agent_id, body.listing_id, body.nivel, body.meses, "simulado")
     except svc.FeaturedError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    await sincronizar_destacados_en_cache(pool)
     return r
 
 
@@ -187,6 +190,7 @@ async def quitar(listing_id: str, user: dict = Depends(get_current_user), pool=D
         ok = await svc.quitar(conn, listing_id)
     if not ok:
         raise HTTPException(status_code=404, detail="El inmueble no estaba destacado")
+    await sincronizar_destacados_en_cache(pool)
     return {"ok": True}
 
 
@@ -210,6 +214,7 @@ async def admin_asignar(body: AdminAsignarIn, admin: dict = Depends(require_admi
             r = await svc.procesar_pago_featured(pool, body.agent_id, body.listing_id, body.nivel, body.meses, "admin")
     except svc.FeaturedError as e:
         raise HTTPException(status_code=409, detail=str(e))
+    await sincronizar_destacados_en_cache(pool)
     return r
 
 

@@ -241,3 +241,18 @@ def test_rechaza_no_publicado():
     conn = FakeConn(listing_row=_listing(estado="borrador"))
     with pytest.raises(feat.FeaturedError, match="publicados"):
         run(feat.redimir_gratis(conn, "a1", "L1", "barrio"))
+
+
+def test_sincronizar_destacados_no_tumba_el_pago():
+    """El pago ya quedó aplicado: si la tabla del mapa falla, el webhook no puede devolver error."""
+    from api.cache import sincronizar_destacados_en_cache
+
+    class Pool:
+        q = ""
+
+        async def execute(self, q, *a):
+            Pool.q = q
+            raise RuntimeError("tabla en swap")
+
+    run(sincronizar_destacados_en_cache(Pool()))
+    assert "staging.stg_listings_unificado" in Pool.q and "'_ls'" in Pool.q

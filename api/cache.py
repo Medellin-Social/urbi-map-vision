@@ -616,6 +616,8 @@ async def _refresh_listings_cache_impl(pool: Any) -> None:
                     )
                 await conn.execute("DROP TABLE staging.stg_listings_unificado_old")
                 logger.info("[cache] stg_listings_unificado refreshed (swap)")
+                # Un pago que entró mientras se llenaba la tabla nueva no está en ella.
+                await sincronizar_destacados_en_cache(conn)
 
                 # barrios_medianas: swap-table en vez de TRUNCATE+INSERT. El TRUNCATE
                 # toma ACCESS EXCLUSIVE; con lectores constantes de /barrios no conseguía
@@ -774,6 +776,22 @@ async def insert_listing_into_cache(pool: Any, listing_id: str) -> None:
             await conn.execute(_INSERT_ONE_LISTING_STG, url)
             await conn.execute(_INSERT_ONE_LISTING_GEOREF, url)
     logger.info("[cache] listing %s insertado al mapa (on-publish)", url)
+
+
+async def sincronizar_destacados_en_cache(pool: Any) -> None:  # pool o conexión
+    """Lleva `listing.destacado` a la tabla viva del mapa YA (dorado, etiqueta y prioridad salen
+    de `tier`). Sin esto, quien paga un destacado no lo ve hasta el refresh horario. Compara todos
+    los propios: cubre también el crédito gratis que se MUEVE de un inmueble a otro.
+    Best-effort: nunca tumba un pago ya aplicado; el refresh horario es el respaldo."""
+    try:
+        r = await pool.execute(
+            "UPDATE staging.stg_listings_unificado s "
+            "SET tier = CASE WHEN l.destacado THEN 'agente_premium' ELSE 'standard' END "
+            "FROM public.listing l WHERE s.listing_uid = l.id::text || '_ls' "
+            "AND s.tier IS DISTINCT FROM CASE WHEN l.destacado THEN 'agente_premium' ELSE 'standard' END")
+        logger.info("[cache] destacados sincronizados al mapa: %s", r)
+    except Exception:
+        logger.exception("[cache] no se pudo sincronizar destacados (queda para el refresh horario)")
 
 
 async def remove_listing_from_cache(pool: Any, listing_id: str) -> None:

@@ -442,6 +442,7 @@ async def mis_listings(user: dict = Depends(get_current_user), pool=Depends(get_
                    l.precio, COALESCE(l.barrio, '') AS barrio, l.estado::text AS estado,
                    l.motivo_cierre::text AS motivo_cierre,  -- 'vendida' | 'bajada' | null → separa Vendidos de Dados de baja
                    l.updated_at,
+                   l.destacado, l.destacado_nivel, l.destacado_fecha_fin::text AS destacado_hasta,
                    -- id numérico del mapa (md5 del url=id, igual que /listings) → el front
                    -- enlaza /map?listing=<map_id> para abrir el drawer + resaltar el pin.
                    ('x'||substr(md5(l.id::text),1,8))::bit(32)::int AS map_id,

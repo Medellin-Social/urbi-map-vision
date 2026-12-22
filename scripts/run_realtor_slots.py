@@ -12,6 +12,7 @@ import sys
 import asyncpg
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from api.cache import sincronizar_destacados_en_cache  # noqa: E402
 from api.services import realtor_preferido_service as svc  # noqa: E402
 from api.services import agent_program_service as prog  # noqa: E402
 from api.services import listing_featured_service as feat  # noqa: E402
@@ -72,6 +73,7 @@ async def main() -> int:
         # sincronizar_gratis baja el gratis de quien ya no es preferente (estado fresco).
         feat_venc = await feat.vencer_destacados(conn)
         feat_gratis = await feat.sincronizar_gratis(conn)
+        await sincronizar_destacados_en_cache(conn)  # el vencido deja de verse dorado ya
         # Planes de /planes pagados por GHL (Hot Spot / Business Pro / Deal) vencidos.
         negocios = await planes_pago.vencer(conn)
         # Pagos de plan hechos antes de tener negocio: reintento diario (red de seguridad).

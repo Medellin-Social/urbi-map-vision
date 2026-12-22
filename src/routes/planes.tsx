@@ -108,17 +108,7 @@ function PlanesPage() {
             )}
             {showRealtors && (
               <Group title="For real estate agents" note="CRM, communications and marketing tools integrated with the Aburrá Valley MLS.">
-                <ProductCard
-                  name="Listing Member"
-                  tagline="Start listing with a CRM built in."
-                  description="List your properties on the MLS with a built-in CRM, appointment calendar and 2-way text, email and WhatsApp communication."
-                  highlights={["CRM + Calendar Automation", "2-Way Text & Email", "Google Business Messaging", "Reputation Management"]}
-                  regularPrice={PP.listing_member!.regular!}
-                  specialPrice={PP.listing_member!.special}
-                  setup={`${PP.listing_member!.setup} one-time setup`}
-                  cta="View Listing Member"
-                  href="/planes/listing-member"
-                />
+                {/* Listing Member oculto (22-dic-2026): no tiene producto ni checkout en GHL. Su página sigue en /planes/listing-member. */}
                 <ProductCard
                   name="Featured Realtor"
                   tagline="Be the agent people find first."

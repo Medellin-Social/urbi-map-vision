@@ -3676,6 +3676,17 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
           {spec(l.parqueaderos, " parq", Car)}
         </div>
 
+        {l.destacado && l.estado === "publicado" && (
+          <div
+            data-testid="listing-destacado"
+            className="mt-2 rounded-lg px-2.5 py-1.5 text-[12px] font-semibold leading-snug"
+            style={{ background: "#FCD116", color: "#1A1A1A" }}
+          >
+            ★ Destacado{l.destacado_nivel ? ` en ${{ barrio: "tu barrio", comuna: "tu comuna", seccion: "Real Estate" }[l.destacado_nivel]}` : ""}
+            {l.destacado_hasta ? ` hasta el ${l.destacado_hasta.slice(0, 10).split("-").reverse().join("/")}` : ""}
+          </div>
+        )}
+
         {/* Rendimiento */}
         <dl className="mt-2.5 grid grid-cols-3 overflow-hidden rounded-lg" style={{ background: C.soft }}>
           {[
@@ -3719,7 +3730,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
             </a>
           )}
           {l.estado === "publicado" && (
-            <RowAction onClick={onDestacar} disabled={busy} variant="gold" title="Destacar en el mapa: dorado y primero en tu zona">Destacar</RowAction>
+            <RowAction onClick={onDestacar} disabled={busy} variant="gold" title={l.destacado ? "Ver tu destacado y sus opciones" : "Destacar en el mapa: dorado y con prioridad en tu zona"}>{l.destacado ? "Ver destacado" : "Destacar"}</RowAction>
           )}
           {l.estado === "publicado" && (
             <RowAction onClick={onPausar} disabled={busy} title="Ocultar temporalmente este listing">Pausar</RowAction>
