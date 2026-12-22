@@ -248,6 +248,53 @@ async def validar_zona(conn, zona_nivel: str, zona_codigo: str) -> None:
         raise SlotError("El barrio no existe")
 
 
+INTENCION_HORAS = 72
+
+
+async def registrar_intencion_slot(conn, agent_id: str, zona_nivel: str, zona_codigo: str, meses: int = 1) -> None:
+    """Al pedir el link de pago: deja asentado qué zona iba a pagar el agente."""
+    await conn.execute(
+        "INSERT INTO realtor_slot_intencion (agent_id, zona_nivel, zona_codigo, meses) VALUES ($1::uuid, $2, $3, $4)",
+        agent_id, zona_nivel, zona_codigo, max(1, int(meses or 1)))
+
+
+async def resolver_zona_pago(conn, agent_id: str, zona_nivel: str | None, pago_ref: str,
+                             zona_codigo: str | None = None) -> tuple[str, str]:
+    """¿Qué zona paga esta orden, si GHL no la mandó completa? Nunca se adivina:
+      1. el pago ya aplicado (reenvío): su misma zona;
+      2. un pago que ya quedó para revisión manual no se resuelve solo más tarde;
+      3. las zonas elegidas en el sitio sin usar (72 h) MÁS los cupos de pago vigentes o recién
+         vencidos del agente: GHL no distingue compra nueva de renovación, así que debe quedar UNA.
+    Lo que GHL sí mandó (nivel o código) tiene que coincidir. Si no, SlotError → 409: lo ve una persona."""
+    ya = await conn.fetchrow(
+        "SELECT zona_nivel, zona_codigo FROM realtor_preferido_pago WHERE pago_ref = $1 AND agent_id = $2::uuid",
+        pago_ref, agent_id)
+    if ya:
+        return ya["zona_nivel"], ya["zona_codigo"]
+    if await conn.fetchval(
+            "SELECT 1 FROM realtor_pago_huerfano WHERE pago_ref = $1 AND motivo <> 'agente activo no encontrado'", pago_ref):
+        raise SlotError("Este pago ya está en revisión manual")
+    filas = await conn.fetch(
+        "SELECT zona_nivel, zona_codigo FROM realtor_slot_intencion "
+        "WHERE agent_id = $1::uuid AND pago_ref IS NULL AND created_at > now() - make_interval(hours => $2) "
+        "UNION "
+        "SELECT zona_nivel, zona_codigo FROM realtor_preferido_slot "
+        "WHERE agent_id = $1::uuid AND tipo = 'pago' AND estado <> 'cancelado' AND fecha_fin > CURRENT_DATE - 10",
+        agent_id, INTENCION_HORAS)
+    zonas = {(f["zona_nivel"], f["zona_codigo"]) for f in filas
+             if (not zona_nivel or f["zona_nivel"] == zona_nivel) and (not zona_codigo or f["zona_codigo"] == zona_codigo)}
+    if len(zonas) == 1:
+        return next(iter(zonas))
+    raise SlotError("El agente tiene varias zonas posibles para este pago: no se sabe cuál activar" if zonas
+                    else "No se sabe qué zona activar con este pago (sin elección reciente en el sitio)")
+
+
+async def marcar_intencion_slot(conn, agent_id: str, zona_nivel: str, zona_codigo: str, pago_ref: str) -> None:
+    await conn.execute(
+        "UPDATE realtor_slot_intencion SET pago_ref = $4 WHERE agent_id = $1::uuid AND zona_nivel = $2 "
+        "AND zona_codigo = $3 AND pago_ref IS NULL", agent_id, zona_nivel, zona_codigo, pago_ref)
+
+
 async def procesar_pago_slot(pool, agent_id: str, zona_nivel: str, zona_codigo: str,
                              meses: int = 1, pago_ref: str | None = None) -> dict:
     """Punto único: webhook de pago APROBADO (GHL/Stripe) o confirmador simulado en dev.

@@ -1,6 +1,6 @@
 // Panel del agente en el Programa: estado de la cuenta (registro gratis), anuncios
 // vinculados (gratis e ilimitado), certificación (único cobro) y zona preferente.
-import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
+import { EscaleraAgente } from "@/components/agentes/EscaleraAgente";
 import { seo } from "@/lib/seo";
 import { useState } from "react";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
@@ -11,7 +11,7 @@ import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import { type Representacion } from "@/lib/agentProgram";
-import { Paso, pBtn, pCard, pH2, pInput, useMiEstado } from "@/components/agentes/ProgramaUI";
+import { pBtn, pCard, pH2, pInput, useMiEstado } from "@/components/agentes/ProgramaUI";
 
 export const Route = createFileRoute("/agentes_/mi-programa")({
   validateSearch: (s: Record<string, unknown>) => ({ nuevo: s.nuevo ? 1 : undefined }),
@@ -44,58 +44,19 @@ function MiProgramaPage() {
     );
   }
 
-  const activo = e.estado === "activo";
-  const cert = e.certificacion;
-
   return (
     <ComunidadLayout>
       <div style={{ background: K.paper }}>
-        <div style={{ maxWidth: 820, margin: "0 auto", padding: "32px 16px 72px", display: "grid", gap: 18 }}>
-          <div>
-            <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: K.teal, margin: "0 0 6px" }}>{t("Programa de agentes", "Agent program")}</p>
-            <h1 style={{ fontFamily: K.serif, fontSize: "clamp(1.6rem,4vw,2.2rem)", fontWeight: 900, color: K.ink, margin: 0 }}>{t("Mi programa", "My program")}</h1>
-          </div>
-          <RealtorUpsell variante="banda" origen="mi-programa" />
+        <div style={{ maxWidth: 820, margin: "0 auto", padding: "28px 16px 0" }}>
           {nuevo && (
             <div role="status" style={{ ...pCard, background: K.tealLight, border: "none", fontSize: 14, color: K.tealDeep }}>
               {t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas — es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent — it's free and unlimited.")}
             </div>
           )}
-
-          {/* Estado general */}
-          <section style={pCard} data-testid="mi-estado">
-            <h2 style={pH2}>{t("Tu estado", "Your status")}</h2>
-            <Paso hecho={activo} actual={!activo}>
-              <strong>{t("Cuenta activa", "Account active")}</strong> — {activo ? t("tu registro es gratis y ya estás activo; apareces en el directorio y en tus anuncios", "registration is free and you're already active; you appear in the directory and on your listings")
-                : e.estado === "pendiente" ? t("verifica tu correo para activarla", "verify your email to activate it")
-                : t("cuenta no habilitada; escríbenos a hola@medellin.social", "account not enabled; write to hola@medellin.social")}
-            </Paso>
-            <Paso hecho={e.certificado} actual={!!cert && !e.certificado}>
-              <strong>{t("Agente certificado", "Certified agent")}</strong> — {e.certificado ? t("insignia activa", "badge active")
-                : cert ? t("solicitud en curso", "application in progress") : t("opcional — inscripción + mensualidad, el único cobro del programa", "optional — enrollment + monthly fee, the program's only charge")}
-              <div style={{ marginTop: 6 }}>
-                <Link to="/agentes/certificacion" style={{ fontSize: 13, fontWeight: 700, color: K.teal }}>
-                  {cert ? t("Ver mi certificación →", "View my certification →") : t("Solicitar certificación →", "Apply for certification →")}
-                </Link>
-              </div>
-            </Paso>
-          </section>
-
+        </div>
+        <EscaleraAgente origen="mi-programa" nivel="h1" titulo={t("Mi programa", "My program")} />
+        <div style={{ maxWidth: 820, margin: "0 auto", padding: "0 16px 72px" }}>
           <Anuncios e={e} />
-
-          <section style={pCard}>
-            <h2 style={pH2}>{t("Agente preferente", "Preferred agent")}</h2>
-            {e.preferente.length > 0 ? (
-              <p style={{ fontSize: 14, color: K.ink, margin: "0 0 10px" }}>
-                {t(`Tienes ${e.preferente.length} zona(s) preferente(s) activa(s).`, `You have ${e.preferente.length} active preferred area(s).`)}
-              </p>
-            ) : (
-              <p style={{ fontSize: 14, color: K.muted, margin: "0 0 10px" }}>
-                {t("Concentra tu presencia en un barrio o una comuna. No requiere certificación.", "Focus your presence on a neighborhood or commune. Certification isn't required.")}
-              </p>
-            )}
-            <Link to="/planes/featured-realtor" style={pBtn(false)}>{t("Explorar zonas preferentes", "Explore preferred areas")}</Link>
-          </section>
         </div>
       </div>
     </ComunidadLayout>

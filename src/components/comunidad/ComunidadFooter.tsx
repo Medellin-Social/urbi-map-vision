@@ -25,7 +25,7 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
     [t('Vende o arrienda tu propiedad', 'List your property'), '/vender'],
     [t('Sé Embajador del Barrio', 'Become an Ambassador'), '/embajador'],
     [t('Programa de Afiliados', 'Affiliate Program'), '/afiliado'],
-    [t('Registrarme como agente', 'Register as an agent'), '/agentes/programa'],
+    [t('Soy agente inmobiliario', "I'm a real estate agent"), '/agentes/programa'],
     [t('Guía de estados de agentes', 'Agent status guide'), '/agentes/estados'],
   ]
 

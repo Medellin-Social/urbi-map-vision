@@ -11,6 +11,8 @@ import { validateGhlUrl } from "@/config/ghl";
 export const PRECIOS_USD = {
   cert_cuota: 99,
   cert_mensual: 9,
+  /** Inmueble destacado, nivel barrio (listing_featured_service.py: 29 / 59 / 99 al mes). */
+  destacado_desde: 29,
 } as const;
 
 export const usd = (n: number) => `$${n} USD`;

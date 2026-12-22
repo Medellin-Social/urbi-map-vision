@@ -1,4 +1,4 @@
-import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
+import { EscaleraAgente } from "@/components/agentes/EscaleraAgente";
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
 import { formatMoney } from "@/lib/format";
@@ -102,6 +102,9 @@ function MapHero({ isMobile }: { isMobile: boolean }) {
             <a href="/publicar" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
               {t('Publicá tu inmueble', 'List your property')}
             </a>
+            <a href="/agentes/programa" data-testid="hero-soy-agente" style={{ background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none' }}>
+              {t('Soy agente inmobiliario', "I'm a real estate agent")}
+            </a>
           </div>
         </div>
       </div>
@@ -128,7 +131,7 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
       n: '03', h: t('¿Sos agente inmobiliario?', 'Are you a realtor?'),
       p: t('Registrate, mostrá tu perfil junto a tus inmuebles y recibí tus leads directo. Certificate para destacar tu trayectoria.', 'Register, show your profile next to your listings and get your leads directly. Get certified to highlight your track record.'),
       cta: t('Registrarme como agente', 'Become a registered agent'), href: '/agentes/registro',
-      extra: { label: t('Ver la guía de estados de agentes →', 'See the agent status guide →'), href: '/agentes/estados' },
+      extra: { label: t('Ver todos los pasos →', 'See all the steps →'), href: '/agentes/programa' },
     },
   ]
   return (
@@ -154,47 +157,12 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
   )
 }
 
-// ── Para profesionales inmobiliarios: los 4 estados (Ken 15-dic: sin "Listing gratis",
-//    sin "Rotación justa", sin fondo verde; orden Registered → Certified → Barrio → Comuna). ──
-function RealtorsSection({ isMobile }: { isMobile: boolean }) {
-  const t = useT()
-  const tiers = [
-    { h: t('Registrado', 'Registered'), p: t('Gratis. Publicás inmuebles a tu nombre, tu perfil sale en tus listings y recibís tus leads directo.', 'Free. You post listings under your name, your profile shows on your listings and you get your leads directly.') },
-    { h: t('Certificado', 'Certified'), p: t('Presentás un examen y detallás tu trayectoria; así identificamos que sos un profesional inmobiliario de verdad.', 'Take a test and list your background, and we identify you as an actual professional real estate agent.') },
-    { h: 'Barrio Preferred', p: t('4 cupos por barrio. Rotás en los listings sin agente de ese barrio.', '4 slots per barrio. You rotate on that barrio’s unregistered listings.') },
-    { h: 'Comuna Preferred', p: t('8 cupos por comuna. Rotás en toda la comuna, visibilidad premium.', '8 slots per comuna. You rotate across the whole comuna, premium visibility.') },
-  ]
+// ── Para profesionales inmobiliarios: la escalera completa, un botón por paso. ──
+function RealtorsSection() {
   return (
-    <section data-tour="re-realtors" style={{ padding: isMobile ? '28px 16px' : '56px 26px' }}>
-      <RealtorUpsell variante="tarjeta" publico origen="real-estate" style={{ maxWidth: 1200, margin: '0 auto 18px', boxSizing: 'border-box' }} />
-      <div style={{
-        maxWidth: 1200, margin: '0 auto',
-        background: K.ink, color: '#fff',
-        borderRadius: 20, padding: isMobile ? '28px 20px' : '44px', boxShadow: '0 18px 44px rgba(17,20,24,.25)',
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 26 }}>
-          <div>
-            <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: isMobile ? '1.5rem' : '2rem', margin: 0, letterSpacing: '-.6px' }}>
-              {t('Para profesionales inmobiliarios', 'For real estate professionals')}
-            </h2>
-            <p style={{ opacity: .9, fontSize: '1rem', margin: '6px 0 0', maxWidth: 560 }}>
-              {t('Publicá inmuebles en venta y arriendo gratis como agente registrado en Medellín Social.', 'List properties for sale and rent for free as a registered agent on Medellín Social.')}
-            </p>
-          </div>
-          <a href="/agentes/registro" style={{ background: '#fff', color: K.ink, padding: '12px 24px', borderRadius: 999, fontWeight: 800, fontSize: '.88rem', textDecoration: 'none', whiteSpace: 'nowrap' }}>
-            {t('Registrate como profesional inmobiliario →', 'Register as a real estate professional →')}
-          </a>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
-          {tiers.map((x) => (
-            <div key={x.h} style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.18)', borderRadius: 14, padding: '18px 16px' }}>
-              <div style={{ fontFamily: K.serif, fontWeight: 800, fontSize: '1.1rem', marginBottom: 6 }}>{x.h}</div>
-              <div style={{ fontFamily: K.manrope, fontSize: '.86rem', lineHeight: 1.5, opacity: .9 }}>{x.p}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
+    <div data-tour="re-realtors">
+      <EscaleraAgente origen="real-estate" />
+    </div>
   )
 }
 
@@ -471,7 +439,7 @@ function RealEstatePage() {
       <RealEstateTourModal />
       <MapHero isMobile={isMobile} />
       <AccionesSection isMobile={isMobile} />
-      <RealtorsSection isMobile={isMobile} />
+      <RealtorsSection />
       <ListingsDestacadosSection isMobile={isMobile} />
       <ResumenMercadoSection isMobile={isMobile} />
       <HistoriaSection isMobile={isMobile} />

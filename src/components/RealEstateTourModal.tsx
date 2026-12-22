@@ -43,8 +43,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "¿Eres agente inmobiliario?", en: "Are you a realtor?" },
     body: {
-      es: "Regístrate gratis: tu perfil sale junto a tus inmuebles y recibes tus leads directo. Si quieres destacar, certifícate (examen + revisión de trayectoria). El enlace de abajo explica cada estado.",
-      en: "Sign up for free: your profile shows next to your listings and you get your leads directly. To stand out, get certified (exam + track-record review). The link below explains each status.",
+      es: "Regístrate gratis: tu perfil sale junto a tus inmuebles y recibes tus leads directo. Si quieres destacar, certifícate (examen + revisión de trayectoria). El enlace de abajo muestra todos los pasos.",
+      en: "Sign up for free: your profile shows next to your listings and you get your leads directly. To stand out, get certified (exam + track-record review). The link below shows every step.",
     },
     selector: '[data-tour="re-camino-03"]',
   },

@@ -57,7 +57,7 @@ export function clasificarEstado(status: number, cuerpo: unknown): UpsellInfo {
 
 /** Lee el estado SIN el manejo global de sesión vencida de apiFetch: este aviso vive en
  *  páginas públicas y un 401 aquí no debe mandar a nadie a /login. */
-async function leerEstado(): Promise<UpsellInfo> {
+export async function leerEstado(): Promise<UpsellInfo> {
   try {
     const r = await fetch(API_ENDPOINTS.agentProgramMiEstado, { headers: authHeaders(), credentials: authCredentials });
     let cuerpo: unknown = null;
@@ -68,7 +68,7 @@ async function leerEstado(): Promise<UpsellInfo> {
   }
 }
 
-function leerCuenta(): string | null {
+export function leerCuenta(): string | null {
   try {
     const raw = localStorage.getItem("medellin-social.user");
     if (!raw) return null;

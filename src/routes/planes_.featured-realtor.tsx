@@ -15,7 +15,7 @@ import { ZonaPicker, money, type Nivel, type ZonasOut } from "@/components/plane
 
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
 
-type Search = { zona_nivel?: Nivel; zona_codigo?: string; meses?: number };
+type Search = { zona_nivel?: Nivel; zona_codigo?: string };
 
 export const Route = createFileRoute("/planes_/featured-realtor")({
   validateSearch: (s: Record<string, unknown>): Search => ({
@@ -23,7 +23,6 @@ export const Route = createFileRoute("/planes_/featured-realtor")({
     // El router convierte "?zona_codigo=14" en número: se acepta y se normaliza a texto.
     zona_codigo: typeof s.zona_codigo === "string" || typeof s.zona_codigo === "number"
       ? String(s.zona_codigo).slice(0, 40) : undefined,
-    meses: [3, 6, 12].includes(Number(s.meses)) ? Number(s.meses) : undefined,
   }),
   head: () => seo({
     title: "Agente Inmobiliario Preferido · Medellín Social",
@@ -38,12 +37,11 @@ function RealtorPreferidoPage() {
   const search = Route.useSearch();
   const [nivel, setNivel] = useState<Nivel>(search.zona_nivel ?? "barrio");
   const [sel, setSel] = useState<string | null>(search.zona_codigo ?? null);
-  const [meses, setMeses] = useState(search.meses ?? 1);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sinPerfil, setSinPerfil] = useState(false);
   const volverAqui = (z: { zona_nivel: string; zona_codigo: string }) =>
-    `/planes/featured-realtor?zona_nivel=${z.zona_nivel}&zona_codigo=${encodeURIComponent(z.zona_codigo)}${meses > 1 ? `&meses=${meses}` : ""}`;
+    `/planes/featured-realtor?zona_nivel=${z.zona_nivel}&zona_codigo=${encodeURIComponent(z.zona_codigo)}`;
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["rp-zonas"],
@@ -64,7 +62,7 @@ function RealtorPreferidoPage() {
     try {
       const r = await apiFetch<CheckoutOut>(`${API_BASE_URL}/realtor-preferido/checkout`, {
         method: "POST",
-        body: JSON.stringify({ zona_nivel: zona.zona_nivel, zona_codigo: zona.zona_codigo, meses }),
+        body: JSON.stringify({ zona_nivel: zona.zona_nivel, zona_codigo: zona.zona_codigo, meses: 1 }),
       });
       if (r.modo === "ghl_stripe") {
         const url = validateGhlUrl(r.checkout_url);
@@ -147,7 +145,7 @@ function RealtorPreferidoPage() {
               </div>
               <div style={{ fontSize: 13, color: K.muted }}>
                 {zona.cupos > 0 ? t(`Quedan ${zona.cupos} cupos`, `${zona.cupos} spots left`) : t("Sin cupos por ahora", "No spots right now")}
-                {" · "}<a href="#zona" style={{ color: K.tealDeep, fontWeight: 600 }}>{t("Cambiar zona o meses", "Change zone or months")}</a>
+                {" · "}<a href="#zona" style={{ color: K.tealDeep, fontWeight: 600 }}>{t("Cambiar zona", "Change zone")}</a>
               </div>
             </div>
             <div style={{ display: "grid", gap: 6, justifyItems: "end" }}>
@@ -259,7 +257,6 @@ function RealtorPreferidoPage() {
             data={data} isLoading={isLoading} isError={isError}
             nivel={nivel} onNivel={(n) => { setNivel(n); setSel(null); }}
             sel={sel} onSel={setSel}
-            meses={meses} onMeses={setMeses}
             onBuy={comprar} busy={busy} msg={msg}
             loggedIn={!!getToken()}
             referral={<ReferralCodeField />}

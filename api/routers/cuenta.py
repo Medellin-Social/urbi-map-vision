@@ -30,6 +30,8 @@ _RESULTADOS_SQL = f"""
     SELECT
       (SELECT count(*) FROM mios) AS total,
       (SELECT count(*) FROM mios WHERE estado = 'publicado') AS publicados,
+      (SELECT count(*) FROM listing l WHERE l.deleted_at IS NULL AND l.agent_id = $1::uuid
+         AND l.estado::text = 'publicado') AS publicados_agente,
       (SELECT count(*) FROM mios l JOIN public.user_events e ON {_VISTAS_JOIN}
          WHERE e.created_at > NOW() - INTERVAL '30 days') AS vistas_30d,
       (SELECT count(*) FROM mios l JOIN public.user_events e ON {_VISTAS_JOIN}

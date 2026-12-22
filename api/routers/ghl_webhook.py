@@ -613,35 +613,47 @@ def _pago_ref_invalido(pago_ref: str) -> bool:
     return not r or r in ("simulado", "null", "none", "undefined", "nan") or "{{" in r
 
 
+def _texto_ghl(v) -> str:
+    """Campo de contacto de GHL; 'null' o una etiqueta '{{...}}' sin resolver cuentan como vacío."""
+    s = str(v or "").strip()
+    return "" if s.lower() in ("null", "none", "undefined", "nan") or "{{" in s else s
+
+
 async def _activar_slot_realtor_preferido(payload: dict) -> None:
     """Pago aprobado en Stripe (vía GHL) -> activa/renueva el slot de Realtor Preferido.
 
     Payload (workflow GHL "Pago aprobado"): {object_type:"realtor_slot", agent_email | agent_id,
-    zona_nivel:"barrio"|"comuna", zona_codigo, meses (def. 1), pago_ref (id de la orden)}.
+    zona_nivel:"barrio"|"comuna", zona_codigo, pago_ref (id de la orden)}. Cada pago activa un mes.
     Idempotente por pago_ref: reenviar el mismo pago no extiende dos veces."""
-    from api.services.realtor_preferido_service import SlotError, procesar_pago_slot
+    from api.services.realtor_preferido_service import (SlotError, marcar_intencion_slot, procesar_pago_slot,
+                                                         resolver_zona_pago)
 
     props = payload.get("properties") or payload
     agent_id = props.get("agent_id")
     email = (props.get("agent_email") or "").strip().lower()
-    zona_nivel, zona_codigo = props.get("zona_nivel"), str(props.get("zona_codigo") or "")
+    # GHL manda la zona desde campos del contacto; si están vacíos se usa la que eligió en el sitio.
+    zona_nivel = _texto_ghl(props.get("zona_nivel")).lower() or None
+    zona_codigo = _texto_ghl(props.get("zona_codigo"))
     pago_ref = str(props.get("pago_ref") or "").strip()
     if _pago_ref_invalido(pago_ref):
         # Sin pago_ref real no hay idempotencia: un reenvío extendería el slot dos veces.
         raise HTTPException(status_code=400, detail="falta pago_ref (id de la orden)")
-    if zona_nivel not in ("barrio", "comuna") or not zona_codigo or (not agent_id and not email):
-        raise HTTPException(status_code=400, detail="falta zona_nivel/zona_codigo o agent_id/agent_email")
+    if zona_nivel not in (None, "barrio", "comuna") or (not agent_id and not email):
+        raise HTTPException(status_code=400, detail="zona_nivel inválido o falta agent_id/agent_email")
     if agent_id:
         try:
             agent_id = str(uuid.UUID(str(agent_id)))
         except ValueError:
             raise HTTPException(status_code=400, detail="agent_id inválido")
     try:
-        meses = max(1, min(12, int(props.get("meses") or 1)))
+        int(props.get("meses") or 1)
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="meses inválido")
+    meses = 1  # GHL cobra la zona mes a mes: un pago = un mes, diga lo que diga el campo
     pool = get_pool()
     async with pool.acquire() as conn:
+        if await conn.fetchval("SELECT estado FROM realtor_pago_huerfano WHERE pago_ref = $1", pago_ref) == "resuelto":
+            return  # una persona ya resolvió este pago a mano: un reenvío no lo aplica otra vez
         if agent_id:
             agent_id = await conn.fetchval(
                 "SELECT id::text FROM agent WHERE id = $1::uuid AND estado::text = 'activo'", agent_id)
@@ -649,20 +661,29 @@ async def _activar_slot_realtor_preferido(payload: dict) -> None:
             agent_id = await conn.fetchval(
                 "SELECT id::text FROM agent WHERE lower(email) = $1 AND estado::text = 'activo'", email)
         if not agent_id:
-            await _registrar_pago_huerfano(conn, pago_ref, None, email, zona_nivel, zona_codigo, meses,
+            await _registrar_pago_huerfano(conn, pago_ref, None, email, zona_nivel or "", zona_codigo, meses,
                                            "agente activo no encontrado")
             raise HTTPException(status_code=404, detail="agente activo no encontrado")
     try:
+        if not zona_nivel or not zona_codigo:
+            async with pool.acquire() as conn:
+                zona_nivel, zona_codigo = await resolver_zona_pago(conn, str(agent_id), zona_nivel, pago_ref,
+                                                                   zona_codigo or None)
         r = await procesar_pago_slot(pool, str(agent_id), zona_nivel, zona_codigo, meses, pago_ref)
     except SlotError as e:
         # Dinero cobrado pero sin slot: requiere acción humana (reasignar o reembolsar).
         logger.error("realtor_slot PAGO SIN SLOT pago_ref=%s agent=%s zona=%s/%s: %s",
                      pago_ref, agent_id, zona_nivel, zona_codigo, e)
         async with pool.acquire() as conn:
-            await _registrar_pago_huerfano(conn, pago_ref, str(agent_id), email, zona_nivel, zona_codigo, meses, str(e))
+            await _registrar_pago_huerfano(conn, pago_ref, str(agent_id), email, zona_nivel or "", zona_codigo, meses, str(e))
         raise HTTPException(status_code=409, detail=str(e))
     if r.get("accion") == "duplicado":
         return  # reenvío del mismo pago: ya procesado, nada que sincronizar
+    try:
+        async with pool.acquire() as conn:
+            await marcar_intencion_slot(conn, str(agent_id), zona_nivel, zona_codigo, pago_ref)
+    except Exception:  # noqa: BLE001 — el cupo ya quedó activo
+        logger.exception("no se marcó la intención de zona pago_ref=%s", pago_ref)
     await _campanita_pago(agent_id, pago_ref, "Tu cupo de Realtor Preferido quedó activo.")
     from api.utils import ghl_client
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))

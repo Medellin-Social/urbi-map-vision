@@ -100,7 +100,7 @@ async def zona_realtors(request: Request, zona_nivel: Nivel, zona_codigo: str = 
 class CheckoutIn(BaseModel):
     zona_nivel: Nivel
     zona_codigo: str = Field(max_length=40)
-    meses: int = Field(default=1, ge=1, le=12)
+    meses: int = Field(default=1, ge=1, le=1)  # GHL cobra mes a mes
 
 
 def _slot_checkout_vars(zona_nivel: str) -> list[str]:
@@ -143,6 +143,9 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), poo
     link = _slot_checkout_link(body.zona_nivel, {"email": email, "zona_nivel": body.zona_nivel,
                                                  "zona_codigo": body.zona_codigo, "meses": body.meses})
     if link:
+        # El pago de GHL puede llegar sin la zona: sin esto guardado podría renovar otra. Si falla, no se cobra.
+        async with pool.acquire() as conn:
+            await svc.registrar_intencion_slot(conn, agent_id, body.zona_nivel, body.zona_codigo, body.meses)
         return {**base, "modo": "ghl_stripe", "checkout_url": link}
     return {**base, "modo": "simulado", "mensaje": "Link de pago no configurado (GHL_SLOT_CHECKOUT_URL)."}
 

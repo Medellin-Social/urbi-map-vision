@@ -9,6 +9,7 @@ import { auth, refreshIfExpiringSoon } from "@/lib/auth";
 import { refreshMe } from "@/hooks/useAuth";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
+import { AvisoAgente } from "@/components/agentes/AvisoAgente";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { TargetProvider } from "@/contexts/TargetContext";
 import { initSentry } from "@/lib/sentry";
@@ -306,6 +307,7 @@ function RootComponent() {
         <TargetProvider>
           <Outlet />
           <OnboardingModal />
+          <AvisoAgente />
           <Toaster />
         </TargetProvider>
       </LanguageProvider>

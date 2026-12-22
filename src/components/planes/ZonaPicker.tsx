@@ -47,11 +47,10 @@ function Seats({ total, free, size = 9 }: { total: number; free: number; size?: 
   );
 }
 
-export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSel, meses, onMeses, onBuy, busy, msg, loggedIn, referral }: {
+export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSel, onBuy, busy, msg, loggedIn, referral }: {
   data?: ZonasOut; isLoading: boolean; isError: boolean;
   nivel: Nivel; onNivel: (n: Nivel) => void;
   sel: string | null; onSel: (code: string) => void;
-  meses: number; onMeses: (m: number) => void;
   onBuy: () => void; busy: boolean; msg: { ok: boolean; text: string } | null;
   loggedIn: boolean; referral: ReactNode;
 }) {
@@ -207,25 +206,10 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
                 </p>
               </div>
 
-              <div>
-                <p style={{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 600, color: K.ink }}>{t("Duración", "Duration")}</p>
-                <div className="zp-seg" role="group" aria-label={t("Meses", "Months")}>
-                  {[1, 3, 6, 12].map((m) => (
-                    <button key={m} type="button" aria-pressed={meses === m} onClick={() => onMeses(m)}>
-                      {m} <span style={{ fontWeight: 400, opacity: 0.8 }}>{m === 1 ? t("mes", "mo") : t("meses", "mo")}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <dl style={{ margin: 0, borderTop: `1px solid ${K.line}` }}>
                 <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", fontSize: 13.5, color: K.muted }}>
                   <dt>{t("Precio mensual", "Monthly price")}</dt>
                   <dd style={{ margin: 0, color: K.ink, fontVariantNumeric: "tabular-nums" }}>{money(zona.precio_mensual, zona.moneda)}</dd>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", padding: "12px 0", borderTop: `1px solid ${K.line}` }}>
-                  <dt style={{ fontSize: 13.5, fontWeight: 600, color: K.ink }}>{t(`Total · ${meses} ${meses === 1 ? "mes" : "meses"}`, `Total · ${meses} ${meses === 1 ? "month" : "months"}`)}</dt>
-                  <dd style={{ margin: 0, fontFamily: K.serif, fontSize: "1.45rem", fontWeight: 600, color: K.ink, fontVariantNumeric: "tabular-nums" }}>{money(zona.precio_mensual * meses, zona.moneda)}</dd>
                 </div>
               </dl>
 

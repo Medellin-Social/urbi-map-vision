@@ -1,4 +1,4 @@
-import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
+import { EscaleraAgente } from "@/components/agentes/EscaleraAgente";
 import { BusinessCta } from "@/components/ventas/ProductCta";
 import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
 import { observeImpression } from "@/lib/impressions";
@@ -196,6 +196,9 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
             </a>
             <Link to="/register" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
               {t('Suscribite gratis', 'Subscribe free')}
+            </Link>
+            <Link to="/agentes/programa" data-testid="hero-soy-agente" style={{ background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
+              {t('Soy agente inmobiliario', "I'm a real estate agent")}
             </Link>
           </div>
         </div>
@@ -657,9 +660,8 @@ function HomeContent() {
         </div>
       </section>
 
-      {/* ── PARA AGENTES — venta de certificación y zona preferente ─── */}
-      <RealtorUpsell variante="banda" publico origen="home"
-        style={{ maxWidth: 1200, width: isMobile ? 'calc(100% - 32px)' : 'calc(100% - 52px)', margin: isMobile ? '8px auto 36px' : '0 auto 64px', boxSizing: 'border-box' }} />
+      {/* ── PARA AGENTES — la escalera: de miembro a preferente de comuna ─── */}
+      <EscaleraAgente origen="home" />
 
       {/* ── EMPRESAS QUE CONFÍAN EN NOSOTROS — tira de logos aliados ─── */}
       <section className="section-padding" style={{ padding: '56px 26px', background: K.surface, borderBottom: `1px solid ${K.line}` }}>
