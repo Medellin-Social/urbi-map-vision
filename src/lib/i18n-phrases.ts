@@ -66,7 +66,6 @@ export const PHRASES: Array<[string, string]> = [
   ["Quitar filtro", "Remove filter"],
   ["Limpiar búsqueda", "Clear search"],
   ["Tipo de propiedad", "Property type"],
-  ["Buscar barrio o municipio", "Search neighborhood or municipality"],
   ["Guardar propiedad", "Save property"],
   // ── Segmento / destacados / enlaces originales / estados vacíos ──
   ["Elige el tipo de inmueble. Puedes cambiarlo cuando quieras.", "Choose the property type. You can change it anytime."],
@@ -1785,7 +1784,6 @@ export const PHRASES: Array<[string, string]> = [
 
   // ── MapFilterBar — amenidades & nuevos filtros ────────────────────────────
   ["Hab. y Baños", "Beds & Baths"],
-  ["Buscar barrio o municipio...", "Search neighborhood or municipality..."],
   ["Selecciona un barrio...", "Select a neighborhood..."],
   ["Todos los barrios", "All neighborhoods"],
   ["Amenidades", "Amenities"],
@@ -4293,6 +4291,8 @@ export const PHRASES: Array<[string, string]> = [
   ["Reclamar inmueble", "Claim property"],
   ["Barrios", "Neighborhoods"],
   ["Comuna o municipio", "Comuna or municipality"],
+  ["Selecciona un barrio", "Select a neighborhood"],
+  ["Primero elige la comuna", "Choose the comuna first"],
   ["Cargando eventos", "Loading events"],
   ["Cargando negocios", "Loading businesses"],
   ["Cargando propiedades", "Loading properties"],

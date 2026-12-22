@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { BarrioOption } from "@/lib/adapters";
-import { localMatches } from "@/lib/barrioSearch";
+import { groupComunas, groupMunicipios, titleCase } from "@/lib/zonas";
 
 const BRAND = "#0F8A4F";
 const INK = "#111418";
@@ -20,9 +20,17 @@ export function CompararSetup({ allBarrios, onConfirm, onExplorar, onCerrar }: {
   onCerrar: () => void;
 }) {
   const [op, setOp] = useState<"venta" | "arriendo">("venta");
-  const [q, setQ] = useState("");
+  const zonas = useMemo(
+    () => [...groupComunas(allBarrios), ...groupMunicipios(allBarrios)].map((g) => ({
+      ...g, key: g.cd != null ? String(g.cd) : `mun:${g.municipio}`,
+      barrios: g.barrios.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    })),
+    [allBarrios],
+  );
+  const [zonaKey, setZonaKey] = useState("");
   const [barrio, setBarrio] = useState<BarrioOption | null>(null);
-  const sugerencias = !barrio && q.trim().length >= 2 ? localMatches(allBarrios, q, 6) : [];
+  const zona = zonas.find((z) => z.key === zonaKey);
+  const selectCls = "min-h-[48px] w-full rounded-xl border bg-white px-3 text-[16px] outline-none focus:ring-2 focus:ring-[#0F8A4F]/30 disabled:opacity-50";
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center" data-testid="comparar-setup">
@@ -63,38 +71,19 @@ export function CompararSetup({ allBarrios, onConfirm, onExplorar, onCerrar }: {
         {/* 2. Barrio */}
         <div className="mt-4">
           <div className="mb-2 text-[13px] font-semibold" style={{ color: INK }}>2. ¿En qué barrio?</div>
-          {barrio ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl px-3 py-2.5" style={{ background: SOFT, border: `1px solid ${LINE}` }}>
-              <div className="min-w-0">
-                <div className="truncate text-[14px] font-bold" style={{ color: INK }}>{barrio.nombre}</div>
-                <div className="truncate text-[11.5px]" style={{ color: MUTED }}>{[barrio.comuna, barrio.municipio].filter(Boolean).join(" · ")}</div>
-              </div>
-              <button type="button" onClick={() => { setBarrio(null); setQ(""); }}
-                className="min-h-[40px] shrink-0 rounded-lg px-3 text-[13px] font-semibold" style={{ color: BRAND }}>
-                Cambiar
-              </button>
-            </div>
-          ) : (
-            <div className="relative">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Escribe un barrio (ej. Laureles)" autoComplete="off"
-                aria-label="Buscar barrio" data-testid="comparar-setup-barrio"
-                className="w-full rounded-xl border bg-white px-3 py-3 text-[15px] outline-none focus:ring-2 focus:ring-[#0F8A4F]/30"
-                style={{ borderColor: LINE, color: INK }} />
-              {sugerencias.length > 0 && (
-                <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-60 overflow-auto rounded-xl bg-white shadow-lg" style={{ border: `1px solid ${LINE}` }}>
-                  {sugerencias.map((s) => (
-                    <li key={s.id}>
-                      <button type="button" onClick={() => { setBarrio(s); setQ(""); }}
-                        className="flex min-h-[48px] w-full flex-col justify-center px-3 py-2 text-left hover:bg-[#F3F0E8]">
-                        <span className="text-[14px] font-semibold" style={{ color: INK }}>{s.label}</span>
-                        <span className="text-[11.5px]" style={{ color: MUTED }}>{[s.comuna, s.municipio].filter(Boolean).join(" · ")}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          <div className="flex flex-col gap-2">
+            <select value={zonaKey} onChange={(e) => { setZonaKey(e.target.value); setBarrio(null); }}
+              aria-label="Comuna o municipio" data-testid="comparar-setup-comuna" className={selectCls} style={{ borderColor: LINE, color: INK }}>
+              <option value="">Comuna o municipio</option>
+              {zonas.map((z) => <option data-i18n-skip key={z.key} value={z.key}>{titleCase(z.nombre)}</option>)}
+            </select>
+            <select value={barrio?.id ?? ""} disabled={!zona}
+              onChange={(e) => setBarrio(zona?.barrios.find((b) => String(b.id) === e.target.value) ?? null)}
+              aria-label="Barrio" data-testid="comparar-setup-barrio" className={selectCls} style={{ borderColor: LINE, color: INK }}>
+              <option value="">{zona ? "Selecciona un barrio" : "Primero elige la comuna"}</option>
+              {zona?.barrios.map((b) => <option data-i18n-skip key={b.id} value={b.id}>{titleCase(b.nombre)}</option>)}
+            </select>
+          </div>
         </div>
 
         <button type="button" disabled={!barrio} onClick={() => barrio && onConfirm(op, barrio)} data-testid="comparar-setup-ir"

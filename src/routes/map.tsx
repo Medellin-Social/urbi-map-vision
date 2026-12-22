@@ -669,6 +669,7 @@ function MapPageInner() {
 
   // Called from MLSPanel all-barrios selector
   function handleBarrioNavigate(opt: BarrioOption) {
+    setGlobalSearch(false); // si venía de "Toda la ciudad", la lista seguía mostrando toda la ciudad
     applyGeoSelection(geoSelectionForBarrio({ cd_comuna: opt.cd_comuna, comuna: opt.comuna, municipio: opt.municipio }));
     const apiBarrio = barriosRaw?.find((b) => b.barrio_id === opt.id);
     // Sector buscado por su nombre popular → "Ciudad del Río (Colombia)" (barrioSearch).
@@ -992,7 +993,6 @@ function MapPageInner() {
         onResetAll={handleResetFilters}
         allBarrios={allBarrioOptions}
         onBarrioNavigate={handleBarrioNavigate}
-        onBarrioClear={() => { setMlsBarrio(null); setMapView("zonas"); setGlobalSearch(false); }}
         onSearchAll={() => { setGlobalSearch(true); setMapView("listings"); }}
         hasActiveScope={!!mlsBarrio || !!activePanelName}
         activeComunaCd={activeComunaCd}

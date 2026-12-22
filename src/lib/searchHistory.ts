@@ -26,7 +26,14 @@ function read(): SavedSearch[] {
   if (typeof window === "undefined") return [];
   try {
     const arr = JSON.parse(localStorage.getItem(storageKey()) ?? "[]");
-    return Array.isArray(arr) ? arr : [];
+    if (!Array.isArray(arr)) return [];
+    // El buscador de texto del mapa ya no existe: se quita `busqueda` de las guardadas
+    // antes, y se descartan las que solo tenían ese texto.
+    return (arr as SavedSearch[]).flatMap((s) => {
+      if (!s?.filters?.busqueda) return [s];
+      const filters = { ...s.filters, busqueda: null };
+      return hasAnyFilter(filters) ? [{ ...s, filters }] : [];
+    });
   } catch {
     return [];
   }
