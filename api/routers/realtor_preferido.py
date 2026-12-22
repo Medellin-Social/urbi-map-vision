@@ -59,6 +59,8 @@ async def zona(request: Request, zona_nivel: Nivel, zona_codigo: str = Query(max
         activos = await svc.slots_activos(conn, zona_nivel, zona_codigo)
         precio = await svc.precio_slot(conn, zona_nivel, zona_codigo)
         nivel = await svc.nivel_zona(conn, zona_nivel, zona_codigo)
+        if nivel and not await svc.zona_en_checkout(conn, zona_nivel, zona_codigo):
+            nivel, precio = None, 0.0  # con precio, pero la página de pago aún no la lista
     cap = svc.CAPACIDAD[zona_nivel]
     pagos = sum(1 for r in activos if r["tipo"] == "pago")
     return {"zona_nivel": zona_nivel, "zona_codigo": zona_codigo, "nivel": nivel, "capacidad": cap,
@@ -136,7 +138,7 @@ async def checkout(body: CheckoutIn, user: dict = Depends(get_current_user), poo
         activos = await svc.slots_ocupados(conn, body.zona_nivel, body.zona_codigo)
         nivel = await svc.nivel_zona(conn, body.zona_nivel, body.zona_codigo)
         p = (await svc.precios_zona(conn)).get((body.zona_nivel, nivel))
-        if not p:
+        if not p or not await svc.zona_en_checkout(conn, body.zona_nivel, body.zona_codigo):
             raise HTTPException(status_code=409, detail="Esta zona todavía no está a la venta")
         email = await conn.fetchval("SELECT email FROM agent WHERE id = $1", agent_id)
     suyo = any(str(r["agent_id"]) == agent_id for r in activos)
@@ -246,7 +248,7 @@ async def zonas(request: Request, pool=Depends(get_pool)):
 
     def fila(nivel_z, codigo, nombre, categoria, municipio):
         p = precios.get((nivel_z, categoria))
-        if not p:  # GHL no vende esta zona: no se ofrece
+        if not p:  # sin precio: no se ofrece
             return None
         cap = svc.CAPACIDAD[nivel_z]
         return {"zona_nivel": nivel_z, "zona_codigo": codigo, "nombre": nombre, "nivel": categoria,
@@ -255,10 +257,12 @@ async def zonas(request: Request, pool=Depends(get_pool)):
                 "cupos": max(cap - ocup.get((nivel_z, codigo), 0), 0), "municipio": municipio}
 
     cat = svc.CATEGORIA_COMUNA
-    out_c = [fila("comuna", r["codigo"], r["nombre"] or r["codigo"], cat.get(r["codigo"]), "MEDELLIN") for r in comunas]
-    out_c += [fila("comuna", cod, mun.title(), cat.get(cod), mun) for mun, cod in _MUNICIPIO_A_PSEUDO_COMUNA.items()]
+    out_c = [fila("comuna", r["codigo"], r["nombre"] or r["codigo"], cat.get(r["codigo"]), "MEDELLIN") for r in comunas if svc.comuna_en_checkout(r["codigo"])]
+    out_c += [fila("comuna", cod, mun.title(), cat.get(cod), mun) for mun, cod in _MUNICIPIO_A_PSEUDO_COMUNA.items()
+              if svc.comuna_en_checkout(cod)]
     out_b = [fila("barrio", r["codigo"], r["nombre"],
-                  svc.categoria_barrio(r["nombre"], r["comuna"], r["municipio"]), r["municipio"]) for r in barrios]
+                  svc.categoria_barrio(r["nombre"], r["comuna"], r["municipio"]), r["municipio"]) for r in barrios
+             if svc.barrio_en_checkout(r["nombre"], r["comuna"])]
     return {"barrios": [z for z in out_b if z], "comunas": [z for z in out_c if z], "capacidad": svc.CAPACIDAD}
 
 

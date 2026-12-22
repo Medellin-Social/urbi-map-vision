@@ -14,6 +14,7 @@ nunca desde el redirect de "éxito" del front.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import time
 import unicodedata
@@ -25,22 +26,28 @@ logger = logging.getLogger(__name__)
 CAPACIDAD = {"barrio": 2, "comuna": 4}
 
 # Categoría de precio por comuna (código del sitio) = la de los productos "Comuna Expert" y "Barrio Expert"
-# de GHL. Un barrio usa la de su comuna. Las que no están (San Antonio de Prado, Santa Elena, Caldas,
-# Copacabana, Girardota, Barbosa) no tienen precio en GHL: no se venden.
+# de GHL. Un barrio usa la de su comuna.
 CATEGORIA_COMUNA = {
     **dict.fromkeys(("14", "102", "104", "16", "11"), "A"),              # El Poblado, Envigado, Sabaneta, Belén, Laureles
     **dict.fromkeys(("101", "9", "15", "103", "10", "12", "7"), "B"),    # Bello, Buenos Aires, Guayabal, Itagüí, Candelaria, América, Robledo
     **dict.fromkeys(("4", "6", "105", "5", "13", "2", "3", "1", "8"), "C"),
+    # San Antonio de Prado, Santa Elena, Caldas, Copacabana, Girardota, Barbosa: tarifa C (2026-12-22)
+    **dict.fromkeys(("80", "90", "106", "107", "108", "109"), "C"),
 }
+# Zonas con precio que la página de pago de GHL todavía no lista (ella trae su propia lista de zonas).
+# Se abren con GHL_ZONAS_NUEVAS=1 cuando estén en los dos checkouts; antes, el pago las rechazaría.
+COMUNAS_NUEVAS = frozenset(("80", "90", "106", "107", "108", "109"))
 # raw.barrios guarda el NOMBRE de la comuna (Medellín) o el municipio (resto del valle).
 _CODIGO_POR_NOMBRE = {
     "popular": "1", "santa cruz": "2", "manrique": "3", "aranjuez": "4", "castilla": "5", "doce de octubre": "6",
     "robledo": "7", "villa hermosa": "8", "buenos aires": "9", "la candelaria": "10", "laureles estadio": "11",
     "la america": "12", "san javier": "13", "el poblado": "14", "guayabal": "15", "belen": "16",
     "bello": "101", "envigado": "102", "itagui": "103", "sabaneta": "104", "la estrella": "105",
+    "san antonio de prado": "80", "santa elena": "90",
 }
-# Polígonos del mapa que no son un barrio a la venta en GHL (veredas y áreas sin desarrollar).
-_NO_ES_BARRIO = re.compile(r"^(vereda |areas? |zona (en|sin) )")
+# Polígonos que no se venden como barrio: áreas sin desarrollar y los municipios que en el mapa son un solo
+# polígono (Zona Caldas, etc.): esos se venden como comuna, no también a precio de barrio.
+_NO_ES_BARRIO = re.compile(r"^(areas? |zona (en|sin) |zona (caldas|copacabana|girardota|barbosa)$)")
 ROTACION_SEG = 20  # ventana de rotación: sin escrituras por vista, estable detrás de caché/CDN
 
 
@@ -59,11 +66,32 @@ def _norm(s: str | None) -> str:
 
 
 def categoria_barrio(nombre: str | None, comuna: str | None, municipio: str | None) -> str | None:
-    """Categoría A/B/C de un barrio, o None si GHL no lo vende."""
+    """Categoría A/B/C de un barrio, o None si no se vende como barrio."""
     if _NO_ES_BARRIO.match(_norm(nombre)):
         return None
     muni = _norm(municipio)
     return CATEGORIA_COMUNA.get(_CODIGO_POR_NOMBRE.get(_norm(comuna) if muni == "medellin" else muni, ""))
+
+
+def _zonas_nuevas_abiertas() -> bool:
+    return (os.getenv("GHL_ZONAS_NUEVAS") or "").strip() == "1"
+
+
+def comuna_en_checkout(codigo: str) -> bool:
+    return _zonas_nuevas_abiertas() or str(codigo) not in COMUNAS_NUEVAS
+
+
+def barrio_en_checkout(nombre: str | None, comuna: str | None) -> bool:
+    nueva = _norm(nombre).startswith("vereda ") or _norm(comuna) in ("san antonio de prado", "santa elena")
+    return _zonas_nuevas_abiertas() or not nueva
+
+
+async def zona_en_checkout(conn, zona_nivel: str, zona_codigo: str) -> bool:
+    """¿La página de pago de GHL ya lista esta zona? Llamar con una zona ya validada."""
+    if zona_nivel == "comuna":
+        return comuna_en_checkout(zona_codigo)
+    r = await conn.fetchrow("SELECT nombre, comuna FROM raw.barrios WHERE id = $1", int(zona_codigo))
+    return bool(r) and barrio_en_checkout(r["nombre"], r["comuna"])
 
 
 async def nivel_zona(conn, zona_nivel: str, zona_codigo: str) -> str | None:

@@ -79,3 +79,14 @@ Un pagador desplaza al gratis solo cuando la zona está llena.
 6. Reemplazar los precios de ejemplo en `realtor_preferido_precio` (`es_ejemplo=TRUE`).
 
 Flujo: landing → `/checkout` → GHL/Stripe → webhook → slot activo → cron diario (`realtor_slots`) vence, sincroniza tier y avisa.
+
+## Zonas nuevas (2026-12-22)
+
+GHL ya tiene precio para 29 zonas más, con las tarifas existentes: 6 comunas en C (San Antonio de Prado, Santa Elena,
+Caldas, Copacabana, Girardota, Barbosa) y 23 barrios (cada vereda usa la tarifa de su municipio o comuna).
+El sitio no las ofrece hasta poner `GHL_ZONAS_NUEVAS=1` en la API. Antes hay que agregarlas a las páginas
+`/comuna-expert` y `/barrio-expert`: el formulario de pago y la lista `CFG` de cada una traen sus zonas escritas.
+
+Los enlaces de pago son `GHL_SLOT_CHECKOUT_URL_COMUNA` = `https://pay.medellinsocial.com/comuna-expert` y
+`GHL_SLOT_CHECKOUT_URL_BARRIO` = `https://pay.medellinsocial.com/barrio-expert`. Las páginas `/choose-your-*` son
+informativas: no reciben la zona y no llegan al pago.
