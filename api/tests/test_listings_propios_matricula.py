@@ -140,8 +140,33 @@ async def test_venta_con_matricula_y_declaraciones_pasa(client):
 
 # ── Declaraciones legales (venta las exige, arriendo no) ─────────────────────
 
-async def test_venta_sin_declaraciones_400(client):
-    # Con matrícula pero sin declaraciones legales → corta en el guard de declaración.
+def _publica_como(monkeypatch, *, agente: bool):
+    """El guard legal depende de quién publica: se resuelve el rol y el sentinel pasa al
+    siguiente acceso a la DB (justo después del guard)."""
+    async def _agente_id(*a, **k): return None
+    async def _activo(*a, **k): return agente
+    monkeypatch.setattr(LP, "_get_agente_id", _agente_id)
+    monkeypatch.setattr(LP, "_es_agente_activo", _activo)
+    monkeypatch.setattr(LP, "get_or_create_owner", _reached_downstream)
+
+
+async def test_venta_agente_no_exige_declaraciones(client, monkeypatch):
+    # El agente hace la revisión legal: para él las declaraciones son opcionales.
+    _publica_como(monkeypatch, agente=True)
+    r = await client.post(URL, data=_form(tipo_operacion="venta", matricula_inmobiliaria="001-123456"))
+    assert r.status_code == _SENTINEL, r.text
+
+
+async def test_venta_dueno_con_declaraciones_pasa(client, monkeypatch):
+    _publica_como(monkeypatch, agente=False)
+    r = await client.post(URL, data=_form(tipo_operacion="venta", matricula_inmobiliaria="001-123456",
+                                          declaraciones=_DECLS_VENTA_OK))
+    assert r.status_code == _SENTINEL, r.text
+
+
+async def test_venta_sin_declaraciones_400(client, monkeypatch):
+    # Dueño con matrícula pero sin declaraciones legales → corta en el guard de declaración.
+    _publica_como(monkeypatch, agente=False)
     r = await client.post(URL, data=_form(tipo_operacion="venta", matricula_inmobiliaria="001-123456"))
     assert r.status_code == 400 and "declaración legal" in r.text.lower()
 
