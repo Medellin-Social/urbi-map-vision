@@ -7,12 +7,13 @@ import { API_ENDPOINTS } from '@/config/api'
 import { apiFetch, getToken } from '@/lib/apiClient'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { ReferralCodeField } from '@/components/ReferralCodeField'
+import { FotoUpload } from '@/components/FotoUpload'
 import { SERVICIOS_PROPIETARIO } from '@/lib/categorias_comunidad'
 import { K as TOKENS } from '@/design/tokens'
 
 export const Route = createFileRoute('/negocios/crear')({
   component: CrearNegocioPage,
-  head: () => seo({ title: 'Registra tu servicio · Medellín Social', description: 'Aparece ante propietarios y agentes de tu zona que necesitan arreglos, mudanzas o cerrajería. Gratis — lo revisamos y aparece en el mapa.', path: '/negocios/crear' }),
+  head: () => seo({ title: 'Registra tu servicio · Medellín Social', description: 'Aparece ante propietarios y agentes de tu zona que necesitan arreglos, mudanzas o cerrajería. Es gratis: lo revisamos y aparece en el mapa.', path: '/negocios/crear' }),
 })
 
 const K = TOKENS
@@ -30,6 +31,7 @@ function CrearNegocioPage() {
 
   const [nombre, setNombre] = useState('')
   const [categoria, setCategoria] = useState('')
+  const [servicioOtro, setServicioOtro] = useState('')
   const [barrioId, setBarrioId] = useState<number | null>(null)
   const [descripcion, setDescripcion] = useState('')
   const [direccion, setDireccion] = useState('')
@@ -85,6 +87,7 @@ function CrearNegocioPage() {
         body: JSON.stringify({
           nombre: nombre.trim(),
           categoria,
+          servicio_otro: categoria === 'otro' ? servicioOtro.trim() : null,
           barrio_id: barrioId,
           descripcion: descripcion.trim() || null,
           direccion: direccion.trim() || null,
@@ -191,9 +194,18 @@ function CrearNegocioPage() {
                     <label style={labelStyle}>Servicio *</label>
                     <select required value={categoria} onChange={e => setCategoria(e.target.value)} style={{ ...inputStyle, cursor: 'pointer' }}>
                       <option value="">¿Qué ofreces?</option>
-                      {SERVICIOS_PROPIETARIO.map(s => <option key={s.key} value={s.key}>{s.label} — {s.desc}</option>)}
+                      {SERVICIOS_PROPIETARIO.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+                      <option value="otro">Otro (especifica cuál)</option>
                     </select>
+                    {categoria && categoria !== 'otro' && <p style={hint}>{SERVICIOS_PROPIETARIO.find(s => s.key === categoria)?.desc}</p>}
                   </div>
+                  {categoria === 'otro' && (
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={labelStyle}>¿Qué servicio ofreces? *</label>
+                      <input required minLength={2} maxLength={80} value={servicioOtro} onChange={e => setServicioOtro(e.target.value)}
+                        placeholder="ej. Pintura de fachadas" style={inputStyle} />
+                    </div>
+                  )}
                   <div>
                     <label style={labelStyle}>Barrio *</label>
                     <select required value={barrioId ?? ''} onChange={e => setBarrioId(e.target.value ? Number(e.target.value) : null)}
@@ -209,7 +221,7 @@ function CrearNegocioPage() {
                   </div>
 
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={labelStyle}>Descripción — ¿qué haces?</label>
+                    <label style={labelStyle}>Descripción: ¿qué haces?</label>
                     <textarea value={descripcion} onChange={e => setDescripcion(e.target.value)} rows={3} maxLength={2000}
                       placeholder="ej. Destapes, fugas y calentadores a gas. Atendemos urgencias el mismo día." style={{ ...inputStyle, resize: 'vertical' }} />
                   </div>
@@ -240,9 +252,8 @@ function CrearNegocioPage() {
                   </div>
 
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={labelStyle}>Foto (pega la URL de una imagen)</label>
-                    <input type="url" value={fotoUrl} onChange={e => setFotoUrl(e.target.value)} placeholder="https://…/foto.jpg" style={inputStyle} />
-                    {fotoUrl && <img src={fotoUrl} alt="" style={{ marginTop: 10, maxHeight: 160, borderRadius: 10, border: `1px solid ${K.line}` }} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
+                    <FotoUpload endpoint={API_ENDPOINTS.subirFotoNegocio} value={fotoUrl} onChange={setFotoUrl}
+                      label="Foto de tu negocio" labelStyle={labelStyle} inputStyle={inputStyle} />
                   </div>
 
                   <div style={{ gridColumn: '1 / -1' }}>

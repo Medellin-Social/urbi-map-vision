@@ -1,5 +1,6 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { rutaDeRetorno } from "@/hooks/useAuthSearch";
 import { RouteError, RoutePending } from "@/components/RouteStates";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -101,10 +102,10 @@ import {
 export const Route = createFileRoute("/realtor/dashboard")({
   errorComponent: RouteError,
   pendingComponent: RoutePending,
-  beforeLoad: () => {
+  beforeLoad: ({ location }) => {
     if (typeof window === "undefined") return;
     const raw = localStorage.getItem("medellin-social.user");
-    if (!raw) throw redirect({ to: "/login" });
+    if (!raw) throw redirect({ to: "/login", search: { redirect: rutaDeRetorno(location.pathname, location.searchStr) } as never });
   },
   component: RealtorDashboardPage,
   head: () => seo({ title: "Panel del agente · Medellín Social", description: "Tus leads, zonas y propiedades.", noindex: true }),

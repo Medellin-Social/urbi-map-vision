@@ -298,7 +298,7 @@ export function ServiceCard({ tienda, active, selected, onHover, onSelect }: {
   const svc = tienda.categoria ? SERVICIOS_PROPIETARIO_MAP[tienda.categoria] : undefined
   const Icon = svc?.icon ?? Store
   const color = svc?.color ?? K.tealDeep
-  const label = svc ? (lang === 'en' ? svc.labelEn : svc.label) : (tienda.categoria ?? '')
+  const label = svc ? (lang === 'en' ? svc.labelEn : svc.label) : tienda.categoria === 'otro' ? (lang === 'en' ? 'Other service' : 'Otro servicio') : (tienda.categoria ?? '')
   const { wa, tel, maps } = contactLinks(tienda)
   const impRef = useImpression(negocioImpression(tienda))
   const [fotoRota, setFotoRota] = useState(false)
@@ -416,7 +416,7 @@ export function ServicePopup({ tienda, onClose, style }: {
   const svc = tienda.categoria ? SERVICIOS_PROPIETARIO_MAP[tienda.categoria] : undefined
   const Icon = svc?.icon ?? Store
   const color = svc?.color ?? K.tealDeep
-  const label = svc ? (lang === 'en' ? svc.labelEn : svc.label) : (tienda.categoria ?? '')
+  const label = svc ? (lang === 'en' ? svc.labelEn : svc.label) : tienda.categoria === 'otro' ? (lang === 'en' ? 'Other service' : 'Otro servicio') : (tienda.categoria ?? '')
   const { wa, tel, maps } = contactLinks(tienda)
   const web = safeHref(tienda.website)
   const ig = instagramDe(tienda.instagram)

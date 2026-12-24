@@ -9,6 +9,7 @@ import { GraduationCap } from '@/lib/icons'
 import { useIsAgente } from '@/components/LockedField'
 import { useRealtorPerfil } from '@/hooks/useRealtorDashboard'
 import { auth } from '../../lib/auth'
+import { useAuthSearch } from '@/hooks/useAuthSearch'
 import { NotificacionesBell } from '@/components/NotificacionesBell'
 import { K as TOKENS } from "@/design/tokens";
 
@@ -79,7 +80,9 @@ const FALLBACK_ITEMS_EN = [
 export function ComunidadNavbar({ compact = false, hideTicker = false }: { compact?: boolean; hideTicker?: boolean }) {
   const { barrio } = useBarrio()
   const { lang } = useLang()
-  const [today,       setToday]       = useState('')
+  // Iniciar sesión / Suscríbete devuelven a esta misma página al terminar.
+  const { redirect: volverA } = useAuthSearch()
+  const queryVolver = volverA ? `?redirect=${encodeURIComponent(volverA)}` : ''
   const [path,        setPath]        = useState('')
   const [menuAbierto, setMenuAbierto] = useState(false)
   // auth.get() lee localStorage → difiere SSR(null) vs cliente → hydration #418.
@@ -125,12 +128,6 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
   useEffect(() => {
     setPath(window.location.pathname)
   }, [])
-
-  useEffect(() => {
-    const d = new Date()
-    const locale = lang === 'es' ? 'es-CO' : 'en-US'
-    setToday(d.toLocaleDateString(locale, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }))
-  }, [lang])
 
   // En inglés la cinta no puede mostrar titulares en español (las noticias llegan de medios
   // locales y no hay traducción): se muestran nuestros artículos, que sí tienen versión en
@@ -294,8 +291,9 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           height: 52, gap: 8,
         }}>
 
-          {/* LEFT: logo (compact always) or date+barrio (desktop only — masthead has logo on mobile) */}
-          {/* overflow:hidden → si falta espacio, clipa la fecha/tutorial (decorativo)
+          {/* LEFT: logo (compact always) or, on mobile, the logo once the masthead scrolls away.
+              Ya no se muestra el día/fecha en esta barra. */}
+          {/* overflow:hidden → si falta espacio, clipa el tutorial (decorativo)
              en vez de que la sección derecha desborde sobre los nav links centrados */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0, overflow: 'hidden' }}>
             {compact ? (
@@ -304,9 +302,6 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
               </a>
             ) : (
               <>
-                <span className="desktop-only" style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)', fontVariantCaps: 'all-small-caps', letterSpacing: '.5px' }}>
-                  {today}
-                </span>
                 {mastheadOculto && (
                   <a data-i18n-skip href="/" className="mobile-only k-nav-wordmark" style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.25rem', color: '#fff', textDecoration: 'none', letterSpacing: -0.5, lineHeight: 1, flexShrink: 0 }}>
                     <Wordmark coral={K.coral} oscuro />
@@ -384,7 +379,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
               </a>
             ) : (
               <a
-                href="/login"
+                href={`/login${queryVolver}`}
                 style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 600, textDecoration: 'none', letterSpacing: '.3px' }}
               >
                 {t('Iniciar sesión', 'Log in')}
@@ -392,7 +387,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
             {!logged && (
               <a
-                href="/register"
+                href={`/register${queryVolver}`}
                 className="k-subscribe"
                 style={{
                   background: K.teal, color: '#fff', fontSize: 13, fontWeight: 700,
@@ -475,7 +470,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             )}
 
             <a
-              href={logged ? (isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil') : '/login'}
+              href={logged ? (isAgente ? '/realtor/dashboard?section=cuenta' : '/perfil') : `/login${queryVolver}`}
               onClick={() => setMenuAbierto(false)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 10, color: 'rgba(255,255,255,0.85)', fontSize: 15, fontWeight: 500,
@@ -492,7 +487,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
 
             {!logged && (
               <a
-                href="/register"
+                href={`/register${queryVolver}`}
                 onClick={() => setMenuAbierto(false)}
                 style={{ display: 'block', marginTop: 12, color: K.amarillo, fontSize: 13, fontWeight: 600, textDecoration: 'none' }}
               >

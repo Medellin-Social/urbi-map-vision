@@ -98,6 +98,7 @@ export const GRUPOS_TIENDAS: GrupoTiendas[] = [
 // Debe coincidir con CATEGORIAS_VISIBLES en api/utils/negocios.py (la API ya filtra).
 export const CATEGORIAS_VISIBLES = new Set([
   "plomeria", "electricistas", "cerrajeria", "mudanzas", "remodelaciones", "jardineria",
+  "otro",
 ])
 
 /**

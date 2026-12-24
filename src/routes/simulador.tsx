@@ -1,5 +1,6 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, redirect, useNavigate, useSearch } from "@tanstack/react-router";
+import { rutaDeRetorno } from "@/hooks/useAuthSearch";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -66,12 +67,12 @@ const searchSchema = z.object({
 export const Route = createFileRoute("/simulador")({
   head: () => seo({ title: "Simulador de inversión · Medellín Social", description: "Simula la rentabilidad de un inmueble en Medellín: renta corta, media y larga, con datos reales del barrio.", path: "/simulador" }),
   validateSearch: searchSchema,
-  beforeLoad: () => {
+  beforeLoad: ({ location }) => {
     if (typeof window === "undefined") return;
     const raw = localStorage.getItem("medellin-social.user");
     if (!raw) {
       localStorage.setItem("registro_origen", "mls");
-      throw redirect({ to: "/login" });
+      throw redirect({ to: "/login", search: { redirect: rutaDeRetorno(location.pathname, location.searchStr) } as never });
     }
     const u = JSON.parse(raw);
     // El simulador vive dentro del centro de agente (tab). Si viene con un inmueble a simular

@@ -3,6 +3,7 @@ import { estadoLabel } from "@/lib/enumLabels";
 import { Name } from "@/lib/i18n";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { rutaDeRetorno } from "@/hooks/useAuthSearch";
 import { RouteError, RoutePending } from "@/components/RouteStates";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -16,10 +17,10 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/realtor/agency-dashboard")({
   errorComponent: RouteError,
   pendingComponent: RoutePending,
-  beforeLoad: () => {
+  beforeLoad: ({ location }) => {
     if (typeof window === "undefined") return;
     const raw = localStorage.getItem("medellin-social.user");
-    if (!raw) throw redirect({ to: "/login" });
+    if (!raw) throw redirect({ to: "/login", search: { redirect: rutaDeRetorno(location.pathname, location.searchStr) } as never });
   },
   component: AgencyDashboardPage,
   head: () => seo({ title: "Panel de agencia · Medellín Social", description: "Gestiona los agentes de tu agencia.", noindex: true }),

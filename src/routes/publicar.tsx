@@ -1961,13 +1961,15 @@ function PublicarPage() {
   const [loading, setLoading] = useState(false);
   const [done, setDone]       = useState<{ id: string; es_agente: boolean; map_id?: number | null; directo?: boolean; publicado?: boolean; estado?: string } | null>(null);
   const [esAgente, setEsAgente] = useState(false);
+  // El tutorial depende de si publica un agente o un dueño: no se monta hasta saberlo
+  // (si no, podía abrirse con la versión equivocada y cambiar a mitad del recorrido).
+  const [perfilListo, setPerfilListo] = useState(false);
 
   const setData = (p: Partial<FormData>) => setFormRaw((f) => ({ ...f, ...p }));
 
   // Fetch agente status once logged in
   useEffect(() => {
-    if (!user) return;
-    if (!getToken()) return;
+    if (!user || !getToken()) { setPerfilListo(true); return; }
     apiFetch<{ es_agente?: boolean; nombre?: string; email?: string; telefono?: string | null }>(API_ENDPOINTS.listingsPropiosMe)
       .then((d) => {
         setEsAgente(d.es_agente ?? false);
@@ -1979,7 +1981,8 @@ function PublicarPage() {
           telefono:        f.telefono        || d.telefono || "",
         }));
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setPerfilListo(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const STEPS = esAgente ? STEPS_AGENTE : STEPS_DUENO;
@@ -2001,6 +2004,15 @@ function PublicarPage() {
   };
 
   const prev = () => { setError(null); setStep((s) => Math.max(s - 1, 0)); };
+
+  // Lo usa el tutorial para llevar el formulario a la pantalla que está explicando.
+  // Solo navega (no valida): es una visita guiada, no un avance de la persona.
+  const irAVista = (clave: string) => {
+    const i = STEPS.findIndex((s) => s.key === clave);
+    if (i < 0) return;
+    setError(null);
+    setStep(i);
+  };
 
   const submit = async () => {
     const err = validateStep(stepKey, form, esAgente);
@@ -2162,7 +2174,7 @@ function PublicarPage() {
 
   return (
     <div style={{ background: K.paper, minHeight: "100dvh", padding: "0 0 60px" }}>
-      <PublicarTourModal esAgente={esAgente} />
+      {perfilListo && <PublicarTourModal esAgente={esAgente} onVista={irAVista} />}
       {/* Header */}
       <div
         style={{
@@ -2274,6 +2286,7 @@ function PublicarPage() {
           }}
         >
           <h2
+            data-tour="publicar-paso-titulo"
             style={{
               fontFamily: K.serif,
               color: K.ink,

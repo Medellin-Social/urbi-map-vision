@@ -183,6 +183,11 @@ const POT_HEAT_COLOR = [
   POT_NODATA_COLOR,
 ] as mapboxgl.ExpressionSpecification;
 const POT_HAS_DATA = [">", ["coalesce", ["get", "pot_n"], 0], 0];
+// APAGADO (decisión de Eduard, 23-dic-2026): la capa "Mostrar POT" no sale en el home ni en
+// /map. En PROD no se pintaba bien (el color sale de analytics.barrios_pot_mixtura, que arma
+// dbt desde el uso de suelo POT de cada listing; si esa tabla no está o viene vacía todo sale
+// gris). Para volver a mostrarla: ponerlo en true, pero solo tras verificar esa tabla en PROD.
+const POT_HEATMAP_ENABLED = false;
 // Paint original de cada capa (para restaurar al apagar POT).
 const COMUNAS_FILL_COLOR_BASE = "#DAB33C";
 const COMUNAS_FILL_OPACITY_BASE = ["case", ["boolean", ["feature-state", "hover"], false], 0.45, 0.25] as mapboxgl.ExpressionSpecification;
@@ -1677,7 +1682,7 @@ export function MapView({
     const map = mapRef.current;
     if (!map || !mapLoadedRef.current) return;
     if (!map.getLayer("comunas-fill") || !map.getLayer("barrios-mls-fill")) return;
-    if (potOn) {
+    if (potOn && POT_HEATMAP_ENABLED) {
       map.setPaintProperty("comunas-fill", "fill-color", POT_HEAT_COLOR);
       map.setPaintProperty("comunas-fill", "fill-opacity", COMUNAS_FILL_OPACITY_POT);
       map.setPaintProperty("barrios-mls-fill", "fill-color", POT_HEAT_COLOR);
@@ -1919,6 +1924,7 @@ export function MapView({
       {/* Mapa de calor POT (mezcla de usos) — botón + leyenda. Arriba-izquierda del mapa:
           visible en ambas vistas y sin colisionar con el modal de onboarding ni el pill
           de Tipos (ambos abajo). */}
+      {POT_HEATMAP_ENABLED && (
       <div style={{ position: "absolute", top: 12, left: 12, zIndex: 11 }}>
         {potOn ? (
           <div style={{ background: "#FFFFFF", border: "1px solid #E5E0D5", borderRadius: 14, padding: "12px 14px", width: 210, boxShadow: "0 8px 24px rgba(26,18,8,0.12)" }}>
@@ -1960,6 +1966,7 @@ export function MapView({
           </button>
         )}
       </div>
+      )}
 
       {/* Volver al Valle — /map, cuando drilleas más allá del overview de comuna.
           Reusa switchToComunas (overview valle + reset de capas/selección). */}

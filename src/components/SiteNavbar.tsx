@@ -3,6 +3,7 @@ import { Building2, ArrowRight, Home } from "@/lib/icons";
 import { LanguageToggle } from "@/lib/i18n";
 import { auth } from "@/lib/auth";
 import { Wordmark } from "@/components/Wordmark";
+import { useAuthSearch } from "@/hooks/useAuthSearch";
 
 const NAV_LINKS = [
   { label: "Invertir",   href: "/map" },
@@ -13,6 +14,8 @@ const NAV_LINKS = [
 
 export function SiteNavbar({ transparent = false }: { transparent?: boolean }) {
   const logged = !!auth.get();
+  // Iniciar sesión / Comenzar devuelven a esta misma página al terminar.
+  const authSearch = useAuthSearch() as never;
   return (
     <header
       className={`fixed inset-x-0 top-0 z-50 ${
@@ -74,6 +77,7 @@ export function SiteNavbar({ transparent = false }: { transparent?: boolean }) {
             <>
               <Link
                 to="/login"
+                search={authSearch}
                 className={`hidden rounded-md px-3 py-1.5 text-xs font-medium transition sm:inline-flex ${
                   transparent
                     ? "text-white/70 hover:text-white"
@@ -84,6 +88,7 @@ export function SiteNavbar({ transparent = false }: { transparent?: boolean }) {
               </Link>
               <Link
                 to="/register"
+                search={authSearch}
                 onClick={() => localStorage.setItem("registro_origen", "comunidad")}
                 className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition hover:opacity-90 glow-cyan"
               >

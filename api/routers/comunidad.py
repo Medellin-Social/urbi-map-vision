@@ -5,7 +5,7 @@ import logging
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field, field_validator
 
 from api.db import get_pool
@@ -13,7 +13,8 @@ from api.dependencies import get_current_user
 from api.limiter import limiter
 from api.utils import ghl_client
 from api.utils.event_import import ImportError_, import_event
-from api.utils.negocios import SQL_CATEGORIA_VISIBLE, SQL_ORDEN_CATEGORIA
+from api.utils.negocios import SQL_CATEGORIA_VISIBLE, SQL_ORDEN_MEZCLADO
+from api.utils.storage import read_upload_bounded, upload_file
 from api.utils.urls import require_plain_text, require_safe_url
 
 logger = logging.getLogger(__name__)
@@ -448,7 +449,7 @@ WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND ($5::float IS NULL OR t.rating_google >= $5::float)
   AND (NOT $6::bool OR t.whatsapp IS NOT NULL OR t.telefono IS NOT NULL)
   AND ($7::bool IS NULL OR {_DESTACADO_AQUI_TIENDA} = $7::bool)
-ORDER BY destacado DESC, {SQL_ORDEN_CATEGORIA}, t.rating_google DESC NULLS LAST
+ORDER BY destacado DESC, {SQL_ORDEN_MEZCLADO}
 LIMIT $8 OFFSET $9
 """
 
@@ -494,7 +495,7 @@ WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND ($4::float IS NULL OR t.rating_google >= $4::float)
   AND (NOT $5::bool OR t.whatsapp IS NOT NULL OR t.telefono IS NOT NULL)
   AND ($6::bool IS NULL OR {_DESTACADO_CIUDAD_TIENDA} = $6::bool)
-ORDER BY destacado DESC, {SQL_ORDEN_CATEGORIA}, t.rating_google DESC NULLS LAST
+ORDER BY destacado DESC, {SQL_ORDEN_MEZCLADO}
 LIMIT $7 OFFSET $8
 """
 
@@ -770,7 +771,7 @@ WHERE t.activo = TRUE AND {SQL_CATEGORIA_VISIBLE}
   AND ($5::float IS NULL OR t.rating_google >= $5::float)
   AND (NOT $6::bool OR t.whatsapp IS NOT NULL OR t.telefono IS NOT NULL)
   AND ($7::bool IS NULL OR {_DESTACADO_MUNICIPIO_TIENDA} = $7::bool)
-ORDER BY destacado DESC, {SQL_ORDEN_CATEGORIA}, t.rating_google DESC NULLS LAST
+ORDER BY destacado DESC, {SQL_ORDEN_MEZCLADO}
 LIMIT $8 OFFSET $9
 """
 
@@ -1062,6 +1063,23 @@ async def submit_evento(
     # credenciales. Eventos los sube cualquier usuario con suscripción/realtor.
     ghl_client.spawn(ghl_client.sync_evento(row["id"]))
     return EventoSubmitOut(id=row["id"], estado="pendiente")
+
+
+# ── POST /eventos/foto — la foto del evento se sube desde el computador o el celular ──
+
+@router.post("/eventos/foto", status_code=201)
+@limiter.limit("20/minute")
+async def subir_foto_evento(
+    request: Request,
+    foto: UploadFile,
+    current_user: dict = Depends(get_current_user),
+):
+    """Guarda la imagen y devuelve su URL para el campo foto_url del evento (JPG, PNG, WEBP o
+    GIF, máx. 10 MB; el tipo se verifica por el contenido, no por el nombre)."""
+    if not (foto.filename and foto.size):
+        raise HTTPException(status_code=400, detail="Foto inválida")
+    url = await upload_file(await read_upload_bounded(foto), foto.filename, folder="eventos")
+    return {"foto_url": url}
 
 
 # ── POST /eventos/importar — prefill el form desde un link (Luma, Eventbrite…) ──

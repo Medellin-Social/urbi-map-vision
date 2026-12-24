@@ -1,5 +1,6 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
+import { rutaDeRetorno } from "@/hooks/useAuthSearch";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/apiClient";
@@ -39,10 +40,10 @@ import { CuentaTab, FavoritosTab, Field, SectionTitle, titleCaseEs } from "@/com
 
 export const Route = createFileRoute("/perfil")({
   head: () => seo({ title: "Mi perfil · Medellín Social", description: "Tu cuenta en Medellín Social.", noindex: true }),
-  beforeLoad: () => {
+  beforeLoad: ({ location }) => {
     if (typeof window === "undefined") return;
     const raw = localStorage.getItem("medellin-social.user");
-    if (!raw) throw redirect({ to: "/login" });
+    if (!raw) throw redirect({ to: "/login", search: { redirect: rutaDeRetorno(location.pathname, location.searchStr) } as never });
   },
   component: PerfilRoute,
 });

@@ -20,11 +20,22 @@ CATEGORIAS_TIENDA = frozenset({
 # de Google trae ferreterías/mueblerías, por eso va al final con viveros).
 CATEGORIAS_VISIBLES: tuple[str, ...] = (
     "plomeria", "electricistas", "cerrajeria", "mudanzas", "remodelaciones", "jardineria",
+    "otro",   # "Otro (especifica cuál)" del formulario; el servicio concreto va en tiendas.subcategoria
 )
 # Fragmentos SQL constantes (sin input de usuario) para lecturas públicas de tiendas.
 _CATS_SQL = ", ".join(f"'{c}'" for c in CATEGORIAS_VISIBLES)
 SQL_CATEGORIA_VISIBLE = f"t.categoria IN ({_CATS_SQL})"
 SQL_ORDEN_CATEGORIA = f"array_position(ARRAY[{_CATS_SQL}]::text[], t.categoria)"
+# Orden "mezclado" de los listados públicos: una tarjeta de cada categoría por vuelta (la 1.ª de
+# cada oficio, luego la 2.ª de cada uno...) en vez de todos los de plomería y después todos los de
+# electricistas. Dentro de cada categoría el orden cambia cada día (md5 del id + la fecha), así que
+# ningún negocio queda siempre arriba; dentro del mismo día es estable (la paginación no repite).
+# Los destacados de pago siguen primero: eso lo pone quien consulta con `ORDER BY destacado DESC, ...`.
+_SEMILLA_DIA = "md5(t.id::text || current_date::text)"
+SQL_ORDEN_MEZCLADO = (
+    f"row_number() OVER (PARTITION BY t.categoria ORDER BY {_SEMILLA_DIA}), "
+    f"{SQL_ORDEN_CATEGORIA}, {_SEMILLA_DIA}"
+)
 
 PLANES_NEGOCIO = ("free", "hotspot", "featured")
 MAX_PENDIENTES_POR_USUARIO = 5

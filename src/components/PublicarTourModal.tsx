@@ -1,42 +1,49 @@
 import { SpotlightTour, type TourStep } from "./SpotlightTour";
 
-// Recorrido guiado de /publicar (vender o arrendar) — INTERACTIVO: en los pasos con
-// `tocar` la persona toca ella misma lo iluminado para seguir.
-// El formulario se ADAPTA a quién publica (ver STEPS_DUENO / STEPS_AGENTE y
-// MasDetalles en publicar.tsx), y el tour también:
-//   • Dueño: 5 pasos, ⓘ en cada campo, lo técnico plegado en «+ Más detalles»,
+// Recorrido guiado de /publicar (vender o arrendar). El tour LLEVA al formulario de una
+// pantalla a la siguiente: cada paso trae `section` (la clave de la pantalla del
+// formulario: basica, caracteristicas, ubicacion, legal, contacto) y la página cambia de
+// vista sola (`onVista`). Así lo que se explica es justo lo que se ve, en el mismo orden
+// del formulario, y no hay que adivinar en cuál pantalla va uno.
+// - En los pasos con `tocar` la persona toca ella misma lo iluminado para seguir.
+// - Los pasos «Paso N de M» iluminan el título de la pantalla (data-tour="publicar-paso-titulo").
+// - Al final vuelve a la pantalla 1, para que la persona empiece a llenar desde el principio.
+// El formulario se ADAPTA a quién publica, y el tour también:
+//   • Dueño: 5 pantallas, ⓘ en cada campo, lo técnico plegado en «+ Más detalles»,
 //     paso legal liviano, verificación del teléfono y «¿Necesitas un agente?».
-//   • Agente: 4 pasos, sin ⓘ, campos técnicos a la vista, legal opcional y plegado
+//   • Agente: 4 pantallas, sin ⓘ, campos técnicos a la vista, legal opcional y plegado
 //     dentro del último paso, contacto precargado y sin código por SMS.
-// Ambas listas tienen el MISMO largo: `esAgente` llega async (después de que el tour
-// pudo abrirse), así que si cambia a mitad del recorrido el índice sigue cuadrando.
-// El formulario es paso-gated (solo el paso actual está montado): si un objetivo de
-// `tocar` no está en pantalla (p. ej. «+ Más detalles» estando en el paso 1), el
-// motor devuelve «Siguiente» solo. Nunca se pide tocar «Publicar».
+// La página monta este componente solo cuando ya sabe si quien publica es agente.
+// Nunca se pide tocar «Publicar».
+const TITULO = '[data-tour="publicar-paso-titulo"]';
+
 const STEPS_DUENO: TourStep[] = [
   {
     title: { es: "Publica tu inmueble en minutos", en: "List your property in minutes" },
     body: {
-      es: "Te muestro rápido cómo funciona esta página para vender o arrendar. Publicar es gratis. En los pasos con 👆 tocas tú la parte iluminada para seguir.",
-      en: "A quick look at how this page works to sell or rent. Listing is free. On steps with 👆 you tap the highlighted part to continue.",
-    },
-    icon: "🏷️",
-  },
-  {
-    title: { es: "Son 5 pasos", en: "It's 5 steps" },
-    body: {
-      es: "Información básica, Características, Ubicación y fotos, Información legal y Contacto. La barra te dice en cuál vas.",
-      en: "Basic info, Features, Location & photos, Legal info and Contact. The bar tells you where you are.",
+      es: "Son 5 pantallas y arriba ves en cuál vas. Yo te llevo por todas, cambiando de pantalla solo. Publicar es gratis. Donde veas 👆, toca tú lo iluminado para seguir.",
+      en: "It's 5 screens and the bar on top shows where you are. I'll walk you through all of them, switching screens for you. Listing is free. Where you see 👆, tap the highlighted part to continue.",
     },
     selector: '[data-tour="publicar-stepper"]',
+    section: "basica",
+  },
+  {
+    title: { es: "Paso 1 de 5: Información básica", en: "Step 1 of 5: Basic info" },
+    body: {
+      es: "Aquí dices qué publicas y a qué precio: venta o arriendo, tipo de inmueble, título y precio.",
+      en: "Here you say what you're listing and at what price: sale or rent, property type, title and price.",
+    },
+    selector: TITULO,
+    section: "basica",
   },
   {
     title: { es: "Primero: ¿venta o arriendo?", en: "First: sale or rent?" },
     body: {
-      es: "Es lo primero que filtran los interesados, y cambia lo que te preguntamos después (por ejemplo, el precio mensual en arriendo).",
-      en: "It's the first filter buyers use, and it changes what we ask next (for example, a monthly price for rentals).",
+      es: "Es lo primero que filtran los interesados y cambia lo que te preguntamos después (por ejemplo, el precio mensual en arriendo).",
+      en: "It's the first filter buyers use and it changes what we ask next (for example, a monthly price for rentals).",
     },
     selector: '[data-tour="publicar-operacion"]',
+    section: "basica",
     tocar: { es: "Toca «Venta» o «Arriendo»", en: "Tap «Venta» (sale) or «Arriendo» (rent)" },
   },
   {
@@ -46,32 +53,63 @@ const STEPS_DUENO: TourStep[] = [
       en: "Each field has an (i) explaining in one line why it matters. With the price and features we compare your property with others in your area.",
     },
     selector: '[data-tour="publicar-info"]',
+    section: "basica",
     tocar: { es: "Toca una (i)", en: "Tap an (i)" },
+  },
+  {
+    title: { es: "Paso 2 de 5: Características", en: "Step 2 of 5: Features" },
+    body: {
+      es: "Habitaciones, baños, parqueaderos, área y estrato. Solo lo básico está a la vista; lo técnico va escondido para no abrumarte.",
+      en: "Bedrooms, bathrooms, parking, area and socioeconomic level. Only the basics are in view; technical data is folded away so it isn't overwhelming.",
+    },
+    selector: TITULO,
+    section: "caracteristicas",
   },
   {
     title: { es: "Lo técnico va plegado", en: "Technical details are folded away" },
     body: {
-      es: "En Características y en Ubicación y fotos, los datos técnicos (área privada, año, orientación, matrícula…) van dentro de «+ Más detalles (opcional)». Ábrelos solo si los tienes: la matrícula, por ejemplo, le da a tu aviso el sello «Verificada».",
-      en: "In Features and in Location & photos, technical data (private area, year, orientation, property ID…) sits inside «+ More details (optional)». Open them only if you have the info: the property ID, for example, earns your listing the «Verified» seal.",
+      es: "Datos como el área privada, el año o la orientación van dentro de «+ Más detalles (opcional)». Ábrelos solo si los tienes.",
+      en: "Data such as private area, year or orientation sits inside «+ More details (optional)». Open it only if you have the info.",
     },
     selector: '[data-tour="publicar-mas-detalles"]',
+    section: "caracteristicas",
     tocar: { es: "Toca «+ Más detalles»", en: "Tap «+ Más detalles»" },
   },
   {
-    title: { es: "Fotos, legal y contacto", en: "Photos, legal and contact" },
+    title: { es: "Paso 3 de 5: Ubicación y fotos", en: "Step 3 of 5: Location & photos" },
     body: {
-      es: "Sube al menos una foto (es obligatoria). La parte legal son unas pocas preguntas de sí o no que no se publican. En Contacto verificas tu teléfono con un código y eliges si quieres que te ayude un agente inmobiliario de tu zona o lo haces tú mismo.",
-      en: "Add at least one photo (required). The legal part is a few yes/no questions that aren't published. In Contact you verify your phone with a code and choose whether a local realtor helps you or you do it yourself.",
+      es: "Marcas dónde está el inmueble en el mapa y subes las fotos. Al menos una foto es obligatoria, y la primera es la portada. La matrícula, si la tienes, le da a tu aviso el sello «Verificada».",
+      en: "You mark where the property is on the map and upload photos. At least one photo is required, and the first one is the cover. The property ID, if you have it, earns your listing the «Verified» seal.",
     },
-    selector: '[data-tour="publicar-form"]',
+    selector: TITULO,
+    section: "ubicacion",
+  },
+  {
+    title: { es: "Paso 4 de 5: Información legal", en: "Step 4 of 5: Legal info" },
+    body: {
+      es: "Son unas pocas preguntas de sí o no sobre papeles y deudas del inmueble. No se publican: solo nos ayudan a revisar tu aviso.",
+      en: "A few yes/no questions about the property's paperwork and debts. They aren't published: they only help us review your listing.",
+    },
+    selector: TITULO,
+    section: "legal",
+  },
+  {
+    title: { es: "Paso 5 de 5: Contacto", en: "Step 5 of 5: Contact" },
+    body: {
+      es: "Pones tu nombre y tu WhatsApp, verificas el teléfono con un código y eliges: que te ayude un agente inmobiliario de tu zona, o hacerlo tú mismo.",
+      en: "You enter your name and WhatsApp, verify your phone with a code and choose: have a local realtor help you, or do it yourself.",
+    },
+    selector: TITULO,
+    section: "contacto",
   },
   {
     title: { es: "Avanza a tu ritmo", en: "Go at your own pace" },
     body: {
-      es: "Con estos botones vas y vuelves entre pasos. En el último revisas cómo queda tu aviso y tocas «Publicar».",
-      en: "Use these buttons to move back and forth. On the last step you check how your listing looks and tap «Publish».",
+      es: "Te devolví al paso 1 para que empieces. Con estos botones vas y vuelves entre pasos. En el último revisas cómo queda tu aviso y tocas «Publicar».",
+      en: "I took you back to step 1 so you can start. Use these buttons to move back and forth. On the last step you check how your listing looks and tap «Publish».",
     },
     selector: '[data-tour="publicar-nav"]',
+    section: "basica",
   },
   {
     title: { es: "¿Repasar después?", en: "Review later?" },
@@ -80,6 +118,7 @@ const STEPS_DUENO: TourStep[] = [
       en: "This «Tutorial» button replays this guide whenever you want.",
     },
     selector: '[data-tour="publicar-tour-replay"]',
+    section: "basica",
   },
 ];
 
@@ -87,18 +126,20 @@ const STEPS_AGENTE: TourStep[] = [
   {
     title: { es: "Publica en 4 pasos", en: "List in 4 steps" },
     body: {
-      es: "Como agente inmobiliario tienes un formulario más corto y al grano. En los pasos con 👆 tocas tú la parte iluminada para seguir.",
-      en: "As a realtor you get a shorter, to-the-point form. On steps with 👆 you tap the highlighted part to continue.",
-    },
-    icon: "🏷️",
-  },
-  {
-    title: { es: "Son 4 pasos", en: "It's 4 steps" },
-    body: {
-      es: "Información básica, Características, Ubicación y fotos, y Publicar. No hay paso legal aparte. La barra te dice en cuál vas.",
-      en: "Basic info, Features, Location & photos, and Publish. There's no separate legal step. The bar tells you where you are.",
+      es: "Como agente inmobiliario tienes un formulario más corto y al grano: 4 pantallas, y arriba ves en cuál vas. Yo te llevo por todas, cambiando de pantalla solo. Donde veas 👆, toca tú lo iluminado.",
+      en: "As a realtor you get a shorter, to-the-point form: 4 screens, and the bar on top shows where you are. I'll walk you through all of them, switching screens for you. Where you see 👆, tap the highlighted part.",
     },
     selector: '[data-tour="publicar-stepper"]',
+    section: "basica",
+  },
+  {
+    title: { es: "Paso 1 de 4: Información básica", en: "Step 1 of 4: Basic info" },
+    body: {
+      es: "Venta o arriendo, tipo de inmueble, título y precio. Sin explicaciones en cada campo.",
+      en: "Sale or rent, property type, title and price. No per-field explanations.",
+    },
+    selector: TITULO,
+    section: "basica",
   },
   {
     title: { es: "Primero: ¿venta o arriendo?", en: "First: sale or rent?" },
@@ -107,40 +148,54 @@ const STEPS_AGENTE: TourStep[] = [
       en: "It sets the price we ask for (total or monthly) and the fields that show up next.",
     },
     selector: '[data-tour="publicar-operacion"]',
+    section: "basica",
     tocar: { es: "Toca «Venta» o «Arriendo»", en: "Tap «Venta» (sale) or «Arriendo» (rent)" },
   },
   {
-    title: { es: "Todo a la vista", en: "Everything in plain sight" },
+    title: { es: "Paso 2 de 4: Características", en: "Step 2 of 4: Features" },
     body: {
-      es: "Sin explicaciones en cada campo y sin plegados: ves directo los datos técnicos, incluida la matrícula y el CBML, que le dan a tu aviso el sello «Verificada».",
-      en: "No per-field explanations and nothing folded: you see the technical fields directly, including the property ID and CBML that earn your listing the «Verified» seal.",
+      es: "Habitaciones, baños, parqueaderos, área y estrato. Los datos técnicos (área privada, año, orientación) están a la vista, sin plegar.",
+      en: "Bedrooms, bathrooms, parking, area and socioeconomic level. Technical data (private area, year, orientation) is in plain sight, not folded away.",
     },
-    selector: '[data-tour="publicar-form"]',
+    selector: TITULO,
+    section: "caracteristicas",
+  },
+  {
+    title: { es: "Paso 3 de 4: Ubicación y fotos", en: "Step 3 of 4: Location & photos" },
+    body: {
+      es: "Marcas el pin en el mapa y subes las fotos (al menos una es obligatoria). Aquí van la matrícula y el CBML, que le dan a tu aviso el sello «Verificada».",
+      en: "You drop the pin on the map and upload photos (at least one is required). The property ID and CBML go here and earn your listing the «Verified» seal.",
+    },
+    selector: TITULO,
+    section: "ubicacion",
+  },
+  {
+    title: { es: "Paso 4 de 4: Publicar", en: "Step 4 of 4: Publish" },
+    body: {
+      es: "Tu contacto viene precargado de tu perfil y no necesitas verificar el teléfono. Al final indicas la comisión y confirmas que tienes autorización del propietario.",
+      en: "Your contact comes prefilled from your profile and no phone verification is needed. At the end you set the commission and confirm you have the owner's permission.",
+    },
+    selector: TITULO,
+    section: "contacto",
   },
   {
     title: { es: "Legal, opcional y al final", en: "Legal: optional, at the end" },
     body: {
-      es: "En el último paso, «+ Información legal (opcional)» guarda tus notas internas y lo que ya sepas del inmueble. Tu contacto viene precargado de tu perfil y no necesitas verificar el teléfono.",
-      en: "On the last step, «+ Legal info (optional)» keeps your internal notes and what you already know about the property. Your contact comes prefilled from your profile and no phone verification is needed.",
+      es: "«+ Información legal (opcional)» guarda tus notas internas y lo que ya sepas del inmueble. No es obligatoria.",
+      en: "«+ Legal info (optional)» keeps your internal notes and what you already know about the property. It isn't required.",
     },
     selector: '[data-tour="publicar-legal-opcional"]',
+    section: "contacto",
     tocar: { es: "Toca «+ Información legal»", en: "Tap «+ Información legal»" },
-  },
-  {
-    title: { es: "Fotos y comisión", en: "Photos and commission" },
-    body: {
-      es: "Sube al menos una foto (es obligatoria). Al final indicas la comisión y confirmas que tienes autorización del propietario para publicar.",
-      en: "Add at least one photo (required). At the end you set the commission and confirm you have the owner's permission to list.",
-    },
-    selector: '[data-tour="publicar-form"]',
   },
   {
     title: { es: "Avanza a tu ritmo", en: "Go at your own pace" },
     body: {
-      es: "Con estos botones vas y vuelves entre pasos. En el último revisas cómo queda el aviso y tocas «Publicar».",
-      en: "Use these buttons to move back and forth. On the last step you check how the listing looks and tap «Publish».",
+      es: "Te devolví al paso 1 para que empieces. Con estos botones vas y vuelves entre pasos. En el último revisas cómo queda el aviso y tocas «Publicar».",
+      en: "I took you back to step 1 so you can start. Use these buttons to move back and forth. On the last step you check how the listing looks and tap «Publish».",
     },
     selector: '[data-tour="publicar-nav"]',
+    section: "basica",
   },
   {
     title: { es: "¿Repasar después?", en: "Review later?" },
@@ -149,9 +204,12 @@ const STEPS_AGENTE: TourStep[] = [
       en: "This «Tutorial» button replays this guide whenever you want.",
     },
     selector: '[data-tour="publicar-tour-replay"]',
+    section: "basica",
   },
 ];
 
-export function PublicarTourModal({ esAgente = false }: { esAgente?: boolean }) {
-  return <SpotlightTour steps={esAgente ? STEPS_AGENTE : STEPS_DUENO} storageKey="publicar_tour_seen" />;
+/** `onVista(clave)` cambia el formulario a esa pantalla (basica, caracteristicas,
+ *  ubicacion, legal o contacto) cuando el tour entra a un paso. */
+export function PublicarTourModal({ esAgente = false, onVista }: { esAgente?: boolean; onVista?: (clave: string) => void }) {
+  return <SpotlightTour steps={esAgente ? STEPS_AGENTE : STEPS_DUENO} storageKey="publicar_tour_seen" onSection={onVista} />;
 }

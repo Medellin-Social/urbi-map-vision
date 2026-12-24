@@ -7,6 +7,7 @@ import { getToken } from '@/lib/apiClient'
 import { BARRIOS } from '@/components/comunidad/BarrioContext'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { ReferralCodeField } from '@/components/ReferralCodeField'
+import { FotoUpload } from '@/components/FotoUpload'
 import { CATEGORIAS_EVENTOS } from '@/lib/categorias_comunidad'
 import { K as TOKENS } from '@/design/tokens'
 
@@ -237,9 +238,8 @@ function CrearEventoPage() {
                   </div>
 
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={labelStyle}>Foto (pega la URL de una imagen)</label>
-                    <input value={fotoUrl} onChange={e => setFotoUrl(e.target.value)} placeholder="https://…/foto.jpg" style={inputStyle} />
-                    {fotoUrl && <img src={fotoUrl} alt="" style={{ marginTop: 10, maxHeight: 160, borderRadius: 10, border: `1px solid ${K.line}` }} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />}
+                    <FotoUpload endpoint={API_ENDPOINTS.subirFotoEvento} value={fotoUrl} onChange={setFotoUrl}
+                      label="Foto del evento" labelStyle={labelStyle} inputStyle={inputStyle} />
                   </div>
 
                   <div style={{ gridColumn: '1 / -1' }}>

@@ -1,5 +1,6 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, redirect, Link, useNavigate } from "@tanstack/react-router";
+import { rutaDeRetorno } from "@/hooks/useAuthSearch";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -30,12 +31,12 @@ const searchSchema = z.object({
 export const Route = createFileRoute("/comparador")({
   head: () => seo({ title: "Comparador · Medellin Social", description: "Compara barrios o inmuebles específicos lado a lado.", path: "/comparador" }),
   validateSearch: searchSchema,
-  beforeLoad: () => {
+  beforeLoad: ({ location }) => {
     if (typeof window === "undefined") return;
     const raw = localStorage.getItem("medellin-social.user");
     if (!raw) {
       localStorage.setItem("registro_origen", "mls");
-      throw redirect({ to: "/login" });
+      throw redirect({ to: "/login", search: { redirect: rutaDeRetorno(location.pathname, location.searchStr) } as never });
     }
     const u = JSON.parse(raw);
     // El comparador vive ahora DENTRO del centro de agente (tab), no como página suelta.

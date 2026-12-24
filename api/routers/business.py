@@ -1,7 +1,7 @@
 import logging
 from typing import Any, Optional
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from api.db import get_pool
@@ -11,6 +11,7 @@ from api.utils import ghl_client
 from api.utils.negocios import (
     CATEGORIAS_VISIBLES, MAX_PENDIENTES_POR_USUARIO, PLANES_NEGOCIO, validar_barrio,
 )
+from api.utils.storage import read_upload_bounded, upload_file
 from api.utils.urls import require_plain_text, require_safe_url
 
 logger = logging.getLogger(__name__)
@@ -403,6 +404,8 @@ class MiNegocioIn(BaseModel):
     su zona) y al menos un teléfono o WhatsApp (los botones de contacto)."""
     nombre: str = Field(min_length=2, max_length=120)
     categoria: str
+    # Solo con categoria = "otro": qué servicio ofrece (se guarda en tiendas.subcategoria).
+    servicio_otro: Optional[str] = None
     barrio_id: int
     descripcion: Optional[str] = None
     direccion: Optional[str] = None
@@ -417,6 +420,7 @@ class MiNegocioIn(BaseModel):
     # Stored XSS defense: these end up in a public map popup / directory.
     _v_nombre = field_validator("nombre")(require_plain_text(120))
     _v_categoria = field_validator("categoria")(require_plain_text(60))
+    _v_servicio_otro = field_validator("servicio_otro")(require_plain_text(80))
     _v_descripcion = field_validator("descripcion")(require_plain_text(2000))
     _v_direccion = field_validator("direccion")(require_plain_text(200))
     _v_telefono = field_validator("telefono")(require_plain_text(30))
@@ -437,6 +441,11 @@ class MiNegocioIn(BaseModel):
     def _con_contacto(self):
         if not (self.telefono or "").strip() and not (self.whatsapp or "").strip():
             raise ValueError("indica un teléfono o un WhatsApp de contacto")
+        if self.categoria == "otro":
+            if not self.servicio_otro:
+                raise ValueError("indica qué servicio ofreces")
+        else:
+            self.servicio_otro = None
         return self
 
 
@@ -446,6 +455,21 @@ class MiNegocioOut(BaseModel):
     # Pagos hechos antes de crear el negocio (botón "Pagar ahora" sin cuenta):
     planes_aplicados: list[str] = []   # productos que quedaron activos al crearlo
     pago_en_revision: bool = False     # hay un pago en espera que el equipo confirma a mano
+
+
+@router.post("/mi-negocio/foto", status_code=201)
+@limiter.limit("20/minute")
+async def subir_foto_negocio(
+    request: Request,
+    foto: UploadFile,
+    current_user: dict = Depends(get_current_user),
+):
+    """Guarda la foto del negocio y devuelve su URL para foto_url (JPG, PNG, WEBP o GIF, máx. 10 MB;
+    el tipo se verifica por el contenido, no por el nombre)."""
+    if not (foto.filename and foto.size):
+        raise HTTPException(status_code=400, detail="Foto inválida")
+    url = await upload_file(await read_upload_bounded(foto), foto.filename, folder="negocios")
+    return {"foto_url": url}
 
 
 @router.post("/mi-negocio", response_model=MiNegocioOut, status_code=201)
@@ -476,13 +500,13 @@ async def submit_negocio(
         row = await pool.fetchrow(
             """
             INSERT INTO public.tiendas
-                (nombre, categoria, barrio_id, descripcion, direccion,
+                (nombre, categoria, subcategoria, barrio_id, descripcion, direccion,
                  telefono, whatsapp, instagram, website, foto_url,
                  subido_por, activo, verificado)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE, FALSE)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, FALSE)
             RETURNING id
             """,
-            body.nombre, body.categoria, body.barrio_id, body.descripcion, body.direccion,
+            body.nombre, body.categoria, body.servicio_otro, body.barrio_id, body.descripcion, body.direccion,
             body.telefono, body.whatsapp, body.instagram, body.website, body.foto_url,
             current_user["id"],
         )
@@ -494,7 +518,8 @@ async def submit_negocio(
         current_user.get("email"), body.nombre, body.telefono or body.whatsapp,
         ["local-business", "pending-business"], "my-business"))
     from api.utils.email import notify_admin_negocio
-    ghl_client.spawn(notify_admin_negocio("Negocio nuevo pendiente de aprobar", body.nombre,
+    ghl_client.spawn(notify_admin_negocio("Negocio nuevo pendiente de aprobar",
+                                          f"{body.nombre} (servicio: {body.servicio_otro})" if body.servicio_otro else body.nombre,
                                           current_user.get("email") or "", body.telefono or body.whatsapp or "",
                                           "Aprobar en /admin → tiendas pendientes"))
     # Pagos de plan que este correo hizo antes de tener negocio: se aplican ahora si el correo de la

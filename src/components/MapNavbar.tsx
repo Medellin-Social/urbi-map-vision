@@ -7,6 +7,7 @@ import { logout } from "@/hooks/useAuth";
 import { useIsAgente } from "@/components/LockedField";
 import { useLang, FlagCO, FlagUS, Name } from "@/lib/i18n";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useAuthSearch } from "@/hooks/useAuthSearch";
 import { Wordmark } from "@/components/Wordmark";
 import type { Neighborhood } from "@/lib/adapters";
 
@@ -65,6 +66,8 @@ const NAV = {
 
 export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack }: MapNavbarProps) {
   const navigate = useNavigate();
+  // Ingresar / Registrarse devuelven a esta misma página al terminar.
+  const authSearch = useAuthSearch() as never;
   const { lang, toggle } = useLang();
   const isMobile = useIsMobile();
   const isAgente = useIsAgente();
@@ -196,8 +199,8 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
                 </>
               ) : (
                 <>
-                  <Link to="/login" onClick={() => setMenuOpen(false)} style={itemStyle}>Ingresar</Link>
-                  <Link to="/register" onClick={() => { localStorage.setItem("registro_origen", "mls"); setMenuOpen(false); }} style={{ ...itemStyle, color: C.teal, fontWeight: 700, borderBottom: "none" }}>
+                  <Link to="/login" search={authSearch} onClick={() => setMenuOpen(false)} style={itemStyle}>Ingresar</Link>
+                  <Link to="/register" search={authSearch} onClick={() => { localStorage.setItem("registro_origen", "mls"); setMenuOpen(false); }} style={{ ...itemStyle, color: C.teal, fontWeight: 700, borderBottom: "none" }}>
                     Registrarse
                   </Link>
                 </>
@@ -449,6 +452,7 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
 
             <Link
               to="/login"
+              search={authSearch}
               style={{
                 fontSize: 12, color: NAV.text, fontWeight: 600,
                 textDecoration: "none", padding: "4px 8px",
@@ -458,6 +462,7 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
             </Link>
             <Link
               to="/register"
+              search={authSearch}
               onClick={() => localStorage.setItem("registro_origen", "mls")}
               style={{
                 fontSize: 12, fontWeight: 700, color: "#fff",

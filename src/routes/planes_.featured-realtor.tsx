@@ -96,8 +96,14 @@ function RealtorPreferidoPage() {
   // Programa de agentes (USD): registrarse y vincular anuncios es gratis; la certificación
   // es el único cobro ($99 de inscripción + $9/mes); preferente se paga por zona y NO exige certificación.
   const TIERS = [
-    { n: t("Agente registrado", "Registered agent"), p: t("Gratis", "Free"), f: [t("Perfil en el directorio", "Directory profile"), t("Tu nombre en los anuncios que inscribes", "Your name on the listings you enroll"), t("Anuncios gratis e ilimitados", "Free, unlimited listings")], hi: false },
-    { n: t("Agente certificado", "Certified agent"), p: t("$99 USD de inscripción + $9 USD/mes", "$99 USD enrollment + $9 USD/mo"), f: [t("Examen EASE y revisión de trayectoria", "EASE exam and track-record review"), t("Insignia de certificado", "Certified badge")], hi: false },
+    { n: t("Agente registrado", "Registered agent"), p: t("Gratis", "Free"), f: [t("Perfil en el directorio", "Directory profile"), t("Tu nombre en los anuncios que inscribes", "Your name on the listings you enroll"), t("Vinculas los anuncios que representas; nuestro equipo verifica tu relación con cada inmueble", "You link the listings you represent; our team verifies your relationship to each property")], hi: false },
+    { n: t("Agente certificado", "Certified agent"), p: t("$99 USD de inscripción (una vez) + $9 USD/mes", "$99 USD enrollment (once) + $9 USD/mo"), f: [
+      t("Envías tu trayectoria: años de experiencia, transacciones y documentos de respaldo", "You send your track record: years of experience, transactions and supporting documents"),
+      t("Presentas el examen EASE", "You take the EASE exam"),
+      t("Nuestro equipo revisa tu trayectoria", "Our team reviews your track record"),
+      t("Insignia «Agente certificado» en tu perfil, el directorio y tus anuncios, solo cuando todo está aprobado", "“Certified agent” badge on your profile, the directory and your listings, only once everything is approved"),
+      t("El pago por sí solo no concede la certificación", "Payment alone does not grant certification"),
+    ], hi: false },
     { n: t("Agente preferente", "Preferred agent"), p: t("Por zona, mensual", "Per zone, monthly"), f: [t("Requiere registro", "Requires registration"), t("Visibilidad destacada en tu zona", "Featured visibility in your zone"), t("Leads de tu zona", "Leads from your zone")], hi: true },
   ];
 

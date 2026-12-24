@@ -117,6 +117,21 @@ function IconCheck({ size = 14, color = "currentColor" }: { size?: number; color
 type Intencion = "venta" | "arriendo" | null;
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+/** ¿Quien mira esta página es un agente con sesión? Destacar un inmueble solo existe para los
+ *  inmuebles que representa un agente y se hace desde su panel (un propietario sin agente no
+ *  puede destacar), así que el botón de «destacar» lo manda ahí y no a publicar de nuevo. */
+function useEsAgente(): boolean {
+  const logueado = typeof window !== "undefined" && !!auth.get();
+  const { data } = useQuery<{ es_agente?: boolean }>({
+    queryKey: ["vender-es-agente"],
+    queryFn: () => apiFetch<{ es_agente?: boolean }>(API_ENDPOINTS.listingsPropiosMe),
+    enabled: logueado,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  return !!data?.es_agente;
+}
+
 function VenderPage() {
   const [intencion, setIntencion] = useState<Intencion>(null);
 
@@ -832,6 +847,7 @@ function ProCtaBlock({
   isPro: boolean;
   isLogged: boolean;
 }) {
+  const esAgente = useEsAgente();
   if (isPro) {
     return <ProAnalysisBlock intencion={intencion} />;
   }
@@ -898,7 +914,7 @@ function ProCtaBlock({
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <a
-          href="/publicar"
+          href={esAgente ? "/realtor/dashboard" : "/publicar"}
           style={{
             display: "inline-block",
             background: K.tealDeep,
@@ -910,10 +926,10 @@ function ProCtaBlock({
             textDecoration: "none",
           }}
         >
-          Publicar gratis →
+          {esAgente ? "Destacar uno de mis inmuebles →" : "Publicar gratis →"}
         </a>
         <p style={{ fontSize: 12, color: K.muted, margin: 0 }}>
-          Publicar es gratis. El Listing Destacado de pago aún no está disponible.
+          {esAgente ? "Eliges cuál destacar desde tu panel de agente." : "Publicar es gratis. Destacar un inmueble es para agentes: lo haces desde su panel."}
         </p>
       </div>
     </div>
@@ -963,6 +979,7 @@ function ProTeaserInline({
   intencion: "venta" | "arriendo";
   isLogged: boolean;
 }) {
+  const esAgente = useEsAgente();
   const bullets =
     intencion === "venta"
       ? [
@@ -1025,7 +1042,7 @@ function ProTeaserInline({
       </ul>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <a
-          href="/publicar"
+          href={esAgente ? "/realtor/dashboard" : "/publicar"}
           style={{
             display: "inline-block",
             background: K.tealDeep,
@@ -1037,10 +1054,10 @@ function ProTeaserInline({
             textDecoration: "none",
           }}
         >
-          Publicar gratis →
+          {esAgente ? "Destacar uno de mis inmuebles →" : "Publicar gratis →"}
         </a>
         <p style={{ fontSize: 11, color: K.muted, margin: 0 }}>
-          Publicar es gratis. El Listing Destacado de pago aún no está disponible.
+          {esAgente ? "Eliges cuál destacar desde tu panel de agente." : "Publicar es gratis. Destacar un inmueble es para agentes: lo haces desde su panel."}
         </p>
       </div>
     </div>
