@@ -21,6 +21,7 @@ from api.services.realtor_preferido_service import actual_realtor
 from api.services.personalizacion import calcular_relevancia, get_match_label, PRESUPUESTO_MAX
 from api.utils.like_escape import escape_like
 from api.utils.plano import con_tour3d, sin_plano_oculto
+from api.utils.privado import es_realtor_dueno, sin_datos_del_dueno
 from api.utils.ttl_cache import TTLCache
 from api.services.trm_service import cop_from_moneda, get_usd_rate, usd_from_cop
 
@@ -1325,6 +1326,7 @@ SELECT
     _lp_owner.tour_url,
     _lp_owner.video_url,
     _lp_owner.caracteristicas,
+    _lp_owner.agente_usuario_id,
     COALESCE(_lp_owner.tour3d_ok, FALSE) AS tour3d_ok,
     COALESCE(_lp_owner.nombre_edificio, l.nombre_edificio) AS nombre_edificio
 FROM listing l
@@ -1364,6 +1366,8 @@ LEFT JOIN LATERAL (
 LEFT JOIN (
     SELECT lo.id::text AS lp_url, u.plan AS owner_plan, lo.tour_url, lo.video_url, lo.nombre_edificio,
            lo.caracteristicas, lo.antiguedad_anios,
+           -- Usuario del realtor dueño del aviso: único que ve la comisión (api/utils/privado.py).
+           (SELECT ag.usuario_id FROM public.agent ag WHERE ag.id = lo.agent_id) AS agente_usuario_id,
            -- Vista 3D: solo los inmuebles que el realtor eligió (listing_tour3d: 3 incluidas por
            -- agencia + las adicionales pagadas) y mientras su patrocinio de comuna siga vigente.
            EXISTS (
@@ -2671,8 +2675,10 @@ async def get_listing_by_id(
         except Exception:
             logger.warning("get_listing_by_id: excepción suprimida (best-effort)", exc_info=True)
             row_d["caracteristicas"] = None
+    es_dueno = es_realtor_dueno(current_user, row_d.pop("agente_usuario_id", None))
     row_d["caracteristicas"] = con_tour3d(
-        sin_plano_oculto(row_d.get("caracteristicas")), bool(row_d.pop("tour3d_ok", False)))
+        sin_plano_oculto(sin_datos_del_dueno(row_d.get("caracteristicas"), es_dueno)),
+        bool(row_d.pop("tour3d_ok", False)))
     historia = await pool.fetch(_PRECIO_HISTORIA_SQL, row_d.get("url") or "")  # before url is nulled for 'propio'
     completar_avaluo_predial(row_d)
     _finalize_row(row_d, await get_usd_rate())
