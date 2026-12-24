@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { auth } from "@/lib/auth";
 import { logout } from "@/hooks/useAuth";
 import { useIsAgente } from "@/components/LockedField";
-import { useLang, FlagCO, FlagUS, Name } from "@/lib/i18n";
+import { LanguageToggle, Name } from "@/lib/i18n";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuthSearch } from "@/hooks/useAuthSearch";
 import { Wordmark } from "@/components/Wordmark";
@@ -68,7 +68,6 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
   const navigate = useNavigate();
   // Ingresar / Registrarse devuelven a esta misma página al terminar.
   const authSearch = useAuthSearch() as never;
-  const { lang, toggle } = useLang();
   const isMobile = useIsMobile();
   const isAgente = useIsAgente();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -163,27 +162,8 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
 
               <div style={{ display: "flex", gap: 8, padding: "12px 16px", borderBottom: `1px solid ${NAV.border}`, alignItems: "center" }}>
                 <span style={{ fontSize: 13, color: NAV.muted, fontWeight: 600 }}>Idioma</span>
-                <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
-                  {(["es", "en"] as const).map((l) => (
-                    <button
-                      key={l}
-                      onClick={() => lang !== l && toggle()}
-                      title={l === "es" ? "Español (Colombia)" : "English (USA)"}
-                      aria-label={l === "es" ? "Español" : "English"}
-                      aria-pressed={lang === l}
-                      data-testid={`lang-${l}`}
-                      style={{
-                        border: `1.5px solid ${lang === l ? C.teal : "rgba(255,255,255,0.25)"}`,
-                        background: lang === l ? "rgba(29,158,117,0.2)" : "rgba(255,255,255,0.05)",
-                        borderRadius: 999,
-                        padding: "3px 8px",
-                        cursor: lang === l ? "default" : "pointer",
-                        display: "flex", alignItems: "center",
-                      }}
-                    >
-                      {l === "es" ? <FlagCO /> : <FlagUS />}
-                    </button>
-                  ))}
+                <div style={{ marginLeft: "auto" }}>
+                  <LanguageToggle accent={C.teal} />
                 </div>
               </div>
 
@@ -391,26 +371,7 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
 
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 14px", borderTop: `1px solid ${C.border}` }}>
                     <span style={{ fontSize: 12, color: C.muted, fontWeight: 600 }}>Idioma</span>
-                    <div style={{ display: "flex", gap: 4 }}>
-                      {(["es", "en"] as const).map((l) => (
-                        <button
-                          key={l}
-                          onClick={() => lang !== l && toggle()}
-                          title={l === "es" ? "Español (Colombia)" : "English (USA)"}
-                          aria-label={l === "es" ? "Español" : "English"}
-                          aria-pressed={lang === l}
-                          data-testid={`lang-${l}`}
-                          style={{
-                            border: `1.5px solid ${lang === l ? C.teal : "#C9C4B8"}`,
-                            background: lang === l ? "rgba(29,158,117,0.14)" : "rgba(0,0,0,0.05)",
-                            borderRadius: 999, padding: "3px 8px",
-                            cursor: lang === l ? "default" : "pointer", display: "flex", alignItems: "center",
-                          }}
-                        >
-                          {l === "es" ? <FlagCO /> : <FlagUS />}
-                        </button>
-                      ))}
-                    </div>
+                    <LanguageToggle tone="light" accent={C.teal} />
                   </div>
 
                   <button
@@ -427,28 +388,7 @@ export function MapNavbar({ activeTab, onTabChange, mlsBarrio, mlsTotal, onBack 
         ) : (
           <>
             {/* Language */}
-            <div style={{ display: "flex", gap: 4 }}>
-              {(["es", "en"] as const).map((l) => (
-                <button
-                  key={l}
-                  onClick={() => lang !== l && toggle()}
-                  title={l === "es" ? "Español (Colombia)" : "English (USA)"}
-                  aria-label={l === "es" ? "Español" : "English"}
-                  aria-pressed={lang === l}
-                  data-testid={`lang-${l}`}
-                  style={{
-                    border: `1.5px solid ${lang === l ? C.teal : "rgba(255,255,255,0.25)"}`,
-                    background: lang === l ? "rgba(29,158,117,0.2)" : "rgba(255,255,255,0.05)",
-                    borderRadius: 999,
-                    padding: "3px 8px",
-                    cursor: lang === l ? "default" : "pointer",
-                    display: "flex", alignItems: "center",
-                  }}
-                >
-                  {l === "es" ? <FlagCO /> : <FlagUS />}
-                </button>
-              ))}
-            </div>
+            <LanguageToggle accent={C.teal} />
 
             <Link
               to="/login"

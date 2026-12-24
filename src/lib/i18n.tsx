@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { setFormatLang } from "./format";
 import { setStoredCurrency } from "./currency";
 
@@ -539,30 +539,98 @@ export function FlagUS({ size = 18 }: { size?: number }) {
   );
 }
 
-export function LanguageToggle({ className = "" }: { className?: string }) {
+const LANG_NAMES = { es: "Español (Colombia)", en: "English (USA)" } as const;
+
+/** Selector de idioma desplegable: muestra SOLO la bandera del idioma activo; al tocarla se
+ *  abre la lista con los idiomas y se elige otro (ya no van las dos banderas juntas).
+ *  `tone`: "dark" para barras oscuras (por defecto), "light" para menús claros.
+ *  `accent`: color del borde del botón. */
+export function LanguageToggle({
+  className = "", tone = "dark", accent = "#1D9E75",
+}: { className?: string; tone?: "dark" | "light"; accent?: string }) {
   const { lang, setLang } = useLang();
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const dark = tone === "dark";
+
+  // Se cierra al tocar fuera o con Escape.
+  useEffect(() => {
+    if (!open) return;
+    const fuera = (e: Event) => { if (!boxRef.current?.contains(e.target as Node)) setOpen(false); };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", fuera);
+    document.addEventListener("touchstart", fuera);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("mousedown", fuera);
+      document.removeEventListener("touchstart", fuera);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [open]);
+
+  const elegir = (l: Lang) => { setOpen(false); if (l !== lang) setLang(l); };
+
   return (
-    <div className={"inline-flex gap-1 " + className}>
-      {(["es", "en"] as const).map(l => (
-        <button
-          key={l}
-          onClick={() => setLang(l)}
-          title={l === "es" ? "Español (Colombia)" : "English (USA)"}
-          aria-label={l === "es" ? "Español" : "English"}
-          aria-pressed={lang === l}
-          data-testid={`lang-${l}`}
-          className="rounded-full border transition"
+    <div ref={boxRef} className={"relative inline-flex " + className} data-i18n-skip>
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        title={LANG_NAMES[lang]}
+        aria-label={(lang === "es" ? "Idioma: " : "Language: ") + (lang === "es" ? "Español" : "English")}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        data-testid="lang-current"
+        className="rounded-full border transition"
+        style={{
+          border: `1.5px solid ${dark ? accent : "#C9C4B8"}`,
+          background: dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.05)",
+          padding: "3px 8px", cursor: "pointer", minHeight: 28,
+          display: "flex", alignItems: "center", gap: 5,
+        }}
+      >
+        {lang === "es" ? <FlagCO /> : <FlagUS />}
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke={dark ? "#fff" : "#6B5B45"} strokeWidth="3" aria-hidden="true"
+          style={{ opacity: 0.75, transform: open ? "rotate(180deg)" : "none", transition: "transform .15s" }}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-label={lang === "es" ? "Idioma" : "Language"}
           style={{
-            border: `1.5px solid ${lang === l ? "rgba(29,158,117,0.8)" : "rgba(255,255,255,0.35)"}`,
-            background: lang === l ? "rgba(29,158,117,0.22)" : "rgba(255,255,255,0.1)",
-            padding: "3px 8px",
-            cursor: lang === l ? "default" : "pointer",
-            display: "flex", alignItems: "center",
+            position: "absolute", top: "calc(100% + 6px)", right: 0, zIndex: 400, minWidth: 176,
+            background: dark ? "#10161F" : "#FFFFFF",
+            border: `1px solid ${dark ? "rgba(255,255,255,0.18)" : "#E5E0D5"}`,
+            borderRadius: 12, padding: 4, boxShadow: "0 12px 28px rgba(0,0,0,0.35)",
           }}
         >
-          {l === "es" ? <FlagCO /> : <FlagUS />}
-        </button>
-      ))}
+          {(["es", "en"] as const).map(l => {
+            const sel = lang === l;
+            return (
+              <button
+                key={l}
+                type="button"
+                role="option"
+                aria-selected={sel}
+                onClick={() => elegir(l)}
+                data-testid={`lang-${l}`}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10, width: "100%", minHeight: 44,
+                  padding: "0 12px", borderRadius: 8, border: "none", textAlign: "left",
+                  fontSize: 14, fontWeight: sel ? 700 : 500, cursor: sel ? "default" : "pointer",
+                  background: sel ? "rgba(29,158,117,0.18)" : "transparent",
+                  color: dark ? "#fff" : "#111418",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {l === "es" ? <FlagCO /> : <FlagUS />}
+                <span>{LANG_NAMES[l]}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

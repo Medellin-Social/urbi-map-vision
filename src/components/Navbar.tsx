@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, LogOut } from "@/lib/icons";
 import { auth } from "@/lib/auth";
 import { logout } from "@/hooks/useAuth";
-import { useLang, FlagCO, FlagUS, Name } from "@/lib/i18n";
+import { LanguageToggle, Name } from "@/lib/i18n";
 import type { Neighborhood } from "@/lib/adapters";
 import { K as TOKENS } from "@/design/tokens";
 import { Wordmark } from "@/components/Wordmark";
@@ -19,7 +19,6 @@ type NavbarProps = {
 export function Navbar({ mlsBarrio, mlsTotal, onBack }: NavbarProps = {}) {
   const user    = typeof window !== "undefined" ? auth.get() : null;
   const navigate = useNavigate();
-  const { lang, toggle } = useLang();
 
   const initials = (user?.name ?? "U")
     .split(/\s+/)
@@ -73,28 +72,7 @@ export function Navbar({ mlsBarrio, mlsTotal, onBack }: NavbarProps = {}) {
         )}
 
         {/* Language pill */}
-        <div style={{ display: 'flex', gap: 4 }}>
-          {(['es', 'en'] as const).map(l => (
-            <button
-              key={l}
-              onClick={() => lang !== l && toggle()}
-              title={l === 'es' ? 'Español (Colombia)' : 'English (USA)'}
-              aria-label={l === 'es' ? 'Español' : 'English'}
-              aria-pressed={lang === l}
-              data-testid={`lang-${l}`}
-              style={{
-                border: `1.5px solid ${lang === l ? K.amarillo : 'rgba(255,255,255,0.35)'}`,
-                background: lang === l ? 'rgba(255,201,40,0.22)' : 'rgba(255,255,255,0.1)',
-                borderRadius: 999,
-                padding: '3px 8px',
-                cursor: lang === l ? 'default' : 'pointer',
-                display: 'flex', alignItems: 'center',
-              }}
-            >
-              {l === 'es' ? <FlagCO /> : <FlagUS />}
-            </button>
-          ))}
-        </div>
+        <LanguageToggle accent={K.amarillo} />
 
         {/* Avatar */}
         <Link to="/perfil" title="Perfil" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 8 }}>

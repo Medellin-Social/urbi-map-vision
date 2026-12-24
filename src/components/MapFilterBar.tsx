@@ -162,11 +162,11 @@ function ZonaDosFiltros({ full = false, testPrefix = "filtro", allBarrios, activ
     activeMunicipio ? `mun:${activeGroup?.municipio ?? activeMunicipio}` : "";
 
   const selectStyle = (active: boolean): React.CSSProperties => ({
-    height: full ? 44 : 32, padding: "0 24px 0 10px", appearance: "none" as const,
+    height: full ? MOBILE_CONTROL_H : 32, padding: "0 24px 0 10px", appearance: "none" as const,
     border: `1px solid ${active ? C.teal : C.border}`, borderRadius: 8,
     background: C.white,
     color: active ? C.tealDeep : C.ink,
-    fontSize: full ? 16 : 12, fontWeight: active ? 600 : 500, // ≥16 en móvil: iOS no hace zoom
+    fontSize: full ? MOBILE_CONTROL_FS : 12, fontWeight: active ? 600 : 500, // ≥16 en móvil: iOS no hace zoom
     cursor: "pointer", outline: "none",
     backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B5B45' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`,
     backgroundRepeat: "no-repeat",
@@ -248,6 +248,29 @@ function ZonaDosFiltros({ full = false, testPrefix = "filtro", allBarrios, activ
   );
 }
 
+/** Móvil: TODAS las cajas de la barra y de la hoja de filtros (listas, botones, chips)
+ *  comparten esta altura y este tamaño de letra. 16 px evita el zoom de iOS al enfocar
+ *  una lista nativa; 44 px es el mínimo táctil. */
+const MOBILE_CONTROL_H = 44;
+const MOBILE_CONTROL_FS = 16;
+/** Botones-opción de la hoja (Hab., Baños, Tipo, …): misma altura, letra un punto más chica
+ *  para que quepan 6 en una fila. */
+const MOBILE_CHIP_FS = 14;
+/** Rejilla de botones-opción que no caben en una sola fila (Tipo, Amenidades): celdas
+ *  del mismo ancho en vez de chips de largo distinto que se acomodan al azar. */
+const MOBILE_CHIP_GRID: React.CSSProperties = {
+  display: "grid", gap: 6, gridTemplateColumns: "repeat(auto-fit, minmax(104px, 1fr))",
+};
+/** Estilo único de los botones-opción de la hoja móvil. */
+const mobileChip = (active: boolean): React.CSSProperties => ({
+  minHeight: MOBILE_CONTROL_H, padding: "0 6px", borderRadius: 8, fontSize: MOBILE_CHIP_FS,
+  fontWeight: 500, lineHeight: 1.15, minWidth: 0, boxSizing: "border-box",
+  border: `1px solid ${active ? C.teal : C.border}`,
+  background: active ? C.teal : C.white,
+  color: active ? "#fff" : C.ink,
+  cursor: "pointer",
+});
+
 const C = {
   white:    "#FFFFFF",
   teal:     "#0F8A4F",
@@ -298,7 +321,7 @@ function countActive(f: SharedFilters): number {
 // ─── FilterPill ───────────────────────────────────────────────────────────────
 
 function FilterPill({
-  label, active, onClear, onClick, isOpen, computedLabel,
+  label, active, onClear, onClick, isOpen, computedLabel, touch = false,
 }: {
   label: string;
   active: boolean;
@@ -306,6 +329,8 @@ function FilterPill({
   onClick: (anchor: HTMLElement) => void;
   isOpen: boolean;
   computedLabel?: boolean; // true if label text is lang-computed (e.g. COP/USD) rather than dict-translated
+  /** Móvil: caja de 44 px a todo el ancho de su celda (misma medida que las listas de zona). */
+  touch?: boolean;
 }) {
   return (
     <button
@@ -315,17 +340,19 @@ function FilterPill({
       aria-haspopup="true"
       {...(active ? { "data-active": "1" } : {})}
       style={{
-        display: "flex", alignItems: "center", gap: 4,
+        display: "flex", alignItems: "center", gap: touch ? 8 : 4,
+        justifyContent: touch ? "center" : undefined,
         background: active ? C.teal : C.white,
         color: active ? "#fff" : C.ink,
         border: `1px solid ${active ? C.teal : C.border}`,
         borderRadius: 8, padding: "0 10px",
-        height: 32, minWidth: 44, fontSize: 12, fontWeight: 600,
+        height: touch ? MOBILE_CONTROL_H : 32, minWidth: touch ? 0 : 44, width: touch ? "100%" : undefined,
+        fontSize: touch ? MOBILE_CONTROL_FS : 12, fontWeight: 600,
         cursor: "pointer", whiteSpace: "nowrap",
         outline: isOpen && !active ? `2px solid ${C.teal}` : "none",
         outlineOffset: 1,
         transition: "all 0.12s",
-        flexShrink: 0,
+        flexShrink: touch ? 1 : 0,
       }}
     >
       <span {...(computedLabel ? { "data-i18n-skip": "true" } : {})}>{label}</span>
@@ -1323,12 +1350,7 @@ export function MapFilterBar({
       data-testid={`segmento-${id}`}
       aria-pressed={filters.segmento === id}
       onClick={() => onFiltersChange({ segmento: id })}
-      style={{
-        border: "none", background: filters.segmento === id ? C.ink : "transparent",
-        color: filters.segmento === id ? "#fff" : C.muted, padding: "5px 12px",
-        minHeight: isMobile ? 44 : 30, flex: isMobile ? 1 : undefined,
-        fontSize: isMobile ? 14 : 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap",
-      }}
+      style={{ ...mobileChip(filters.segmento === id), flex: 1, fontWeight: 600 }}
     >
       {label}
     </button>
@@ -1390,7 +1412,11 @@ export function MapFilterBar({
         {/* Segmento */}
         <div style={{ marginBottom: 20 }}>
           <span style={labelSm}>Tipo de propiedad</span>
-          {segmentToggle}
+          {/* Dos botones del mismo tamaño (antes: una pastilla chica que abría otro menú). */}
+          <div style={{ display: "flex", gap: 6 }} data-i18n-skip>
+            {segBtn("residencial", lang === "en" ? "Residential" : "Residencial")}
+            {segBtn("comercial", lang === "en" ? "Commercial" : "Comercial")}
+          </div>
         </div>
 
         {/* Zona: Toda la ciudad → comuna → barrio (selects nativos) */}
@@ -1431,18 +1457,13 @@ export function MapFilterBar({
         {/* Habitaciones */}
         <div style={{ marginBottom: 20 }}>
           <span style={labelSm}>Habitaciones</span>
-          <div style={{ display: "flex", gap: 6 }}>
+          {/* 3 × 2: "Studio (0)" no cabe en una de 6 columnas sin partirse en dos líneas. */}
+          <div style={{ display: "grid", gap: 6, gridTemplateColumns: "repeat(3, 1fr)" }}>
             {[null, 0, 1, 2, 3, 4].map((h, i) => (
               <button
                 key={String(h)}
                 onClick={() => onFiltersChange({ habitaciones: h })}
-                style={{
-                  flex: 1, minHeight: 44, padding: "8px 0", borderRadius: 8, fontSize: 12,
-                  border: `1px solid ${filters.habitaciones === h ? C.teal : C.border}`,
-                  background: filters.habitaciones === h ? C.teal : C.white,
-                  color: filters.habitaciones === h ? "#fff" : C.ink,
-                  cursor: "pointer",
-                }}
+                style={mobileChip(filters.habitaciones === h)}
               >
                 {["Todas", "Studio (0)", "1+", "2+", "3+", "4+"][i]}
               </button>
@@ -1453,7 +1474,7 @@ export function MapFilterBar({
         {/* Tipo */}
         <div style={{ marginBottom: 20 }}>
           <span style={labelSm}>Tipo de inmueble</span>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <div style={MOBILE_CHIP_GRID}>
             {tipoOptionsFor(filters.segmento).map((opt) => {
               const active = (filters.tipoInmueble ?? []).includes(opt.value);
               return (
@@ -1464,13 +1485,7 @@ export function MapFilterBar({
                     const next = active ? sel.filter((v) => v !== opt.value) : [...sel, opt.value];
                     onFiltersChange({ tipoInmueble: next.length === 0 ? null : next });
                   }}
-                  style={{
-                    minHeight: 44, padding: "6px 12px", borderRadius: 8, fontSize: 12,
-                    border: `1px solid ${active ? C.teal : C.border}`,
-                    background: active ? C.teal : C.white,
-                    color: active ? "#fff" : C.ink,
-                    cursor: "pointer",
-                  }}
+                  style={mobileChip(active)}
                 >
                   {opt.label}
                 </button>
@@ -1489,13 +1504,7 @@ export function MapFilterBar({
                   <button
                     key={String(b)}
                     onClick={() => onFiltersChange({ banos: b })}
-                    style={{
-                      flex: 1, minHeight: 44, padding: "8px 0", borderRadius: 8, fontSize: 12,
-                      border: `1px solid ${filters.banos === b ? C.teal : C.border}`,
-                      background: filters.banos === b ? C.teal : C.white,
-                      color: filters.banos === b ? "#fff" : C.ink,
-                      cursor: "pointer",
-                    }}
+                    style={{ ...mobileChip(filters.banos === b), flex: 1 }}
                   >
                     {["Todos", "1+", "2+", "3+", "4+"][i]}
                   </button>
@@ -1513,13 +1522,7 @@ export function MapFilterBar({
               <button
                 key={String(opt.value)}
                 onClick={() => onFiltersChange({ estadoInmueble: opt.value as "Nuevo" | "Usado" | null })}
-                style={{
-                  flex: 1, minHeight: 44, padding: "8px 0", borderRadius: 8, fontSize: 12,
-                  border: `1px solid ${filters.estadoInmueble === opt.value ? C.teal : C.border}`,
-                  background: filters.estadoInmueble === opt.value ? C.teal : C.white,
-                  color: filters.estadoInmueble === opt.value ? "#fff" : C.ink,
-                  cursor: "pointer",
-                }}
+                style={{ ...mobileChip(filters.estadoInmueble === opt.value), flex: 1 }}
               >
                 {opt.label}
               </button>
@@ -1537,15 +1540,9 @@ export function MapFilterBar({
                 <button
                   key={String(p)}
                   onClick={() => onFiltersChange({ pisoMin: p })}
-                  style={{
-                    flex: 1, minHeight: 44, padding: "8px 0", borderRadius: 8, fontSize: 12,
-                    border: `1px solid ${active ? C.teal : C.border}`,
-                    background: active ? C.teal : C.white,
-                    color: active ? "#fff" : C.ink,
-                    cursor: "pointer",
-                  }}
+                  style={{ ...mobileChip(active), flex: 1 }}
                 >
-                  {p === null ? "Cualquiera" : `${p}+`}
+                  {p === null ? "Todos" : `${p}+`}
                 </button>
               );
             })}
@@ -1595,7 +1592,7 @@ export function MapFilterBar({
             {/* Estrato */}
             <div style={{ marginBottom: 20 }}>
               <span style={labelSm}>Estrato</span>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", gap: 6 }}>
                 {[1, 2, 3, 4, 5, 6].map((e) => {
                   const active = (filters.estrato ?? []).includes(e);
                   return (
@@ -1606,11 +1603,7 @@ export function MapFilterBar({
                         const next = active ? cur.filter((x) => x !== e) : [...cur, e];
                         onFiltersChange({ estrato: next.length === 0 ? null : next });
                       }}
-                      style={{
-                        flex: 1, minWidth: 40, padding: "8px 0", borderRadius: 8, fontSize: 12, fontWeight: 700,
-                        border: `1px solid ${active ? C.teal : C.border}`,
-                        background: active ? C.teal : C.white, color: active ? "#fff" : C.ink, cursor: "pointer",
-                      }}
+                      style={{ ...mobileChip(active), flex: 1, fontWeight: 700 }}
                     >
                       {e}
                     </button>
@@ -1625,7 +1618,7 @@ export function MapFilterBar({
               {(() => {
                 const merged = [...(filters.amenidades ?? []), ...(filters.amoblado ? ["amoblado"] : [])];
                 return (
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <div style={MOBILE_CHIP_GRID}>
                     {AMENIDADES_GROUPS.flatMap((g) => g.items).map(({ key, label }) => {
                       const active = merged.includes(key);
                       return (
@@ -1637,11 +1630,7 @@ export function MapFilterBar({
                             const rest = next.filter((k) => k !== "amoblado");
                             onFiltersChange({ amenidades: rest.length === 0 ? null : rest, amoblado: hasAmoblado ? true : null });
                           }}
-                          style={{
-                            minHeight: 44, padding: "6px 12px", borderRadius: 8, fontSize: 12,
-                            border: `1px solid ${active ? C.teal : C.border}`,
-                            background: active ? C.teal : C.white, color: active ? "#fff" : C.ink, cursor: "pointer",
-                          }}
+                          style={mobileChip(active)}
                         >
                           {label}
                         </button>
@@ -1657,13 +1646,13 @@ export function MapFilterBar({
         <div style={{ display: "flex", gap: 10, paddingTop: 12, borderTop: `1px solid ${C.border}` }}>
           <button
             onClick={() => { onResetAll?.(); setMobileOpen(false); }}
-            style={{ flex: 1, minHeight: 44, padding: "12px", borderRadius: 10, border: `1px solid ${C.border}`, background: "transparent", color: C.muted, fontSize: 13, cursor: "pointer" }}
+            style={{ flex: 1, minHeight: MOBILE_CONTROL_H, padding: "0 12px", borderRadius: 8, border: `1px solid ${C.border}`, background: "transparent", color: C.muted, fontSize: MOBILE_CHIP_FS, cursor: "pointer" }}
           >
             Limpiar todo
           </button>
           <button
             onClick={() => setMobileOpen(false)}
-            style={{ flex: 2, minHeight: 44, padding: "12px", borderRadius: 10, background: C.teal, color: "#fff", border: "none", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+            style={{ flex: 2, minHeight: MOBILE_CONTROL_H, padding: "0 12px", borderRadius: 8, background: C.teal, color: "#fff", border: "none", fontSize: MOBILE_CHIP_FS, fontWeight: 600, cursor: "pointer" }}
           >
             Aplicar filtros
           </button>
@@ -1956,13 +1945,18 @@ export function MapFilterBar({
   // izquierdo de esta barra al traer ComunidadNavbar como header nuevo.
   // Comprar/Arrendar = dropdown (estilo Zillow "For sale ▾"), no un toggle de 2 botones.
   const opToggle = onTabChange && activeTab !== "sell" && (
-    <div data-tour="tabs-comprar-arrendar" style={{ position: "relative", flexShrink: 0 }}>
+    <div
+      data-tour="tabs-comprar-arrendar"
+      // Móvil: celda de igual ancho que el botón "Filtros" (mismas medidas de caja).
+      style={{ position: "relative", flexShrink: narrow ? 1 : 0, flex: narrow ? "1 1 0" : undefined, minWidth: 0 }}
+    >
       <FilterPill
         label={activeTab === "buy" ? (lang === "en" ? "Buy" : "Comprar") : (lang === "en" ? "Rent" : "Arrendar")}
         active={false}
         onClick={(a) => toggle("operacion", a)}
         isOpen={open === "operacion"}
         computedLabel
+        touch={narrow}
       />
     </div>
   );
@@ -1996,17 +1990,18 @@ export function MapFilterBar({
               {opToggle}
               {activeTab === "sell" ? sellContent : (
                 <>
-                  {/* Un solo botón "Filtros" con TODO adentro (zona, precio, hab, tipo, orden, …). */}
-                  <div style={{ flex: 1 }} />
+                  {/* Un solo botón "Filtros" con TODO adentro (zona, precio, hab, tipo, orden, …).
+                      Misma altura, letra y ancho de celda que "Comprar" y que las listas de zona. */}
                   <button
                     onClick={() => setMobileOpen(true)}
                     style={{
-                      display: "flex", alignItems: "center", gap: 5, flexShrink: 0,
+                      display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                      flex: "1 1 0", minWidth: 0,
                       background: activeCount > 0 ? C.teal : C.white,
                       color: activeCount > 0 ? "#fff" : C.ink,
                       border: `1px solid ${activeCount > 0 ? C.teal : C.border}`,
-                      borderRadius: 8, padding: "0 12px", height: 38,
-                      fontSize: 12, fontWeight: 600, cursor: "pointer",
+                      borderRadius: 8, padding: "0 10px", height: MOBILE_CONTROL_H,
+                      fontSize: MOBILE_CONTROL_FS, fontWeight: 600, cursor: "pointer",
                     }}
                     aria-label={lang === "en" ? "All filters" : "Todos los filtros"}
                   >
