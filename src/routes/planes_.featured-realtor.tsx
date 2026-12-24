@@ -98,13 +98,19 @@ function RealtorPreferidoPage() {
   const TIERS = [
     { n: t("Agente registrado", "Registered agent"), p: t("Gratis", "Free"), f: [t("Perfil en el directorio", "Directory profile"), t("Tu nombre en los anuncios que inscribes", "Your name on the listings you enroll"), t("Vinculas los anuncios que representas; nuestro equipo verifica tu relación con cada inmueble", "You link the listings you represent; our team verifies your relationship to each property")], hi: false },
     { n: t("Agente certificado", "Certified agent"), p: t("$99 USD de inscripción (una vez) + $9 USD/mes", "$99 USD enrollment (once) + $9 USD/mo"), f: [
-      t("Envías tu trayectoria: años de experiencia, transacciones y documentos de respaldo", "You send your track record: years of experience, transactions and supporting documents"),
-      t("Presentas el examen EASE", "You take the EASE exam"),
-      t("Nuestro equipo revisa tu trayectoria", "Our team reviews your track record"),
-      t("Insignia «Agente certificado» en tu perfil, el directorio y tus anuncios, solo cuando todo está aprobado", "“Certified agent” badge on your profile, the directory and your listings, only once everything is approved"),
-      t("El pago por sí solo no concede la certificación", "Payment alone does not grant certification"),
+      t("Examen EASE y revisión de tu trayectoria por nuestro equipo", "EASE exam and a review of your track record by our team"),
+      t("Insignia «Agente certificado» cuando todo está aprobado (el pago solo no la concede)", "“Certified agent” badge once everything is approved (payment alone doesn't grant it)"),
     ], hi: false },
-    { n: t("Agente preferente", "Preferred agent"), p: t("Por zona, mensual", "Per zone, monthly"), f: [t("Requiere registro", "Requires registration"), t("Visibilidad destacada en tu zona", "Featured visibility in your zone"), t("Leads de tu zona", "Leads from your zone")], hi: true },
+    { n: t("Agente preferente", "Preferred agent"), p: t("Por zona: mensual + activación única", "Per zone: monthly + one-time activation"), f: [
+      t("Apareces arriba de todo en la página de tu barrio o comuna, junto a eventos, negocios e historias", "You appear at the very top of your neighborhood or commune page, next to events, businesses and stories"),
+      t("Tu tarjeta sale junto a los inmuebles sin agente de tu zona, en rotación fija y equitativa", "Your card shows next to the listings without an agent in your zone, in a fixed, equal rotation"),
+      t("Los contactos de compradores y vendedores de tu zona llegan a ti", "Buyer and seller contacts from your zone come to you"),
+      t("Propietarios de tu zona que piden un agente: pides permiso y quedas como su único agente", "Owners in your zone asking for a realtor: you ask permission and become their only realtor"),
+      t("1 inmueble destacado gratis en venta y 1 en arriendo por cada zona que tengas", "1 free featured listing for sale and 1 for rent in every zone you hold"),
+      t("Distinción «Agente preferente» con tu zona, en tu perfil y en el directorio", "“Preferred agent” distinction with your zone, on your profile and in the directory"),
+      t("Leads y resultados de la zona que pagas, sin inflar, para saber si rinde", "Leads and results for the zone you pay for, no padding, to see if it pays off"),
+      t("No exige certificación. Cupos limitados: 2 por barrio y 4 por comuna", "No certification required. Limited spots: 2 per neighborhood and 4 per commune"),
+    ], hi: true },
   ];
 
   const COMP: [string, string, string][] = [

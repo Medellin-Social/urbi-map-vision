@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { API_ENDPOINTS } from '@/config/api'
 import { apiFetch } from '@/lib/apiClient'
 import { getToken } from '@/lib/apiClient'
-import { BARRIOS } from '@/components/comunidad/BarrioContext'
+import { ComunaBarrioSelect } from '@/components/ComunaBarrioSelect'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { ReferralCodeField } from '@/components/ReferralCodeField'
 import { FotoUpload } from '@/components/FotoUpload'
@@ -205,15 +205,7 @@ function CrearEventoPage() {
                       {CATEGORIAS_EVENTOS.map(c => <option key={c.key} value={c.key}>{c.emoji} {c.label}</option>)}
                     </select>
                   </div>
-                  <div>
-                    <label style={labelStyle}>Barrio</label>
-                    <select value={barrioId ?? ''} onChange={e => setBarrioId(e.target.value ? Number(e.target.value) : null)} style={{ ...inputStyle, cursor: 'pointer' }}>
-                      <option value="">Selecciona…</option>
-                      {BARRIOS.filter(b => b.barrio_id !== null).map(b => (
-                        <option data-i18n-skip key={b.slug} value={b.barrio_id!}>{b.nombre}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <ComunaBarrioSelect value={barrioId} onChange={setBarrioId} labelStyle={labelStyle} inputStyle={inputStyle} />
 
                   <div>
                     <label style={labelStyle}>Organiza</label>

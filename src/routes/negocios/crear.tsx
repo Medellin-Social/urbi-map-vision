@@ -1,13 +1,14 @@
 import { seo } from '@/lib/seo'
 import { createFileRoute } from '@tanstack/react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { BuyLink, precioPlan } from '@/components/ventas/ProductCta'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { API_ENDPOINTS } from '@/config/api'
 import { apiFetch, getToken } from '@/lib/apiClient'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { ReferralCodeField } from '@/components/ReferralCodeField'
 import { FotoUpload } from '@/components/FotoUpload'
+import { ComunaBarrioSelect } from '@/components/ComunaBarrioSelect'
 import { SERVICIOS_PROPIETARIO } from '@/lib/categorias_comunidad'
 import { K as TOKENS } from '@/design/tokens'
 
@@ -17,13 +18,6 @@ export const Route = createFileRoute('/negocios/crear')({
 })
 
 const K = TOKENS
-
-// Municipios donde hoy se muestran servicios (el endpoint de barrios también trae Panamá).
-const VALLE = new Set(['MEDELLIN', 'BELLO', 'ENVIGADO', 'ITAGUI', 'SABANETA', 'LA ESTRELLA', 'CALDAS', 'COPACABANA', 'GIRARDOTA', 'BARBOSA'])
-const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim()
-const titulo = (s: string) => s.toLowerCase().replace(/(^|\s)\p{L}/gu, c => c.toUpperCase())
-
-interface BarrioForm { id: number; nombre: string; municipio: string; comuna: string }
 
 function CrearNegocioPage() {
   const loggedIn = !!getToken()
@@ -46,22 +40,7 @@ function CrearNegocioPage() {
   const [success, setSuccess] = useState(false)
   const [creado, setCreado] = useState<{ id: number; planes_aplicados?: string[]; pago_en_revision?: boolean } | null>(null)
 
-  // Barrio REAL (no la comuna): de ahí sale el pin del mapa y en qué zona aparece.
-  const { data: barriosRaw, isLoading: cargandoBarrios } = useQuery<BarrioForm[]>({
-    queryKey: ['barrios-form'],
-    queryFn: () => apiFetch<BarrioForm[]>(API_ENDPOINTS.listingsPropiosBarriosForm),
-    staleTime: 60 * 60 * 1000,
-  })
-  const grupos = useMemo(() => {
-    const m = new Map<string, BarrioForm[]>()
-    for (const b of barriosRaw ?? []) {
-      if (!VALLE.has(norm(b.municipio))) continue
-      const muni = titulo(b.municipio)
-      const g = norm(b.municipio) === 'MEDELLIN' ? `Medellín · ${titulo(b.comuna)}` : muni
-      m.set(g, [...(m.get(g) ?? []), b])
-    }
-    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b, 'es'))
-  }, [barriosRaw])
+  // El barrio REAL (no la comuna) se elige en <ComunaBarrioSelect>: de ahí sale el pin del mapa.
 
   const inputStyle: React.CSSProperties = {
     width: '100%', padding: '12px 14px', border: `1px solid ${K.line}`, borderRadius: 8,
@@ -206,19 +185,8 @@ function CrearNegocioPage() {
                         placeholder="ej. Pintura de fachadas" style={inputStyle} />
                     </div>
                   )}
-                  <div>
-                    <label style={labelStyle}>Barrio *</label>
-                    <select required value={barrioId ?? ''} onChange={e => setBarrioId(e.target.value ? Number(e.target.value) : null)}
-                      disabled={cargandoBarrios} style={{ ...inputStyle, cursor: 'pointer' }}>
-                      <option value="">{cargandoBarrios ? 'Cargando barrios…' : 'Selecciona tu barrio…'}</option>
-                      {grupos.map(([g, bs]) => (
-                        <optgroup key={g} label={g}>
-                          {bs.map(b => <option data-i18n-skip key={b.id} value={b.id}>{titulo(b.nombre)}</option>)}
-                        </optgroup>
-                      ))}
-                    </select>
-                    <p style={hint}>Ahí sale tu pin en el mapa.</p>
-                  </div>
+                  <ComunaBarrioSelect required value={barrioId} onChange={setBarrioId} labelStyle={labelStyle} inputStyle={inputStyle}
+                    hint={<p style={hint}>Ahí sale tu pin en el mapa.</p>} />
 
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label style={labelStyle}>Descripción: ¿qué haces?</label>
