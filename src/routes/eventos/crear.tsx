@@ -117,13 +117,13 @@ function CrearEventoPage() {
   }
 
   const card: React.CSSProperties = {
-    background: '#fff', borderRadius: 16, padding: '40px 36px',
+    background: '#fff', borderRadius: 16, padding: 'clamp(20px, 5vw, 40px) clamp(16px, 5vw, 36px)',
     border: `1px solid ${K.line}`, boxShadow: '0 8px 32px rgba(20,32,29,.07)',
   }
 
   return (
     <ComunidadLayout>
-      <section style={{ padding: '56px 26px 72px', background: K.paper, minHeight: '70vh' }}>
+      <section style={{ padding: 'clamp(32px, 8vw, 56px) clamp(14px, 4vw, 26px) 72px', background: K.paper, minHeight: '70vh' }}>
         <div style={{ maxWidth: 720, margin: '0 auto' }}>
           <p style={{ color: K.teal, fontWeight: 700, fontSize: '.78rem', textTransform: 'uppercase', letterSpacing: '1.5px', margin: '0 0 8px' }}>
             Eventos
@@ -162,12 +162,12 @@ function CrearEventoPage() {
           ) : (
             <div style={card}>
               {/* Importar desde link */}
-              <div style={{ background: K.paper, border: `1px solid ${K.line}`, borderRadius: 12, padding: '18px 18px', marginBottom: 28 }}>
+              <div style={{ background: K.paper, border: `1px solid ${K.line}`, borderRadius: 12, padding: '16px', marginBottom: 24 }}>
                 <label style={labelStyle}>¿Ya lo publicaste? Pega el link (Luma, Eventbrite…)</label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <input
                     value={urlExterno} onChange={e => setUrlExterno(e.target.value)}
-                    placeholder="https://lu.ma/tu-evento" style={{ ...inputStyle, flex: '1 1 240px' }}
+                    placeholder="https://lu.ma/tu-evento" style={{ ...inputStyle, flex: '1 1 200px', minWidth: 0 }}
                   />
                   <button type="button" onClick={handleImport} disabled={importing || !urlExterno.trim()}
                     style={{
@@ -183,7 +183,7 @@ function CrearEventoPage() {
               </div>
 
               <form onSubmit={handleSubmit}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 16 }}>
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label style={labelStyle}>Nombre del evento *</label>
                     <input required value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="ej. Noche de jazz en Provenza" style={inputStyle} />
@@ -214,7 +214,7 @@ function CrearEventoPage() {
                   <div>
                     <label style={labelStyle}>Precio</label>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: '.9rem', color: K.ink, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+                      <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: '.9rem', color: K.ink, whiteSpace: 'nowrap', cursor: 'pointer', minHeight: 44 }}>
                         <input type="checkbox" checked={gratuito} onChange={e => setGratuito(e.target.checked)} /> Gratis
                       </label>
                       {!gratuito && (
@@ -224,7 +224,7 @@ function CrearEventoPage() {
                   </div>
 
                   <div style={{ gridColumn: '1 / -1' }}>
-                    <label style={labelStyle}>Descripción — ¿qué es, qué verán?</label>
+                    <label style={labelStyle}>Descripción: ¿qué es, qué verán?</label>
                     <textarea value={descripcion} onChange={e => setDescripcion(e.target.value)} rows={4}
                       placeholder="Cuéntales de qué trata, qué va a pasar, por qué venir." style={{ ...inputStyle, resize: 'vertical' }} />
                   </div>

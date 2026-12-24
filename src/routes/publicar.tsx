@@ -1745,6 +1745,7 @@ function NotLoggedIn() {
       <div style={{ display: "grid", gap: 16 }}>
         <Link
           to="/register"
+          search={{ redirect: "/publicar" } as never}
           onClick={() => localStorage.setItem("registro_origen", "mls")}
           style={{
             display: "block",
@@ -1765,6 +1766,7 @@ function NotLoggedIn() {
         </Link>
         <Link
           to="/agentes/registro"
+          search={{ volver: "/publicar" } as never}
           style={{
             display: "block",
             background: K.tealDeep,
@@ -1783,7 +1785,7 @@ function NotLoggedIn() {
         </Link>
         <p style={{ fontSize: 13, color: K.muted }}>
           ¿Ya tienes cuenta?{" "}
-          <Link to="/login" style={{ color: K.teal, fontWeight: 600 }}>
+          <Link to="/login" search={{ redirect: "/publicar" } as never} style={{ color: K.teal, fontWeight: 600 }}>
             Inicia sesión →
           </Link>
         </p>

@@ -56,7 +56,7 @@ export function FotoUpload({
           disabled={subiendo}
           data-testid="foto-subir"
           style={{
-            background: K.ink, color: "#fff", border: "none", borderRadius: 8, padding: "11px 18px",
+            background: K.ink, color: "#fff", border: "none", borderRadius: 8, padding: "11px 18px", minHeight: 46,
             fontWeight: 700, fontSize: ".9rem", fontFamily: "inherit",
             cursor: subiendo ? "wait" : "pointer", opacity: subiendo ? 0.7 : 1,
           }}
@@ -78,7 +78,7 @@ export function FotoUpload({
         type="url"
         value={value}
         onChange={(e) => { setFotoRota(false); onChange(e.target.value); }}
-        placeholder="o pega el enlace de una imagen: https://…/foto.jpg"
+        placeholder="o pega un enlace https://…"
         aria-label="Enlace de la foto"
         style={{ ...inputStyle, marginTop: 10 }}
       />
@@ -87,7 +87,7 @@ export function FotoUpload({
         <img
           src={value}
           alt="Vista previa de la foto"
-          style={{ marginTop: 10, maxHeight: 160, borderRadius: 10, border: `1px solid ${K.line}` }}
+          style={{ marginTop: 10, maxHeight: 160, maxWidth: "100%", objectFit: "cover", borderRadius: 10, border: `1px solid ${K.line}` }}
           onError={() => setFotoRota(true)}
         />
       )}

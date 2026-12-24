@@ -89,13 +89,13 @@ function CrearNegocioPage() {
   }
 
   const card: React.CSSProperties = {
-    background: '#fff', borderRadius: 16, padding: '40px 36px',
+    background: '#fff', borderRadius: 16, padding: 'clamp(20px, 5vw, 40px) clamp(16px, 5vw, 36px)',
     border: `1px solid ${K.line}`, boxShadow: '0 8px 32px rgba(20,32,29,.07)',
   }
 
   return (
     <ComunidadLayout>
-      <section style={{ padding: '56px 26px 72px', background: K.paper, minHeight: '70vh' }}>
+      <section style={{ padding: 'clamp(32px, 8vw, 56px) clamp(14px, 4vw, 26px) 72px', background: K.paper, minHeight: '70vh' }}>
         <div style={{ maxWidth: 720, margin: '0 auto' }}>
           <p style={{ color: K.teal, fontWeight: 700, fontSize: '.78rem', textTransform: 'uppercase', letterSpacing: '1.5px', margin: '0 0 8px' }}>
             Servicios para tu inmueble
@@ -163,7 +163,7 @@ function CrearNegocioPage() {
           ) : (
             <div style={card}>
               <form onSubmit={handleSubmit}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 16 }}>
                   <div style={{ gridColumn: '1 / -1' }}>
                     <label style={labelStyle}>Nombre del negocio *</label>
                     <input required minLength={2} maxLength={120} value={nombre} onChange={e => setNombre(e.target.value)} placeholder="ej. Plomería Don Jorge" style={inputStyle} />
