@@ -1,4 +1,5 @@
 """Verificación manual de agentes (admin) — cola + aprobar/rechazar/suspender."""
+import json
 import os
 from types import SimpleNamespace
 
@@ -17,7 +18,8 @@ router = APIRouter()
 
 
 class MotivoRequest(BaseModel):
-    motivo: str
+    # El motivo le llega al agente por correo: debe decirle qué corregir.
+    motivo: str = Field(min_length=5, max_length=1000)
 
 
 class AprobarRequest(BaseModel):
@@ -39,16 +41,50 @@ async def _cargar_agent(agent_id: str, pool):
     return SimpleNamespace(**dict(row))
 
 
+_COLA_SQL = """
+SELECT a.id, a.email, a.nombre, a.telefono, a.estado::text AS estado, a.usuario_id, a.created_at,
+       a.titulo, a.bio, a.foto_url, a.anios_experiencia, a.zonas_servicio, a.idiomas,
+       a.especialidades, a.licencias, a.motivo_estado,
+       (a.usuario_id IS NOT NULL) AS tiene_cuenta,
+       u.email_verificado AS correo_verificado,
+       ag.nombre AS agencia_nombre, ag.nit AS agencia_nit, ag.verificada AS agencia_verificada
+FROM agent a
+LEFT JOIN usuarios u ON u.id = a.usuario_id
+LEFT JOIN LATERAL (
+    SELECT g.nombre, g.nit, g.verificada
+    FROM agency_member m JOIN agency g ON g.id = m.agency_id
+    WHERE m.agent_id = a.id AND g.tipo = 'agencia'
+    LIMIT 1
+) ag ON TRUE
+WHERE a.estado::text = $1
+ORDER BY (a.usuario_id IS NULL), a.created_at ASC
+LIMIT 300
+"""
+
+
+def _fila_cola(r) -> dict:
+    """Fila de la cola con lo que el agente declaró, para que el equipo lo verifique antes de aprobar."""
+    d = dict(r)
+    lic = d.get("licencias")
+    if isinstance(lic, str):
+        try:
+            lic = json.loads(lic)
+        except ValueError:
+            lic = []
+    d["licencias"] = [str(x if not isinstance(x, dict) else " · ".join(str(v) for v in x.values() if v)) for x in (lic or [])]
+    for k in ("zonas_servicio", "idiomas", "especialidades"):
+        d[k] = list(d.get(k) or [])
+    return d
+
+
 @router.get("/agentes")
 async def cola_agentes(estado: str = Query("pendiente"), admin: dict = Depends(require_admin), pool=Depends(get_pool)):
-    """Cola de verificación. Por defecto los 'pendiente'."""
+    """Cola de verificación. Por defecto los 'pendiente'. Trae los datos declarados por el agente
+    (perfil, experiencia, licencias, agencia) y si ya tiene cuenta y correo confirmado: un perfil
+    importado sin cuenta no se puede aprobar hasta que su dueño lo reclame."""
     async with pool.acquire() as conn:
-        rows = await conn.fetch(
-            "SELECT id, email, nombre, telefono, estado, usuario_id, created_at "
-            "FROM agent WHERE estado = $1 ORDER BY created_at ASC",
-            estado,
-        )
-    return [dict(r) for r in rows]
+        rows = await conn.fetch(_COLA_SQL, estado)
+    return [_fila_cola(r) for r in rows]
 
 
 @router.post("/agentes/{agent_id}/aprobar")

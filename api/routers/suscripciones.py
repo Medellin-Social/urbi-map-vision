@@ -166,20 +166,27 @@ async def registro_agente(
     body: AgenteRegistroIn,
     current_user: dict = Depends(get_current_user),
 ):
-    """Registro de agente independiente: el realtor queda ACTIVO al registrarse
-    (auto-activación — sin aprobación manual de admin). El admin modera reactivamente
-    (suspender/rechazar en admin_agentes.py). La agency 'independiente' se crea sola,
-    más tarde, la primera vez que se le asigna una zona
+    """Solicitud de agente: el registro NO activa la cuenta. Queda en 'pendiente' hasta que el
+    equipo verifique los datos y la apruebe a mano (admin_agentes.py: cola, aprobar, rechazar,
+    suspender, reactivar). Solo un agente 'activo' publica, recibe asignaciones y puede pagar.
+    Quien fue rechazado puede corregir y reenviar: vuelve a la cola. La agency 'independiente'
+    se crea sola, más tarde, la primera vez que se le asigna una zona
     (zona_sponsor_service.get_or_create_agency) — no acá."""
     if not body.nombre.strip() or not body.telefono.strip():
         raise HTTPException(400, "Nombre y teléfono son obligatorios")
 
-    # ponytail: verificación de correo DESHABILITADA — aún no se envía correo de
-    # verificación, así que exigirla bloqueaba todo registro. Reponer este gate
-    # (email_verificado) cuando exista el flujo de verificación: hoy un correo sin
-    # verificar puede reclamar un perfil de agente importado (usuario_id NULL) del
-    # mismo email. El 409 de abajo igual protege contra reclamar el de OTRO usuario.
+    # La verificación manual del admin es el filtro: quien reclama un perfil importado
+    # (usuario_id NULL) del mismo correo también queda 'pendiente' y el equipo lo revisa.
+    # El 409 de abajo protege contra reclamar el perfil de OTRO usuario.
     pool = get_pool()
+    previo = await pool.fetchrow(
+        "SELECT usuario_id FROM agent WHERE email = $1", current_user["email"])
+    # Rechazado que corrige y reenvía: vuelve a la cola (el perfil solo se actualiza mientras está
+    # 'pendiente'). Va antes del upsert para que nombre y teléfono también se actualicen.
+    reenvio = await pool.fetchval(
+        "UPDATE agent SET estado = 'pendiente', motivo_estado = NULL, updated_at = now() "
+        "WHERE email = $1 AND usuario_id = $2 AND estado = 'rechazado' RETURNING id",
+        current_user["email"], current_user["id"]) is not None
     # Never overwrite an existing usuario_id: a pre-existing (imported / invited)
     # agent row already linked to another account must not be re-pointed here.
     row = await pool.fetchrow(
@@ -226,12 +233,7 @@ async def registro_agente(
                 row["id"], (body.bio or "").strip() or None, body.anios_experiencia, zonas,
                 (body.titulo or "").strip() or None, body.foto_url,
                 idiomas, especialidades, json.dumps(licencias))
-            # Auto-activación: el realtor (correo ya verificado) queda 'activo' al
-            # registrarse — sin aprobación manual. Solo promueve 'pendiente'; NO
-            # reactiva un 'rechazado'/'inactivo' (eso sigue siendo acción de admin).
-            await conn.execute(
-                "UPDATE agent SET estado = 'activo', updated_at = now() WHERE id = $1 AND estado = 'pendiente'",
-                row["id"])
+            # Sin auto-activación: la cuenta pasa a 'activo' solo cuando el admin la aprueba.
             # Agencia declarada: se crea SIN verificar (el equipo la verifica). Nunca se une a una
             # agencia existente por nombre — eso permitiría reclamar la agencia de otro.
             ya = await conn.fetchval("SELECT 1 FROM agency_member WHERE agent_id = $1", row["id"])
@@ -247,8 +249,8 @@ async def registro_agente(
     # solo se disparaba dentro de link_agency_to_listing). Best-effort, inerte sin creds.
     if agency_id:
         ghl_client.spawn(ghl_client.sync_agency(str(agency_id)))
-    # Estado final tras la auto-activación (activo para un registro normal; respeta
-    # rechazado/inactivo si el row ya existía en ese estado).
+    # 'pendiente' para una solicitud nueva o reenviada; un agente que ya estaba activo/inactivo/
+    # rechazado conserva su estado (aquí solo completa datos del perfil).
     estado_final = await pool.fetchval("SELECT estado::text FROM agent WHERE id = $1", row["id"])
     # Realtor nuevo → GHL (Contact). Best-effort: hoy sync_agent levanta
     # (stub sin contrato) → se loguea y sigue, igual que afiliados/embajadores.
@@ -256,20 +258,14 @@ async def registro_agente(
         ghl_client.spawn(ghl_client.sync_agent(row["id"]))
     except Exception:
         log.exception("sync_agent(%s) falló", row["id"])  # best-effort, no bloquea el registro
-    app_url = os.getenv("APP_URL", "https://medellin.social")
-    if estado_final == "activo":
-        # Avisa al realtor que ya puede entrar (reemplaza el viejo "solicitud recibida").
-        try:
-            from api.utils.email import notify_agente_aprobado
-            ghl_client.spawn(notify_agente_aprobado(current_user["email"], body.nombre.strip(), f"{app_url}/realtor/dashboard"))
-        except Exception:
-            log.exception("notify_agente_aprobado falló")
-    elif estado_final == "pendiente":
-        # Camino residual (p.ej. un row reclamado que no se pudo promover): avisa al admin.
+    app_url = os.getenv("APP_URL", "https://medellinsocial.com")
+    # Solo se avisa cuando entra una solicitud a la cola (nueva, reclamo de un perfil importado o
+    # reenvío tras un rechazo): editar el perfil estando pendiente no vuelve a avisar.
+    if estado_final == "pendiente" and (previo is None or previo["usuario_id"] is None or reenvio):
         try:
             from api.utils.email import notify_admin_new_agente, notify_agente_solicitud_recibida
             ghl_client.spawn(notify_admin_new_agente(
-                body.nombre.strip(), "—", current_user["email"], body.telefono.strip(), f"{app_url}/admin"))
+                body.nombre.strip(), "—", current_user["email"], body.telefono.strip(), f"{app_url}/consola"))
             ghl_client.spawn(notify_agente_solicitud_recibida(current_user["email"], body.nombre.strip()))
         except Exception:
             log.exception("notify pendiente falló")

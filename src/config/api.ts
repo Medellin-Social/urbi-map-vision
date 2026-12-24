@@ -118,6 +118,7 @@ export const API_ENDPOINTS = {
   adminAgenteAprobar: (id: string) => `${API_BASE_URL}/admin/agentes/${id}/aprobar`,
   adminAgenteRechazar: (id: string) => `${API_BASE_URL}/admin/agentes/${id}/rechazar`,
   adminAgenteSuspender: (id: string) => `${API_BASE_URL}/admin/agentes/${id}/suspender`,
+  adminAgenteReactivar: (id: string) => `${API_BASE_URL}/admin/agentes/${id}/reactivar`,
   adminAgenteZonas: (id: string) => `${API_BASE_URL}/admin/agentes/${id}/zonas`,
   adminSponsorshipDelete: (id: string) => `${API_BASE_URL}/admin/sponsorship/${id}`,
   adminZonasCatalogo: `${API_BASE_URL}/admin/zonas-catalogo`,

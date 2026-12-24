@@ -413,7 +413,58 @@ function ListingsTab() {
 }
 
 // ── Realtors ─────────────────────────────────────────────────────────────────
-type Agente = { id: string; email: string; nombre: string; telefono: string | null; estado: string; created_at: string };
+type Agente = {
+  id: string; email: string; nombre: string; telefono: string | null; estado: string; created_at: string;
+  // Lo que el agente declaró al registrarse: con esto el equipo verifica antes de aprobar.
+  tiene_cuenta?: boolean; correo_verificado?: boolean | null;
+  titulo?: string | null; bio?: string | null; foto_url?: string | null; anios_experiencia?: number | null;
+  zonas_servicio?: string[]; idiomas?: string[]; especialidades?: string[]; licencias?: string[];
+  agencia_nombre?: string | null; agencia_nit?: string | null; agencia_verificada?: boolean | null;
+  motivo_estado?: string | null;
+};
+
+function Dato({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[110px_1fr] gap-2 text-xs sm:grid-cols-[150px_1fr]">
+      <dt style={{ color: K.muted }}>{label}</dt>
+      <dd className="min-w-0 break-words" style={{ color: K.ink }}>{children}</dd>
+    </div>
+  );
+}
+
+function DatosAgente({ a }: { a: Agente }) {
+  const lista = (v?: string[]) => (v && v.length ? v.join(", ") : null);
+  const no = <span style={{ color: K.muted }}>No declaró</span>;
+  return (
+    <dl className="space-y-1.5 border-t px-3 py-3" style={{ borderColor: K.line, background: K.surface }} data-testid="datos-agente">
+      <Dato label="Cuenta">
+        {a.tiene_cuenta === false
+          ? <span style={{ color: K.coral }}>Perfil importado sin cuenta: su dueño aún no lo reclama</span>
+          : <>Con cuenta · correo {a.correo_verificado ? "confirmado" : <span style={{ color: K.amber }}>sin confirmar</span>}</>}
+      </Dato>
+      <Dato label="Título">{a.titulo || no}</Dato>
+      <Dato label="Experiencia">{a.anios_experiencia != null ? `${a.anios_experiencia} años` : no}</Dato>
+      <Dato label="Licencias">
+        {a.licencias?.length ? <ul className="list-disc pl-4">{a.licencias.map((l, i) => <li key={i}>{l}</li>)}</ul> : no}
+      </Dato>
+      <Dato label="Agencia">
+        {a.agencia_nombre
+          ? <>{a.agencia_nombre}{a.agencia_nit ? ` · NIT ${a.agencia_nit}` : ""}{a.agencia_verificada ? " · verificada" : " · sin verificar"}</>
+          : "Independiente"}
+      </Dato>
+      <Dato label="Zonas">{lista(a.zonas_servicio) ?? no}</Dato>
+      <Dato label="Idiomas">{lista(a.idiomas) ?? no}</Dato>
+      <Dato label="Especialidades">{lista(a.especialidades) ?? no}</Dato>
+      <Dato label="Presentación">{a.bio ? <span className="whitespace-pre-line">{a.bio}</span> : no}</Dato>
+      <Dato label="Foto">
+        {a.foto_url
+          ? <a href={a.foto_url} target="_blank" rel="noopener noreferrer" style={{ color: K.tealDeep, textDecoration: "underline" }}>Abrir foto</a>
+          : no}
+      </Dato>
+      {a.motivo_estado && <Dato label="Último motivo">{a.motivo_estado}</Dato>}
+    </dl>
+  );
+}
 const ESTADOS = [
   { id: "pendiente", label: "Pendientes" },
   { id: "activo", label: "Activos" },
@@ -425,6 +476,9 @@ function RealtorsTab() {
   const qc = useQueryClient();
   const [estado, setEstado] = useState("pendiente");
   const [zonasDe, setZonasDe] = useState<string | null>(null);
+  const [verDatos, setVerDatos] = useState<string | null>(null);   // las pendientes siempre muestran sus datos
+  const [rechazando, setRechazando] = useState<string | null>(null);
+  const [motivo, setMotivo] = useState("");
   const { ask, modal } = usePasswordPrompt();
   const { data, isLoading, error } = useQuery<Agente[]>({
     queryKey: ["admin", "agentes", estado],
@@ -433,9 +487,23 @@ function RealtorsTab() {
   const accion = useMutation({
     mutationFn: ({ url, body }: { url: string; body?: Record<string, unknown> }) =>
       apiFetch<void>(url, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "agentes"] }); toast.success("Actualizado"); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "agentes"] });
+      qc.invalidateQueries({ queryKey: ["pend", "realtors"] });
+      setRechazando(null); setMotivo("");
+      toast.success("Actualizado");
+    },
     onError: (e) => toast.error((e as Error).message || "No se pudo actualizar"),
   });
+
+  const reactivarConReauth = async (a: Agente) => {
+    try {
+      const password = await ask(estado === "rechazado"
+        ? `Volver a poner a ${a.nombre} en la cola de revisión.`
+        : `Reactivar a ${a.nombre} le devuelve su acceso pagado.`);
+      accion.mutate({ url: API_ENDPOINTS.adminAgenteReactivar(a.id), body: { password } });
+    } catch { /* cancelado */ }
+  };
 
   const aprobarConReauth = async (a: Agente) => {
     try {
@@ -474,17 +542,24 @@ function RealtorsTab() {
               <div className="text-xs" style={{ color: K.muted }}>{a.email}{a.telefono ? ` · ${a.telefono}` : ""}</div>
             </div>
             <div className="flex gap-2">
+              {estado !== "pendiente" && (
+                <button onClick={() => setVerDatos(verDatos === a.id ? null : a.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.tealDeep }}>
+                  <Eye className="h-3.5 w-3.5" /> Datos
+                </button>
+              )}
               <button onClick={() => setZonasDe(zonasDe === a.id ? null : a.id)}
                 className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.tealDeep }}>
                 <MapPinned className="h-3.5 w-3.5" /> Zonas
               </button>
               {estado === "pendiente" && (
                 <>
-                  <button onClick={() => aprobarConReauth(a)}
-                    className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: K.teal }}>
+                  <button onClick={() => aprobarConReauth(a)} disabled={accion.isPending || a.tiene_cuenta === false}
+                    title={a.tiene_cuenta === false ? "Sin cuenta: no se puede aprobar hasta que su dueño reclame el perfil" : undefined}
+                    className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" style={{ background: K.teal }}>
                     <Check className="h-3.5 w-3.5" /> Aprobar
                   </button>
-                  <button onClick={() => accion.mutate({ url: API_ENDPOINTS.adminAgenteRechazar(a.id), body: { motivo: "Rechazado desde panel admin" } })}
+                  <button onClick={() => { setRechazando(rechazando === a.id ? null : a.id); setMotivo(""); }}
                     disabled={accion.isPending}
                     className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style={{ borderColor: K.coral, color: K.coral }}>
                     <X className="h-3.5 w-3.5" /> Rechazar
@@ -498,13 +573,34 @@ function RealtorsTab() {
                 </button>
               )}
               {(estado === "rechazado" || estado === "inactivo") && (
-                <button onClick={() => aprobarConReauth(a)}
-                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white" style={{ background: K.teal }}>
-                  <Check className="h-3.5 w-3.5" /> Reactivar
+                <button onClick={() => reactivarConReauth(a)} disabled={accion.isPending}
+                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" style={{ background: K.teal }}>
+                  <Check className="h-3.5 w-3.5" /> {estado === "rechazado" ? "Volver a revisar" : "Reactivar"}
                 </button>
               )}
             </div>
             </div>
+            {(estado === "pendiente" || verDatos === a.id) && <DatosAgente a={a} />}
+            {rechazando === a.id && (
+              <div className="space-y-2 border-t p-3" style={{ borderColor: K.line }}>
+                <label className="block text-xs font-medium" style={{ color: K.ink }} htmlFor={`motivo-${a.id}`}>
+                  ¿Qué debe corregir? Este texto le llega al agente por correo.
+                </label>
+                <textarea id={`motivo-${a.id}`} value={motivo} onChange={(ev) => setMotivo(ev.target.value)} maxLength={1000} rows={3}
+                  className="w-full rounded-lg border p-2 text-sm" style={{ borderColor: K.line, color: K.ink }} data-testid="motivo-rechazo" />
+                <div className="flex gap-2">
+                  <button onClick={() => accion.mutate({ url: API_ENDPOINTS.adminAgenteRechazar(a.id), body: { motivo: motivo.trim() } })}
+                    disabled={accion.isPending || motivo.trim().length < 5} data-testid="enviar-rechazo"
+                    className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" style={{ background: K.coral }}>
+                    <X className="h-3.5 w-3.5" /> Enviar rechazo
+                  </button>
+                  <button onClick={() => { setRechazando(null); setMotivo(""); }}
+                    className="rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.muted }}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
             {zonasDe === a.id && <ZonasManager agentId={a.id} />}
           </div>
         ))}

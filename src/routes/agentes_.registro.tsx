@@ -1,7 +1,8 @@
 // Registro de agente — perfil profesional + agencia. El registro es GRATIS. NO exige
 // tener cuenta previa: quien no está logueado crea su cuenta (correo + contraseña) en
-// el mismo formulario; la cuenta queda activa al instante (sin verificación de correo).
-// Luego, en /agentes/mi-programa, el agente vincula sus anuncios (gratis e ilimitado)
+// el mismo formulario. La solicitud de agente queda PENDIENTE: el equipo verifica los datos a
+// mano y la aprueba (consola → Agentes). Hasta entonces no publica ni paga.
+// Luego, en /agentes/mi-programa, el agente aprobado vincula sus anuncios (gratis e ilimitado)
 // y, si quiere, solicita la certificación.
 import { rutaInterna } from "@/lib/rutaInterna";
 import { seo } from "@/lib/seo";
@@ -136,7 +137,7 @@ function AgenteRegistroPage() {
           return;
         }
       }
-      await apiFetch<AgenteRegistroOut>(API_ENDPOINTS.agenteRegistro, {
+      const out = await apiFetch<AgenteRegistroOut>(API_ENDPOINTS.agenteRegistro, {
         method: "POST",
         body: JSON.stringify({
           nombre: nombre.trim(), telefono: telefono.trim(), bio: bio.trim() || null,
@@ -152,9 +153,10 @@ function AgenteRegistroPage() {
       });
       // El aviso de venta guarda en caché "no es agente": se refresca al registrarse.
       await qc.invalidateQueries({ queryKey: ["agent-program"] });
-      // Vino a comprar (certificación o zona): sigue directo al pago, sin pasar por el panel.
+      // Vino a comprar (certificación o zona): solo un agente ya aprobado puede pagar. Quien queda
+      // en revisión va al panel, donde ve el estado de su solicitud; vuelve a comprar cuando lo aprueben.
       // Navegación interna (sin recargar): `volver` ya pasó por rutaInterna, es una ruta de este sitio.
-      if (volver) { void navigate({ href: volver }); return; }
+      if (volver && out.estado === "activo") { void navigate({ href: volver }); return; }
       navigate({ to: "/agentes/mi-programa", search: { nuevo: 1 } as never });
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : t("Error. Intenta de nuevo.", "Error. Please try again."));
@@ -173,8 +175,8 @@ function AgenteRegistroPage() {
             {t("Regístrate como agente", "Register as an agent")}
           </h1>
           <p style={{ fontSize: 14, color: K.muted, margin: "0 0 20px" }}>
-            {t("Registrarte es gratis. Al terminar quedas activo y puedes vincular tus anuncios, sin límite ni costo.",
-               "Registering is free. You go live right away and can link your listings — no limit, no cost.")}
+            {t("Registrarte es gratis. Nuestro equipo revisa tus datos y te avisa por correo cuando tu cuenta de agente esté aprobada; después vinculas tus anuncios, sin límite ni costo.",
+               "Registering is free. Our team reviews your details and emails you once your agent account is approved; then you link your listings — no limit, no cost.")}
           </p>
 
           <ol data-tour="registro-pasos" aria-label={t("Pasos", "Steps")} style={{ display: "flex", gap: 8, listStyle: "none", padding: 0, margin: "0 0 20px" }}>
@@ -315,8 +317,8 @@ function AgenteRegistroPage() {
                 <p style={{ margin: 0 }}>{agenciaTipo === "agencia" ? `${t("Agencia", "Agency")}: ${agenciaNombre}` : t("Agente independiente", "Independent agent")}</p>
                 <div style={{ background: K.tealLight, borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.6 }}>
                   <strong>{t("Tu registro es gratis", "Your registration is free")}</strong><br />
-                  {t("Al enviar este perfil quedas activo de inmediato y puedes vincular tus anuncios sin límite ni costo.",
-                     "When you submit this profile you go live right away and can link your listings — no limit, no cost.")}<br />
+                  {t("Al enviar este perfil, nuestro equipo verifica tus datos (licencias, experiencia y agencia) y te avisa por correo cuando esté aprobado. Después vinculas tus anuncios sin límite ni costo.",
+                     "When you submit this profile our team verifies your details (licenses, experience and agency) and emails you once it's approved. Then you link your listings — no limit, no cost.")}<br />
                   <span style={{ color: K.muted }}>{t("La certificación (opcional) es el único cobro del programa.", "Certification (optional) is the program's only fee.")}</span>
                 </div>
                 <ReferralCodeField />
@@ -334,12 +336,12 @@ function AgenteRegistroPage() {
               {volver && paso === 0 && (
                 <button type="button" onClick={() => { setError(""); if (validarPerfil()) void enviar(); }} disabled={loading} data-testid="registro-rapido"
                   style={{ background: K.dorado, color: K.ink, border: "none", borderRadius: 999, padding: "12px 24px", fontWeight: 800, cursor: loading ? "wait" : "pointer", fontFamily: "inherit" }}>
-                  {loading ? t("Enviando…", "Sending…") : t("Crear mi perfil y seguir al pago", "Create my profile and continue to payment")}
+                  {loading ? t("Enviando…", "Sending…") : t("Enviar mi solicitud", "Send my application")}
                 </button>
               )}
               <button type="button" onClick={paso < 2 ? siguiente : enviar} disabled={loading} data-testid="registro-siguiente"
                 style={{ background: K.teal, color: "#fff", border: "none", borderRadius: 999, padding: "12px 24px", fontWeight: 800, cursor: loading ? "wait" : "pointer", fontFamily: "inherit" }}>
-                {loading ? t("Enviando…", "Sending…") : paso < 2 ? (volver && paso === 0 ? t("Agregar más detalles primero", "Add more details first") : t("Continuar", "Continue")) : volver ? t("Crear mi perfil y seguir al pago", "Create my profile and continue to payment") : t("Crear mi perfil de agente", "Create my agent profile")}
+                {loading ? t("Enviando…", "Sending…") : paso < 2 ? (volver && paso === 0 ? t("Agregar más detalles primero", "Add more details first") : t("Continuar", "Continue")) : t("Enviar mi solicitud de agente", "Send my agent application")}
               </button>
             </div>
           </div>

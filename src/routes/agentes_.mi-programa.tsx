@@ -33,12 +33,15 @@ function MiProgramaPage() {
   if (isLoading) return <ComunidadLayout><p style={{ padding: 40, textAlign: "center", color: K.muted }}>{t("Cargando…", "Loading…")}</p></ComunidadLayout>;
   if (error || !e) {
     const noAgente = error instanceof Error && /No eres agente/i.test(error.message);
+    // Solicitud rechazada (o cuenta suspendida): puede corregir lo que le pedimos por correo y reenviar.
+    const noHabilitada = error instanceof Error && /no está habilitada/i.test(error.message);
+    const aRegistro = noAgente || noHabilitada;
     return (
       <ComunidadLayout>
         <div style={{ maxWidth: 560, margin: "48px auto", padding: "0 16px", textAlign: "center" }}>
-          <h1 style={{ fontFamily: K.serif, fontSize: 28, color: K.ink }}>{noAgente ? t("Aún no eres agente", "You're not an agent yet") : t("No pudimos cargar tu estado", "We couldn't load your status")}</h1>
-          <p style={{ color: K.muted, fontSize: 14 }}>{noAgente ? t("Regístrate para aparecer junto a los inmuebles que representas.", "Register to appear next to the properties you represent.") : (error instanceof Error ? error.message : "")}</p>
-          <Link to={noAgente ? "/agentes/registro" : "/agentes/programa"} style={pBtn()}>{noAgente ? t("Registrarme como agente", "Register as an agent") : t("Ver el programa", "See the program")}</Link>
+          <h1 style={{ fontFamily: K.serif, fontSize: 28, color: K.ink }}>{noAgente ? t("Aún no eres agente", "You're not an agent yet") : noHabilitada ? t("Tu cuenta de agente no está habilitada", "Your agent account isn't enabled") : t("No pudimos cargar tu estado", "We couldn't load your status")}</h1>
+          <p style={{ color: K.muted, fontSize: 14 }}>{noAgente ? t("Regístrate para aparecer junto a los inmuebles que representas.", "Register to appear next to the properties you represent.") : noHabilitada ? t("Si te pedimos correcciones, las encuentras en tu correo: ajusta tus datos y reenvía tu solicitud para que la revisemos de nuevo.", "If we asked for corrections you'll find them in your email: update your details and resubmit your application so we can review it again.") : (error instanceof Error ? error.message : "")}</p>
+          <Link to={aRegistro ? "/agentes/registro" : "/agentes/programa"} style={pBtn()}>{noAgente ? t("Registrarme como agente", "Register as an agent") : noHabilitada ? t("Corregir y reenviar mi solicitud", "Fix and resubmit my application") : t("Ver el programa", "See the program")}</Link>
         </div>
       </ComunidadLayout>
     );
@@ -56,7 +59,10 @@ function MiProgramaPage() {
           )}
           {nuevo && (
             <div role="status" style={{ ...pCard, background: K.tealLight, border: "none", fontSize: 14, color: K.tealDeep }}>
-              {t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas — es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent — it's free and unlimited.")}
+              {e.estado === "activo"
+                ? t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas — es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent — it's free and unlimited.")
+                : t("Recibimos tu solicitud. Nuestro equipo verifica tus datos y te avisa por correo cuando tu cuenta de agente esté aprobada; desde ahí podrás vincular anuncios y hacer compras.",
+                    "We got your application. Our team verifies your details and emails you once your agent account is approved; from then on you can link listings and make purchases.")}
             </div>
           )}
         </div>

@@ -190,6 +190,8 @@ async def test_agent_registro_links_an_unlinked_row_only_for_verified_owner(clie
                           json={"nombre": "Owner", "telefono": "2"}, headers={"Authorization": f"Bearer {me['token']}"})
     assert r.status_code == 200
     assert await pool.fetchval("SELECT usuario_id FROM agent WHERE email=$1", email) == me["user"]["id"]
+    # reclamar un perfil importado no lo activa: el equipo lo revisa antes
+    assert await pool.fetchval("SELECT estado::text FROM agent WHERE email=$1", email) != "activo"
 
 
 # ── H2 ───────────────────────────────────────────────────────────────────────

@@ -5,13 +5,13 @@ import { SpotlightTour, type TourStep } from "./SpotlightTour";
 // El formulario está "paso-gated" (Perfil / Agencia / Confirmar; solo el paso actual
 // está montado): los `tocar` apuntan a los chips de idiomas y especialidades del paso
 // Perfil (data-tour en agentes_.registro.tsx). Si el tour se repite en otro paso y no
-// están, el motor devuelve «Siguiente» solo. Nunca se pide tocar «Crear mi perfil».
+// están, el motor devuelve «Siguiente» solo. Nunca se pide tocar «Enviar mi solicitud».
 const STEPS: TourStep[] = [
   {
     title: { es: "Registrarte es gratis", en: "Registering is free" },
     body: {
-      es: "Te muestro rápido cómo inscribirte como agente inmobiliario. Al terminar quedas activo de inmediato y puedes vincular tus anuncios, sin límite ni costo. En los pasos con 👆 tocas tú la parte iluminada.",
-      en: "A quick look at how to sign up as a realtor. When you finish you go live right away and can link your listings — no limit, no cost. On steps with 👆 you tap the highlighted part.",
+      es: "Te muestro rápido cómo inscribirte como agente inmobiliario. Al terminar, nuestro equipo revisa tus datos y te avisa por correo cuando tu cuenta esté aprobada; después vinculas tus anuncios, sin límite ni costo. En los pasos con 👆 tocas tú la parte iluminada.",
+      en: "A quick look at how to sign up as a realtor. When you finish, our team reviews your details and emails you once your account is approved; then you link your listings — no limit, no cost. On steps with 👆 you tap the highlighted part.",
     },
     icon: "🧑‍💼",
   },
@@ -52,8 +52,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Agencia y confirmar", en: "Agency and confirm" },
     body: {
-      es: "Con «Continuar» avanzas. En Agencia dices si eres independiente o de una agencia (el equipo la verifica). En Confirmar revisas tus datos, puedes poner un código de referido y con «Crear mi perfil de agente» quedas activo al instante. La certificación es opcional: es el único cobro del programa.",
-      en: "«Continue» moves you forward. In Agency you say whether you're independent or with an agency (our team verifies it). In Confirm you review your details, can add a referral code, and «Create my agent profile» puts you live instantly. Certification is optional: it's the program's only fee.",
+      es: "Con «Continuar» avanzas. En Agencia dices si eres independiente o de una agencia (el equipo la verifica). En Confirmar revisas tus datos, puedes poner un código de referido y con «Enviar mi solicitud de agente» el equipo la revisa y te avisa por correo. La certificación es opcional: es el único cobro del programa.",
+      en: "«Continue» moves you forward. In Agency you say whether you're independent or with an agency (our team verifies it). In Confirm you review your details, can add a referral code, and «Send my agent application» sends it to our team, who review it and email you. Certification is optional: it's the program's only fee.",
     },
     selector: '[data-testid="registro-siguiente"]',
   },

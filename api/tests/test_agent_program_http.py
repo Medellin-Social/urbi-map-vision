@@ -136,8 +136,9 @@ async def test_registro_con_agencia(client, ctx, monkeypatch):
             "anios_experiencia": 4, "zonas_servicio": ["Laureles", "El Poblado"],
             "agencia_tipo": "agencia", "agencia_nombre": f"Agencia {ctx['tag']}"})
         assert r.status_code == 200, r.text
-        # Registro gratis: con el correo verificado la cuenta queda activa al instante.
-        assert r.json()["estado"] == "activo"
+        # Registro gratis pero con verificación manual: queda 'pendiente' hasta que el equipo lo apruebe.
+        assert r.json()["estado"] == "pendiente"
+        assert await pool.fetchval("SELECT estado::text FROM agent WHERE usuario_id = $1", uid2) == "pendiente"
         row = await pool.fetchrow(
             "SELECT a.bio, a.zonas_servicio, ag.nombre, ag.verificada FROM agent a "
             "JOIN agency_member am ON am.agent_id = a.id JOIN agency ag ON ag.id = am.agency_id "

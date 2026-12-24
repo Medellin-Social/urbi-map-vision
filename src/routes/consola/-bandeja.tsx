@@ -12,11 +12,10 @@ import { API_ENDPOINTS } from "@/config/api";
 import { formatMoney } from "@/lib/format";
 import { toast } from "sonner";
 import { K } from "@/design/tokens";
-import { usePasswordPrompt } from "./-sections";
 
 const MAX_INLINE = 6; // cuántas filas mostrar en la bandeja antes de mandar a la sección
 
-type AgentePend = { id: string; nombre: string; email: string; telefono: string | null; created_at: string };
+type AgentePend = { id: string; nombre: string; email: string; telefono: string | null; created_at: string; tiene_cuenta?: boolean };
 type ListingPend = { id: string; tipo_operacion: string; tipo_inmueble: string; precio_cop: number; barrio: string | null; municipio: string | null; nombre_contacto: string | null; created_at: string };
 type PostPend = { id: number; titulo: string; autor_nombre: string | null; autor_email: string | null; barrio: string | null; municipio: string | null };
 type EventoPend = { id: number; titulo: string; categoria: string | null; fecha_inicio: string | null; barrio: string | null; subido_por_email: string | null };
@@ -26,7 +25,11 @@ const fmtCOP = (n: number) => formatMoney(n, "COP", "es", { suffix: false });
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString("es-CO", { day: "numeric", month: "short" }) : "");
 
 export function usePendientes() {
-  const realtors = useQuery<AgentePend[]>({ queryKey: ["pend", "realtors"], queryFn: () => apiFetch(`${API_ENDPOINTS.adminAgentes}?estado=pendiente`) });
+  // Un perfil importado sin cuenta no se puede aprobar hasta que su dueño lo reclame: no cuenta como pendiente.
+  const realtors = useQuery<AgentePend[]>({
+    queryKey: ["pend", "realtors"],
+    queryFn: async () => (await apiFetch<AgentePend[]>(`${API_ENDPOINTS.adminAgentes}?estado=pendiente`)).filter((a) => a.tiene_cuenta !== false),
+  });
   const listings = useQuery<ListingPend[]>({ queryKey: ["pend", "listings"], queryFn: () => apiFetch(API_ENDPOINTS.adminListingsEnRevision) });
   const posts = useQuery<PostPend[]>({ queryKey: ["pend", "posts"], queryFn: () => apiFetch(API_ENDPOINTS.adminPostsPendientes) });
   const eventos = useQuery<EventoPend[]>({ queryKey: ["pend", "eventos"], queryFn: () => apiFetch(API_ENDPOINTS.adminEventosPendientes) });
@@ -120,7 +123,6 @@ function Row({ title, meta, actions }: { title: React.ReactNode; meta?: React.Re
 export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
   const qc = useQueryClient();
   const p = usePendientes();
-  const { ask, modal } = usePasswordPrompt();
 
   const refresh = (key: string) => {
     qc.invalidateQueries({ queryKey: ["pend", key] });
@@ -131,19 +133,8 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
       apiFetch<void>(url, { method, body: body ? JSON.stringify(body) : undefined }),
   });
 
-  const aprobarRealtor = async (a: AgentePend) => {
-    try {
-      const password = await ask(`Aprobar a ${a.nombre} le da acceso pagado a zonas patrocinadas.`);
-      await run.mutateAsync({ url: API_ENDPOINTS.adminAgenteAprobar(a.id), body: { password } });
-      refresh("realtors"); qc.invalidateQueries({ queryKey: ["admin", "agentes"] }); toast.success("Agente inmobiliario aprobado");
-    } catch (e) { if (e) toast.error((e as Error).message || "No se pudo aprobar"); }
-  };
-  const rechazarRealtor = async (a: AgentePend) => {
-    try {
-      await run.mutateAsync({ url: API_ENDPOINTS.adminAgenteRechazar(a.id), body: { motivo: "Rechazado desde la bandeja" } });
-      refresh("realtors"); qc.invalidateQueries({ queryKey: ["admin", "agentes"] }); toast.success("Agente inmobiliario rechazado");
-    } catch { toast.error("No se pudo rechazar"); }
-  };
+  // Agentes: aquí no se aprueba ni se rechaza a ciegas. Aprobar exige ver lo que declaró (licencias,
+  // experiencia, agencia) y rechazar exige decirle qué corregir: eso se hace en la sección Agentes.
 
   const simple = async (key: string, url: string, ok: string, body?: unknown) => {
     try { await run.mutateAsync({ url, body }); refresh(key); toast.success(ok); }
@@ -155,8 +146,6 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
 
   return (
     <div className="space-y-5">
-      {modal}
-
       {/* Hero: trabajo por limpiar, no métrica de vanidad */}
       <div className="rounded-2xl border p-5" style={{ borderColor: K.line, background: "#FFFFFF" }}>
         <div className="flex items-start gap-4">
@@ -202,10 +191,7 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
               <Row key={a.id}
                 title={<Name>{a.nombre}</Name>}
                 meta={<>{a.email}{a.telefono ? ` · ${a.telefono}` : ""} · {fmtDate(a.created_at)}</>}
-                actions={<>
-                  <PrimaryBtn onClick={() => aprobarRealtor(a)} disabled={run.isPending}><Check className="h-3.5 w-3.5" /> Aprobar</PrimaryBtn>
-                  <GhostBtn tone="coral" onClick={() => rechazarRealtor(a)} disabled={run.isPending}><X className="h-3.5 w-3.5" /> Rechazar</GhostBtn>
-                </>} />
+                actions={<PrimaryBtn onClick={() => onGoto("realtors")}>Revisar datos <ArrowRight className="h-3.5 w-3.5" /></PrimaryBtn>} />
             ))}
             <MoreRow n={p.counts.realtors - MAX_INLINE} onOpen={() => onGoto("realtors")} />
           </>
