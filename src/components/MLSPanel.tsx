@@ -112,11 +112,15 @@ function esDestacado(l: ApiListing): boolean {
 
 // Resaltado de la card seleccionada. Verde para una normal; DORADO si es destacada (así
 // un destacado seleccionado se ve solo dorado, no dorado+verde). Base = sin seleccionar.
+// La destacada NO define borde ni sombra aquí: su único borde dorado grueso y su pulso salen de
+// la clase .mls-spons (styles.css). Seleccionada solo se agranda y gana una sombra por `filter`
+// (el pulso anima box-shadow, por eso la sombra de selección no puede ir en box-shadow).
 const HILITE_GREEN = { border: '2px solid #0F8A4F', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(15,138,79,0.40), 0 0 0 3px rgba(15,138,79,0.22)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const };
-const HILITE_GOLD = { border: '2px solid #D8A52A', background: '#FFFFFF', boxShadow: '0 14px 32px -8px rgba(216,165,42,0.48), 0 0 0 3px rgba(216,165,42,0.34)', transform: 'scale(1.03)', zIndex: 3, position: 'relative' as const };
+const HILITE_GOLD = { background: '#FFFFFF', transform: 'scale(1.03)', filter: 'drop-shadow(0 12px 14px rgba(216,165,42,0.42))', zIndex: 3, position: 'relative' as const };
 const HILITE_BASE = { border: '0.5px solid #E5E0D5', background: '#FFFFFF', boxShadow: '0 1px 3px rgba(20,32,29,0.06)' };
+const HILITE_BASE_GOLD = { background: '#FFFFFF' };
 const hiliteStyle = (highlighted: boolean, destacado: boolean) =>
-  highlighted ? (destacado ? HILITE_GOLD : HILITE_GREEN) : HILITE_BASE;
+  destacado ? (highlighted ? HILITE_GOLD : HILITE_BASE_GOLD) : (highlighted ? HILITE_GREEN : HILITE_BASE);
 
 // Orden que elige el usuario (selector "Ordenar por" dentro del panel de filtros,
 // SharedFilters.orden). "destacados" = orden del server (pro-first); el resto

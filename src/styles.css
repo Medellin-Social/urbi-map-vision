@@ -294,18 +294,22 @@ body {
 }
 
 /* Listing DESTACADO en la lista: DORADO. Paga por visibilidad → se ve distinto a uno
-   normal (igual que el pin dorado del mapa). Anillo dorado que "respira" + chip dorado
-   con puntito pulsante. El anillo va en ::after para no chocar con mls-card-enter.
-   (El verde se reserva para la SELECCIÓN; el dorado = destacado/pagado.) */
-.mls-spons { position: relative; }
-.mls-spons::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  box-shadow: inset 0 0 0 2px rgba(216, 165, 42, 0.55);
-  animation: mls-spons-ring 2.8s ease-in-out infinite;
+   normal (igual que el pin dorado del mapa). UN solo borde dorado grueso (3px, real) y UN
+   pulso: un aro dorado que se expande hacia afuera y se desvanece, más un halo suave.
+   Antes eran tres capas distintas (borde gris fino + anillo interior + resplandor) y se veía
+   raro. El borde lo pone el CSS (no el style inline) para que valga en normal y seleccionada.
+   El pulso va en la propia tarjeta junto con la entrada (mls-card-enter), que comparte el
+   mismo `animation`. (El verde se reserva para la SELECCIÓN de una normal.) */
+.mls-spons { position: relative; border: 3px solid #D8A52A !important; }
+.mls-card-enter.mls-spons {
+  animation:
+    mls-card-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both,
+    mls-spons-pulse 2s ease-out 0.5s infinite;
 }
-@keyframes mls-spons-ring {
-  0%, 100% { box-shadow: inset 0 0 0 2px rgba(216, 165, 42, 0.5),  0 0 0 0 rgba(216, 165, 42, 0); }
-  50%      { box-shadow: inset 0 0 0 2px rgba(216, 165, 42, 0.95), 0 0 16px 2px rgba(216, 165, 42, 0.32); }
+@keyframes mls-spons-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(216, 165, 42, 0.75), 0 0 14px 1px rgba(216, 165, 42, 0.45); }
+  70%  { box-shadow: 0 0 0 9px rgba(216, 165, 42, 0),  0 0 14px 1px rgba(216, 165, 42, 0.12); }
+  100% { box-shadow: 0 0 0 0 rgba(216, 165, 42, 0),    0 0 14px 1px rgba(216, 165, 42, 0.45); }
 }
 .mls-spons-chip {
   display: inline-flex; align-items: center; gap: 5px; border-radius: 999px;
@@ -321,7 +325,8 @@ body {
   50%      { transform: scale(1.6); opacity: .45; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mls-spons::after, .mls-spons-dot { animation: none; }
+  .mls-card-enter.mls-spons { animation: none; box-shadow: 0 0 0 3px rgba(216, 165, 42, 0.35); }
+  .mls-spons-dot { animation: none; }
 }
 
 @media (max-width: 768px) {
