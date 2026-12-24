@@ -64,13 +64,20 @@ async def test_register_issues_no_session_and_login_is_blocked_until_verified(cl
     r = await _register(client, email)
     assert r.status_code == 201
     body = r.json()
-    assert "token" not in body and "user" not in body and body["verification_required"] is True
+    # El registro ya no manda correo ni código de verificación (24-dic-2026).
+    assert "token" not in body and "user" not in body and body["verification_required"] is False
+    assert "enlace" not in body["message"] and "código" not in body["message"]
 
     r = await client.post("/api/v1/auth/login", json={"email": email, "password": PW})
     assert r.status_code == 403
 
     pool = await _pool()
     assert await pool.fetchval("SELECT email_verificado FROM usuarios WHERE email = $1", email) is False
+    assert await pool.fetchval(
+        "SELECT count(*) FROM email_verification_tokens t JOIN usuarios u ON u.id = t.usuario_id WHERE u.email = $1",
+        email) == 0                                               # register no emitió ningún enlace
+    # el enlace solo existe si la persona lo pide a propósito
+    assert (await client.post("/api/v1/auth/resend-verification", json={"email": email})).status_code == 200
     # the emailed link flips it
     tok = "known-" + __import__("uuid").uuid4().hex
     await pool.execute(

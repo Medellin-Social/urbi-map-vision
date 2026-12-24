@@ -2,7 +2,7 @@ import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useLogin, useRegister } from "@/hooks/useAuth";
-import { AuthShell, Field, ErrorBanner, AuthButton, inputStyle, safeRedirect } from "./login";
+import { AuthShell, Field, ErrorBanner, NoticeBanner, AuthButton, inputStyle, safeRedirect } from "./login";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { ConsentFields } from "@/components/ConsentFields";
 import { useT } from "@/lib/i18n";
@@ -49,6 +49,7 @@ function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [aviso, setAviso] = useState("");
   const [origen, setOrigen] = useState<"mls" | "comunidad">("comunidad");
   const [habeasData, setHabeasData] = useState(false);
   const [consentWhatsapp, setConsentWhatsapp] = useState(false);
@@ -189,6 +190,7 @@ function RegisterPage() {
           setConsentWhatsapp={setConsentWhatsapp}
         />
         {error && <ErrorBanner message={error} />}
+        {aviso && <NoticeBanner message={aviso} />}
         <AuthButton disabled={register.isPending || !habeasData}>
           {register.isPending || login.isPending ? "Creando cuenta…" : "Crear cuenta →"}
         </AuthButton>
@@ -203,7 +205,8 @@ function RegisterPage() {
             window.dispatchEvent(new CustomEvent("show-onboarding", { detail: { origen } }));
             navigate({ to: safeRedirect(origen === "mls" ? "/map" : "/") as never });
           }}
-          onError={setError}
+          onError={(m) => { setAviso(""); setError(m); }}
+          onNotice={(m) => { setError(""); setAviso(m); }}
         />
         <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "4px 0" }}>
           <span style={{ flex: 1, height: 1, background: "#E5E0D5" }} />

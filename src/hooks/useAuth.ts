@@ -65,8 +65,8 @@ export async function refreshMe(): Promise<void> {
   }
 }
 
-// /auth/register no longer returns a session: the account is unusable until the
-// emailed link is clicked, so there is no token/user to store here.
+// /auth/register no longer returns a session (no token/user to store here) and it sends no
+// verification e-mail or code: the person just signs in afterwards.
 export type RegisterResponse = { ok: boolean; verification_required: boolean; message: string };
 
 export function useRegister() {
@@ -106,6 +106,14 @@ export function useLogin() {
   });
 }
 
+/** Google no pudo darnos acceso directo y se mandó un enlace al correo: es un aviso, no un fallo. */
+export class GoogleChallengeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GoogleChallengeError";
+  }
+}
+
 export function useGoogleLogin() {
   return useMutation({
     mutationFn: async (data: { id_token: string; habeas_data?: boolean; consent_whatsapp?: boolean }) => {
@@ -116,7 +124,7 @@ export function useGoogleLogin() {
       });
       // 202: the Google address could not be trusted on its own; a sign-in link was e-mailed instead.
       if (res.challenge || !res.token) {
-        throw new Error(res.message || "Te enviamos un enlace de acceso a tu correo.");
+        throw new GoogleChallengeError(res.message || "Te enviamos un enlace de acceso a tu correo.");
       }
       storeAuth(res);
       return res;

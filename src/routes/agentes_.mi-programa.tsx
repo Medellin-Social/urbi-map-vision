@@ -126,7 +126,7 @@ function Anuncios({ e }: { e: NonNullable<ReturnType<typeof useMiEstado>["data"]
         </form>
       ) : (
         <p style={{ fontSize: 13, color: K.ink, background: K.surface, borderRadius: 10, padding: 10 }}>
-          {t("Podrás vincular anuncios cuando tu cuenta esté activa (verifica tu correo).", "You'll be able to link listings once your account is active (verify your email).")}
+          {t("Podrás vincular anuncios cuando nuestro equipo apruebe tu cuenta de agente.", "You'll be able to link listings once our team approves your agent account.")}
         </p>
       )}
 

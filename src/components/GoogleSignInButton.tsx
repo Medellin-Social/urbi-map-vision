@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useGoogleLogin, type AuthResponse } from "@/hooks/useAuth";
+import { GoogleChallengeError, useGoogleLogin, type AuthResponse } from "@/hooks/useAuth";
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
@@ -39,12 +39,15 @@ function loadGsiScript(): Promise<void> {
 export function GoogleSignInButton({
   onSuccess,
   onError,
+  onNotice,
   enforceConsent = false,
   habeasData = false,
   consentWhatsapp = false,
 }: {
   onSuccess: (res: AuthResponse) => void;
   onError?: (message: string) => void;
+  // "Te enviamos un enlace a tu correo": no es un fallo, la página lo muestra como aviso (no en rojo).
+  onNotice?: (message: string) => void;
   // On /register the Google button must honour the same required consent
   // checkbox as the e-mail form. On /login these stay off (returning users).
   enforceConsent?: boolean;
@@ -59,11 +62,13 @@ export function GoogleSignInButton({
   // after mount, so a stale closure here would ship the wrong value.
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
+  const onNoticeRef = useRef(onNotice);
   const enforceConsentRef = useRef(enforceConsent);
   const habeasDataRef = useRef(habeasData);
   const consentWhatsappRef = useRef(consentWhatsapp);
   onSuccessRef.current = onSuccess;
   onErrorRef.current = onError;
+  onNoticeRef.current = onNotice;
   enforceConsentRef.current = enforceConsent;
   habeasDataRef.current = habeasData;
   consentWhatsappRef.current = consentWhatsapp;
@@ -90,6 +95,10 @@ export function GoogleSignInButton({
               });
               onSuccessRef.current(res);
             } catch (err) {
+              if (err instanceof GoogleChallengeError && onNoticeRef.current) {
+                onNoticeRef.current(err.message);
+                return;
+              }
               onErrorRef.current?.(err instanceof Error ? err.message : "No se pudo iniciar sesión con Google.");
             }
           },

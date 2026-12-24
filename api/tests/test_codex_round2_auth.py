@@ -125,6 +125,8 @@ async def test_email_verification_token_is_consumed_atomically(client):
     email = "r2_verify_race@example.com"
     await _clean(email)
     await _register(client, email)
+    # register ya no emite enlace de verificación: se pide a propósito.
+    assert (await client.post("/api/v1/auth/resend-verification", json={"email": email})).status_code == 200
     pool = await _pool()
     token = "known-" + __import__("uuid").uuid4().hex
     await pool.execute(

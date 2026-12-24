@@ -338,7 +338,11 @@ async def aceptar_invite(
         if invite["email"].strip().lower() != user["email"].strip().lower():
             raise HTTPException(status_code=403, detail="Esta invitación es para otro correo")
         if user.get("email_verificado") is not True:
-            raise HTTPException(status_code=403, detail="Debes verificar tu correo para aceptar la invitación")
+            raise HTTPException(
+                status_code=403,
+                detail="Para aceptar la invitación entra con el link que te enviamos al correo "
+                       "(Ingresar → «Recibir un link de ingreso por correo»).",
+            )
 
         # Buscar o crear el agent del usuario autenticado
         agent_row = await conn.fetchrow(

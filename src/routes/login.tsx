@@ -40,6 +40,7 @@ function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [aviso, setAviso] = useState("");
   const [magicSent, setMagicSent] = useState(false);
   const [habeas, setHabeas] = useState(false);
 
@@ -173,6 +174,7 @@ function LoginPage() {
           </Link>
         </div>
         {error && <ErrorBanner message={error} />}
+        {aviso && <NoticeBanner message={aviso} />}
         <AuthButton disabled={login.isPending}>
           {login.isPending ? t("Entrando…", "Signing in…") : t("Iniciar sesión", "Sign in")}
         </AuthButton>
@@ -180,7 +182,8 @@ function LoginPage() {
           onSuccess={() => {
             navigate({ to: safeRedirect() as never });
           }}
-          onError={setError}
+          onError={(m) => { setAviso(""); setError(m); }}
+          onNotice={(m) => { setError(""); setAviso(m); }}
         />
         <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "4px 0" }}>
           <span style={{ flex: 1, height: 1, background: K.line }} />
@@ -391,6 +394,30 @@ export function ErrorBanner({ message }: { message: string }) {
       }}
     >
       <AlertCircle style={{ width: 14, height: 14, flexShrink: 0, color: "#CE1126" }} />
+      {message}
+    </div>
+  );
+}
+
+/** Aviso informativo (verde): algo que no es un fallo, p. ej. «te enviamos un enlace a tu correo». */
+export function NoticeBanner({ message }: { message: string }) {
+  return (
+    <div
+      role="status"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        background: "#E7F4EC",
+        border: `1px solid ${K.teal}`,
+        borderRadius: 8,
+        padding: "10px 14px",
+        fontFamily: "'Inter', system-ui, sans-serif",
+        fontSize: 13,
+        color: K.ink,
+      }}
+    >
+      <Mail style={{ width: 14, height: 14, flexShrink: 0, color: K.teal }} />
       {message}
     </div>
   );

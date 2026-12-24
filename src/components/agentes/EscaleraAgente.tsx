@@ -119,7 +119,7 @@ export function EscaleraAgente({ origen, titulo, nivel: H = "h2", className = ""
   const { pasos, siguiente, cuentaAgente } = escalera;
   const sig = listo ? siguiente : null;
   const aviso = cuentaAgente === "pendiente"
-    ? t("Verifica tu correo para activar tu cuenta de agente. Después podrás seguir con los demás pasos.", "Verify your email to activate your agent account. Then you can continue with the other steps.")
+    ? t("Nuestro equipo está revisando tu cuenta de agente. Cuando la aprobemos podrás seguir con los demás pasos.", "Our team is reviewing your agent account. Once approved you can continue with the other steps.")
     : cuentaAgente && cuentaAgente !== "activo"
     ? t("Tu cuenta de agente no está habilitada. Escríbenos a hola@medellin.social.", "Your agent account isn't enabled. Write to us at hola@medellin.social.")
     : null;

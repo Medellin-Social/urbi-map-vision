@@ -46,7 +46,12 @@ def _reserved_emails() -> set[str]:
 
 # Used to burn the same bcrypt time when the email is unknown (login timing oracle).
 _DUMMY_HASH = bcrypt.hashpw(b"dummy-password-for-timing", bcrypt.gensalt()).decode()
-_REGISTER_MSG = "Si el correo es válido, te enviamos un enlace para confirmar tu cuenta."
+# Registro: la cuenta queda lista al instante, SIN correo ni código de verificación (decisión
+# 24-dic-2026: no se promete un correo que el usuario no necesita). El mensaje es igual para un
+# correo nuevo, uno ya registrado o uno reservado (no es oráculo de cuentas).
+_REGISTER_MSG = "Cuenta creada. Ya puedes iniciar sesión."
+# Solo para /resend-verification (quien pide el enlace a propósito, p. ej. para aceptar una invitación).
+_RESEND_MSG = "Si el correo es válido, te enviamos un enlace para confirmar tu cuenta."
 
 
 # ── Models ────────────────────────────────────────────────────────────────────
@@ -70,7 +75,7 @@ class RegisterRequest(BaseModel):
 
 class RegisterResponse(BaseModel):
     ok: bool = True
-    verification_required: bool = True
+    verification_required: bool = False
     message: str = _REGISTER_MSG
 
 
@@ -239,11 +244,12 @@ async def _verify_google_id_token(id_token: str) -> dict:
 @router.post("/register", response_model=RegisterResponse, status_code=201)
 @limiter.limit("3/minute")
 async def register(request: Request, background: BackgroundTasks, req: RegisterRequest = Body(...)):
-    """Create an UNVERIFIED account and e-mail a confirmation link. No token is
-    issued: the account is unusable (login/API reject it) until the link is
-    clicked. The response is identical whether the email is new, already
-    registered, or reserved, so it is not an account oracle and an attacker
-    cannot pre-register a victim's address into something usable."""
+    """Create an account (email_verificado=FALSE) and send NO verification e-mail or code: the
+    person logs in right away. The row stays unverified on purpose: Google / magic link /
+    password reset are what prove inbox ownership (and replace a password someone else set
+    when pre-registering a victim's address, see _mark_verified_login). The response is
+    identical whether the email is new, already registered, or reserved, so it is not an
+    account oracle."""
     # Ley 1581/2012: la autorización de tratamiento de datos debe ser previa y
     # expresa. Se rechaza antes de tocar la DB — no filtra nada del email, así que
     # no rompe la protección anti-oracle de abajo.
@@ -282,8 +288,6 @@ async def register(request: Request, background: BackgroundTasks, req: RegisterR
         background.add_task(ghl_client.sync_contact_safe, req.email,
                             f"{req.nombre or ''} {req.apellido or ''}".strip() or None,
                             req.telefono, ["buyer"], "registro")
-    if user_id is not None and await email_throttle.allow_shared(pool, f"verify:{req.email}"):
-        background.add_task(_issue_verification, pool, user_id, req.email, req.nombre or "")
     return RegisterResponse()
 
 
@@ -304,7 +308,7 @@ async def resend_verification(
     )
     if row is not None and not row["email_verificado"] and await email_throttle.allow_shared(pool, f"verify:{req.email}"):
         background.add_task(_issue_verification, pool, row["id"], req.email, row["nombre"] or "")
-    return {"message": _REGISTER_MSG}
+    return {"message": _RESEND_MSG}
 
 
 @router.post("/login", response_model=AuthResponse)
