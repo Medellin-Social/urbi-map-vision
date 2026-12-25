@@ -7,9 +7,14 @@ embajador, historias (destacadas primero) y los 2 realtors que pagan la zona.
 
 Zona = código de comuna: cd_comuna real (Medellín) o el pseudo-código 101-109 del
 municipio — el mismo esquema que destacados (admin.py) y sponsorships.
+
+«Propiedades destacadas» = SOLO los inmuebles que alguien destacó (producto Featured Listing),
+con el alcance que les toque a esta página: de este barrio, de su comuna o de toda la ciudad
+(nivel 'seccion'). Nunca se rellena con inmuebles que no están destacados.
 """
 import asyncio
 import logging
+import time
 from datetime import datetime
 from typing import Optional
 
@@ -55,10 +60,23 @@ class RealtorCard(BaseModel):
     tier: Optional[str] = None
 
 
+class ListingDestacadoCard(BaseModel):
+    id: int
+    foto_principal: Optional[str] = None
+    precio_cop: Optional[int] = None
+    habitaciones: Optional[int] = None
+    barrio_nombre: Optional[str] = None
+    barrio_display: Optional[str] = None
+    tipo_operacion: Optional[str] = None
+    tipo_inmueble: Optional[str] = None
+    destacado_nivel: str
+
+
 class BarrioPageOut(BaseModel):
     embajador: Optional[EmbajadorOut]
     historias: list[PostCard]
     realtors: list[RealtorCard]
+    listings_destacados: list[ListingDestacadoCard] = []
 
 
 # $1 = código de zona (cd_comuna o pseudo-comuna del municipio).
@@ -121,6 +139,64 @@ WHERE a.id = ANY($1::uuid[]) AND a.estado = 'activo'
 """
 
 
+# Listings destacados que aplican a ESTA página. $1 = código de comuna de la página,
+# $2 = barrio_id (texto) o NULL. Alcance del destacado:
+#   'barrio'  → destacado_zona_codigo = barrio_id del barrio que se está viendo
+#   'comuna'  → destacado_zona_codigo = código de comuna de la página
+#   'seccion' → toda la ciudad (producto «Real Estate», $99): sale en cualquier barrio
+# Mismo criterio de "vigente" que el cron vencer_destacados (fecha_fin NULL = gratis) y mismas
+# reglas de visibilidad que el mapa (publicado + presente en staging.stg_listings_unificado).
+# El id es el mismo md5(url) que /listings, así el enlace /listing/{id} abre el inmueble.
+_DESTACADOS_SQL = """
+SELECT ('x' || substr(md5(s.url), 1, 8))::bit(32)::int AS id,
+       s.fotos[1]                         AS foto_principal,
+       s.precio_cop::bigint               AS precio_cop,
+       NULLIF(s.habitaciones, -1)         AS habitaciones,
+       b.nombre                           AS barrio_nombre,
+       INITCAP(LOWER(b.nombre))           AS barrio_display,
+       s.tipo_operacion,
+       s.tipo_inmueble,
+       lo.destacado_nivel
+FROM public.listing lo
+JOIN staging.stg_listings_unificado s ON s.url = lo.id::text AND s.fuente = 'propio'
+LEFT JOIN raw.barrios b ON b.id = s.barrio_id
+WHERE lo.destacado
+  AND lo.estado = 'publicado'
+  AND (lo.destacado_fecha_fin IS NULL OR lo.destacado_fecha_fin >= CURRENT_DATE)
+  AND (
+        lo.destacado_nivel = 'seccion'
+     OR (lo.destacado_nivel = 'comuna' AND lo.destacado_zona_codigo = $1)
+     OR (lo.destacado_nivel = 'barrio' AND $2::text IS NOT NULL AND lo.destacado_zona_codigo = $2::text)
+  )
+  AND (s.precio_cop >= 500000 OR (s.tipo_operacion = 'arriendo' AND s.precio_cop >= 150000))
+  AND s.lat IS NOT NULL AND s.lon IS NOT NULL
+ORDER BY CASE lo.destacado_nivel WHEN 'seccion' THEN 0 WHEN 'comuna' THEN 1 ELSE 2 END, lo.id
+LIMIT 60
+"""
+MAX_DESTACADOS = 24
+
+
+def _rotar(filas: list, ahora: Optional[float] = None) -> list:
+    """Reparte la exposición: cada nivel rota por ventana de tiempo (sin escribir en DB), así no
+    siempre salen primero los mismos si hay más destacados de los que caben en el carrusel."""
+    from api.services.realtor_preferido_service import ROTACION_SEG
+    if len(filas) < 2:
+        return filas
+    k = int((time.time() if ahora is None else ahora) // ROTACION_SEG) % len(filas)
+    return filas[k:] + filas[:k]
+
+
+def ordenar_destacados(filas: list, ahora: Optional[float] = None) -> list:
+    """Ciudad primero (es el producto más caro), luego comuna, luego barrio; cada grupo rota."""
+    grupos: dict[str, list] = {"seccion": [], "comuna": [], "barrio": []}
+    for r in filas:
+        grupos.setdefault(r["destacado_nivel"], []).append(r)
+    out: list = []
+    for nivel in ("seccion", "comuna", "barrio"):
+        out.extend(_rotar(grupos.get(nivel, []), ahora))
+    return out[:MAX_DESTACADOS]
+
+
 async def _preferidos_rotados(pool, zona: str, barrio_id: Optional[int] = None) -> list:
     """Hasta 2 realtors preferidos: slots del BARRIO primero, los de la comuna completan.
     Rotación por ventana de tiempo (sin escrituras → seguro detrás de caché). Vacío → fallback sponsorship."""
@@ -171,8 +247,17 @@ async def get_barrio_page(
     if preferidos:
         realtors = preferidos
 
+    try:
+        destacados = ordenar_destacados(
+            [dict(r) for r in await pool.fetch(
+                _DESTACADOS_SQL, zona, str(barrio_id) if barrio_id is not None else None)])
+    except Exception:  # un fallo aquí no debe tumbar la página del barrio
+        logger.exception("listings_destacados")
+        destacados = []
+
     return BarrioPageOut(
         embajador=EmbajadorOut(**dict(emb)) if emb else None,
         historias=[PostCard(**dict(r)) for r in posts],
         realtors=[RealtorCard(**dict(r)) for r in realtors],
+        listings_destacados=[ListingDestacadoCard(**r) for r in destacados],
     )

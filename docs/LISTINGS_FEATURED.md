@@ -87,6 +87,14 @@ que canjea su gratis **debe pasar**.
   así que la compuerta se respeta.
 - **Sort explícito del usuario** (precio asc/desc): se respeta; el featured sigue
   en su franja pero no fuerza el tope. Ya existe el toggle "ocultar destacados".
+- **Página de barrio (`/barrio/<slug>`) → «Propiedades destacadas» (25-dic-2026).** Muestra
+  SOLO inmuebles destacados, nunca rellena con otros. Aplican los de **este barrio**
+  (`nivel='barrio'` y `zona_codigo = barrio_id`), los de **su comuna** (`nivel='comuna'` y
+  `zona_codigo` = comuna de la página) y los de **toda la ciudad** (`nivel='seccion'`). Vigentes
+  (`fecha_fin` NULL o futura), publicados y presentes en el mapa. Orden: ciudad → comuna → barrio,
+  rotando dentro de cada nivel; tope 24. Sin ninguno, la sección no se muestra. Sale de
+  `GET /comunidad/barrio-page` (`listings_destacados`). Un `destacado=true` sin `destacado_nivel`
+  (filas viejas) no aplica a ninguna zona y por eso no aparece ahí.
 
 ## 4. Modelo de datos
 

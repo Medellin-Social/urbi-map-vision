@@ -152,7 +152,8 @@ function BarrioPage({ slug }: { slug: string }) {
   const deals = datos.deals.data ?? []
   const negocios = datos.negocios.data ?? []
   const noticias = datos.noticias.data ?? []
-  const listings = datos.listings.data?.listings ?? []
+  // Solo lo que alguien destacó (de este barrio, de su comuna o de toda la ciudad): nunca se rellena con otros inmuebles.
+  const listings = page?.listings_destacados ?? []
 
   const eventosOrden = useMemo(() => {
     const ql = q.trim().toLowerCase()
@@ -384,6 +385,11 @@ function BarrioPage({ slug }: { slug: string }) {
                 <a href={`/listing/${l.id}`} style={{ display: 'block', textDecoration: 'none', color: K.ink, background: K.paper, borderRadius: 14, overflow: 'hidden', border: `1px solid ${K.line}` }}>
                   <ImgBox src={l.foto_principal} alt={l.barrio_nombre ?? b.nombre} height={150} fallback="🏢" />
                   <div style={cardBody}>
+                    <span style={{ display: 'inline-block', fontSize: 10, fontWeight: 800, letterSpacing: '.5px', textTransform: 'uppercase', background: K.amarillo, color: K.ink, borderRadius: 999, padding: '2px 8px', marginBottom: 6 }}>
+                      {l.destacado_nivel === 'barrio' ? t('★ Destacado en el barrio', '★ Featured in the neighborhood')
+                        : l.destacado_nivel === 'comuna' ? t('★ Destacado en la comuna', '★ Featured in the district')
+                        : t('★ Destacado en toda la ciudad', '★ Featured citywide')}
+                    </span>
                     <div style={{ fontFamily: K.serif, fontWeight: 800, fontSize: '1.1rem' }}>{formatPrice(l.precio_cop)}</div>
                     <div style={{ fontSize: '.82rem', color: K.muted }}>
                       {l.habitaciones != null ? `${l.habitaciones} ${t('hab', 'bd')} · ` : ''}<Name>{l.barrio_display ?? l.barrio_nombre ?? b.nombre}</Name>
