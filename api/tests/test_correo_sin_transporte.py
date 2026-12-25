@@ -73,6 +73,30 @@ def test_script_pide_solo_enviar_y_fuerza_refresh_token():
     assert not any("readonly" in s or "modify" in s or "mail.google.com" in s for s in scopes)
 
 
+def test_script_guarda_en_railway_por_stdin_y_con_un_solo_redeploy(monkeypatch):
+    import subprocess
+    mod = _script()
+    llamadas = []
+
+    class _R:
+        returncode, stderr = 0, ""
+
+    def _run(cmd, input=None, **kw):
+        llamadas.append((cmd, input))
+        return _R()
+
+    monkeypatch.setattr("shutil.which", lambda n: "railway.exe")
+    monkeypatch.setattr(subprocess, "run", _run)
+    mod.poner_en_railway("production", "Social-api",
+                         {"GMAIL_SENDER": "a@b.c", "GOOGLE_REFRESH_TOKEN": "TOKEN-X", "GOOGLE_CLIENT_SECRET": "SECRETO-Y"})
+    assert [c[0][3] for c in llamadas] == ["GMAIL_SENDER", "GOOGLE_REFRESH_TOKEN", "GOOGLE_CLIENT_SECRET"]
+    assert [c[1] for c in llamadas] == ["a@b.c", "TOKEN-X", "SECRETO-Y"]            # el valor va por stdin
+    assert all("--stdin" in c[0] for c in llamadas)
+    assert not any("TOKEN-X" in a or "SECRETO-Y" in a for c in llamadas for a in c[0])  # nunca en argv
+    assert ["--skip-deploys" in c[0] for c in llamadas] == [True, True, False]       # solo el último redespliega
+    assert all(c[0][c[0].index("--environment") + 1] == "production" for c in llamadas)
+
+
 def test_script_lee_el_correo_del_id_token():
     mod = _script()
     payload = base64.urlsafe_b64encode(json.dumps({"email": "envia@example.com"}).encode()).decode().rstrip("=")

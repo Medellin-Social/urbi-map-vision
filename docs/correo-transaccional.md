@@ -22,10 +22,14 @@ variables que hoy existen **vacías**: `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_T
 2. Credenciales → el cliente OAuth «Aplicación web» → agregar el URI de redirección `http://localhost:8765/`.
 3. Pantalla de consentimiento → estado **«En producción»**. En «Prueba» el refresh token vence a los 7 días
    y los correos dejan de salir otra vez sin avisar.
-4. En tu computador: `python scripts/gmail_refresh_token.py` (instrucciones al inicio del archivo).
-   Imprime `GMAIL_SENDER` y `GOOGLE_REFRESH_TOKEN`.
-5. En Railway → Social-api → Variables: pegar los tres valores (el secreto del cliente está en la misma
-   pantalla de Credenciales). Railway redespliega solo.
+4. En tu computador (PowerShell), con el ID y el secreto del cliente en variables de esa ventana:
+   `python scripts/gmail_refresh_token.py --login-hint <correo remitente> --railway-env production`
+   (instrucciones al inicio del archivo). Abre el navegador para que autorices y **guarda
+   `GMAIL_SENDER`, `GOOGLE_REFRESH_TOKEN` y `GOOGLE_CLIENT_SECRET` directo en Social-api** con la CLI de
+   Railway, con un solo redeploy y sin imprimir el token. Sin `--railway-env` imprime los valores para
+   pegarlos a mano en Railway → Social-api → Variables.
+5. Repetir con `--railway-env "Medellin social DEV"` si quieres correo real también en DEV (hoy allí los
+   correos solo se imprimen en el log).
 6. Probar: `/login` → «Recibir un link de ingreso por correo» con tu correo. Debe llegar en segundos.
 
 Los valores van **solo** en Railway. Nunca en un archivo del repo.

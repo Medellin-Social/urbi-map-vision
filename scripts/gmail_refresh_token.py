@@ -10,11 +10,13 @@ cliente OAuth «Aplicación web» del botón «Continuar con Google»):
 Luego, en PowerShell (las credenciales viven solo en esa ventana; no se guardan en ningún archivo):
     $env:GOOGLE_CLIENT_ID = "<id del cliente OAuth>"
     $env:GOOGLE_CLIENT_SECRET = "<secreto del cliente OAuth>"
-    python scripts/gmail_refresh_token.py --login-hint tu_correo_remitente@gmail.com
+    python scripts/gmail_refresh_token.py --login-hint tu_correo_remitente@gmail.com --railway-env production
 
 Se abre el navegador: entra con la cuenta que enviará los correos y acepta «Enviar correo en tu
-nombre». El script imprime el GOOGLE_REFRESH_TOKEN y el GMAIL_SENDER para pegarlos en las variables
-de Social-api en Railway (junto con GOOGLE_CLIENT_SECRET). Nunca pegues esos valores en un archivo del repo.
+nombre». Con --railway-env el script escribe GMAIL_SENDER, GOOGLE_REFRESH_TOKEN y GOOGLE_CLIENT_SECRET
+directo en Social-api de Railway (con la CLI `railway`, ya iniciada sesión) y hace UN solo redeploy; no
+imprime el token. Sin esa opción, imprime los valores para pegarlos tú a mano en Railway.
+Nunca pegues esos valores en un archivo del repo.
 """
 from __future__ import annotations
 
@@ -54,6 +56,26 @@ def build_auth_url(client_id: str, state: str, login_hint: str | None = None) ->
     if login_hint:
         params["login_hint"] = login_hint
     return f"{AUTH_URL}?{urlencode(params)}"
+
+
+def poner_en_railway(ambiente: str, servicio: str, valores: dict[str, str]) -> None:
+    """Escribe las variables en Railway con la CLI. El valor viaja por stdin (no queda en la línea de
+    comandos ni en el historial) y solo el ÚLTIMO set dispara redeploy: las demás van con --skip-deploys."""
+    import shutil
+    import subprocess
+
+    railway = shutil.which("railway")
+    if not railway:
+        sys.exit("No encuentro la CLI `railway` en esta ventana. Instálala/inicia sesión o pega los valores a mano.")
+    items = list(valores.items())
+    for i, (nombre, valor) in enumerate(items):
+        cmd = [railway, "variable", "set", nombre, "--stdin", "--service", servicio, "--environment", ambiente]
+        if i < len(items) - 1:
+            cmd.append("--skip-deploys")
+        r = subprocess.run(cmd, input=valor, text=True, capture_output=True)
+        if r.returncode != 0:
+            sys.exit(f"Railway rechazó {nombre}: {r.stderr.strip()[:300]}")
+        print(f"  ✓ {nombre} guardada en {servicio} / {ambiente}")
 
 
 def correo_del_id_token(id_token: str) -> str:
@@ -118,6 +140,8 @@ def _esperar_codigo(state: str, timeout: int = 300) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--login-hint", help="correo de la cuenta que enviará los correos (opcional)")
+    ap.add_argument("--railway-env", help="ambiente de Railway donde guardar las 3 variables (p. ej. production)")
+    ap.add_argument("--railway-service", default="Social-api", help="servicio de Railway (por defecto Social-api)")
     args = ap.parse_args()
 
     client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
@@ -144,6 +168,18 @@ def main() -> None:
         sys.exit("Google no entregó refresh_token. Quita el acceso de la app en https://myaccount.google.com/permissions y repite.")
 
     remitente = correo_del_id_token(tok.get("id_token", ""))
+
+    if args.railway_env:
+        if "@" not in remitente:
+            sys.exit("No pude leer el correo que autorizó; no escribo nada en Railway. Repite el proceso.")
+        print(f"\nGuardando en Railway ({args.railway_service} / {args.railway_env})…")
+        poner_en_railway(args.railway_env, args.railway_service, {
+            "GMAIL_SENDER": remitente,
+            "GOOGLE_REFRESH_TOKEN": refresh,
+            "GOOGLE_CLIENT_SECRET": client_secret,   # último: dispara el único redeploy
+        })
+        print(f"\nListo: los correos saldrán desde {remitente} cuando termine el redeploy.")
+        return
 
     print("\n" + "=" * 70)
     print("Variables para Social-api en Railway (producción y, si quieres, DEV):")
