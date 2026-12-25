@@ -1,6 +1,8 @@
 import { EscaleraAgente } from "@/components/agentes/EscaleraAgente";
 import { BusinessCta } from "@/components/ventas/ProductCta";
 import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
+import { useRolCuenta } from "@/hooks/useRolCuenta";
+import { ctasAgente } from "@/lib/rolCuenta";
 import { observeImpression } from "@/lib/impressions";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
@@ -57,13 +59,14 @@ const HERO_SLIDES = [
   { src: '/hero/estadio-humo.jpg',         pos: 'center 50%', kb: 'heroKbC', credit: 'Estadio en Medellín — Jose David Cortes / Pexels', href: 'https://www.pexels.com/photo/aerial-view-of-stadium-with-blue-and-red-smoke-13830794/' },
   { src: '/hero/metrocable.jpg',           pos: 'center 42%', kb: 'heroKbB', credit: 'Metrocable — Pexels', href: 'https://www.pexels.com/photo/cable-car-in-medellin-19480422/' },
 ]
-const BENEFITS: { es: string; en: string }[] = [
+// soloVisitante: invita a suscribirse, así que no se le muestra a quien ya tiene cuenta.
+const BENEFITS: { es: string; en: string; soloVisitante?: boolean }[] = [
   { es: 'Descubrí los eventos destacados de toda la ciudad', en: 'Discover featured events across the city' },
   { es: 'Publicá tus propios eventos y llegá al público correcto', en: 'List your own events and reach the right crowd' },
   { es: 'La búsqueda más completa de eventos e inmuebles', en: 'The most complete search for events and real estate' },
   { es: 'Encontrá dónde comprar o arrendar: todos los inmuebles en venta o arriendo', en: 'Find a place to buy or rent: every property for sale or rent' },
   { es: 'Publicá tu inmueble en venta o arriendo', en: 'List your property for sale or rent' },
-  { es: 'Ofertas exclusivas por barrio, solo para suscriptores', en: 'Exclusive barrio offers, for subscribers only' },
+  { es: 'Ofertas exclusivas por barrio, solo para suscriptores', en: 'Exclusive barrio offers, for subscribers only', soloVisitante: true },
   { es: 'Mostrá tu negocio como destacado', en: 'Showcase your business as featured' },
   { es: 'Publicá tus historias y construí tu comunidad', en: 'Publish your stories and build your community' },
 ]
@@ -121,14 +124,16 @@ function usePrefersReducedMotion() {
 
 function HomeHero({ isMobile }: { isMobile: boolean }) {
   const t = useT()
+  const rol = useRolCuenta()
   const reduced = usePrefersReducedMotion()
   const [i, setI] = useState(0)
+  const beneficios = BENEFITS.filter((x) => !(x.soloVisitante && rol.logueado))
   useEffect(() => {
     if (reduced) { setI(0); return }
-    const id = window.setInterval(() => setI((n) => (n + 1) % BENEFITS.length), 2500)
+    const id = window.setInterval(() => setI((n) => (n + 1) % beneficios.length), 2500)
     return () => window.clearInterval(id)
-  }, [reduced])
-  const b = BENEFITS[i]
+  }, [reduced, beneficios.length])
+  const b = beneficios[i % beneficios.length]
   // Slider de fotos (Ken): rota cada 6 s con crossfade mientras el beneficio es de "eventos/ciudad" (img 0).
   const [slide, setSlide] = useState(0)
   useEffect(() => {
@@ -194,12 +199,26 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
             <a href="#explorar" data-tour="home-cta-explorar" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
               {t('Explorá el mapa', 'Explore the map')}
             </a>
-            <Link to="/register" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
-              {t('Suscribite gratis', 'Subscribe free')}
-            </Link>
-            <Link to="/agentes/programa" data-testid="hero-soy-agente" style={{ background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
-              {t('Soy agente inmobiliario', "I'm a real estate agent")}
-            </Link>
+            {/* Cada cuenta ve solo lo suyo: quien ya tiene cuenta no ve «Suscribite»; quien ya es agente
+                no ve «Soy agente», sino lo que aún puede comprar (certificarse, ser preferente). */}
+            {rol.verSuscripcion && (
+              <Link to="/register" data-testid="hero-suscribirse" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
+                {t('Suscribite gratis', 'Subscribe free')}
+              </Link>
+            )}
+            {rol.verRegistroAgente && (
+              <Link to="/agentes/programa" data-testid="hero-soy-agente" style={{ background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
+                {t('Soy agente inmobiliario', "I'm a real estate agent")}
+              </Link>
+            )}
+            {ctasAgente(rol, t).map((c, k) => (
+              <a key={c.id} href={c.href} data-testid={`hero-${c.id}`}
+                style={k === 0
+                  ? { background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }
+                  : { background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
+                {c.texto}
+              </a>
+            ))}
           </div>
         </div>
         <div style={{ position: 'absolute', right: isMobile ? 14 : 'max(26px, 6vw)', bottom: isMobile ? 20 : 28, zIndex: 2, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10 }}>

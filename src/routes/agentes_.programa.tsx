@@ -6,6 +6,8 @@ import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import { EscaleraAgente } from "@/components/agentes/EscaleraAgente";
+import { useRolCuenta } from "@/hooks/useRolCuenta";
+import { ctasAgente } from "@/lib/rolCuenta";
 
 export const Route = createFileRoute("/agentes_/programa")({
   head: () => seo({
@@ -26,6 +28,9 @@ const cta = (primary = true): React.CSSProperties => ({
 
 function ProgramaAgentesPage() {
   const t = useT();
+  // Quien ya es agente no ve «Registrarme»: ve lo que aún puede comprar (certificarse, ser preferente).
+  const rol = useRolCuenta();
+  const ctas = ctasAgente(rol, t);
   const BENEFICIOS = [
     t("Preséntate con un perfil que incluya tu información profesional y la agencia a la que perteneces, si corresponde.", "Introduce yourself with a profile that includes your professional information and your agency, if any."),
     t("Vincula tu perfil con los inmuebles que inscribas para figurar como su agente representante.", "Link your profile to the properties you enroll so you appear as their representing agent."),
@@ -59,8 +64,14 @@ function ProgramaAgentesPage() {
                 "List your properties for free as a Registered agent, get certified, or become the preferred professional in your barrio or comuna.")}
             </p>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <Link to="/agentes/registro" style={{ ...cta(), background: K.amarillo, color: K.ink, border: "none", padding: "14px 26px", fontSize: 15 }}>{t("Registrarme gratis", "Register free")}</Link>
-              <Link to="/agentes/certificacion" style={{ ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,0.7)", padding: "14px 26px", fontSize: 15 }}>{t("Quiero certificarme", "I want to get certified")}</Link>
+              {rol.verRegistroAgente && <>
+                <Link to="/agentes/registro" style={{ ...cta(), background: K.amarillo, color: K.ink, border: "none", padding: "14px 26px", fontSize: 15 }}>{t("Registrarme gratis", "Register free")}</Link>
+                <Link to="/agentes/certificacion" style={{ ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,0.7)", padding: "14px 26px", fontSize: 15 }}>{t("Quiero certificarme", "I want to get certified")}</Link>
+              </>}
+              {ctas.map((c, k) => (
+                <a key={c.id} href={c.href} data-testid={`programa-${c.id}`}
+                  style={k === 0 ? { ...cta(), background: K.amarillo, color: K.ink, border: "none", padding: "14px 26px", fontSize: 15 } : { ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,0.7)", padding: "14px 26px", fontSize: 15 }}>{c.texto}</a>
+              ))}
             </div>
           </div>
           <div style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.14)", borderRadius: 18, padding: "22px 22px 8px" }}>
@@ -119,8 +130,13 @@ function ProgramaAgentesPage() {
               {t("Muestra tu perfil junto a los inmuebles que representas.", "Show your profile next to the properties you represent.")}
             </p>
             <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
-              <Link to="/agentes/registro" style={{ ...cta(), background: K.amarillo, color: K.ink, border: "none" }}>{t("Registrarme como agente", "Register as an agent")}</Link>
-              <Link to="/planes/featured-realtor" style={{ ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.7)" }}>{t("Consultar sobre posicionamiento preferente", "Ask about preferred placement")}</Link>
+              {rol.verRegistroAgente && <>
+                <Link to="/agentes/registro" style={{ ...cta(), background: K.amarillo, color: K.ink, border: "none" }}>{t("Registrarme como agente", "Register as an agent")}</Link>
+                <Link to="/planes/featured-realtor" style={{ ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.7)" }}>{t("Consultar sobre posicionamiento preferente", "Ask about preferred placement")}</Link>
+              </>}
+              {ctas.map((c, k) => (
+                <a key={c.id} href={c.href} style={k === 0 ? { ...cta(), background: K.amarillo, color: K.ink, border: "none" } : { ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.7)" }}>{c.texto}</a>
+              ))}
             </div>
             <p style={{ fontSize: 12, color: "rgba(255,255,255,.7)", margin: "14px 0 0" }}>
               <Link to="/agentes/estados" style={{ color: "#fff" }}>{t("Ver la guía de estados de agentes", "See the agent status guide")}</Link>

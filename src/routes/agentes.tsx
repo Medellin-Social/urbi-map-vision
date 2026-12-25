@@ -10,6 +10,9 @@ import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import { type AgenteCard as AgenteCardT, AgentCard, buildBuscarQS } from "@/components/agentes/agenteShared";
 import { AGENTE_TIPO_LABEL } from "@/lib/agenteTipos";
+import { useT } from "@/lib/i18n";
+import { useRolCuenta } from "@/hooks/useRolCuenta";
+import { ctasAgente } from "@/lib/rolCuenta";
 import { AgentesTourModal } from "@/components/AgentesTourModal";
 
 type Intencion = "comprar" | "vender" | "arrendar";
@@ -93,6 +96,9 @@ function CardSkeleton() {
 }
 
 function DirectorioPage() {
+  const t = useT();
+  const rol = useRolCuenta();
+  const ctas = ctasAgente(rol, t);
   const sp = Route.useSearch();
   const navigate = Route.useNavigate();
   const ciudad = sp.ciudad ?? CIUDAD_DEFAULT;
@@ -258,8 +264,23 @@ function DirectorioPage() {
                 <li>• Si eres extranjero, filtra por idioma para evitar fricción en el proceso.</li>
               </ul>
             </div>
+            {/* Quien aún no es agente: invitación a registrarse. Quien ya lo es: solo lo que aún puede comprar. */}
+            {(rol.verRegistroAgente || ctas.length > 0) && (
             <div className="flex flex-col justify-center rounded-2xl p-6" style={{ background: K.tealLight, border: `1px solid ${K.teal}` }}>
               <div className="mx-auto mb-2 grid h-11 w-11 place-items-center rounded-full" style={{ background: "#FFFFFF" }}><HelpCircle className="h-6 w-6" style={{ color: K.teal }} /></div>
+              {rol.esAgente ? (
+                <>
+                  <h2 className="text-center text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>{t("Haz crecer tu perfil de agente", "Grow your agent profile")}</h2>
+                  <div className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                    {ctas.map((c, k) => (
+                      <a key={c.id} href={c.href} data-testid={`directorio-${c.id}`} className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:opacity-90"
+                        style={k === 0 ? { background: K.tealDeep, color: "#fff" } : { background: "#fff", color: K.tealDeep, border: `1px solid ${K.teal}` }}>
+                        {c.texto} <ArrowRight className="h-4 w-4" />
+                      </a>
+                    ))}
+                  </div>
+                </>
+              ) : (<>
               <h2 className="text-center text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>¿Eres agente?</h2>
               <p className="mx-auto mt-1 max-w-xs text-center text-sm" style={{ color: K.muted }}>Crea tu perfil en la red de agentes y aparece ante compradores de tu barrio. Luego puedes reclamar la exclusividad de tu zona.</p>
               <div className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-2.5">
@@ -270,7 +291,9 @@ function DirectorioPage() {
                   Reclama tu zona
                 </Link>
               </div>
+              </>)}
             </div>
+            )}
           </div>
         </div>
       </div>

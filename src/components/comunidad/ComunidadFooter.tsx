@@ -5,10 +5,14 @@ import { useRouterState } from "@tanstack/react-router";
 import { BuyLink, precioPlan } from "@/components/ventas/ProductCta";
 import { CERT_PAGO } from "@/components/agentes/RealtorUpsell";
 import { PRECIOS_USD, usd } from "@/lib/agentProgram";
+import { useRolCuenta } from "@/hooks/useRolCuenta";
+import { ctasAgente } from "@/lib/rolCuenta";
 const K = TOKENS;
 
 export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
   const t = (es: string, en: string) => lang === 'es' ? es : en
+  // Cada cuenta ve solo lo suyo: sin «Suscríbete» si ya tiene cuenta, sin «Soy agente» si ya es agente.
+  const rol = useRolCuenta()
 
   const secciones = [
     [t('Eventos', 'Events'), '/eventos/todos'],
@@ -18,16 +22,18 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
   ]
 
   const participa: [string, string][] = [
-    [t('Suscribirte gratis', 'Subscribe free'), '/suscribirse'],
+    ...(rol.verSuscripcion ? [[t('Suscribirte gratis', 'Subscribe free'), '/suscribirse'] as [string, string]] : []),
     [t('Planes y precios', 'Plans & pricing'), '/planes'],
     [t('Lista tu negocio', 'List your business'), '/negocios/unirse'],
     [t('Ingresa tu evento', 'Submit your event'), '/eventos/crear'],
     [t('Vende o arrienda tu propiedad', 'List your property'), '/vender'],
     [t('Sé Embajador del Barrio', 'Become an Ambassador'), '/embajador'],
     [t('Programa de Afiliados', 'Affiliate Program'), '/afiliado'],
-    [t('Soy agente inmobiliario', "I'm a real estate agent"), '/agentes/programa'],
+    ...(rol.verRegistroAgente ? [[t('Soy agente inmobiliario', "I'm a real estate agent"), '/agentes/programa'] as [string, string]] : []),
+    ...(rol.esAgente ? [[t('Mi programa de agente', 'My agent program'), '/agentes/mi-programa'] as [string, string]] : []),
     [t('Guía de estados de agentes', 'Agent status guide'), '/agentes/estados'],
   ]
+  const ctas = ctasAgente(rol, t)
 
   // Franja de venta en todo el sitio. No se repite donde ya hay un flujo de compra o un formulario.
   const ruta = useRouterState({ select: (s) => s.location.pathname })
@@ -54,13 +60,26 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
               <BuyLink plan="business_pro" origen="pie" style={chipLinea}>{t(`Destacar mi negocio · ${precioPlan('business_pro')}${mes}`, `Feature my business · ${precioPlan('business_pro')}${mes}`)}</BuyLink>
             </div>
           </div>
-          <div>
-            <div style={ojo}>{t('Para agentes inmobiliarios', 'For real estate agents')}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              <a href={CERT_PAGO} data-testid="pie-certificarme" style={chipLleno}>{t(`Certificarme · ${usd(PRECIOS_USD.cert_cuota)} + ${usd(PRECIOS_USD.cert_mensual)}${mes}`, `Get certified · ${usd(PRECIOS_USD.cert_cuota)} + ${usd(PRECIOS_USD.cert_mensual)}${mes}`)} →</a>
-              <a href="/planes/featured-realtor#zona" style={chipLinea}>{t('Ser el agente preferente de mi zona', 'Be my area’s preferred agent')}</a>
+          {rol.verRegistroAgente && (
+            <div>
+              <div style={ojo}>{t('Para agentes inmobiliarios', 'For real estate agents')}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                <a href={CERT_PAGO} data-testid="pie-certificarme" style={chipLleno}>{t(`Certificarme · ${usd(PRECIOS_USD.cert_cuota)} + ${usd(PRECIOS_USD.cert_mensual)}${mes}`, `Get certified · ${usd(PRECIOS_USD.cert_cuota)} + ${usd(PRECIOS_USD.cert_mensual)}${mes}`)} →</a>
+                <a href="/planes/featured-realtor#zona" style={chipLinea}>{t('Ser el agente preferente de mi zona', 'Be my area’s preferred agent')}</a>
+              </div>
             </div>
-          </div>
+          )}
+          {/* Agente: solo lo que aún no tiene (o su solicitud, si todavía no está activo). */}
+          {rol.esAgente && ctas.length > 0 && (
+            <div>
+              <div style={ojo}>{t('Para agentes inmobiliarios', 'For real estate agents')}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {ctas.map((c, k) => (
+                  <a key={c.id} href={c.href} data-testid={c.id === 'certificado' ? 'pie-certificarme' : `pie-${c.id}`} style={k === 0 ? chipLleno : chipLinea}>{c.texto}</a>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </aside>
     )}

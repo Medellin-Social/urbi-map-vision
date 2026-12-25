@@ -5,6 +5,8 @@ import { formatMoney } from "@/lib/format";
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useT } from '@/lib/i18n'
+import { useRolCuenta } from '@/hooks/useRolCuenta'
+import { ctasAgente } from '@/lib/rolCuenta'
 import { apiFetch } from '@/lib/apiClient'
 import { API_BASE_URL, API_ENDPOINTS } from '@/config/api'
 import type { ApiListingsResponse, ApiListing } from '@/lib/adapters'
@@ -64,6 +66,7 @@ const STATS = [
 //    el CTA/clic lleva al mapa en pantalla completa, donde ya se recomienda el agente. ──
 function MapHero({ isMobile }: { isMobile: boolean }) {
   const t = useT()
+  const rol = useRolCuenta()
   return (
     <section data-tour="re-hero" style={{ padding: isMobile ? '12px 12px 0' : '22px 26px 0' }}>
       <style>{`
@@ -102,9 +105,17 @@ function MapHero({ isMobile }: { isMobile: boolean }) {
             <a href="/publicar" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
               {t('Publicá tu inmueble', 'List your property')}
             </a>
-            <a href="/agentes/programa" data-testid="hero-soy-agente" style={{ background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none' }}>
-              {t('Soy agente inmobiliario', "I'm a real estate agent")}
-            </a>
+            {/* Quien ya es agente no ve «Soy agente»: ve lo que aún puede comprar. */}
+            {rol.verRegistroAgente && (
+              <a href="/agentes/programa" data-testid="hero-soy-agente" style={{ background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none' }}>
+                {t('Soy agente inmobiliario', "I'm a real estate agent")}
+              </a>
+            )}
+            {ctasAgente(rol, t).map((c) => (
+              <a key={c.id} href={c.href} data-testid={`hero-${c.id}`} style={{ background: K.amarillo, color: K.ink, fontWeight: 800, padding: '14px 28px', borderRadius: 999, textDecoration: 'none' }}>
+                {c.texto}
+              </a>
+            ))}
           </div>
         </div>
       </div>
@@ -115,6 +126,32 @@ function MapHero({ isMobile }: { isMobile: boolean }) {
 // ── Los 3 caminos (Ken): vender/arrendar · encontrar agente · registrarse. ──
 function AccionesSection({ isMobile }: { isMobile: boolean }) {
   const t = useT()
+  const rol = useRolCuenta()
+  const ctas = ctasAgente(rol, t)
+  // Tercera tarjeta según quién mira: invitar a registrarse solo a quien aún no es agente;
+  // al agente se le ofrece certificarse y ser preferente (o ver su solicitud si aún no la aprueban).
+  const tarjetaAgente = rol.verRegistroAgente
+    ? {
+        n: '03', h: t('¿Sos agente inmobiliario?', 'Are you a realtor?'),
+        p: t('Registrate, mostrá tu perfil junto a tus inmuebles y recibí tus leads directo. Certificate para destacar tu trayectoria.', 'Register, show your profile next to your listings and get your leads directly. Get certified to highlight your track record.'),
+        cta: t('Registrarme como agente', 'Become a registered agent'), href: '/agentes/registro',
+        extra: { label: t('Ver todos los pasos →', 'See all the steps →'), href: '/agentes/programa' },
+      }
+    : ctas.length > 0
+      ? {
+          n: '03',
+          h: ctas[0].id === 'solicitud' ? t('Tu solicitud de agente', 'Your agent application') : t('Hacé crecer tu perfil de agente', 'Grow your agent profile'),
+          p: ctas[0].id === 'solicitud'
+            ? t('Mirá en qué va tu solicitud para ser agente en Medellín Social.', 'Check where your application to be an agent on Medellín Social stands.')
+            : t('Certificate para mostrar tu trayectoria y quedá de agente preferente en tu zona para salir primero.', 'Get certified to show your track record and become the preferred agent in your area to show up first.'),
+          cta: ctas[0].texto, href: ctas[0].href,
+          extra: ctas[1] ? { label: `${ctas[1].texto} →`, href: ctas[1].href } : undefined,
+        }
+      : {
+          n: '03', h: t('Agentes inmobiliarios', 'Real estate agents'),
+          p: t('Conocé cómo funciona el programa de agentes: perfil, certificación y zonas preferentes.', 'See how the agent program works: profile, certification and preferred zones.'),
+          cta: t('Ver el programa de agentes', 'See the agent program'), href: '/agentes/programa',
+        }
   const cards: { n: string; h: string; p: string; cta: string; href: string; extra?: { label: string; href: string } }[] = [
     {
       n: '01', h: t('Vendé o arrendá tu inmueble', 'Sell or rent your property'),
@@ -127,12 +164,7 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
       p: t('Buscá agentes por zona y estado. Compará perfiles, años de experiencia y reseñas, y contactá al que mejor encaje con lo que necesitás.', 'Search agents by area and status. Compare profiles, experience and reviews, and reach the one that best fits what you need.'),
       cta: t('Buscar agentes', 'Browse agents'), href: '/agentes',
     },
-    {
-      n: '03', h: t('¿Sos agente inmobiliario?', 'Are you a realtor?'),
-      p: t('Registrate, mostrá tu perfil junto a tus inmuebles y recibí tus leads directo. Certificate para destacar tu trayectoria.', 'Register, show your profile next to your listings and get your leads directly. Get certified to highlight your track record.'),
-      cta: t('Registrarme como agente', 'Become a registered agent'), href: '/agentes/registro',
-      extra: { label: t('Ver todos los pasos →', 'See all the steps →'), href: '/agentes/programa' },
-    },
+    tarjetaAgente,
   ]
   return (
     <section data-tour="re-acciones" style={{ padding: isMobile ? '40px 16px 8px' : '72px 26px 16px' }}>

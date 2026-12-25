@@ -9,6 +9,7 @@ import { BARRIOS } from '@/components/comunidad/BarrioContext'
 import { EventCardFeatured, EventCardMini } from '@/components/comunidad/EventCard'
 import { Carousel as UiCarousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useRolCuenta } from '@/hooks/useRolCuenta'
 import { observeImpression } from '@/lib/impressions'
 import { useDatosBarrio, zonaQS, type Embajador, type Historia, type RealtorCard } from '@/hooks/useDatosBarrio'
 import { usePriceFormat } from '@/hooks/usePriceFormat'
@@ -131,6 +132,7 @@ function ImgBox({ src, alt, height, fallback, round = false, bg = `linear-gradie
 
 function BarrioPage({ slug }: { slug: string }) {
   const t = useT()
+  const rol = useRolCuenta()
   const { lang } = useLang()
   const isMobile = useIsMobile()
   const { formatPrice } = usePriceFormat()
@@ -398,10 +400,13 @@ function BarrioPage({ slug }: { slug: string }) {
       <Section id="ofertas" tone="surface" kicker={t('Para los que viven aquí', 'For the people who live here')}
         title={t('Ofertas del barrio', 'Neighborhood deals')}
         action={<a href={`/local-business/${b.slug}`} style={pill(K.teal, '#fff')}>{t('Ver ofertas especiales →', 'See special offers →')}</a>}>
-        <a href="/suscribirse" style={{ display: 'block', background: K.amarillo, color: K.ink, borderRadius: 14, padding: '14px 18px', fontWeight: 800, textDecoration: 'none', marginBottom: 18 }}>
-          {t('¿Eres suscriptor de Medellín Social? Haz clic aquí para ver las ofertas de negocios 5 estrellas →',
-             "If you're a subscriber to Medellín Social, click here to find special offers from five-star rated businesses →")}
-        </a>
+        {/* Quien ya tiene cuenta ya está suscrito: no se le pide suscribirse otra vez. */}
+        {rol.verSuscripcion && (
+          <a href="/suscribirse" style={{ display: 'block', background: K.amarillo, color: K.ink, borderRadius: 14, padding: '14px 18px', fontWeight: 800, textDecoration: 'none', marginBottom: 18 }}>
+            {t('¿Eres suscriptor de Medellín Social? Haz clic aquí para ver las ofertas de negocios 5 estrellas →',
+               "If you're a subscriber to Medellín Social, click here to find special offers from five-star rated businesses →")}
+          </a>
+        )}
         {deals.length > 0 ? (
           <Carousel label={t('Ofertas del barrio', 'Neighborhood deals')}>
             {deals.map((d) => (
