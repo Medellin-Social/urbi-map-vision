@@ -31,9 +31,12 @@ export type Rep = {
   created_at: string; agent_id: string; nombre: string; email: string; telefono: string; otro_aprobado: string | null;
   agente?: AgenteFicha;
 };
+// Reclamos de dueños sobre inmuebles de portales: los resuelve /admin/reclamos, que al aprobar le pasa el
+// lead al agente de la zona (no confundir con el de /agent-program, que no enruta).
 export type Reclamo = {
-  id: string; listing_url: string; fuente: string | null; estado: string; nombre: string; telefono: string;
-  email: string | null; matricula_declarada: string | null; mensaje: string | null; created_at: string;
+  id: string; listing_url: string; fuente: string | null; estado: string; nombre_contacto: string | null; telefono: string | null;
+  email_contacto: string | null; matricula_declarada: string | null; mensaje: string | null; nota?: string | null;
+  created_at: string; reclamantes?: number; intake_id?: string | null;
 };
 type LeadServicio = {
   id: string; tipo: string; nombre: string; email: string | null; telefono: string | null; barrio: string | null;
@@ -357,26 +360,33 @@ export function ReclamoCard({ r, abierta = true }: { r: Reclamo; abierta?: boole
   const t = useT();
   const accion = useAccion(["admin", "prog-recl"]);
   const { ask, modal } = usePrompt();
+  const nombre = r.nombre_contacto || "esta persona";
   async function rechazar() {
     try {
-      const { motivo } = await ask(t(`Rechazar reclamo de ${r.nombre}`, `Reject claim from ${r.nombre}`), { motivo: true });
-      accion.mutate({ url: API_ENDPOINTS.adminReclamoResolver(r.id), body: { decision: "rechazado", motivo } });
+      const { motivo } = await ask(t(`Rechazar reclamo de ${nombre}`, `Reject claim from ${nombre}`), { motivo: true });
+      accion.mutate({ url: API_ENDPOINTS.adminReclamoResolver(r.id), body: { decision: "rechazado", nota: motivo } });
     } catch { /* cancelado */ }
   }
   return (
     <div className={card} style={{ borderColor: K.line, background: "#fff" }}>
       {modal}
       <div className="min-w-0 space-y-1.5">
-        <div className="font-semibold" style={{ color: K.ink }}><Name>{r.nombre}</Name></div>
+        <div className="font-semibold" style={{ color: K.ink }}>{r.nombre_contacto ? <Name>{r.nombre_contacto}</Name> : <NoDeclaro />}</div>
         <div className="text-[11px]" style={{ color: K.muted }}>Reclamó este inmueble {hace(r.created_at)} ({fmt(r.created_at)})</div>
-        <Contacto telefono={r.telefono} email={r.email} />
+        <Contacto telefono={r.telefono} email={r.email_contacto} />
       </div>
       <dl className="mt-3 space-y-1.5">
         <Dato label="Inmueble"><Enlace href={r.listing_url}>{r.listing_url}</Enlace></Dato>
         <Dato label="Fuente">{r.fuente ?? <NoDeclaro />}</Dato>
         <Dato label="Matrícula declarada">{r.matricula_declarada ?? <NoDeclaro />}</Dato>
         <Dato label="Mensaje">{r.mensaje ? <span className="whitespace-pre-line">{r.mensaje}</span> : <NoDeclaro />}</Dato>
+        {!abierta && r.nota && <Dato label="Nota del equipo"><span className="whitespace-pre-line">{r.nota}</span></Dato>}
       </dl>
+      {abierta && (r.reclamantes ?? 1) > 1 && (
+        <p className="mt-2 text-xs font-semibold" style={{ color: K.coral }}>
+          {r.reclamantes} personas reclaman este mismo inmueble. Si apruebas a esta, las demás quedan rechazadas.
+        </p>
+      )}
       {abierta && (
         <div className="mt-3 space-y-2">
           <QueVerificar items={[
@@ -386,10 +396,10 @@ export function ReclamoCard({ r, abierta = true }: { r: Reclamo; abierta?: boole
             { texto: "Llámalo y confirma que es el dueño o su representante." },
           ]} />
           <div className="flex gap-2">
-            <Btn onClick={() => accion.mutate({ url: API_ENDPOINTS.adminReclamoResolver(r.id), body: { decision: "verificado" } })} disabled={accion.isPending}>{t("Verificar", "Verify")}</Btn>
+            <Btn onClick={() => accion.mutate({ url: API_ENDPOINTS.adminReclamoResolver(r.id), body: { decision: "aprobado" } })} disabled={accion.isPending}>{t("Aprobar", "Approve")}</Btn>
             <Btn tone="coral" onClick={rechazar} disabled={accion.isPending}>{t("Rechazar", "Reject")}</Btn>
           </div>
-          <p className="text-[11px]" style={{ color: K.muted }}>Verificar lo reconoce como dueño del anuncio; rechazar pide motivo.</p>
+          <p className="text-[11px]" style={{ color: K.muted }}>Aprobar lo reconoce como dueño: su inmueble le llega como lead al agente de la zona y los demás reclamos del mismo inmueble se rechazan. Rechazar pide motivo.</p>
         </div>
       )}
     </div>
@@ -398,14 +408,14 @@ export function ReclamoCard({ r, abierta = true }: { r: Reclamo; abierta?: boole
 
 function Reclamos() {
   const t = useT();
-  const [estado, setEstado] = useState<"pendiente" | "verificado" | "rechazado">("pendiente");
+  const [estado, setEstado] = useState<"pendiente" | "aprobado" | "rechazado">("pendiente");
   const q = useQuery<Reclamo[]>({ queryKey: ["admin", "prog-recl", estado], queryFn: () => apiFetch<Reclamo[]>(API_ENDPOINTS.adminReclamos(estado)) });
   return (
     <div>
-      <Pills value={estado} onChange={setEstado} options={[["pendiente", t("Pendientes", "Pending")], ["verificado", t("Verificados", "Verified")], ["rechazado", t("Rechazados", "Rejected")]]} />
+      <Pills value={estado} onChange={setEstado} options={[["pendiente", t("Pendientes", "Pending")], ["aprobado", t("Aprobados", "Approved")], ["rechazado", t("Rechazados", "Rejected")]]} />
       {estado === "pendiente" && (
         <div className="mb-3"><Nota titulo="Qué es esto">
-          Alguien dice que un inmueble publicado (de un portal) es suyo. Comprueba que es el dueño antes de verificarlo.
+          Alguien dice que un inmueble publicado (de un portal) es suyo. Comprueba que es el dueño antes de aprobarlo.
         </Nota></div>
       )}
       {q.data?.length === 0 && <p className="text-sm" style={{ color: K.muted }}>{t("No hay reclamos.", "No claims.")}</p>}

@@ -104,3 +104,14 @@ describe("verificarAgente — qué comprobar antes de aprobar", () => {
     expect(l.some((x) => x.aviso && /sin cuenta/.test(x.texto))).toBe(true);
   });
 });
+
+describe("reclamos de inmuebles — la consola usa el flujo que enruta al dueño", () => {
+  // /agent-program/admin/reclamos consultaba columnas que no existen (500 en producción) y no enrutaba el lead.
+  it("lista y resuelve por /admin/reclamos, no por /agent-program", async () => {
+    const { API_ENDPOINTS } = await import("@/config/api");
+    expect(API_ENDPOINTS.adminReclamos("pendiente")).toMatch(/\/admin\/reclamos\?estado=pendiente$/);
+    expect(API_ENDPOINTS.adminReclamoResolver("abc")).toMatch(/\/admin\/reclamos\/abc\/resolver$/);
+    expect(API_ENDPOINTS.adminReclamos("pendiente")).not.toContain("agent-program");
+    expect(API_ENDPOINTS.adminReclamoResolver("abc")).not.toContain("agent-program");
+  });
+});
