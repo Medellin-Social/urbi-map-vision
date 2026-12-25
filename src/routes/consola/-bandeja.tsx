@@ -1,86 +1,72 @@
 // Bandeja — la pantalla de inicio de la consola. No es un dashboard de métricas:
-// es la lista de lo que espera tu decisión hoy, con aprobar/rechazar en el sitio.
-// Cada cola trae a lo sumo las primeras filas; el resto se limpia en su sección.
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+// es la lista de lo que espera tu decisión hoy. Cada tarjeta trae TODO lo que la persona
+// envió (datos, contacto, recorrido) y deja aprobar o rechazar —con motivo— en el sitio.
+// Cada cola muestra las primeras filas; el resto se abre con «Ver todas» o en su sección.
+import { useState, type ReactNode } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
-  ShieldCheck, Building2, Store, Star, Check, X, ArrowRight, BookOpen, Inbox,
+  ShieldCheck, Building2, Store, Star, Check, ArrowRight, BookOpen, Inbox, Trophy, Info,
 } from "@/lib/icons";
-import { Name } from "@/lib/i18n";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
-import { formatMoney } from "@/lib/format";
-import { toast } from "sonner";
 import { K } from "@/design/tokens";
+import { AgentePendiente, AvisoCorreo, Nota, useAgenteAcciones, type Agente } from "./-fichas";
+import { EventoPendiente, NegocioPendiente, PostPendiente, type EventoPend, type NegocioPend, type PostPend } from "./-pendientes";
+import { ListingRevisionCard, type ListingRevision } from "./-sections";
+import { CertCard, RepCard, ReclamoCard, type Cert, type Rep, type Reclamo } from "./-ProgramaTab";
 
-const MAX_INLINE = 6; // cuántas filas mostrar en la bandeja antes de mandar a la sección
+const MAX_INLINE = 5; // cuántas tarjetas mostrar en la bandeja antes de «Ver todas»
 
-type AgentePend = { id: string; nombre: string; email: string; telefono: string | null; created_at: string; tiene_cuenta?: boolean };
-type ListingPend = { id: string; tipo_operacion: string; tipo_inmueble: string; precio_cop: number; barrio: string | null; municipio: string | null; nombre_contacto: string | null; created_at: string };
-type PostPend = { id: number; titulo: string; autor_nombre: string | null; autor_email: string | null; barrio: string | null; municipio: string | null };
-type EventoPend = { id: number; titulo: string; categoria: string | null; fecha_inicio: string | null; barrio: string | null; subido_por_email: string | null };
-type NegocioPend = { id: number; nombre: string; categoria: string | null; barrio: string | null; subido_por_email: string | null };
-
-const fmtCOP = (n: number) => formatMoney(n, "COP", "es", { suffix: false });
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString("es-CO", { day: "numeric", month: "short" }) : "");
+type ColaExtra = { clave: string; etiqueta: string; tab: string; pendientes: number; error: string | null };
 
 export function usePendientes() {
   // Un perfil importado sin cuenta no se puede aprobar hasta que su dueño lo reclame: no cuenta como pendiente.
-  const realtors = useQuery<AgentePend[]>({
+  const realtors = useQuery<Agente[]>({
     queryKey: ["pend", "realtors"],
-    queryFn: async () => (await apiFetch<AgentePend[]>(`${API_ENDPOINTS.adminAgentes}?estado=pendiente`)).filter((a) => a.tiene_cuenta !== false),
+    queryFn: async () => (await apiFetch<Agente[]>(`${API_ENDPOINTS.adminAgentes}?estado=pendiente`)).filter((a) => a.tiene_cuenta !== false),
   });
-  const listings = useQuery<ListingPend[]>({ queryKey: ["pend", "listings"], queryFn: () => apiFetch(API_ENDPOINTS.adminListingsEnRevision) });
+  const listings = useQuery<ListingRevision[]>({ queryKey: ["pend", "listings"], queryFn: () => apiFetch(API_ENDPOINTS.adminListingsEnRevision) });
   const posts = useQuery<PostPend[]>({ queryKey: ["pend", "posts"], queryFn: () => apiFetch(API_ENDPOINTS.adminPostsPendientes) });
   const eventos = useQuery<EventoPend[]>({ queryKey: ["pend", "eventos"], queryFn: () => apiFetch(API_ENDPOINTS.adminEventosPendientes) });
   const negocios = useQuery<NegocioPend[]>({ queryKey: ["pend", "negocios"], queryFn: () => apiFetch(API_ENDPOINTS.adminTiendasPendientes) });
+  // Mismas consultas (y caché) que las pestañas del Programa.
+  const certs = useQuery<Cert[]>({ queryKey: ["admin", "prog-cert", "abiertas"], queryFn: () => apiFetch(API_ENDPOINTS.adminCertificaciones("abiertas")) });
+  const reps = useQuery<Rep[]>({ queryKey: ["admin", "prog-rep", "solicitado"], queryFn: () => apiFetch(API_ENDPOINTS.adminRepresentaciones("solicitado")) });
+  const reclamos = useQuery<Reclamo[]>({ queryKey: ["admin", "prog-recl", "pendiente"], queryFn: () => apiFetch(API_ENDPOINTS.adminReclamos("pendiente")) });
+  // Lo demás que también espera acción (aplicaciones, pagos sin zona, leads, fallos de GHL).
+  const extra = useQuery<{ total: number; colas: ColaExtra[] }>({
+    queryKey: ["admin", "bandeja"], queryFn: () => apiFetch(API_ENDPOINTS.adminBandeja), refetchInterval: 60_000,
+  });
+  const n = (q: UseQueryResult<unknown[]>) => q.data?.length ?? 0;
   const counts = {
-    realtors: realtors.data?.length ?? 0,
-    listings: listings.data?.length ?? 0,
-    posts: posts.data?.length ?? 0,
-    eventos: eventos.data?.length ?? 0,
-    negocios: negocios.data?.length ?? 0,
+    realtors: n(realtors), listings: n(listings), posts: n(posts), eventos: n(eventos), negocios: n(negocios),
+    certs: n(certs), reps: n(reps), reclamos: n(reclamos),
   };
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  return { realtors, listings, posts, eventos, negocios, counts, total };
+  // Para los números del menú: cada sección suma sus colas.
+  const menu = { ...counts, programa: counts.certs + counts.reps + counts.reclamos, contenido: counts.eventos + counts.negocios };
+  return { realtors, listings, posts, eventos, negocios, certs, reps, reclamos, extra, counts: menu, total };
 }
 
 // ── Átomos de UI ──────────────────────────────────────────────────────────────
-function PrimaryBtn({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button onClick={onClick} disabled={disabled}
-      className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50"
-      style={{ background: K.teal }}>
-      {children}
-    </button>
-  );
-}
-function GhostBtn({ children, onClick, disabled, tone = "muted" }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; tone?: "muted" | "coral" }) {
-  const color = tone === "coral" ? K.coral : K.muted;
-  return (
-    <button onClick={onClick} disabled={disabled}
-      className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50"
-      style={{ borderColor: tone === "coral" ? K.coral : K.line, color }}>
-      {children}
-    </button>
-  );
-}
-
-function QueueCard({ icon, label, count, accent, onOpen, children }: {
-  icon: React.ReactNode; label: string; count: number; accent: string; onOpen?: () => void; children: React.ReactNode;
+function QueueCard({ icon, label, ayuda, count, onOpen, children }: {
+  icon: ReactNode; label: string; ayuda: string; count: number; onOpen?: () => void; children: ReactNode;
 }) {
   return (
     <section className="overflow-hidden rounded-2xl border" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-      <header className="flex items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: K.line }}>
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: K.tealLight, color: accent }}>{icon}</span>
-          <h3 className="text-sm font-semibold" style={{ color: K.ink }}>{label}</h3>
-          {count > 0 && (
-            <span className="rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: accent, color: "#fff" }}>{count}</span>
-          )}
+      <header className="flex items-start justify-between gap-3 border-b px-4 py-3" style={{ borderColor: K.line }}>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ background: K.tealLight, color: K.tealDeep }}>{icon}</span>
+            <h3 className="text-sm font-semibold" style={{ color: K.ink }}>{label}</h3>
+            {count > 0 && (
+              <span className="rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: K.tealDeep, color: "#fff" }}>{count}</span>
+            )}
+          </div>
+          <p className="mt-1 text-xs leading-relaxed" style={{ color: K.muted }}>{ayuda}</p>
         </div>
         {onOpen && (
-          <button onClick={onOpen} className="inline-flex items-center gap-1 text-xs font-medium" style={{ color: K.tealDeep }}>
+          <button onClick={onOpen} className="inline-flex shrink-0 items-center gap-1 text-xs font-medium" style={{ color: K.tealDeep }}>
             Abrir sección <ArrowRight className="h-3.5 w-3.5" />
           </button>
         )}
@@ -98,58 +84,89 @@ function AllClear({ label }: { label: string }) {
   );
 }
 
-function MoreRow({ n, onOpen }: { n: number; onOpen: () => void }) {
-  if (n <= 0) return null;
+/** Una cola con sus tarjetas: cargando, vacía o con las primeras N y «Ver todas». */
+function Cola<T extends { id: string | number }>({ icon, label, ayuda, query, vacio, onOpen, render }: {
+  icon: ReactNode; label: string; ayuda: string; query: UseQueryResult<T[]>; vacio: string; onOpen?: () => void;
+  render: (item: T) => ReactNode;
+}) {
+  const [todas, setTodas] = useState(false);
+  const items = query.data ?? [];
+  const visibles = todas ? items : items.slice(0, MAX_INLINE);
   return (
-    <button onClick={onOpen} className="w-full border-t px-4 py-2.5 text-left text-xs font-medium" style={{ borderColor: K.line, color: K.tealDeep }}>
-      +{n} más — revisar en la sección →
-    </button>
+    <QueueCard icon={icon} label={label} ayuda={ayuda} count={items.length} onOpen={onOpen}>
+      {query.isLoading ? (
+        <div className="px-4 py-5 text-xs" style={{ color: K.muted }}>Cargando…</div>
+      ) : items.length === 0 ? (
+        <AllClear label={vacio} />
+      ) : (
+        <div className="space-y-3 p-4">
+          {visibles.map((it) => <div key={it.id}>{render(it)}</div>)}
+          {items.length > MAX_INLINE && (
+            <button onClick={() => setTodas(!todas)} className="w-full rounded-lg border px-3 py-2 text-xs font-medium" style={{ borderColor: K.line, color: K.tealDeep }}>
+              {todas ? "Ver menos" : `Ver las ${items.length - MAX_INLINE} restantes`}
+            </button>
+          )}
+        </div>
+      )}
+    </QueueCard>
   );
 }
 
-function Row({ title, meta, actions }: { title: React.ReactNode; meta?: React.ReactNode; actions: React.ReactNode }) {
+// Lo que no tiene tarjeta propia: qué es, en palabras llanas, y a dónde ir.
+const EXTRAS: Record<string, { que: string; ir: string; seccion: string }> = {
+  aplicaciones: { que: "Personas que aplicaron para ser embajador, afiliado o pasante y esperan respuesta.", ir: "Ver aplicaciones", seccion: "embajadores" },
+  pagos_huerfanos: { que: "Pagos que ya se cobraron pero no se asignaron a ninguna zona: alguien pagó y no recibió lo suyo.", ir: "Ver pagos", seccion: "realtors" },
+  leads_sin_agente: { que: "Propietarios que pidieron un agente y todavía no tienen quien los atienda.", ir: "Ver leads", seccion: "leads" },
+  fallos_ghl: { que: "Datos que no se pudieron enviar a GoHighLevel y siguen sin resolverse.", ir: "Ver detalle", seccion: "seguridad" },
+};
+
+function OtrasCosas({ colas, onGoto }: { colas: ColaExtra[]; onGoto: (s: string) => void }) {
+  const activas = colas.filter((c) => EXTRAS[c.clave] && c.pendientes > 0);
+  if (!activas.length) return null;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 last:border-0" style={{ borderColor: K.line }}>
-      <div className="min-w-0">
-        <div className="truncate text-sm font-medium" style={{ color: K.ink }}>{title}</div>
-        {meta && <div className="mt-0.5 text-xs" style={{ color: K.muted }}>{meta}</div>}
-      </div>
-      <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
-    </div>
+    <QueueCard icon={<Info className="h-4 w-4" />} label="Otras cosas por atender" ayuda="No necesitan aprobar ni rechazar, pero alguien debe mirarlas."
+      count={activas.reduce((a, c) => a + c.pendientes, 0)}>
+      <ul>
+        {activas.map((c) => (
+          <li key={c.clave} className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 last:border-0" style={{ borderColor: K.line }}>
+            <div className="min-w-0 text-xs" style={{ color: K.ink }}>
+              <div className="text-sm font-medium">{c.etiqueta} · <b>{c.pendientes}</b></div>
+              <div style={{ color: K.muted }}>{EXTRAS[c.clave].que}</div>
+            </div>
+            <button onClick={() => onGoto(EXTRAS[c.clave].seccion)} className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.tealDeep }}>
+              {EXTRAS[c.clave].ir} <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </QueueCard>
   );
 }
 
 // ── Bandeja ─────────────────────────────────────────────────────────────────
 export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
-  const qc = useQueryClient();
   const p = usePendientes();
+  const acciones = useAgenteAcciones();
 
-  const refresh = (key: string) => {
-    qc.invalidateQueries({ queryKey: ["pend", key] });
-    qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
-  };
-  const run = useMutation({
-    mutationFn: ({ url, method = "POST", body }: { url: string; method?: string; body?: unknown }) =>
-      apiFetch<void>(url, { method, body: body ? JSON.stringify(body) : undefined }),
-  });
+  const queries = [p.realtors, p.listings, p.posts, p.eventos, p.negocios, p.certs, p.reps, p.reclamos];
+  const anyLoading = queries.some((q) => q.isLoading);
+  const anyError = queries.find((q) => q.error) as UseQueryResult | undefined;
 
-  // Agentes: aquí no se aprueba ni se rechaza a ciegas. Aprobar exige ver lo que declaró (licencias,
-  // experiencia, agencia) y rechazar exige decirle qué corregir: eso se hace en la sección Agentes.
-
-  const simple = async (key: string, url: string, ok: string, body?: unknown) => {
-    try { await run.mutateAsync({ url, body }); refresh(key); toast.success(ok); }
-    catch (e) { toast.error((e as Error).message || "No se pudo completar"); }
-  };
-
-  const anyLoading = [p.realtors, p.listings, p.posts, p.eventos, p.negocios].some((q) => q.isLoading);
-  const anyError = [p.realtors, p.listings, p.posts, p.eventos, p.negocios].find((q) => q.error) as UseQueryResult | undefined;
+  const chips: [string, number, string][] = [
+    ["Agentes", p.counts.realtors, "realtors"],
+    ["Listings", p.counts.listings, "listings"],
+    ["Programa", p.counts.programa, "programa"],
+    ["Eventos y negocios", p.counts.contenido, "contenido"],
+    ["Publicaciones", p.counts.posts, "bandeja"],
+  ];
 
   return (
     <div className="space-y-5">
+      {acciones.modal}
       {/* Hero: trabajo por limpiar, no métrica de vanidad */}
       <div className="rounded-2xl border p-5" style={{ borderColor: K.line, background: "#FFFFFF" }}>
         <div className="flex items-start gap-4">
-          <span className="flex h-12 w-12 items-center justify-center rounded-xl" style={{ background: p.total ? K.tealDeep : K.surface, color: p.total ? "#fff" : K.muted }}>
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" style={{ background: p.total ? K.tealDeep : K.surface, color: p.total ? "#fff" : K.muted }}>
             <Inbox className="h-6 w-6" />
           </span>
           <div className="min-w-0">
@@ -159,23 +176,24 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
                 {anyLoading ? "revisando colas…" : p.total === 0 ? "nada pendiente — todo al día" : p.total === 1 ? "cosa espera tu decisión" : "cosas esperan tu decisión"}
               </span>
             </div>
+            <p className="mt-2 text-xs leading-relaxed" style={{ color: K.muted }}>
+              Aquí llega todo lo que la gente envía y necesita tu aprobación. Cada tarjeta muestra lo que mandó y cómo contactarla:
+              abre «Ver datos», verifica y decide sin salir de esta pantalla.
+            </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {([
-                ["realtors", "Agentes inmobiliarios", p.counts.realtors],
-                ["listings", "Listings", p.counts.listings],
-                ["posts", "Publicaciones", p.counts.posts],
-                ["eventos", "Eventos", p.counts.eventos],
-                ["negocios", "Negocios", p.counts.negocios],
-              ] as const).map(([key, label, n]) => (
-                <span key={key} className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium"
+              {chips.map(([label, n, sec]) => (
+                <button key={label} onClick={() => sec !== "bandeja" && onGoto(sec)} disabled={sec === "bandeja"}
+                  className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium"
                   style={n > 0 ? { borderColor: K.teal, background: K.tealLight, color: K.tealDeep } : { borderColor: K.line, color: K.muted }}>
                   {label} <span className="font-bold">{n}</span>
-                </span>
+                </button>
               ))}
             </div>
           </div>
         </div>
       </div>
+
+      <AvisoCorreo />
 
       {anyError && (
         <p role="alert" className="rounded-xl px-4 py-3 text-sm" style={{ background: K.coralLight, color: K.coral }}>
@@ -183,85 +201,53 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
         </p>
       )}
 
-      {/* Realtors */}
-      <QueueCard icon={<ShieldCheck className="h-4 w-4" />} label="Agentes inmobiliarios por aprobar" count={p.counts.realtors} accent={K.tealDeep} onOpen={() => onGoto("realtors")}>
-        {p.counts.realtors === 0 ? <AllClear label="Sin agentes inmobiliarios esperando aprobación." /> : (
-          <>
-            {p.realtors.data!.slice(0, MAX_INLINE).map((a) => (
-              <Row key={a.id}
-                title={<Name>{a.nombre}</Name>}
-                meta={<>{a.email}{a.telefono ? ` · ${a.telefono}` : ""} · {fmtDate(a.created_at)}</>}
-                actions={<PrimaryBtn onClick={() => onGoto("realtors")}>Revisar datos <ArrowRight className="h-3.5 w-3.5" /></PrimaryBtn>} />
-            ))}
-            <MoreRow n={p.counts.realtors - MAX_INLINE} onOpen={() => onGoto("realtors")} />
-          </>
-        )}
-      </QueueCard>
+      <Cola icon={<ShieldCheck className="h-4 w-4" />} label="Agentes inmobiliarios por aprobar" onOpen={() => onGoto("realtors")}
+        ayuda="Se registraron como agentes. No pueden operar hasta que los apruebes: revisa lo que declararon y llámalos."
+        query={p.realtors} vacio="Sin agentes esperando aprobación."
+        render={(a) => <AgentePendiente a={a} acciones={acciones} />} />
 
-      {/* Listings */}
-      <QueueCard icon={<Building2 className="h-4 w-4" />} label="Listings en revisión" count={p.counts.listings} accent={K.tealDeep} onOpen={() => onGoto("listings")}>
-        {p.counts.listings === 0 ? <AllClear label="Sin listings en revisión." /> : (
-          <>
-            {p.listings.data!.slice(0, MAX_INLINE).map((l) => (
-              <div key={l.id}>
-                <Row
-                  title={<span className="capitalize">{l.tipo_inmueble} en {l.tipo_operacion} · {fmtCOP(l.precio_cop)}</span>}
-                  meta={<>{[l.barrio, l.municipio].filter(Boolean).join(", ") || "—"}{l.nombre_contacto ? ` · ${l.nombre_contacto}` : ""}</>}
-                  actions={<PrimaryBtn onClick={() => onGoto("listings")}>Revisar ficha</PrimaryBtn>} />
-              </div>
-            ))}
-            <MoreRow n={p.counts.listings - MAX_INLINE} onOpen={() => onGoto("listings")} />
-          </>
-        )}
-      </QueueCard>
+      <Cola icon={<Building2 className="h-4 w-4" />} label="Listings en revisión" onOpen={() => onGoto("listings")}
+        ayuda="Propiedades de dueños (no de agentes) que nadie más revisa: las de «dueño directo» y las de zonas sin agentes."
+        query={p.listings} vacio="Sin listings en revisión."
+        render={(l) => <ListingRevisionCard l={l} />} />
 
-      {/* Publicaciones (posts de comunidad) */}
-      <QueueCard icon={<BookOpen className="h-4 w-4" />} label="Publicaciones de la comunidad" count={p.counts.posts} accent={K.tealDeep}>
-        {p.counts.posts === 0 ? <AllClear label="Sin publicaciones por moderar." /> : (
-          <>
-            {p.posts.data!.slice(0, MAX_INLINE).map((post) => (
-              <Row key={post.id}
-                title={post.titulo}
-                meta={<>{post.autor_nombre || post.autor_email || "Anónimo"}{[post.barrio, post.municipio].filter(Boolean).length ? ` · ${[post.barrio, post.municipio].filter(Boolean).join(", ")}` : ""}</>}
-                actions={<>
-                  <PrimaryBtn onClick={() => simple("posts", API_ENDPOINTS.adminPostAprobar(post.id), "Publicación aprobada")} disabled={run.isPending}><Check className="h-3.5 w-3.5" /> Aprobar</PrimaryBtn>
-                  <GhostBtn tone="coral" onClick={() => simple("posts", API_ENDPOINTS.adminPostRechazar(post.id), "Publicación rechazada")} disabled={run.isPending}><X className="h-3.5 w-3.5" /> Rechazar</GhostBtn>
-                </>} />
-            ))}
-            <MoreRow n={p.counts.posts - MAX_INLINE} onOpen={() => { /* no hay sección de posts: la bandeja es el único lugar */ }} />
-          </>
-        )}
-      </QueueCard>
+      <Cola icon={<Trophy className="h-4 w-4" />} label="Certificaciones de agentes" onOpen={() => onGoto("programa")}
+        ayuda="Agentes que piden la insignia de «certificado»: revisa su trayectoria y su examen."
+        query={p.certs} vacio="Sin certificaciones por revisar."
+        render={(c) => <CertCard c={c} />} />
 
-      {/* Eventos */}
-      <QueueCard icon={<Star className="h-4 w-4" />} label="Eventos propuestos" count={p.counts.eventos} accent={K.tealDeep} onOpen={() => onGoto("contenido")}>
-        {p.counts.eventos === 0 ? <AllClear label="Sin eventos propuestos." /> : (
-          <>
-            {p.eventos.data!.slice(0, MAX_INLINE).map((ev) => (
-              <Row key={ev.id}
-                title={ev.titulo}
-                meta={<>{[ev.categoria, ev.barrio, fmtDate(ev.fecha_inicio)].filter(Boolean).join(" · ")}{ev.subido_por_email ? ` · ${ev.subido_por_email}` : ""}</>}
-                actions={<PrimaryBtn onClick={() => simple("eventos", API_ENDPOINTS.adminEventoAprobar(ev.id), "Evento publicado").then(() => qc.invalidateQueries({ queryKey: ["admin", "eventos"] }))} disabled={run.isPending}><Check className="h-3.5 w-3.5" /> Publicar</PrimaryBtn>} />
-            ))}
-            <MoreRow n={p.counts.eventos - MAX_INLINE} onOpen={() => onGoto("contenido")} />
-          </>
-        )}
-      </QueueCard>
+      <Cola icon={<Trophy className="h-4 w-4" />} label="Vinculaciones de anuncios" onOpen={() => onGoto("programa")}
+        ayuda="Agentes que piden aparecer como representantes de un anuncio. Verifica que sí lo representen."
+        query={p.reps} vacio="Sin vinculaciones por verificar."
+        render={(r) => <RepCard r={r} />} />
 
-      {/* Negocios */}
-      <QueueCard icon={<Store className="h-4 w-4" />} label="Negocios propuestos" count={p.counts.negocios} accent={K.tealDeep} onOpen={() => onGoto("contenido")}>
-        {p.counts.negocios === 0 ? <AllClear label="Sin negocios propuestos." /> : (
-          <>
-            {p.negocios.data!.slice(0, MAX_INLINE).map((ng) => (
-              <Row key={ng.id}
-                title={<Name>{ng.nombre}</Name>}
-                meta={<>{[ng.categoria, ng.barrio].filter(Boolean).join(" · ")}{ng.subido_por_email ? ` · ${ng.subido_por_email}` : ""}</>}
-                actions={<PrimaryBtn onClick={() => simple("negocios", API_ENDPOINTS.adminTiendaAprobar(ng.id), "Negocio publicado").then(() => qc.invalidateQueries({ queryKey: ["admin", "tiendas"] }))} disabled={run.isPending}><Check className="h-3.5 w-3.5" /> Publicar</PrimaryBtn>} />
-            ))}
-            <MoreRow n={p.counts.negocios - MAX_INLINE} onOpen={() => onGoto("contenido")} />
-          </>
-        )}
-      </QueueCard>
+      <Cola icon={<Trophy className="h-4 w-4" />} label="Reclamos de inmuebles" onOpen={() => onGoto("programa")}
+        ayuda="Personas que dicen que un inmueble publicado es suyo. Comprueba que son el dueño."
+        query={p.reclamos} vacio="Sin reclamos pendientes."
+        render={(r) => <ReclamoCard r={r} />} />
+
+      <Cola icon={<Star className="h-4 w-4" />} label="Eventos propuestos" onOpen={() => onGoto("contenido")}
+        ayuda="Eventos que un usuario subió. No se ven en el sitio hasta que los publiques."
+        query={p.eventos} vacio="Sin eventos propuestos."
+        render={(e) => <EventoPendiente e={e} />} />
+
+      <Cola icon={<Store className="h-4 w-4" />} label="Negocios propuestos" onOpen={() => onGoto("contenido")}
+        ayuda="Negocios que su dueño subió. No salen en el mapa hasta que los publiques."
+        query={p.negocios} vacio="Sin negocios propuestos."
+        render={(n) => <NegocioPendiente n={n} />} />
+
+      <Cola icon={<BookOpen className="h-4 w-4" />} label="Publicaciones de la comunidad"
+        ayuda="Textos de vecinos para la comunidad. Léelos antes de publicar."
+        query={p.posts} vacio="Sin publicaciones por moderar."
+        render={(post) => <PostPendiente p={post} />} />
+
+      {p.extra.data && <OtrasCosas colas={p.extra.data.colas} onGoto={onGoto} />}
+
+      {p.total > 0 && (
+        <Nota titulo="¿Y si no quiero decidir ahora?">
+          No pasa nada: lo pendiente espera aquí. Los contadores del menú de la izquierda te dicen cuánto hay en cada sección.
+        </Nota>
+      )}
     </div>
   );
 }

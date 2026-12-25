@@ -1669,25 +1669,41 @@ function SuccessAgente({ listingId: _listingId, mapId }: { listingId: string; ma
   );
 }
 
-// Dueño directo (sin realtor): se publica de una. Mismo CTA de mapa que el agente,
-// pero con copy de "directo con el dueño".
-function SuccessDirecto({ listingId: _listingId, mapId }: { listingId: string; mapId: number | null }) {
+// Dueño directo (sin realtor): llega a revisión del equipo y, aprobado, sale en el mapa
+// como "Directo con el dueño". Si el API lo publicó de una (mapId presente), lo decimos.
+function SuccessDirecto({ listingId: _listingId, mapId, enRevision }: { listingId: string; mapId: number | null; enRevision: boolean }) {
   return (
-    <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }}>
+    <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }} data-testid="publicar-exito">
       <div style={{ fontSize: 52, marginBottom: 16 }}>🏡</div>
       <h2 style={{ fontFamily: K.serif, color: K.ink, fontSize: "1.5rem", fontWeight: 800, marginBottom: 12 }}>
-        Tu propiedad ya está en el mapa
+        {enRevision ? "Recibimos tu propiedad: la estamos revisando" : "Tu propiedad ya está en el mapa"}
       </h2>
-      <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 28 }}>
-        Aparece como <strong>“Directo con el dueño”</strong> con tu contacto. No participa ningún agente inmobiliario.
+      <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: enRevision ? 12 : 28 }}>
+        {enRevision
+          ? <>Nuestro equipo revisa los datos y las fotos. Cuando la aprobemos sale en el mapa como <strong>“Directo con el dueño”</strong>, con tu contacto.</>
+          : <>Aparece como <strong>“Directo con el dueño”</strong> con tu contacto. No participa ningún agente inmobiliario.</>}
       </p>
+      {enRevision && (
+        <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 28 }}>
+          Puede que te llamemos para confirmar que el inmueble es tuyo. Sigues el estado en <strong>Mis propiedades</strong>.
+        </p>
+      )}
       <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
-        <a
-          href={mapId != null ? `/map?listing=${mapId}` : "/map"}
-          style={{ background: K.teal, color: "#fff", padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none" }}
-        >
-          Ver en el mapa →
-        </a>
+        {enRevision ? (
+          <Link
+            to="/mis-propiedades"
+            style={{ background: K.teal, color: "#fff", padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none" }}
+          >
+            Ver mis propiedades →
+          </Link>
+        ) : (
+          <a
+            href={mapId != null ? `/map?listing=${mapId}` : "/map"}
+            style={{ background: K.teal, color: "#fff", padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none" }}
+          >
+            Ver en el mapa →
+          </a>
+        )}
         <Link
           to="/publicar"
           style={{ background: "#fff", color: K.teal, padding: "11px 24px", borderRadius: 8, fontWeight: 700, fontSize: 13, textDecoration: "none", border: `1.5px solid ${K.teal}` }}
@@ -1993,7 +2009,7 @@ function PublicarPage() {
   if (!user) return <NotLoggedIn />;
   if (done) {
     if (done.es_agente) return <SuccessAgente listingId={done.id} mapId={done.map_id ?? null} />;
-    if (done.directo)   return <SuccessDirecto listingId={done.id} mapId={done.map_id ?? null} />;
+    if (done.directo)   return <SuccessDirecto listingId={done.id} mapId={done.map_id ?? null} enRevision={done.estado === "en_revision"} />;
     return <SuccessPropietario conRealtors={done.estado === "borrador"} />;
   }
 

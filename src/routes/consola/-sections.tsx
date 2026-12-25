@@ -19,6 +19,11 @@ import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { toast } from "sonner";
 import { K as TOKENS } from "@/design/tokens";
+import {
+  usePasswordPrompt, useAgenteAcciones, AgentePendiente, DatosAgente, Contacto, AvisoCorreo, Nota, Dato, Bloque,
+  VerTodo, BotonAprobar, BotonRechazar, MotivoRechazo, Enlace, NoDeclaro, QueVerificar, hace, fmtFechaHora,
+  type Agente,
+} from "./-fichas";
 
 const K = TOKENS;
 
@@ -35,52 +40,6 @@ function Kpi({ icon, value, label, accent }: { icon: React.ReactNode; value: num
       <div className="mb-1" style={{ color: accent ?? K.muted }}>{icon}</div>
       <div className="text-2xl font-bold" style={{ color: K.ink, fontFamily: K.serif }}>{value}</div>
       <div className="text-xs" style={{ color: K.muted }}>{label}</div>
-    </div>
-  );
-}
-
-// ── Re-auth por password (capa 3) ──────────────────────────────────────────────
-// Acciones que otorgan o revocan acceso pagado (cambiar plan, activar/desactivar
-// usuario, aprobar/suspender agente) piden la contraseña del admin de nuevo antes
-// de ejecutarse. Un token robado ya-adentro no puede escalar acceso en silencio.
-function usePasswordPrompt() {
-  const [pending, setPending] = useState<{ resolve: (pw: string) => void; reject: () => void; label: string } | null>(null);
-  const ask = (label: string) =>
-    new Promise<string>((resolve, reject) => setPending({ resolve, reject, label }));
-  const modal = pending ? (
-    <PasswordModal label={pending.label}
-      onConfirm={(pw) => { pending.resolve(pw); setPending(null); }}
-      onCancel={() => { pending.reject(); setPending(null); }} />
-  ) : null;
-  return { ask, modal };
-}
-
-function PasswordModal({ label, onConfirm, onCancel }: { label: string; onConfirm: (pw: string) => void; onCancel: () => void }) {
-  const [pw, setPw] = useState("");
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: "rgba(20,32,29,0.45)" }}>
-      <div className="w-full max-w-sm rounded-xl border p-5" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-        <div className="mb-3 flex items-center gap-2" style={{ color: K.tealDeep }}>
-          <Lock className="h-4 w-4" />
-          <span className="text-sm font-semibold">Confirma tu contraseña</span>
-        </div>
-        <p className="mb-3 text-xs" style={{ color: K.muted }}>{label}</p>
-        <input
-          type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && pw) onConfirm(pw); if (e.key === "Escape") onCancel(); }}
-          placeholder="Tu contraseña de admin"
-          className="mb-3 w-full rounded-md border px-3 py-2 text-sm"
-          style={{ borderColor: K.line, color: K.ink }}
-        />
-        <div className="flex justify-end gap-2">
-          <button onClick={onCancel} className="rounded-lg px-3 py-1.5 text-xs font-medium" style={{ color: K.muted }}>Cancelar</button>
-          <button onClick={() => pw && onConfirm(pw)} disabled={!pw}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-            style={{ background: K.tealDeep }}>
-            <KeyRound className="h-3.5 w-3.5" /> Confirmar
-          </button>
-        </div>
-      </div>
     </div>
   );
 }
@@ -281,8 +240,8 @@ function OverviewTab({ data }: { data?: Dashboard }) {
   );
 }
 
-// ── Listings en revisión ──────────────────────────────────────────────────────
-type ListingRevision = {
+// ── Listings de propietarios ──────────────────────────────────────────────────
+export type ListingRevision = {
   id: string;
   tipo_operacion: string;
   tipo_inmueble: string;
@@ -294,115 +253,169 @@ type ListingRevision = {
   email_contacto: string | null;
   created_at: string;
   duplicados: { fuente: string; precio_cop: number; area_m2: number; map_id: number }[] | null;
+  // De dónde llegó y quién es el dueño: lo que el equipo necesita para decidir.
+  directo_dueno?: boolean;
+  origen?: "directo" | "pool_sin_agente" | "zona_sin_agentes";
+  email_cuenta?: string | null;
+  otros_publicados?: number;
 } & FichaInmuebleData;
+
+type ListingEnManos = {
+  id: string; tipo_operacion: string; tipo_inmueble: string; precio_cop: number; barrio: string | null; municipio: string | null;
+  titulo: string | null; nombre_contacto: string | null; telefono: string | null; email_contacto: string | null; created_at: string;
+  agente_id: string | null; agente_nombre: string | null; agente_email: string | null; agente_telefono: string | null;
+  agentes_interesados: number; horas_esperando: number; horas_para_revision: number | null; foto: string | null;
+};
+
+const primeraMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 const fmtCOP = (n: number) =>
   formatMoney(n, "COP", "es", { suffix: false });
 
-function ListingsTab() {
+const ORIGEN: Record<NonNullable<ListingRevision["origen"]>, { etiqueta: string; porque: string }> = {
+  directo: {
+    etiqueta: "Dueño directo",
+    porque: "El dueño eligió vender sin agente. Ningún agente lo revisa: solo sale en el mapa si tú lo apruebas.",
+  },
+  zona_sin_agentes: {
+    etiqueta: "Zona sin agentes",
+    porque: "En su zona no hay agentes que lo tomen, por eso llegó a ti.",
+  },
+  pool_sin_agente: {
+    etiqueta: "Ningún agente lo tomó",
+    porque: "Pidió agente, pero pasó el plazo sin que alguno se lo quedara. Si apruebas, sale sin agente; si un agente se lo queda antes, sale con él.",
+  },
+};
+
+export function ListingRevisionCard({ l, inicialAbierto = false }: { l: ListingRevision; inicialAbierto?: boolean }) {
   const qc = useQueryClient();
-  const [motivoAbierto, setMotivoAbierto] = useState<string | null>(null);
-  const [motivo, setMotivo] = useState("");
-
-  const { data, isLoading, error } = useQuery<ListingRevision[]>({
-    queryKey: ["admin", "listings-revision"],
-    queryFn: () => apiFetch<ListingRevision[]>(API_ENDPOINTS.adminListingsEnRevision),
-  });
-
+  const [abierto, setAbierto] = useState(inicialAbierto);
+  const [rechazando, setRechazando] = useState(false);
+  const refrescar = () => {
+    qc.invalidateQueries({ queryKey: ["admin", "listings-revision"] });
+    qc.invalidateQueries({ queryKey: ["pend", "listings"] });
+    qc.invalidateQueries({ queryKey: ["admin", "dashboard"] });
+  };
   const aprobar = useMutation({
-    mutationFn: (id: string) => apiFetch<void>(API_ENDPOINTS.adminListingAprobar(id), { method: "POST" }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "listings-revision"] }); qc.invalidateQueries({ queryKey: ["admin", "dashboard"] }); toast.success("Listing publicado"); },
-    onError: () => toast.error("No se pudo aprobar"),
+    mutationFn: () => apiFetch<void>(API_ENDPOINTS.adminListingAprobar(l.id), { method: "POST" }),
+    onSuccess: () => { refrescar(); toast.success("Listing publicado en el mapa"); },
+    onError: (e) => toast.error((e as Error).message || "No se pudo aprobar"),
   });
-
   const rechazar = useMutation({
-    mutationFn: ({ id, mot }: { id: string; mot: string }) =>
-      apiFetch<void>(API_ENDPOINTS.adminListingRechazar(id), { method: "POST", body: JSON.stringify({ motivo: mot }) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "listings-revision"] }); qc.invalidateQueries({ queryKey: ["admin", "dashboard"] }); setMotivoAbierto(null); setMotivo(""); toast.success("Listing rechazado"); },
-    onError: () => toast.error("No se pudo rechazar"),
+    mutationFn: (motivo: string) =>
+      apiFetch<void>(API_ENDPOINTS.adminListingRechazar(l.id), { method: "POST", body: JSON.stringify({ motivo }) }),
+    onSuccess: () => { refrescar(); setRechazando(false); toast.success("Listing rechazado"); },
+    onError: (e) => toast.error((e as Error).message || "No se pudo rechazar"),
   });
-
-  if (isLoading) return <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>;
-  if (error) return <AccessError error={error} />;
-  if (!data?.length) return <p className="text-sm" style={{ color: K.muted }}>Sin listings pendientes de revisión. ✓</p>;
+  const origen = l.origen ? ORIGEN[l.origen] : null;
+  const ocupado = aprobar.isPending || rechazar.isPending;
+  const verificar = [
+    { texto: "Llama al teléfono de contacto y confirma que es el dueño del inmueble." },
+    l.matricula_inmobiliaria
+      ? { texto: `Matrícula ${l.matricula_inmobiliaria}: compárala con el certificado de tradición.` }
+      : { texto: "No declaró matrícula inmobiliaria: pídela si quieres dar fe del inmueble.", aviso: true as const },
+    (l.fotos?.length ?? 0) >= 3
+      ? { texto: "Las fotos corresponden al inmueble y a la zona." }
+      : { texto: "Tiene pocas fotos: considera pedir más antes de publicar.", aviso: true as const },
+  ];
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm" style={{ color: K.muted }}>{data.length} listing{data.length !== 1 ? "s" : ""} en revisión</p>
-      {data.map((l) => (
-        <div key={l.id} className="rounded-xl border" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-          {!!l.duplicados?.length && (
-            <div role="alert" className="m-3 mb-0 rounded-lg p-3 text-[13px] leading-relaxed" style={{ background: K.coralLight, color: K.ink }}>
-              <strong>Puede estar repetido.</strong> Hay {l.duplicados.length === 1 ? "un inmueble parecido" : `${l.duplicados.length} inmuebles parecidos`} a menos de 100 m:{" "}
-              {l.duplicados.map((d, i) => (
-                <span key={d.map_id}>{i > 0 && ", "}
-                  <a href={`/map?listing=${d.map_id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{fmtCOP(d.precio_cop)} · {d.area_m2} m² ({d.fuente})</a>
-                </span>
-              ))}
-            </div>
-          )}
-          <details className="order-last px-3 pt-3" open={data.length === 1}>
-            <summary className="min-h-[32px] cursor-pointer text-sm font-semibold" style={{ color: K.tealDeep }}>Ver toda la información</summary>
-            <div className="max-w-3xl py-3"><FichaInmueble data={l} /></div>
-          </details>
-          {/* Info */}
-          <div className="flex flex-wrap items-start justify-between gap-3 p-3">
-            <div className="min-w-0 space-y-0.5">
-              <div className="font-semibold capitalize" style={{ color: K.ink }}>
-                {l.tipo_inmueble} en {l.tipo_operacion} · {fmtCOP(l.precio_cop)}
-              </div>
-              <div className="text-xs" style={{ color: K.muted }}>
-                {[l.barrio, l.municipio].filter(Boolean).join(", ")}
-              </div>
-              <div className="text-xs" style={{ color: K.muted }}>
-                {l.nombre_contacto && <span>{l.nombre_contacto} · </span>}
-                {l.telefono && <span>{l.telefono} · </span>}
-                {l.email_contacto && <span>{l.email_contacto}</span>}
-              </div>
+    <div className="rounded-xl border" style={{ borderColor: K.line, background: "#FFFFFF" }} data-testid="listing-revision">
+      {!!l.duplicados?.length && (
+        <div role="alert" className="m-3 mb-0 rounded-lg p-3 text-[13px] leading-relaxed" style={{ background: K.coralLight, color: K.ink }}>
+          <strong>Puede estar repetido.</strong> Hay {l.duplicados.length === 1 ? "un inmueble parecido" : `${l.duplicados.length} inmuebles parecidos`} a menos de 100 m:{" "}
+          {l.duplicados.map((d, i) => (
+            <span key={d.map_id}>{i > 0 && ", "}
+              <a href={`/map?listing=${d.map_id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{fmtCOP(d.precio_cop)} · {d.area_m2} m² ({d.fuente})</a>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-start justify-between gap-3 p-3">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold" style={{ color: K.ink }}>{primeraMayuscula(`${l.tipo_inmueble} en ${l.tipo_operacion}`)} · {fmtCOP(l.precio_cop)}</span>
+            {origen && <span className="rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: K.tealLight, color: K.tealDeep }}>{origen.etiqueta}</span>}
+          </div>
+          <div className="text-[11px]" style={{ color: K.muted }}>
+            {[l.barrio, l.municipio].filter(Boolean).join(", ") || "Sin barrio"} · enviado {hace(l.created_at)}
+          </div>
+          <div className="text-xs" style={{ color: K.ink }}>{l.nombre_contacto ?? "Sin nombre de contacto"}</div>
+          <Contacto telefono={l.telefono} email={l.email_contacto} />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <VerTodo abierto={abierto} onClick={() => setAbierto(!abierto)} etiqueta="Ver toda la información" />
+          <BotonAprobar onClick={() => aprobar.mutate()} disabled={ocupado}>Aprobar y publicar</BotonAprobar>
+          <BotonRechazar onClick={() => setRechazando(!rechazando)} disabled={ocupado}>Rechazar</BotonRechazar>
+        </div>
+      </div>
+      {abierto && (
+        <div className="space-y-4 border-t px-3 py-3" style={{ borderColor: K.line, background: K.surface }}>
+          {origen && <Nota titulo={`Por qué está aquí: ${origen.etiqueta.toLowerCase()}`}>{origen.porque}</Nota>}
+          <Bloque titulo="Quién lo envió">
+            <dl className="space-y-1.5">
+              <Dato label="Contacto">{l.nombre_contacto ?? <NoDeclaro />}</Dato>
+              <Dato label="Cuenta">{l.email_cuenta ?? "Sin cuenta vinculada"}</Dato>
+              <Dato label="Otros publicados">{l.otros_publicados ? `${l.otros_publicados} publicado${l.otros_publicados > 1 ? "s" : ""} antes` : "Es su primer listing"}</Dato>
+              {l.horario_contacto && <Dato label="Horario">{l.horario_contacto}</Dato>}
+            </dl>
+          </Bloque>
+          <Bloque titulo="El inmueble"><div className="max-w-3xl"><FichaInmueble data={l} /></div></Bloque>
+          <QueVerificar items={verificar} />
+          <Nota titulo="Qué pasa con cada botón">
+            <b>Aprobar y publicar</b>: sale en el mapa al instante con el sello «Verificada» (das fe de él) y se le avisa al dueño.{" "}
+            <b>Rechazar</b>: no sale; el dueño recibe tu motivo y puede corregirlo.
+          </Nota>
+        </div>
+      )}
+      {rechazando && (
+        <MotivoRechazo ayuda="¿Por qué no se publica? Este texto se le dice al dueño."
+          pendiente={ocupado} onCancelar={() => setRechazando(false)} onEnviar={(m) => rechazar.mutate(m)} />
+      )}
+    </div>
+  );
+}
+
+function ListingsEnManos() {
+  const { data, isLoading, error } = useQuery<ListingEnManos[]>({
+    queryKey: ["admin", "listings-en-manos"],
+    queryFn: () => apiFetch<ListingEnManos[]>(API_ENDPOINTS.adminListingsEnManosDeAgente),
+  });
+  if (isLoading) return <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>;
+  if (error) return <AccessError error={error} />;
+  return (
+    <div className="space-y-3">
+      <Nota titulo="Qué es esto">
+        Propietarios que pidieron un agente. Los agentes de su zona los ven y uno se lo queda cuando el dueño le da permiso: ese
+        agente lo publica. Tú no tienes que aprobar nada aquí, solo vigilar. Si en 24 horas ningún agente se lo queda, pasa solo a
+        «En revisión».
+      </Nota>
+      {!data?.length && <p className="text-sm" style={{ color: K.muted }}>No hay listings esperando a un agente. ✓</p>}
+      {data?.map((l) => (
+        <div key={l.id} className="rounded-xl border p-3" style={{ borderColor: K.line, background: "#FFFFFF" }} data-testid="listing-en-manos">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1.5">
+              <div className="font-semibold" style={{ color: K.ink }}>{primeraMayuscula(`${l.tipo_inmueble} en ${l.tipo_operacion}`)} · {fmtCOP(l.precio_cop)}</div>
               <div className="text-[11px]" style={{ color: K.muted }}>
-                {new Date(l.created_at).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" })}
+                {[l.barrio, l.municipio].filter(Boolean).join(", ") || "Sin barrio"} · llegó {hace(l.created_at)}
               </div>
+              <div className="text-xs" style={{ color: K.ink }}>Dueño: {l.nombre_contacto ?? "sin nombre"}</div>
+              <Contacto telefono={l.telefono} email={l.email_contacto} />
             </div>
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={() => aprobar.mutate(l.id)}
-                disabled={aprobar.isPending}
-                className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                style={{ background: K.teal }}
-              >
-                <Check className="h-4 w-4" /> Aprobar
-              </button>
-              {motivoAbierto === l.id ? (
-                <div className="flex flex-col gap-1.5">
-                  <textarea
-                    value={motivo}
-                    onChange={(e) => setMotivo(e.target.value)}
-                    placeholder="Motivo del rechazo…"
-                    rows={2}
-                    className="rounded-md border px-2 py-1.5 text-xs"
-                    style={{ borderColor: K.coral, color: K.ink, resize: "none", minWidth: 200 }}
-                  />
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() => motivo.trim() && rechazar.mutate({ id: l.id, mot: motivo.trim() })}
-                      disabled={!motivo.trim() || rechazar.isPending}
-                      className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-                      style={{ background: K.coral }}
-                    >
-                      <X className="h-3.5 w-3.5" /> Confirmar rechazo
-                    </button>
-                    <button onClick={() => { setMotivoAbierto(null); setMotivo(""); }}
-                      className="text-xs" style={{ color: K.muted }}>Cancelar</button>
-                  </div>
-                </div>
+            <div className="max-w-[260px] space-y-1 rounded-lg p-2.5 text-xs" style={{ background: K.surface, color: K.ink }}>
+              {l.agente_id ? (
+                <>
+                  <div className="font-semibold">En manos de {l.agente_nombre}</div>
+                  <Contacto telefono={l.agente_telefono} email={l.agente_email} />
+                </>
               ) : (
-                <button
-                  onClick={() => setMotivoAbierto(l.id)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border px-4 py-2 text-sm font-semibold"
-                  style={{ borderColor: K.coral, color: K.coral }}
-                >
-                  <X className="h-4 w-4" /> Rechazar
-                </button>
+                <>
+                  <div className="font-semibold">Ningún agente lo ha tomado</div>
+                  <div style={{ color: K.muted }}>
+                    {l.agentes_interesados > 0 ? `${l.agentes_interesados} agente${l.agentes_interesados > 1 ? "s" : ""} interesado${l.agentes_interesados > 1 ? "s" : ""}. ` : "Nadie interesado todavía. "}
+                    {l.horas_para_revision != null && (l.horas_para_revision > 0 ? `Pasa a «En revisión» en ${Math.ceil(l.horas_para_revision)} h.` : "Pasa a «En revisión» en el próximo barrido.")}
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -412,115 +425,75 @@ function ListingsTab() {
   );
 }
 
-// ── Realtors ─────────────────────────────────────────────────────────────────
-type Agente = {
-  id: string; email: string; nombre: string; telefono: string | null; estado: string; created_at: string;
-  // Lo que el agente declaró al registrarse: con esto el equipo verifica antes de aprobar.
-  tiene_cuenta?: boolean; correo_verificado?: boolean | null;
-  titulo?: string | null; bio?: string | null; foto_url?: string | null; anios_experiencia?: number | null;
-  zonas_servicio?: string[]; idiomas?: string[]; especialidades?: string[]; licencias?: string[];
-  agencia_nombre?: string | null; agencia_nit?: string | null; agencia_verificada?: boolean | null;
-  motivo_estado?: string | null;
-};
+function ListingsTab() {
+  const [sub, setSub] = useState<"revision" | "manos">("revision");
+  const { data, isLoading, error } = useQuery<ListingRevision[]>({
+    queryKey: ["admin", "listings-revision"],
+    queryFn: () => apiFetch<ListingRevision[]>(API_ENDPOINTS.adminListingsEnRevision),
+  });
+  const manos = useQuery<ListingEnManos[]>({
+    queryKey: ["admin", "listings-en-manos"],
+    queryFn: () => apiFetch<ListingEnManos[]>(API_ENDPOINTS.adminListingsEnManosDeAgente),
+  });
+  const SUBS = [
+    ["revision", "En revisión", data?.length ?? 0],
+    ["manos", "En manos de un agente", manos.data?.length ?? 0],
+  ] as const;
 
-function Dato({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[110px_1fr] gap-2 text-xs sm:grid-cols-[150px_1fr]">
-      <dt style={{ color: K.muted }}>{label}</dt>
-      <dd className="min-w-0 break-words" style={{ color: K.ink }}>{children}</dd>
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1.5">
+        {SUBS.map(([id, label, n]) => (
+          <button key={id} onClick={() => setSub(id)}
+            className="rounded-full border px-3 py-1 text-xs font-medium transition"
+            style={sub === id ? { borderColor: K.teal, background: "#E7F4EC", color: K.tealDeep } : { borderColor: K.line, color: K.muted }}>
+            {label} <span className="font-bold">{n}</span>
+          </button>
+        ))}
+      </div>
+      {sub === "manos" ? <ListingsEnManos /> : (
+        <div className="space-y-3">
+          <Nota titulo="Qué es esto">
+            Listings de propietarios (no de agentes) que esperan tu decisión: los de «dueño directo» y los de zonas donde no hay
+            agentes o ninguno se los quedó. Abre «Ver toda la información», llama al dueño y decide.
+          </Nota>
+          <AvisoCorreo />
+          {isLoading && <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>}
+          {error && <AccessError error={error} />}
+          {data && !data.length && <p className="text-sm" style={{ color: K.muted }}>Sin listings pendientes de revisión. ✓</p>}
+          {data?.map((l) => <ListingRevisionCard key={l.id} l={l} inicialAbierto={data.length === 1} />)}
+        </div>
+      )}
     </div>
   );
 }
 
-function DatosAgente({ a }: { a: Agente }) {
-  const lista = (v?: string[]) => (v && v.length ? v.join(", ") : null);
-  const no = <span style={{ color: K.muted }}>No declaró</span>;
-  return (
-    <dl className="space-y-1.5 border-t px-3 py-3" style={{ borderColor: K.line, background: K.surface }} data-testid="datos-agente">
-      <Dato label="Cuenta">
-        {a.tiene_cuenta === false
-          ? <span style={{ color: K.coral }}>Perfil importado sin cuenta: su dueño aún no lo reclama</span>
-          : <>Con cuenta · correo {a.correo_verificado ? "confirmado" : <span style={{ color: K.amber }}>sin confirmar</span>}</>}
-      </Dato>
-      <Dato label="Título">{a.titulo || no}</Dato>
-      <Dato label="Experiencia">{a.anios_experiencia != null ? `${a.anios_experiencia} años` : no}</Dato>
-      <Dato label="Licencias">
-        {a.licencias?.length ? <ul className="list-disc pl-4">{a.licencias.map((l, i) => <li key={i}>{l}</li>)}</ul> : no}
-      </Dato>
-      <Dato label="Agencia">
-        {a.agencia_nombre
-          ? <>{a.agencia_nombre}{a.agencia_nit ? ` · NIT ${a.agencia_nit}` : ""}{a.agencia_verificada ? " · verificada" : " · sin verificar"}</>
-          : "Independiente"}
-      </Dato>
-      <Dato label="Zonas">{lista(a.zonas_servicio) ?? no}</Dato>
-      <Dato label="Idiomas">{lista(a.idiomas) ?? no}</Dato>
-      <Dato label="Especialidades">{lista(a.especialidades) ?? no}</Dato>
-      <Dato label="Presentación">{a.bio ? <span className="whitespace-pre-line">{a.bio}</span> : no}</Dato>
-      <Dato label="Foto">
-        {a.foto_url
-          ? <a href={a.foto_url} target="_blank" rel="noopener noreferrer" style={{ color: K.tealDeep, textDecoration: "underline" }}>Abrir foto</a>
-          : no}
-      </Dato>
-      {a.motivo_estado && <Dato label="Último motivo">{a.motivo_estado}</Dato>}
-    </dl>
-  );
-}
+// ── Agentes inmobiliarios ────────────────────────────────────────────────────
 const ESTADOS = [
-  { id: "pendiente", label: "Pendientes" },
-  { id: "activo", label: "Activos" },
-  { id: "rechazado", label: "Rechazados" },
-  { id: "inactivo", label: "Inactivos" },
+  { id: "pendiente", label: "Por revisar",
+    ayuda: "Se registraron como agentes y esperan tu decisión. Revisa lo que declararon, contáctalos con los botones y aprueba o rechaza (al rechazar dices qué corregir)." },
+  { id: "activo", label: "Activos",
+    ayuda: "Ya son agentes: pueden publicar listings, comprar zonas y pedir la certificación. Si hace falta, puedes suspenderlos." },
+  { id: "rechazado", label: "Rechazados",
+    ayuda: "Les dijiste qué corregir. Si corrigen y reenvían, vuelven solos a «Por revisar». También puedes devolverlos tú." },
+  { id: "inactivo", label: "Suspendidos",
+    ayuda: "Perdieron su acceso pagado. Puedes reactivarlos." },
 ];
 
 function RealtorsTab() {
-  const qc = useQueryClient();
   const [estado, setEstado] = useState("pendiente");
   const [zonasDe, setZonasDe] = useState<string | null>(null);
-  const [verDatos, setVerDatos] = useState<string | null>(null);   // las pendientes siempre muestran sus datos
-  const [rechazando, setRechazando] = useState<string | null>(null);
-  const [motivo, setMotivo] = useState("");
-  const { ask, modal } = usePasswordPrompt();
+  const [verDatos, setVerDatos] = useState<string | null>(null);
+  const acciones = useAgenteAcciones();
   const { data, isLoading, error } = useQuery<Agente[]>({
     queryKey: ["admin", "agentes", estado],
     queryFn: () => apiFetch<Agente[]>(`${API_ENDPOINTS.adminAgentes}?estado=${estado}`),
   });
-  const accion = useMutation({
-    mutationFn: ({ url, body }: { url: string; body?: Record<string, unknown> }) =>
-      apiFetch<void>(url, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin", "agentes"] });
-      qc.invalidateQueries({ queryKey: ["pend", "realtors"] });
-      setRechazando(null); setMotivo("");
-      toast.success("Actualizado");
-    },
-    onError: (e) => toast.error((e as Error).message || "No se pudo actualizar"),
-  });
-
-  const reactivarConReauth = async (a: Agente) => {
-    try {
-      const password = await ask(estado === "rechazado"
-        ? `Volver a poner a ${a.nombre} en la cola de revisión.`
-        : `Reactivar a ${a.nombre} le devuelve su acceso pagado.`);
-      accion.mutate({ url: API_ENDPOINTS.adminAgenteReactivar(a.id), body: { password } });
-    } catch { /* cancelado */ }
-  };
-
-  const aprobarConReauth = async (a: Agente) => {
-    try {
-      const password = await ask(`Aprobar a ${a.nombre} le da acceso pagado a zonas patrocinadas.`);
-      accion.mutate({ url: API_ENDPOINTS.adminAgenteAprobar(a.id), body: { password } });
-    } catch { /* cancelado */ }
-  };
-  const suspenderConReauth = async (a: Agente) => {
-    try {
-      const password = await ask(`Suspender a ${a.nombre} revoca su acceso pagado ya activo.`);
-      accion.mutate({ url: API_ENDPOINTS.adminAgenteSuspender(a.id), body: { motivo: "Suspendido desde panel admin", password } });
-    } catch { /* cancelado */ }
-  };
+  const actual = ESTADOS.find((e) => e.id === estado)!;
 
   return (
     <div className="space-y-4">
-      {modal}
+      {acciones.modal}
       <div className="flex flex-wrap gap-1.5">
         {ESTADOS.map((e) => (
           <button key={e.id} onClick={() => setEstado(e.id)}
@@ -530,77 +503,51 @@ function RealtorsTab() {
           </button>
         ))}
       </div>
+      <p className="text-xs leading-relaxed" style={{ color: K.muted }}>{actual.ayuda}</p>
+      {estado === "pendiente" && <AvisoCorreo />}
       {isLoading && <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>}
       {error && <AccessError error={error} />}
-      {data && data.length === 0 && <p className="text-sm" style={{ color: K.muted }}>Sin agentes {estado}s.</p>}
+      {data && data.length === 0 && (
+        <p className="rounded-xl border px-4 py-5 text-sm" style={{ borderColor: K.line, color: K.muted, background: "#FFFFFF" }}>
+          {estado === "pendiente"
+            ? "No hay agentes esperando. Cuando alguien se registre como agente aparece aquí, con todo lo que envió."
+            : `No hay agentes ${actual.label.toLowerCase()}.`}
+        </p>
+      )}
       <div className="space-y-2">
-        {data?.map((a) => (
+        {data?.map((a) => estado === "pendiente" ? (
+          <AgentePendiente key={a.id} a={a} inicialAbierto acciones={acciones} />
+        ) : (
           <div key={a.id} className="rounded-xl border" style={{ borderColor: K.line, background: "#FFFFFF" }}>
             <div className="flex flex-wrap items-center justify-between gap-3 p-3">
-            <div className="min-w-0">
-              <div className="font-medium" style={{ color: K.ink }}><Name>{a.nombre}</Name></div>
-              <div className="text-xs" style={{ color: K.muted }}>{a.email}{a.telefono ? ` · ${a.telefono}` : ""}</div>
-            </div>
-            <div className="flex gap-2">
-              {estado !== "pendiente" && (
+              <div className="min-w-0 space-y-1.5">
+                <div className="font-medium" style={{ color: K.ink }}><Name>{a.nombre}</Name></div>
+                <Contacto telefono={a.telefono} email={a.email} />
+              </div>
+              <div className="flex flex-wrap gap-2">
                 <button onClick={() => setVerDatos(verDatos === a.id ? null : a.id)}
                   className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.tealDeep }}>
                   <Eye className="h-3.5 w-3.5" /> Datos
                 </button>
-              )}
-              <button onClick={() => setZonasDe(zonasDe === a.id ? null : a.id)}
-                className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.tealDeep }}>
-                <MapPinned className="h-3.5 w-3.5" /> Zonas
-              </button>
-              {estado === "pendiente" && (
-                <>
-                  <button onClick={() => aprobarConReauth(a)} disabled={accion.isPending || a.tiene_cuenta === false}
-                    title={a.tiene_cuenta === false ? "Sin cuenta: no se puede aprobar hasta que su dueño reclame el perfil" : undefined}
+                <button onClick={() => setZonasDe(zonasDe === a.id ? null : a.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.tealDeep }}>
+                  <MapPinned className="h-3.5 w-3.5" /> Zonas
+                </button>
+                {estado === "activo" && (
+                  <button onClick={() => acciones.suspender(a)}
+                    className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.amber, color: K.amber }}>
+                    <Ban className="h-3.5 w-3.5" /> Suspender
+                  </button>
+                )}
+                {(estado === "rechazado" || estado === "inactivo") && (
+                  <button onClick={() => acciones.reactivar(a, estado)} disabled={acciones.pendiente}
                     className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" style={{ background: K.teal }}>
-                    <Check className="h-3.5 w-3.5" /> Aprobar
+                    <Check className="h-3.5 w-3.5" /> {estado === "rechazado" ? "Volver a revisar" : "Reactivar"}
                   </button>
-                  <button onClick={() => { setRechazando(rechazando === a.id ? null : a.id); setMotivo(""); }}
-                    disabled={accion.isPending}
-                    className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style={{ borderColor: K.coral, color: K.coral }}>
-                    <X className="h-3.5 w-3.5" /> Rechazar
-                  </button>
-                </>
-              )}
-              {estado === "activo" && (
-                <button onClick={() => suspenderConReauth(a)}
-                  className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.amber, color: K.amber }}>
-                  <Ban className="h-3.5 w-3.5" /> Suspender
-                </button>
-              )}
-              {(estado === "rechazado" || estado === "inactivo") && (
-                <button onClick={() => reactivarConReauth(a)} disabled={accion.isPending}
-                  className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" style={{ background: K.teal }}>
-                  <Check className="h-3.5 w-3.5" /> {estado === "rechazado" ? "Volver a revisar" : "Reactivar"}
-                </button>
-              )}
-            </div>
-            </div>
-            {(estado === "pendiente" || verDatos === a.id) && <DatosAgente a={a} />}
-            {rechazando === a.id && (
-              <div className="space-y-2 border-t p-3" style={{ borderColor: K.line }}>
-                <label className="block text-xs font-medium" style={{ color: K.ink }} htmlFor={`motivo-${a.id}`}>
-                  ¿Qué debe corregir? Este texto le llega al agente por correo.
-                </label>
-                <textarea id={`motivo-${a.id}`} value={motivo} onChange={(ev) => setMotivo(ev.target.value)} maxLength={1000} rows={3}
-                  className="w-full rounded-lg border p-2 text-sm" style={{ borderColor: K.line, color: K.ink }} data-testid="motivo-rechazo" />
-                <div className="flex gap-2">
-                  <button onClick={() => accion.mutate({ url: API_ENDPOINTS.adminAgenteRechazar(a.id), body: { motivo: motivo.trim() } })}
-                    disabled={accion.isPending || motivo.trim().length < 5} data-testid="enviar-rechazo"
-                    className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" style={{ background: K.coral }}>
-                    <X className="h-3.5 w-3.5" /> Enviar rechazo
-                  </button>
-                  <button onClick={() => { setRechazando(null); setMotivo(""); }}
-                    className="rounded-lg border px-3 py-1.5 text-xs font-semibold" style={{ borderColor: K.line, color: K.muted }}>
-                    Cancelar
-                  </button>
-                </div>
+                )}
               </div>
-            )}
+            </div>
+            {verDatos === a.id && <DatosAgente a={a} sinContacto />}
             {zonasDe === a.id && <ZonasManager agentId={a.id} />}
           </div>
         ))}
@@ -758,7 +705,7 @@ function DestacadoScope({ destacado, nivel, zonaCodigo, onSave, disabled }: {
         className="rounded-full border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
         style={activo ? { borderColor: K.teal, background: "#E7F4EC", color: K.tealDeep } : { borderColor: K.line, background: K.surface, color: K.muted }}
       >
-        <option value="off">Apagado</option>
+        <option value="off">☆ Sin destacar</option>
         <option value="barrio">★ Barrio</option>
         <option value="comuna">★ Comuna</option>
         <option value="ciudad">★ Ciudad</option>
@@ -785,18 +732,91 @@ function DestacadoScope({ destacado, nivel, zonaCodigo, onSave, disabled }: {
   );
 }
 
-// ── Eventos destacados (los que pagan por aparecer arriba) ────────────────────
+// ── Eventos y negocios: encender, apagar y destacar ───────────────────────────
+// «Encendido» = el público lo ve. «Apagado» = el equipo lo bajó: no se borra y se puede volver a encender.
+// El destacado (barrio / comuna / ciudad) es aparte: lo hace salir arriba, pero no lo enciende ni lo apaga.
+type Estado = "activos" | "apagados";
+
+function EstadoPills({ estado, onChange, conteo }: { estado: Estado; onChange: (e: Estado) => void; conteo?: Partial<Record<Estado, number>> }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {([["activos", "Encendidos"], ["apagados", "Apagados"]] as const).map(([id, label]) => (
+        <button key={id} onClick={() => onChange(id)}
+          className="rounded-full border px-3 py-1 text-xs font-medium transition"
+          style={estado === id ? { borderColor: K.teal, background: "#E7F4EC", color: K.tealDeep } : { borderColor: K.line, color: K.muted }}>
+          {label}{conteo?.[id] != null ? <> <span className="font-bold">{conteo[id]}</span></> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Interruptor encendido/apagado. Apagar pide confirmación porque el item deja de verse en el sitio. */
+function Interruptor({ activo, nombre, destacado, onApagar, onEncender, disabled }: {
+  activo: boolean; nombre: string; destacado?: boolean; onApagar: () => void; onEncender: () => void; disabled?: boolean;
+}) {
+  const [confirmando, setConfirmando] = useState(false);
+  if (confirmando) {
+    return (
+      <div className="max-w-[240px] space-y-1.5 rounded-lg border p-2 text-[11px]" style={{ borderColor: K.coral, color: K.ink }} role="alertdialog">
+        <div>¿Apagar «{nombre}»? Deja de verse en el sitio{destacado ? " (y también como destacado)" : ""}. Puedes volver a encenderlo.</div>
+        <div className="flex gap-1.5">
+          <button onClick={() => { setConfirmando(false); onApagar(); }} disabled={disabled}
+            className="rounded-md px-2.5 py-1 font-semibold text-white disabled:opacity-50" style={{ background: K.coral }}>Sí, apagar</button>
+          <button onClick={() => setConfirmando(false)} className="rounded-md border px-2.5 py-1 font-semibold" style={{ borderColor: K.line, color: K.muted }}>Cancelar</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <button role="switch" aria-checked={activo} aria-label={`${activo ? "Apagar" : "Encender"} ${nombre}`} disabled={disabled}
+      onClick={() => (activo ? setConfirmando(true) : onEncender())}
+      className="inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-semibold disabled:opacity-50"
+      style={activo ? { borderColor: K.teal, background: "#E7F4EC", color: K.tealDeep } : { borderColor: K.line, background: K.surface, color: K.muted }}>
+      <span aria-hidden className="relative inline-block h-3.5 w-6 rounded-full" style={{ background: activo ? K.teal : "#C9C4B8" }}>
+        <span className="absolute top-0.5 h-2.5 w-2.5 rounded-full bg-white transition-all" style={{ left: activo ? 12 : 2 }} />
+      </span>
+      {activo ? "Encendido" : "Apagado"}
+    </button>
+  );
+}
+
+function Miniatura({ url, alt }: { url?: string | null; alt: string }) {
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+  return <img src={url} alt={alt} loading="lazy" referrerPolicy="no-referrer" className="h-14 w-14 shrink-0 rounded-lg border object-cover" style={{ borderColor: K.line }} />;
+}
+
+function useEncendido(tipo: "eventos" | "tiendas") {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, encender }: { id: number; encender: boolean }) => {
+      const url = tipo === "eventos"
+        ? (encender ? API_ENDPOINTS.adminEventoEncender(id) : API_ENDPOINTS.adminEventoApagar(id))
+        : (encender ? API_ENDPOINTS.adminTiendaEncender(id) : API_ENDPOINTS.adminTiendaApagar(id));
+      return apiFetch<void>(url, { method: "POST" });
+    },
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ["admin", tipo] });
+      toast.success(v.encender ? "Encendido: ya se ve en el sitio" : "Apagado: ya no se ve en el sitio");
+    },
+    onError: (e) => toast.error((e as Error).message || "No se pudo actualizar"),
+  });
+}
+
+// ── Eventos ──────────────────────────────────────────────────────────────────
 type EventoRow = {
   id: number; titulo: string; categoria: string | null; fecha_inicio: string;
   destacado: boolean; destacado_nivel: string | null; destacado_zona_codigo: string | null; barrio_id: number | null;
-  gratuito: boolean; barrio: string | null;
+  gratuito: boolean; barrio: string | null; organizador?: string | null; url_externo?: string | null; foto_url?: string | null;
+  activo?: boolean; apagado_at?: string | null; subido_por_usuario?: boolean; subido_por_email?: string | null;
 };
 
 function EventosTab() {
   const qc = useQueryClient();
+  const [estado, setEstado] = useState<Estado>("activos");
   const { data, isLoading, error } = useQuery<{ eventos: EventoRow[] }>({
-    queryKey: ["admin", "eventos"],
-    queryFn: () => apiFetch<{ eventos: EventoRow[] }>(API_ENDPOINTS.adminEventos),
+    queryKey: ["admin", "eventos", estado],
+    queryFn: () => apiFetch<{ eventos: EventoRow[] }>(`${API_ENDPOINTS.adminEventos}?estado=${estado}`),
   });
   const editar = useMutation({
     mutationFn: ({ id, body }: { id: number; body: DestacadoBody }) =>
@@ -804,69 +824,83 @@ function EventosTab() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "eventos"] }); toast.success("Evento actualizado"); },
     onError: (e) => toast.error((e as Error).message || "No se pudo actualizar"),
   });
-  if (isLoading) return <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>;
-  if (error || !data) return <AccessError error={error} />;
-  const destacados = data.eventos.filter((e) => e.destacado).length;
+  const encendido = useEncendido("eventos");
+  const destacados = data?.eventos.filter((e) => e.destacado).length ?? 0;
   return (
     <div className="space-y-3">
-      <p className="text-sm" style={{ color: K.muted }}>
-        {data.eventos.length} eventos próximos · {destacados} destacado{destacados !== 1 ? "s" : ""} · alcance: barrio propio, su comuna, o toda la ciudad
-      </p>
-      <div className="overflow-x-auto rounded-xl border" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-        <table className="w-full min-w-[640px] text-sm">
-          <thead>
-            <tr className="border-b text-left text-xs" style={{ borderColor: K.line, color: K.muted }}>
-              <th className="px-4 py-3 font-medium">Evento</th>
-              <th className="px-4 py-3 font-medium">Categoría</th>
-              <th className="px-4 py-3 font-medium">Fecha</th>
-              <th className="px-4 py-3 text-center font-medium">Destacado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.eventos.map((e) => (
-              <tr key={e.id} className="border-b last:border-0" style={{ borderColor: K.line }}>
-                <td className="px-4 py-3">
+      <EstadoPills estado={estado} onChange={setEstado} />
+      <Nota titulo="Cómo funciona">
+        {estado === "activos"
+          ? "Estos eventos próximos se ven hoy en el sitio. Apaga uno para bajarlo sin borrarlo. «Destacar» es aparte: lo pone arriba en su barrio, su comuna o toda la ciudad."
+          : "Eventos que el equipo bajó. No se ven en el sitio; enciéndelos para publicarlos otra vez."}
+      </Nota>
+      {isLoading && <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>}
+      {(error || (!isLoading && !data)) && <AccessError error={error} />}
+      {data && (
+        <p className="text-sm" style={{ color: K.muted }}>
+          {data.eventos.length} evento{data.eventos.length !== 1 ? "s" : ""}{estado === "activos" ? ` próximos · ${destacados} destacado${destacados !== 1 ? "s" : ""}` : " apagados"}
+        </p>
+      )}
+      {data && !data.eventos.length && <p className="text-sm" style={{ color: K.muted }}>{estado === "activos" ? "No hay eventos próximos encendidos." : "No hay eventos apagados."}</p>}
+      <div className="space-y-2">
+        {data?.eventos.map((e) => (
+          <div key={e.id} className="rounded-xl border p-3" style={{ borderColor: K.line, background: "#FFFFFF" }} data-testid="evento-fila">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 gap-3">
+                <Miniatura url={e.foto_url} alt={e.titulo} />
+                <div className="min-w-0">
                   <div className="font-medium" style={{ color: K.ink }}>{e.titulo}</div>
-                  <div className="text-xs" style={{ color: K.muted }}>{e.barrio ?? "—"}{e.gratuito ? " · gratis" : ""}</div>
-                </td>
-                <td className="px-4 py-3 capitalize" style={{ color: K.muted }}>{e.categoria ?? "—"}</td>
-                <td className="px-4 py-3 text-xs" style={{ color: K.muted }}>
-                  {new Date(e.fecha_inicio).toLocaleDateString("es-CO", { day: "2-digit", month: "short" })}
-                </td>
-                <td className="px-4 py-3 text-center">
-                  <DestacadoScope
-                    destacado={e.destacado} nivel={e.destacado_nivel} zonaCodigo={e.destacado_zona_codigo}
-                    disabled={editar.isPending}
-                    onSave={(body) => editar.mutate({ id: e.id, body })}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  <div className="text-xs capitalize" style={{ color: K.muted }}>
+                    {[e.categoria, e.barrio, e.gratuito ? "gratis" : "de pago"].filter(Boolean).join(" · ")}
+                  </div>
+                  <div className="text-xs" style={{ color: K.muted }}>
+                    {e.fecha_inicio ? fmtFechaHora(e.fecha_inicio) : "Sin fecha"}
+                    {e.apagado_at ? ` · apagado ${hace(e.apagado_at)}` : ""}
+                  </div>
+                  <div className="mt-0.5 text-[11px]" style={{ color: K.muted }}>
+                    {e.subido_por_usuario ? `Lo subió ${e.subido_por_email ?? "un usuario"}` : "Importado automáticamente"}
+                    {e.organizador ? ` · organiza ${e.organizador}` : ""}
+                    {e.url_externo && /^https?:\/\//i.test(e.url_externo) && <> · <Enlace href={e.url_externo}>enlace</Enlace></>}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col items-end gap-2">
+                <Interruptor activo={estado === "activos"} nombre={e.titulo} destacado={e.destacado} disabled={encendido.isPending}
+                  onApagar={() => encendido.mutate({ id: e.id, encender: false })} onEncender={() => encendido.mutate({ id: e.id, encender: true })} />
+                {estado === "activos" && (
+                  <DestacadoScope destacado={e.destacado} nivel={e.destacado_nivel} zonaCodigo={e.destacado_zona_codigo}
+                    disabled={editar.isPending} onSave={(body) => editar.mutate({ id: e.id, body })} />
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
-// ── Negocios locales (tiendas) — mismo destacado con alcance ───────────────────
+// ── Negocios locales (tiendas) — mismo encendido y destacado ──────────────────
 type TiendaRow = {
   id: number; nombre: string; categoria: string | null;
   destacado: boolean; destacado_nivel: string | null; destacado_zona_codigo: string | null;
   barrio_id: number | null; barrio: string | null; municipio: string | null;
+  direccion?: string | null; telefono?: string | null; whatsapp?: string | null; instagram?: string | null; website?: string | null;
+  foto_url?: string | null; activo?: boolean; apagado_at?: string | null; subido_por_usuario?: boolean; subido_por_email?: string | null;
 };
 type TiendasAdminResp = { total: number; page: number; pages: number; tiendas: TiendaRow[] };
 
 function NegociosTab() {
   const qc = useQueryClient();
+  const [estado, setEstado] = useState<Estado>("activos");
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
 
   const { data, isLoading, error } = useQuery<TiendasAdminResp>({
-    queryKey: ["admin", "tiendas", page, search],
+    queryKey: ["admin", "tiendas", estado, page, search],
     queryFn: () => apiFetch<TiendasAdminResp>(
-      `${API_ENDPOINTS.adminTiendas}?page=${page}&limit=20${search ? `&search=${encodeURIComponent(search)}` : ""}`
+      `${API_ENDPOINTS.adminTiendas}?estado=${estado}&page=${page}&limit=20${search ? `&search=${encodeURIComponent(search)}` : ""}`
     ),
   });
   const editar = useMutation({
@@ -875,23 +909,24 @@ function NegociosTab() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "tiendas"] }); toast.success("Negocio actualizado"); },
     onError: (e) => toast.error((e as Error).message || "No se pudo actualizar"),
   });
-
+  const encendido = useEncendido("tiendas");
   const buscar = (e: React.FormEvent) => { e.preventDefault(); setPage(1); setSearch(searchInput.trim()); };
 
   return (
     <div className="space-y-3">
+      <EstadoPills estado={estado} onChange={(e) => { setEstado(e); setPage(1); }} />
+      <Nota titulo="Cómo funciona">
+        {estado === "activos"
+          ? "Estos negocios se ven hoy en el sitio. Apaga uno para bajarlo sin borrarlo. «Destacar» es aparte: lo pone arriba en su barrio, su comuna o toda la ciudad (necesita tener barrio)."
+          : "Negocios que el equipo bajó. No se ven en el sitio; enciéndelos para publicarlos otra vez."}
+      </Nota>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm" style={{ color: K.muted }}>
-          {data ? `${data.total.toLocaleString("es-CO")} negocios` : "Cargando…"} · alcance: barrio propio, su comuna, o toda la ciudad
-        </p>
+        <p className="text-sm" style={{ color: K.muted }}>{data ? `${data.total.toLocaleString("es-CO")} negocios` : "Cargando…"}</p>
         <form onSubmit={buscar} className="flex items-center gap-1.5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2" style={{ color: K.muted }} />
-            <input
-              value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Buscar por nombre…"
-              className="rounded-md border py-1.5 pl-7 pr-2 text-xs" style={{ borderColor: K.line, color: K.ink }}
-            />
+            <input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Buscar por nombre…"
+              className="rounded-md border py-1.5 pl-7 pr-2 text-xs" style={{ borderColor: K.line, color: K.ink }} />
           </div>
           <button type="submit" className="rounded-md px-3 py-1.5 text-xs font-semibold text-white" style={{ background: K.tealDeep }}>Buscar</button>
         </form>
@@ -899,39 +934,40 @@ function NegociosTab() {
 
       {isLoading && <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>}
       {error && <AccessError error={error} />}
-      {data && data.tiendas.length === 0 && <p className="text-sm" style={{ color: K.muted }}>Sin resultados.</p>}
+      {data && data.tiendas.length === 0 && <p className="text-sm" style={{ color: K.muted }}>{estado === "apagados" ? "No hay negocios apagados." : "Sin resultados."}</p>}
 
-      {data && data.tiendas.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-          <table className="w-full min-w-[640px] text-sm">
-            <thead>
-              <tr className="border-b text-left text-xs" style={{ borderColor: K.line, color: K.muted }}>
-                <th className="px-4 py-3 font-medium">Negocio</th>
-                <th className="px-4 py-3 font-medium">Categoría</th>
-                <th className="px-4 py-3 text-center font-medium">Destacado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.tiendas.map((t) => (
-                <tr key={t.id} className="border-b last:border-0" style={{ borderColor: K.line }}>
-                  <td className="px-4 py-3">
-                    <div className="font-medium" style={{ color: K.ink }}><Name>{t.nombre}</Name></div>
-                    <div className="text-xs" style={{ color: K.muted }}>{[t.barrio, t.municipio].filter(Boolean).join(", ") || "—"}</div>
-                  </td>
-                  <td className="px-4 py-3 capitalize" style={{ color: K.muted }}>{t.categoria ?? "—"}</td>
-                  <td className="px-4 py-3 text-center">
-                    <DestacadoScope
-                      destacado={t.destacado} nivel={t.destacado_nivel} zonaCodigo={t.destacado_zona_codigo}
-                      disabled={editar.isPending || !t.barrio_id}
-                      onSave={(body) => editar.mutate({ id: t.id, body })}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <div className="space-y-2">
+        {data?.tiendas.map((t) => (
+          <div key={t.id} className="rounded-xl border p-3" style={{ borderColor: K.line, background: "#FFFFFF" }} data-testid="negocio-fila">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 gap-3">
+                <Miniatura url={t.foto_url} alt={t.nombre} />
+                <div className="min-w-0 space-y-1">
+                  <div className="font-medium" style={{ color: K.ink }}><Name>{t.nombre}</Name></div>
+                  <div className="text-xs capitalize" style={{ color: K.muted }}>
+                    {[t.categoria, [t.barrio, t.municipio].filter(Boolean).join(", ") || null].filter(Boolean).join(" · ") || "—"}
+                    {t.apagado_at ? ` · apagado ${hace(t.apagado_at)}` : ""}
+                  </div>
+                  {t.direccion && <div className="text-xs" style={{ color: K.muted }}>{t.direccion}</div>}
+                  <Contacto telefono={t.telefono ?? t.whatsapp} vacio="Sin teléfono" />
+                  <div className="text-[11px]" style={{ color: K.muted }}>
+                    {t.subido_por_usuario ? `Lo subió ${t.subido_por_email ?? "su dueño"}` : "Importado automáticamente"}
+                    {t.website && /^https?:\/\//i.test(t.website) && <> · <Enlace href={t.website}>sitio web</Enlace></>}
+                  </div>
+                </div>
+              </div>
+              <div className="flex flex-col items-end gap-2">
+                <Interruptor activo={estado === "activos"} nombre={t.nombre} destacado={t.destacado} disabled={encendido.isPending}
+                  onApagar={() => encendido.mutate({ id: t.id, encender: false })} onEncender={() => encendido.mutate({ id: t.id, encender: true })} />
+                {estado === "activos" && (
+                  <DestacadoScope destacado={t.destacado} nivel={t.destacado_nivel} zonaCodigo={t.destacado_zona_codigo}
+                    disabled={editar.isPending || !t.barrio_id} onSave={(body) => editar.mutate({ id: t.id, body })} />
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
 
       {data && data.pages > 1 && (
         <div className="flex items-center justify-between text-xs" style={{ color: K.muted }}>

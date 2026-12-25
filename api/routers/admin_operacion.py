@@ -12,15 +12,21 @@ router = APIRouter()
 _COLAS = [
     ("agentes_pendientes", "Agentes por aprobar", "realtors", "SELECT count(*) FROM agent WHERE estado = 'pendiente'"),
     ("listings_en_revision", "Listings de propietarios por moderar", "listings", "SELECT count(*) FROM listing WHERE estado = 'en_revision'"),
-    ("reclamos", "Reclamos de inmueble", "listings", "SELECT count(*) FROM listing_reclamo WHERE estado = 'pendiente'"),
+    ("reclamos", "Reclamos de inmueble", "programa", "SELECT count(*) FROM listing_reclamo WHERE estado = 'pendiente'"),
+    # Programa de agentes: cada solicitud del agente llega aquí (antes solo se veía entrando a la pestaña).
+    ("certificaciones", "Certificaciones por revisar", "programa",
+     "SELECT count(*) FROM agent_certificacion c WHERE c.examen_estado <> 'no_aprobado' "
+     "AND c.revision_estado <> 'no_aprobado' AND NOT (c.examen_estado = 'aprobado' AND c.revision_estado = 'aprobado')"),
+    ("representaciones", "Vinculaciones de anuncios por verificar", "programa",
+     "SELECT count(*) FROM listing_representacion WHERE estado = 'solicitado'"),
     ("aplicaciones", "Aplicaciones (embajador/afiliado/pasante)", "comunidad",
      "SELECT (SELECT count(*) FROM aplicacion_referidor WHERE estado = 'nuevo') + "
      "(SELECT count(*) FROM aplicaciones_pasantia WHERE COALESCE(estado,'nuevo') = 'nuevo')"),
     ("posts", "Posts de comunidad por moderar", "comunidad", "SELECT count(*) FROM comunidad_post WHERE estado = 'pendiente'"),
     ("eventos", "Eventos por aprobar", "eventos",
-     "SELECT count(*) FROM eventos WHERE activo = false AND subido_por IS NOT NULL AND rechazado_at IS NULL"),
+     "SELECT count(*) FROM eventos WHERE activo = false AND subido_por IS NOT NULL AND rechazado_at IS NULL AND apagado_at IS NULL"),
     ("tiendas", "Negocios por aprobar", "negocios",
-     "SELECT count(*) FROM tiendas WHERE activo = false AND subido_por IS NOT NULL AND rechazado_at IS NULL"),
+     "SELECT count(*) FROM tiendas WHERE activo = false AND subido_por IS NOT NULL AND rechazado_at IS NULL AND apagado_at IS NULL"),
     ("pagos_huerfanos", "Pagos cobrados sin slot", "realtors", "SELECT count(*) FROM realtor_pago_huerfano WHERE estado = 'pendiente'"),
     ("fallos_ghl", "Fallos de sincronización con GHL", "seguridad", "SELECT count(*) FROM ghl_push_failures WHERE resolved_at IS NULL"),
     ("leads_sin_agente", "Leads de propietario en pool / sin agente", "leads",
@@ -41,6 +47,15 @@ async def bandeja(request: Request, admin: dict = Depends(require_admin), pool=D
             n, err = 0, type(e).__name__
         items.append({"clave": clave, "etiqueta": etiqueta, "tab": tab, "pendientes": n, "error": err})
     return {"total": sum(i["pendientes"] for i in items), "colas": items}
+
+
+@router.get("/correo/estado")
+@limiter.limit("60/minute")
+async def estado_correo(request: Request, admin: dict = Depends(require_admin)):
+    """¿Están saliendo los correos? La consola lo muestra: al aprobar o rechazar se le «avisa por correo»
+    al usuario, y sin transporte configurado ese aviso no sale (hay que llamarlo)."""
+    from api.utils.email import transporte_configurado
+    return {"configurado": bool(transporte_configurado())}
 
 
 @router.get("/negocio")
@@ -101,7 +116,7 @@ class RechazoIn(BaseModel):
 async def _rechazar(request, admin, pool, tabla: str, etiqueta: str, item_id: int, motivo: str) -> dict:
     row = await pool.fetchrow(
         f"UPDATE {tabla} SET rechazado_at = NOW(), motivo_rechazo = $2, updated_at = NOW() "
-        f"WHERE id = $1 AND activo = false AND rechazado_at IS NULL AND subido_por IS NOT NULL "
+        f"WHERE id = $1 AND activo = false AND rechazado_at IS NULL AND apagado_at IS NULL AND subido_por IS NOT NULL "
         f"RETURNING id, (SELECT email FROM usuarios WHERE id = subido_por) AS email",
         item_id, motivo)
     if not row:

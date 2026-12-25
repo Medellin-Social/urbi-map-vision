@@ -25,6 +25,7 @@ from api.dependencies import get_current_user
 from api.limiter import limiter
 from api.routers.admin import _audit, _verify_admin_password, require_admin
 from api.services import agent_program_service as svc
+from api.services import agente_ficha as ficha_svc
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -183,7 +184,7 @@ async def solicitar_certificacion(request: Request, body: CertificacionIn,
         await send_email(ADMIN_EMAIL, f"Solicitud de certificación — {ag['nombre']}", _wrap(
             f"<h3>Nueva solicitud de certificación</h3><p>{esc(ag['nombre'])} ({esc(ag['email'])}) — "
             f"{body.anios_experiencia} años, {body.n_transacciones} transacciones.</p>"
-            f"<p><a href='{APP_URL}/panel-x9k2'>Revisar en el panel</a></p>"))
+            f"<p><a href='{APP_URL}/consola'>Revisar en el panel</a></p>"))
     except Exception:
         logger.exception("aviso de certificación falló")
     return {"id": cid, "mensaje": "Solicitud recibida. Tu estado de Agente certificado aparecerá después "
@@ -289,14 +290,18 @@ async def admin_certificaciones(estado: str = Query("abiertas"), admin: dict = D
         f"""SELECT c.id::text, c.agent_id::text, a.nombre, a.email, a.telefono, c.anios_experiencia,
                    c.n_transacciones, c.descripcion, c.documentos::text AS documentos, c.examen_evidencia_url,
                    c.examen_estado, c.revision_estado, c.motivo, c.revisor_email, c.aprobado_at, c.created_at,
-                   a.cert_cuota_pagada_at, a.cert_plan, a.cert_plan_vence, a.certificado
+                   c.updated_at, a.cert_cuota_pagada_at, a.cert_plan, a.cert_plan_vence, a.certificado
             FROM agent_certificacion c JOIN agent a ON a.id = c.agent_id
             WHERE {filtro} ORDER BY c.created_at ASC LIMIT 200""")
     import json
+    async with pool.acquire() as conn:
+        fichas = await ficha_svc.por_ids(conn, [r["agent_id"] for r in rows])
     out = []
     for r in rows:
         d = dict(r)
         d["documentos"] = json.loads(d["documentos"] or "[]")
+        # Quién es el agente (perfil, licencias, agencia) y su recorrido: sin esto aprobar era a ciegas.
+        d["agente"] = ficha_svc.para_certificacion(fichas.get(r["agent_id"]))
         out.append(d)
     return out
 
@@ -357,7 +362,9 @@ async def admin_representaciones(estado: Literal["solicitado", "aprobado", "rech
                    AS otro_aprobado
            FROM listing_representacion r JOIN agent a ON a.id = r.agent_id
            WHERE r.estado = $1 ORDER BY r.created_at ASC LIMIT 300""", estado)
-    return [dict(r) for r in rows]
+    async with pool.acquire() as conn:
+        fichas = await ficha_svc.por_ids(conn, [r["agent_id"] for r in rows])
+    return [{**dict(r), "agente": ficha_svc.para_certificacion(fichas.get(r["agent_id"]))} for r in rows]
 
 
 class DecisionIn(BaseModel):
@@ -507,7 +514,7 @@ async def crear_lead_servicio(request: Request, body: LeadServicioIn = Body(...)
             f"<h3>Nueva solicitud: {esc(label)}</h3>"
             f"<p><b>{esc(body.nombre)}</b><br>{esc(body.email or '')} {esc(body.telefono or '')}</p>"
             f"<p>Barrio: {esc(body.barrio or '—')}<br>Anuncio: {esc(body.listing_url or '—')}</p>"
-            f"<p>{esc(body.mensaje or '')}</p><p><a href='{APP_URL}/panel-x9k2'>Ver en el panel</a></p>"))
+            f"<p>{esc(body.mensaje or '')}</p><p><a href='{APP_URL}/consola'>Ver en el panel</a></p>"))
     except Exception:
         logger.exception("email lead_servicio %s falló", lead_id)
     try:

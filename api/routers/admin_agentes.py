@@ -1,5 +1,4 @@
 """Verificación manual de agentes (admin) — cola + aprobar/rechazar/suspender."""
-import json
 import os
 from types import SimpleNamespace
 
@@ -10,6 +9,7 @@ from api.db import get_pool
 from api.utils import ghl_client
 from api.limiter import limiter
 from api.routers.admin import _audit, _verify_admin_password, require_admin
+from api.services.agente_ficha import FICHA_SELECT, normalizar as normalizar_ficha
 from api.services.agent_service import (
     AgentError, aprobar_agente, reactivar_agente, rechazar_agente, suspender_agente,
 )
@@ -41,40 +41,16 @@ async def _cargar_agent(agent_id: str, pool):
     return SimpleNamespace(**dict(row))
 
 
-_COLA_SQL = """
-SELECT a.id, a.email, a.nombre, a.telefono, a.estado::text AS estado, a.usuario_id, a.created_at,
-       a.titulo, a.bio, a.foto_url, a.anios_experiencia, a.zonas_servicio, a.idiomas,
-       a.especialidades, a.licencias, a.motivo_estado,
-       (a.usuario_id IS NOT NULL) AS tiene_cuenta,
-       u.email_verificado AS correo_verificado,
-       ag.nombre AS agencia_nombre, ag.nit AS agencia_nit, ag.verificada AS agencia_verificada
-FROM agent a
-LEFT JOIN usuarios u ON u.id = a.usuario_id
-LEFT JOIN LATERAL (
-    SELECT g.nombre, g.nit, g.verificada
-    FROM agency_member m JOIN agency g ON g.id = m.agency_id
-    WHERE m.agent_id = a.id AND g.tipo = 'agencia'
-    LIMIT 1
-) ag ON TRUE
+# La ficha (perfil declarado + recorrido) vive en agente_ficha: la comparten la cola de agentes,
+# las certificaciones y las vinculaciones. Aquí solo se filtra por estado y se ordena.
+_COLA_SQL = FICHA_SELECT + """
 WHERE a.estado::text = $1
 ORDER BY (a.usuario_id IS NULL), a.created_at ASC
 LIMIT 300
 """
 
-
-def _fila_cola(r) -> dict:
-    """Fila de la cola con lo que el agente declaró, para que el equipo lo verifique antes de aprobar."""
-    d = dict(r)
-    lic = d.get("licencias")
-    if isinstance(lic, str):
-        try:
-            lic = json.loads(lic)
-        except ValueError:
-            lic = []
-    d["licencias"] = [str(x if not isinstance(x, dict) else " · ".join(str(v) for v in x.values() if v)) for x in (lic or [])]
-    for k in ("zonas_servicio", "idiomas", "especialidades"):
-        d[k] = list(d.get(k) or [])
-    return d
+# Conservado con su nombre de siempre: lo usan los tests y es la misma normalización de la ficha.
+_fila_cola = normalizar_ficha
 
 
 @router.get("/agentes")

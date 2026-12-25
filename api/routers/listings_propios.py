@@ -475,9 +475,10 @@ async def crear_listing(
     if es_agente:
         estado_inicial = "publicado"
     elif directo:
-        # Dueño directo: no entra al pool ni hay realtor que lo revise/publique →
-        # se publica de una (teléfono ya verificado) con la nota "directo con el dueño".
-        estado_inicial = "publicado"
+        # Dueño directo: no entra al pool ni hay realtor que lo revise, y antes se publicaba solo.
+        # Ahora nadie lo ve sin que el equipo lo revise: cae a la cola «en revisión» de la consola
+        # y sale en el mapa cuando se aprueba (con la nota "directo con el dueño").
+        estado_inicial = "en_revision"
     elif zona_codigo is not None and await zona_cubierta(pool, zona_codigo, solo_asignable=True):
         estado_inicial = "borrador"
     else:
@@ -616,15 +617,17 @@ async def crear_listing(
             # El listing ya está publicado; el checklist DD no puede tumbar el flujo.
             logger.exception("crear_listing: intake/DD de agente falló para listing %s", listing_id)
 
-    await _notify_admin_new_listing(
-        listing_id=listing_id, tipo_inmueble=tipo_inmueble,
-        tipo_operacion=operacion, precio_cop=precio_cop,
-        nombre_contacto=nombre_contacto, email_contacto=email_contacto,
-    )
+    # Aviso al equipo solo cuando el listing espera SU decisión: el del agente ya está publicado
+    # y el del pool lo publica un agente; decirle "pendiente de revisión" era ruido y confundía.
+    if estado_inicial == "en_revision":
+        await _notify_admin_new_listing(
+            listing_id=listing_id, tipo_inmueble=tipo_inmueble,
+            tipo_operacion=operacion, precio_cop=precio_cop,
+            nombre_contacto=nombre_contacto, email_contacto=email_contacto,
+        )
 
-    if es_agente or directo:
-        # Publica directo → al mapa al instante (sin esperar el refresh horario).
-        # Cubre al agente (publica a su nombre) y al dueño directo (sin realtor).
+    if es_agente:
+        # El agente publica a su nombre → al mapa al instante (sin esperar el refresh horario).
         try:
             await insert_listing_into_cache(pool, listing_id)
         except Exception:
@@ -649,12 +652,18 @@ async def crear_listing(
         "borrador": "Tu propiedad ya les llegó a los realtors de tu zona. Te van a llamar: sale en el mapa cuando elijas a uno.",
         "en_revision": "Tu propiedad está en revisión. La publicaremos en el mapa una vez verificada.",
     }
+    mensaje = _MSG.get(estado_inicial, _MSG["en_revision"])
+    if directo:
+        mensaje = ("Tu propiedad está en revisión. Cuando la aprobemos sale en el mapa como "
+                   "“Directo con el dueño”, con tu contacto.")
     return {
         "id": listing_id,
         "estado": estado_inicial,
         "verificado": False,
         "es_agente": False,
-        "mensaje": _MSG.get(estado_inicial, _MSG["en_revision"]),
+        "directo": directo,
+        "publicado": False,
+        "mensaje": mensaje,
     }
 
 

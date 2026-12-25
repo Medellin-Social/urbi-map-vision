@@ -79,10 +79,16 @@ export const API_ENDPOINTS = {
   adminLead: (id: number) => `${API_BASE_URL}/admin/leads/${id}`,
   adminEventos: `${API_BASE_URL}/admin/eventos`,
   adminEventoEditar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}`,
+  adminEventoApagar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}/apagar`,
+  adminEventoEncender: (id: number) => `${API_BASE_URL}/admin/eventos/${id}/encender`,
+  adminEventoRechazar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}/rechazar`,
   adminActividad: `${API_BASE_URL}/admin/actividad`,
   adminAuditLog: `${API_BASE_URL}/admin/audit-log`,
   adminTiendas: `${API_BASE_URL}/admin/tiendas`,
   adminTiendaEditar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}`,
+  adminTiendaApagar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}/apagar`,
+  adminTiendaEncender: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}/encender`,
+  adminTiendaRechazar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}/rechazar`,
   adminDestacadosCatalogo: `${API_BASE_URL}/admin/destacados-catalogo`,
 
   // Features
@@ -123,6 +129,9 @@ export const API_ENDPOINTS = {
   adminSponsorshipDelete: (id: string) => `${API_BASE_URL}/admin/sponsorship/${id}`,
   adminZonasCatalogo: `${API_BASE_URL}/admin/zonas-catalogo`,
   adminListingsEnRevision: `${API_BASE_URL}/admin/listings/en-revision`,
+  adminListingsEnManosDeAgente: `${API_BASE_URL}/admin/listings/en-manos-de-agente`,
+  adminCorreoEstado: `${API_BASE_URL}/admin/correo/estado`,
+  adminBandeja: `${API_BASE_URL}/admin/bandeja`,
   adminListingAprobar: (id: string) => `${API_BASE_URL}/admin/listings/${id}/aprobar`,
   adminListingRechazar: (id: string) => `${API_BASE_URL}/admin/listings/${id}/rechazar`,
 

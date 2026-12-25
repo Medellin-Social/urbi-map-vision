@@ -1,6 +1,6 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { Fragment, useEffect, useState, type ComponentType } from "react";
+import { Fragment, useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Inbox, ShieldCheck, Building2, Trophy, Star, Store, Users, User, UserSearch,
@@ -20,6 +20,8 @@ import { Bandeja, usePendientes } from "./-bandeja";
 import { EmbajadoresSection } from "./-embajadores";
 import { ConsolaLock, useConsolaUnlock } from "./-lock";
 import { BandejaTab } from "@/components/admin/BandejaTab";
+import { AvisoCorreo } from "./-fichas";
+import { EventoPendiente, NegocioPendiente } from "./-pendientes";
 
 // Ruta legible (/consola). La seguridad NUNCA fue el nombre: el gate real es
 // server-side (require_admin + IP/rol opcionales), el candado de entrada (capa 2,
@@ -43,8 +45,8 @@ const GROUPS: NavGroup[] = [
   { label: "Operación", items: [
     { id: "realtors", label: "Agentes inmobiliarios", Icon: ShieldCheck, badge: "realtors" },
     { id: "listings", label: "Listings", Icon: Building2, badge: "listings" },
-    { id: "programa", label: "Programa", Icon: Trophy },
-    { id: "contenido", label: "Contenido", Icon: Star },
+    { id: "programa", label: "Programa", Icon: Trophy, badge: "programa" },
+    { id: "contenido", label: "Contenido", Icon: Star, badge: "contenido" },
   ] },
   { label: "Red", items: [{ id: "embajadores", label: "Embajadores", Icon: Users }] },
   { label: "Datos", items: [
@@ -206,22 +208,55 @@ function Nav({ section, onSelect }: { section: Section; onSelect: (s: Section) =
   );
 }
 
-// Contenido destacado = eventos + negocios (destacar con alcance). La aprobación de
-// propuestas nuevas vive en la Bandeja; aquí se gestiona qué se destaca y dónde.
+// Contenido = eventos + negocios. «Por aprobar» es lo que la gente propone (se publica o se rechaza con motivo);
+// «Eventos» y «Negocios» son lo que ya está publicado: se enciende, se apaga y se destaca con alcance.
 function Contenido() {
-  const [sub, setSub] = useState<"eventos" | "negocios">("eventos");
+  const [sub, setSub] = useState<"pendientes" | "eventos" | "negocios">("pendientes");
+  const p = usePendientes();
+  const tabs = [
+    ["pendientes", "Por aprobar", Inbox, p.counts.contenido],
+    ["eventos", "Eventos", Star, undefined],
+    ["negocios", "Negocios", Store, undefined],
+  ] as const;
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        {([["eventos", "Eventos", Star], ["negocios", "Negocios", Store]] as const).map(([id, label, Icon]) => (
+      <div className="flex flex-wrap gap-2">
+        {tabs.map(([id, label, Icon, n]) => (
           <button key={id} onClick={() => setSub(id)}
             className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition"
             style={sub === id ? { borderColor: K.teal, background: K.tealLight, color: K.tealDeep } : { borderColor: K.line, color: K.muted }}>
-            <Icon className="h-3.5 w-3.5" /> {label}
+            <Icon className="h-3.5 w-3.5" /> {label}{n ? <span className="rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none" style={{ background: K.coral, color: "#fff" }}>{n}</span> : null}
           </button>
         ))}
       </div>
-      {sub === "eventos" ? <EventosTab /> : <NegociosTab />}
+      {sub === "pendientes" && <ContenidoPendiente p={p} />}
+      {sub === "eventos" && <EventosTab />}
+      {sub === "negocios" && <NegociosTab />}
+    </div>
+  );
+}
+
+function ContenidoPendiente({ p }: { p: ReturnType<typeof usePendientes> }) {
+  const eventos = p.eventos.data ?? [];
+  const negocios = p.negocios.data ?? [];
+  const lista = (titulo: string, ayuda: string, vacio: string, loading: boolean, nodos: ReactNode[]) => (
+    <section className="space-y-2">
+      <div>
+        <h3 className="text-sm font-semibold" style={{ color: K.ink }}>{titulo} <span style={{ color: K.muted }}>({nodos.length})</span></h3>
+        <p className="text-xs" style={{ color: K.muted }}>{ayuda}</p>
+      </div>
+      {loading ? <p className="text-sm" style={{ color: K.muted }}>Cargando…</p>
+        : nodos.length === 0 ? <p className="rounded-xl border px-4 py-4 text-sm" style={{ borderColor: K.line, color: K.muted, background: "#FFFFFF" }}>{vacio}</p>
+        : <div className="space-y-3">{nodos}</div>}
+    </section>
+  );
+  return (
+    <div className="space-y-6">
+      <AvisoCorreo />
+      {lista("Eventos propuestos", "Un usuario los subió: no se ven en el sitio hasta que los publiques.", "No hay eventos esperando.",
+        p.eventos.isLoading, eventos.map((e) => <EventoPendiente key={e.id} e={e} />))}
+      {lista("Negocios propuestos", "Su dueño los subió: no salen en el mapa hasta que los publiques.", "No hay negocios esperando.",
+        p.negocios.isLoading, negocios.map((n) => <NegocioPendiente key={n.id} n={n} />))}
     </div>
   );
 }
