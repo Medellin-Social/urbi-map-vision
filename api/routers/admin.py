@@ -1699,13 +1699,19 @@ async def test_email(
     admin: dict = Depends(require_admin),
 ):
     """Send a test email to verify SMTP config. Defaults to ADMIN_EMAIL."""
-    from api.utils.email import send_email, ADMIN_EMAIL
+    from api.utils.email import send_email, ADMIN_EMAIL, transporte_configurado
     # Only to the configured admin address or the caller's own: an arbitrary
     # `to` turned this into an open relay from the site's sender.
     allowed = {e.strip().lower() for e in (ADMIN_EMAIL, admin.get("email")) if e}
     target = (req.to or ADMIN_EMAIL or "").strip()
     if target.lower() not in allowed:
         raise HTTPException(status_code=400, detail="Destinatario no permitido")
+    if not transporte_configurado():
+        # Sin esto la prueba respondía ok aunque el correo no saliera.
+        raise HTTPException(
+            status_code=503,
+            detail="No hay transporte de correo configurado: faltan GOOGLE_CLIENT_SECRET, "
+                   "GOOGLE_REFRESH_TOKEN y GMAIL_SENDER (o SMTP_USER y SMTP_PASS).")
     await send_email(
         target,
         "Test SMTP · Medellín Social",

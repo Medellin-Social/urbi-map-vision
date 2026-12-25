@@ -67,11 +67,31 @@ def _one_line(value: str) -> str:
     return " ".join(str(value).replace("\r", " ").replace("\n", " ").split())
 
 
+def _stub_permitido() -> bool:
+    """El 'stub' (imprimir el correo y sus links en el log) solo existe para DEV/local, donde no hay
+    bandeja real. En producción NUNCA: un link de reset o de ingreso en el log es una cuenta regalada
+    a cualquiera que lea los logs, y el correo igual no llega. Railway pone el nombre del ambiente."""
+    return os.getenv("RAILWAY_ENVIRONMENT_NAME", "").strip().lower() != "production"
+
+
+def transporte_configurado() -> bool:
+    """¿Hay alguna forma real de mandar correo (GHL, API de Gmail o SMTP)?"""
+    from api.utils.gmail_api import is_configured
+    return bool(_ghl_transport_enabled() or is_configured() or (_SMTP_USER and _SMTP_PASS))
+
+
 def _send_sync(to: str, subject: str, html: str) -> None:
     if not _SMTP_USER or not _SMTP_PASS:
-        # Dev fallback (sin SMTP configurado = ambiente no-prod): imprime el correo
-        # Y sus links para poder completar flujos de verificación/reset/magic-link en
-        # DEV/local sin bandeja real. En prod SMTP está configurado → esta rama no corre.
+        if not _stub_permitido():
+            # Producción sin transporte: el correo NO sale. Se deja un ERROR visible (Sentry) y
+            # ningún link en el log. Se arregla con GOOGLE_CLIENT_SECRET + GOOGLE_REFRESH_TOKEN +
+            # GMAIL_SENDER (API de Gmail), o SMTP_USER + SMTP_PASS, o EMAIL_TRANSPORT=ghl.
+            logger.error(
+                "EMAIL NO ENVIADO a %s (asunto: %s): no hay transporte de correo configurado en producción",
+                mask_email(to), subject)
+            return
+        # Dev fallback (DEV/local sin bandeja real): imprime el correo Y sus links para poder
+        # completar flujos de verificación/reset/magic-link.
         import re
         print(f"[EMAIL STUB] To={mask_email(to)} Subject={subject}")
         for url in re.findall(r'https?://[^\s"\'<>]+', html):
