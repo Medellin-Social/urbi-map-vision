@@ -45,12 +45,14 @@ RUN pip install --no-cache-dir "psycopg[binary]"
 # ctranslate2 (torch queda instalado sin usarse — bloat aceptable en cron).
 # langdetect elige la dirección. Modelos + tokenizers bakeados -> 100% offline.
 # ponytail: descarga HF sin token (rate-limit posible en build); si molesta, HF_TOKEN.
+# 2026-12-26: el build se rompia (el cron no se podia reconstruir) porque pip trae torch/transformers
+# nuevos que cargan pytorch_model.bin con weights_only=True y el .bin de Helsinki-NLP esta en formato
+# legacy (pre-torch 1.6) => UnpicklingError. TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD no sirvio (transformers
+# pasa weights_only explicito), asi que SOLO en la conversion (build, dos modelos de la org Helsinki-NLP;
+# nunca en runtime) se envuelve torch.load con weights_only=False. Idealmente fijar versiones.
 RUN pip install --no-cache-dir ctranslate2 transformers sentencepiece sacremoses langdetect \
       torch --extra-index-url https://download.pytorch.org/whl/cpu \
- && ct2-transformers-converter --model Helsinki-NLP/opus-mt-es-en \
-      --output_dir /app/models/opus-es-en-ct2 --quantization int8 \
- && ct2-transformers-converter --model Helsinki-NLP/opus-mt-en-es \
-      --output_dir /app/models/opus-en-es-ct2 --quantization int8 \
+ && python3 -c "import torch; _l = torch.load; torch.load = lambda *a, **k: _l(*a, **{**k, 'weights_only': False}); from ctranslate2.converters import TransformersConverter; [TransformersConverter(m).convert(o, quantization='int8') for m, o in (('Helsinki-NLP/opus-mt-es-en', '/app/models/opus-es-en-ct2'), ('Helsinki-NLP/opus-mt-en-es', '/app/models/opus-en-es-ct2'))]" \
  && python3 -c "from transformers import AutoTokenizer as A; A.from_pretrained('Helsinki-NLP/opus-mt-es-en').save_pretrained('/app/models/opus-es-en-tok'); A.from_pretrained('Helsinki-NLP/opus-mt-en-es').save_pretrained('/app/models/opus-en-es-tok')"
 ENV TRANSLATE_MODEL_ES_EN=/app/models/opus-es-en-ct2
 ENV TRANSLATE_TOK_ES_EN=/app/models/opus-es-en-tok
