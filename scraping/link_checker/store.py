@@ -30,7 +30,7 @@ async def fetch_queue(conn, sources: list[str], limit: int, older_than: timedelt
     if not parts:
         return []
     sql = f"""
-        SELECT url, fuente, priority FROM (
+        SELECT url, fuente, priority, pending FROM (
             SELECT DISTINCT ON (url) * FROM ({' UNION ALL '.join(parts)}) u ORDER BY url
         ) d
         ORDER BY pending DESC, priority DESC, last_checked_at NULLS FIRST, url

@@ -35,7 +35,7 @@ def _env_int(name: str, default: int) -> int:
 @dataclass
 class Settings:
     domain_delay: float = field(default_factory=lambda: _env_float("LINK_CHECK_DOMAIN_DELAY", 1.0))   # s between requests / domain
-    domain_concurrency: int = field(default_factory=lambda: _env_int("LINK_CHECK_DOMAIN_CONCURRENCY", 4))  # 4 GETs/domain en vuelo; con conc=1 los GET se serializaban (~2 req/s). Medido: conc=4 => ~6.5 req/s, bloqueo 0.3%, 161k en ~7h
+    domain_concurrency: int = field(default_factory=lambda: _env_int("LINK_CHECK_DOMAIN_CONCURRENCY", 4))  # GETs en vuelo por dominio. OJO: el DomainPacer deja >= domain_delay entre INICIOS de request de un mismo dominio, asi que el techo por dominio es 1/domain_delay req/s (3.600/h con delay=1.0) sin importar este numero; el dominio con mas filas (metrocuadrado) marca la duracion de la corrida
     timeout: float = field(default_factory=lambda: _env_float("LINK_CHECK_TIMEOUT", 15.0))
     retries: int = field(default_factory=lambda: _env_int("LINK_CHECK_RETRIES", 2))
     backoff_base: float = field(default_factory=lambda: _env_float("LINK_CHECK_BACKOFF", 2.0))
@@ -48,6 +48,8 @@ class Settings:
     brake_min_sample: int = field(default_factory=lambda: _env_int("LINK_CHECK_BRAKE_MIN_SAMPLE", 20))
     max_blocked_pct: float = field(default_factory=lambda: _env_float("LINK_CHECK_MAX_BLOCKED_PCT", 50.0))
     domain_block_abort: int = field(default_factory=lambda: _env_int("LINK_CHECK_DOMAIN_BLOCK_ABORT", 5))  # blocks in a row -> stop that domain this run
+    batch_size: int = field(default_factory=lambda: _env_int("LINK_CHECK_BATCH_SIZE", 1000))   # resultados por lote: cada lote pasa por el freno y se guarda antes de seguir; un corte pierde a lo sumo un lote
+    max_runtime_s: float = field(default_factory=lambda: _env_float("LINK_CHECK_MAX_RUNTIME_S", 0.0))   # 0 = sin tope. > 0: al cumplirse no lanza requests nuevos, guarda y sale en 0; lo que no alcanzo queda primero en la cola de la proxima corrida
     alert_webhook: str = field(default_factory=lambda: os.getenv("LINK_CHECK_ALERT_WEBHOOK", ""))
     contact: str = field(default_factory=lambda: os.getenv("LINK_CHECK_CONTACT", ""))
     bot_url: str = field(default_factory=lambda: os.getenv("LINK_CHECK_BOT_URL", ""))

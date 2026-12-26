@@ -1,4 +1,7 @@
-"""python -m scraping.link_checker --limit N --source X --older-than 24h --dry-run
+"""python -m scraping.link_checker --limit N --source X --older-than 24h --dry-run [--max-runtime 330m] [--batch-size 1000]
+
+--max-runtime: tope de tiempo (p. ej. 330m). Al cumplirse no se lanzan requests nuevos, se guarda lo hecho y sale en 0;
+lo que no alcanzo queda primero en la cola de la proxima corrida. Debe ser MENOR que JOB_TIMEOUT_S del wrapper run_job.
 
 Exit codes: 0 ok, 2 = alert raised (mass-gone brake / mass blocks) -> nothing proposed for review for braked sources. The checker never deactivates listings itself.
 Never run against live portals from tests/CI.  Env: DATABASE_URL, LINK_CHECK_* (see config.py).
@@ -35,6 +38,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="skip all fetching; just run auto_retire over rows already in pending_review "
                         "(cheap seconds-long drain, independent of the heavy sweep)")
     p.add_argument("--delay", type=float, help="seconds between requests per domain (default 1.0)")
+    p.add_argument("--max-runtime", type=parse_age, help="stop starting new requests after this long (e.g. 330m); "
+                                                          "results are saved and the run exits normally")
+    p.add_argument("--batch-size", type=int, help="results persisted per batch (default 1000)")
     p.add_argument("-v", "--verbose", action="store_true")
     return p
 
@@ -45,6 +51,10 @@ async def amain(args) -> int:
     cfg = Settings()
     if args.delay is not None:
         cfg.domain_delay = args.delay
+    if args.max_runtime is not None:
+        cfg.max_runtime_s = args.max_runtime.total_seconds()
+    if args.batch_size:
+        cfg.batch_size = args.batch_size
     conn = await asyncpg.connect(os.environ["DATABASE_URL"])
     try:
         if args.retire_only:

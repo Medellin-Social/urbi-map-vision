@@ -355,6 +355,19 @@ batch + freno "mass-gone" >30% por fuente = cambio de layout, no delisting), `fe
 401/403/429=BLOCKED nunca gone), `state` (gone necesita 2 strikes ≥24h), `store` (escribe
 solo `public.listing_link_health` + espejo `url_activa`), `config`, `alerts` (Sentry+webhook).
 
+**Duración y guardado (cambio 2026-12-26).** Cada dominio va a ≤1 req/s (`DomainPacer`; la
+concurrencia no lo sube), así que el dominio más grande (metrocuadrado) tarda >24 h en barrerse
+entero y UNA corrida no cubre el catálogo. Por eso el cron lleva `--max-runtime 330m` (menor
+que el `JOB_TIMEOUT_S` de 6 h de `run_job.py`): al cumplirse no lanza requests nuevos, guarda y
+sale en 0; la cola ordena `pending_review` primero y luego lo chequeado hace más tiempo, así
+que el barrido rota solo entre días. El `runner` guarda **por lotes** (`LINK_CHECK_BATCH_SIZE`,
+1000): cada lote pasa por el freno y se persiste antes de seguir, de modo que un corte
+(deploy/OOM) pierde a lo sumo un lote. Las filas `pending_review` no cuentan para el freno
+(ya eran `gone`); antes de guardar nada se juzga un canario de 100 filas NO pendientes por
+fuente y el freno, una vez armado, vale para el resto de la corrida. Antes el job guardaba
+todo al final y el wrapper lo mataba a las 6 h (exit 124): `listing_link_health` estuvo 17 días
+sin escrituras (2026-12-09 → 12-26).
+
 ### 6.6 Utils de scraping (`scraping/utils/`)
 
 `quality.py` (robots/UA, retry, `RunStats`, `implausible_reason` = mismos límites que
