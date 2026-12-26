@@ -29,6 +29,7 @@ async def _limpiar(pool):
     await pool.execute("DELETE FROM public.aplicaciones_pasantia WHERE email LIKE 'g11-%'")
     await pool.execute("DELETE FROM public.comunidad_post WHERE autor_email LIKE 'g11-%'")
     await pool.execute("DELETE FROM public.afiliados WHERE usuario_id IN (SELECT id FROM usuarios WHERE email LIKE 'g11-%')")
+    await pool.execute("DELETE FROM public.embajadores WHERE usuario_id IN (SELECT id FROM usuarios WHERE email LIKE 'g11-%')")
     await pool.execute("DELETE FROM usuarios WHERE email LIKE 'g11-%' AND email<>$1", ADMIN)
 
 
@@ -39,13 +40,16 @@ async def test_aplicacion_referidor_se_aprueba_con_codigo_y_es_idempotente(clien
     h = await _admin_headers()
     await pool.execute("INSERT INTO usuarios (email, password_hash, email_verificado) VALUES ('g11-afi@example.com','x',TRUE)")
     r = await client.post("/api/v1/afiliados/aplicar", headers=UA, json={
-        "nombre": "G11 Afi", "email": "g11-afi@example.com", "canal": "instagram", "codigo": "G11AFI", "habeas_data": True})
+        "nombre": "G11 Afi", "email": "g11-afi@example.com", "canal": "instagram", "codigo": "G11AFI",
+        "redes": "https://instagram.com/g11afi", "motivacion": "Tengo una comunidad de comerciantes", "habeas_data": True})
     assert r.status_code == 200, r.text
+    assert r.json()["estado"] == "nuevo" and r.json()["codigo"] is None      # aplicar NO activa nada
     aid = r.json()["aplicacion_id"]
+    assert await pool.fetchval("SELECT count(*) FROM afiliados WHERE usuario_id=(SELECT id FROM usuarios WHERE email='g11-afi@example.com')") == 0
     cola = (await client.get("/api/v1/admin/aplicaciones?tipo=afiliado&estado=nuevo", headers=h)).json()
     assert any(a["id"] == aid and a["fuente"] == "referidor" for a in cola["aplicaciones"])
     a1 = await client.post(f"/api/v1/admin/aplicaciones/referidor/{aid}/aprobar", headers=h)
-    assert a1.status_code == 200 and a1.json()["codigo"].startswith("AFI-")
+    assert a1.status_code == 200 and a1.json()["codigo"] == "g11afi"        # respeta el código que pidió (minúsculas)
     a2 = await client.post(f"/api/v1/admin/aplicaciones/referidor/{aid}/aprobar", headers=h)
     assert a2.json()["codigo"] == a1.json()["codigo"]                      # no regenera
     assert await pool.fetchval("SELECT count(*) FROM afiliados WHERE codigo_referido=$1", a1.json()["codigo"]) == 1
@@ -59,8 +63,11 @@ async def test_rechazo_y_pasantia(client):
     pool = get_pool()
     await _limpiar(pool)
     h = await _admin_headers()
+    barrio_id = await pool.fetchval("SELECT id FROM raw.barrios ORDER BY id LIMIT 1")
     r = await client.post("/api/v1/embajadores/aplicar", headers=UA, json={
-        "nombre": "G11 Emb", "email": "g11-emb@example.com", "habeas_data": True})
+        "nombre": "G11 Emb", "email": "g11-emb@example.com", "barrio_id": barrio_id, "codigo": "g11emb",
+        "redes": "https://instagram.com/g11emb", "motivacion": "Vivo en el barrio hace años", "habeas_data": True})
+    assert r.status_code == 200, r.text
     rid = r.json()["aplicacion_id"]
     assert (await client.post(f"/api/v1/admin/aplicaciones/referidor/{rid}/rechazar", headers=h, json={"motivo": "perfil incompleto"})).json()["estado"] == "rechazado"
     assert await pool.fetchval("SELECT motivo FROM aplicacion_referidor WHERE id=$1", rid) == "perfil incompleto"

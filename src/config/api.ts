@@ -155,6 +155,9 @@ export const API_ENDPOINTS = {
   adminEmbajadoresAssurance: `${API_BASE_URL}/admin/embajadores/assurance`,
   adminEmbajadoresComisiones: `${API_BASE_URL}/admin/embajadores/comisiones`,
   adminAfiliados: `${API_BASE_URL}/admin/afiliados`,
+  adminAplicaciones: `${API_BASE_URL}/admin/aplicaciones`,
+  adminAplicacionAprobar: (id: number) => `${API_BASE_URL}/admin/aplicaciones/referidor/${id}/aprobar`,
+  adminAplicacionRechazar: (id: number) => `${API_BASE_URL}/admin/aplicaciones/referidor/${id}/rechazar`,
   adminAfiliado: (id: number) => `${API_BASE_URL}/admin/afiliados/${id}`,
   adminAfiliadosComisiones: `${API_BASE_URL}/admin/afiliados/comisiones`,
   // Compra de zonas (realtor self-serve)

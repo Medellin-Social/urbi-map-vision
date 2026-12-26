@@ -131,15 +131,13 @@ function AfiliadoPage() {
   const [codigoDeseado, setCodigoDeseado] = useState('')
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState(false)
-  const [codigo, setCodigo] = useState('')
-  const [copiado, setCopiado] = useState(false)
+  const [redes, setRedes] = useState('')
+  const [motivacion, setMotivacion] = useState('')
   const [error, setError] = useState('')
   const [habeas, setHabeas] = useState(false)
   // window.* NO en render (rompe hidratación SSR vs cliente): se setea tras montar.
   const [origin, setOrigin] = useState('')
   useEffect(() => { setOrigin(window.location.origin) }, [])
-
-  const refLink = codigo && origin ? `${origin}/?ref=${codigo}` : ''
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -155,6 +153,8 @@ function AfiliadoPage() {
           email,
           telefono,
           canal,
+          redes,
+          motivacion,
           codigo: codigoDeseado.trim().toLowerCase(),
         }),
       })
@@ -162,8 +162,7 @@ function AfiliadoPage() {
         const detail = await res.json().catch(() => null)
         throw new Error(detail?.detail || 'Error al enviar. Intenta de nuevo.')
       }
-      const data = await res.json()
-      setCodigo(data.codigo || '')
+      await res.json().catch(() => null)
       setSuccess(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al enviar. Intenta de nuevo.')
@@ -517,55 +516,16 @@ function AfiliadoPage() {
           }}>
             {success ? (
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
-                <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
+                <div style={{ fontSize: 48, marginBottom: 16 }}>📬</div>
                 <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: K.ink, margin: '0 0 12px' }}>
-                  ¡Ya eres Afiliado!
+                  ¡Recibimos tu solicitud!
                 </h2>
-                <p style={{ color: K.muted, lineHeight: 1.6, marginBottom: 24 }}>
-                  Comparte este enlace. Cada persona que se registre a través de él queda atribuida a ti.
+                <p style={{ color: K.muted, lineHeight: 1.6, margin: '0 auto 12px', maxWidth: 520 }}>
+                  Nuestro equipo revisa cada aplicación personalmente y te responde por correo en máximo 2 días hábiles.
                 </p>
-
-                {codigo && (
-                  <div style={{
-                    background: '#fff', border: `1px solid ${K.line}`, borderRadius: 12,
-                    padding: '16px 18px', margin: '0 auto 24px', maxWidth: 520,
-                  }}>
-                    <div style={{ fontSize: '.72rem', fontWeight: 700, color: K.muted, textTransform: 'uppercase', letterSpacing: '.4px', marginBottom: 8 }}>
-                      Tu enlace de referido
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <input
-                        readOnly value={refLink}
-                        onFocus={e => e.currentTarget.select()}
-                        style={{ flex: 1, padding: '10px 12px', border: `1px solid ${K.line}`, borderRadius: 8, fontSize: '.86rem', color: K.ink, background: K.paper, outline: 'none', boxSizing: 'border-box' }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard?.writeText(refLink).then(() => {
-                            setCopiado(true); setTimeout(() => setCopiado(false), 2000)
-                          })
-                        }}
-                        style={{ background: K.teal, color: '#fff', border: 'none', fontWeight: 700, padding: '10px 16px', borderRadius: 8, cursor: 'pointer', fontSize: '.86rem', whiteSpace: 'nowrap' }}
-                      >
-                        {copiado ? '¡Copiado!' : 'Copiar'}
-                      </button>
-                    </div>
-                    <div style={{ fontSize: '.8rem', color: K.muted, marginTop: 10 }}>
-                      Código: <strong style={{ color: K.ink }}>{codigo}</strong>
-                    </div>
-                  </div>
-                )}
-
-                <a href="/login" style={{
-                  display: 'inline-block', background: K.ink, color: '#fff',
-                  fontWeight: 800, padding: '14px 32px', borderRadius: 10,
-                  textDecoration: 'none', fontSize: '1rem',
-                }}>
-                  Entrar a mi panel →
-                </a>
-                <p style={{ fontSize: '.78rem', color: K.muted, margin: '14px 0 0' }}>
-                  Inicia sesión con <strong style={{ color: K.ink }}>{email}</strong> (te enviamos un enlace mágico) para ver tus referidos.
+                <p style={{ color: K.muted, lineHeight: 1.6, margin: '0 auto', maxWidth: 520, fontSize: '.92rem' }}>
+                  Cuando la aprobemos recibirás tu código y tu enlace de referido en <strong style={{ color: K.ink }}>{email}</strong>,
+                  y podrás entrar a tu panel con ese mismo correo. Hasta entonces no tienes enlace activo.
                 </p>
               </div>
             ) : (
@@ -603,7 +563,23 @@ function AfiliadoPage() {
                       </select>
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
-                      <label style={labelStyle}>Tu código de referido (tu nombre o marca)</label>
+                      <label style={labelStyle}>Enlaces a tus redes o perfiles</label>
+                      <input
+                        required minLength={3} maxLength={500} value={redes} onChange={e => setRedes(e.target.value)}
+                        placeholder="Instagram, TikTok, LinkedIn, página web… (pega los enlaces)"
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={labelStyle}>¿Por qué quieres ser afiliado y cómo vas a referir?</label>
+                      <textarea
+                        required minLength={10} maxLength={1000} value={motivacion} onChange={e => setMotivacion(e.target.value)}
+                        placeholder="Cuéntanos a quién llegas (negocios, vecinos, clientes…) y qué te motiva."
+                        rows={3} style={{ ...inputStyle, resize: 'vertical' }}
+                      />
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <label style={labelStyle}>Código que te gustaría (tu nombre o marca)</label>
                       <input
                         required minLength={3} maxLength={30} value={codigoDeseado}
                         onChange={e => setCodigoDeseado(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
@@ -615,7 +591,7 @@ function AfiliadoPage() {
                         <strong style={{ color: K.ink }}>
                           {(origin || 'https://medellinsocial').replace(/^https?:\/\//, '')}/?ref={codigoDeseado || 'tu-codigo'}
                         </strong>
-                        . Letras, números y guiones.
+                        . Letras, números y guiones. Si sigue libre cuando aprobemos tu solicitud, será tu código.
                       </p>
                     </div>
                     <div style={{ gridColumn: '1 / -1', textAlign: 'center', marginTop: 8 }}>
@@ -634,7 +610,7 @@ function AfiliadoPage() {
                         {loading ? 'Enviando…' : 'Enviar solicitud →'}
                       </button>
                       <p style={{ fontSize: '.78rem', color: K.muted, margin: '12px 0 0' }}>
-                        Revisamos cada aplicación personalmente. Los Afiliados aprobados se incorporan la misma semana.
+                        Revisamos cada aplicación personalmente. No quedas activo hasta que la aprobemos.
                       </p>
                     </div>
                   </div>

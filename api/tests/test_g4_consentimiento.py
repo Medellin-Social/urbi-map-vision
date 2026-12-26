@@ -21,8 +21,10 @@ async def _limpia():
 
 
 CASOS = [
-    ("/api/v1/afiliados/aplicar", {"nombre": "G4", "email": EMAIL, "codigo": "G4AFI"}, "afiliado"),
-    ("/api/v1/embajadores/aplicar", {"nombre": "G4", "email": EMAIL}, "embajador"),
+    ("/api/v1/afiliados/aplicar", {"nombre": "G4", "email": EMAIL, "codigo": "G4AFI",
+                                   "redes": "https://instagram.com/g4", "motivacion": "Quiero referir negocios"}, "afiliado"),
+    ("/api/v1/embajadores/aplicar", {"nombre": "G4", "email": EMAIL, "redes": "https://instagram.com/g4",
+                                    "motivacion": "Quiero representar mi barrio"}, "embajador"),
     ("/api/v1/pasantias/aplicar", {"nombre": "G4", "email": EMAIL, "programa_semestre": "x", "ruta_interes": "media"}, "pasantia"),
     ("/api/v1/business/aplicar", {"nombre_negocio": "G4", "email": EMAIL}, "negocio"),
     ("/api/v1/comunidad/posts", {"autor_nombre": "G4", "autor_email": EMAIL, "titulo": "Hola g4", "cuerpo": "cuerpo largo de prueba"}, "post"),

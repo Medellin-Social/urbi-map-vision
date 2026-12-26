@@ -22,9 +22,10 @@ async def test_aplicar_rechaza_email_invalido_y_textos_largos(client):
     assert r.status_code == 422
 
 
-async def test_aplicar_dedup_24h_devuelve_la_misma_solicitud(client):
+async def test_aplicar_dedup_devuelve_la_misma_solicitud_abierta(client):
     await _limpia()
-    body = {"nombre": "Hard", "email": "Hard_Dup@example.com", "codigo": "HARDDUP", "habeas_data": True}
+    body = {"nombre": "Hard", "email": "Hard_Dup@example.com", "codigo": "HARDDUP",
+            "redes": "https://instagram.com/hard", "motivacion": "Quiero referir negocios", "habeas_data": True}
     r1 = await client.post("/api/v1/afiliados/aplicar", json=body)
     r2 = await client.post("/api/v1/afiliados/aplicar", json=body)
     assert r1.status_code == r2.status_code == 200

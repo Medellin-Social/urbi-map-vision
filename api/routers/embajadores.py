@@ -10,7 +10,7 @@ from api.consent import exigir_habeas, registrar_consentimiento
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
-from api.services import embajador_service, embajador_assurance_service
+from api.services import aplicaciones_service, embajador_assurance_service, embajador_service
 from api.utils import ghl_client
 
 logger = logging.getLogger(__name__)
@@ -25,73 +25,79 @@ class AplicarEmbajadorIn(BaseModel):
     codigo: str = Field(min_length=3, max_length=30,
                         pattern=r"^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$")
     experiencia: Optional[str] = Field(None, max_length=1000)
-    motivacion: Optional[str] = Field(None, max_length=1000)
+    # Lo que el equipo revisa para aprobar: sus redes/perfiles y por qué quiere ser embajador de ese barrio.
+    redes: str = Field(min_length=3, max_length=500)
+    motivacion: str = Field(min_length=10, max_length=1000)
     _v_nombre = field_validator("nombre")(require_plain_text(120, required=True))
     _v_exp = field_validator("experiencia")(require_plain_text(1000))
-    _v_mot = field_validator("motivacion")(require_plain_text(1000))
+    _v_redes = field_validator("redes")(require_plain_text(500, required=True))
+    _v_mot = field_validator("motivacion")(require_plain_text(1000, required=True))
     habeas_data: bool = False  # autorización de tratamiento de datos (obligatoria, Ley 1581)
 
 
 class AplicarOut(BaseModel):
     ok: bool
     aplicacion_id: int
-    codigo: str
+    estado: str = "nuevo"          # 'nuevo' = en revisión; 'aprobado' = ya tenía su acceso
+    codigo: Optional[str] = None   # siempre None: el código nace cuando el equipo aprueba
     mensaje: str
 
 
 @router.post("/aplicar", response_model=AplicarOut)
 @limiter.limit("5/minute")
 async def aplicar_embajador(request: Request, body: AplicarEmbajadorIn = Body(...), pool=Depends(get_pool)):
+    """Solicitud de embajador de un barrio. NO activa nada: queda 'nuevo' en la cola de la consola y
+    recién cuando alguien del equipo la aprueba se crean la cuenta, el código y el panel."""
     exigir_habeas(body.habeas_data)
     if body.barrio_id is not None and not await pool.fetchval("SELECT 1 FROM raw.barrios WHERE id = $1", body.barrio_id):
         raise HTTPException(status_code=422, detail="barrio_id no existe")
     await registrar_consentimiento(pool, body.email, 'embajador')
-    # First-come: si el barrio está libre, se activa al instante con su código.
-    try:
-        async with pool.acquire() as conn:
-            async with conn.transaction():
-                aplicacion_id = await conn.fetchval(
-                    """
-                    INSERT INTO public.aplicacion_referidor
-                        (tipo, nombre, email, telefono, barrio_id, experiencia, motivacion, estado)
-                    VALUES ('embajador', $1, $2, $3, $4, $5, $6, 'aprobado')
-                    RETURNING id
-                    """,
-                    body.nombre, body.email, body.telefono, body.barrio_id, body.experiencia, body.motivacion,
-                )
-                res = await embajador_service.registrar_embajador(
-                    conn, body.nombre, body.email, body.telefono, body.barrio_id, body.codigo)
-    except embajador_service.BarrioTomado:
+    email = body.email.lower()
+    previa = await pool.fetchrow(
+        "SELECT id, COALESCE(estado,'nuevo') AS estado FROM public.aplicacion_referidor "
+        "WHERE lower(email) = $1 AND tipo = 'embajador' AND COALESCE(estado,'nuevo') <> 'rechazado' "
+        "ORDER BY id DESC LIMIT 1",
+        email,
+    )
+    if previa:
+        aprobada = previa["estado"] == "aprobado"
+        return AplicarOut(
+            ok=True, aplicacion_id=previa["id"], estado=previa["estado"],
+            mensaje=("Tu solicitud ya fue aprobada. Inicia sesión con tu correo para ver tu panel." if aprobada
+                     else "Ya tenemos tu solicitud y la estamos revisando. Te avisamos por correo."))
+
+    # Un embajador por barrio: si ya hay uno activo no se recibe otra solicitud para ese barrio.
+    if await pool.fetchval("SELECT 1 FROM public.embajadores WHERE barrio_id = $1 AND activo", body.barrio_id):
         raise HTTPException(status_code=409, detail="Ese barrio ya tiene un embajador. Elige otro barrio.")
-    except embajador_service.CodigoTomado:
-        raise HTTPException(status_code=409, detail="Ese código ya está tomado. Elige otro.")
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
+    codigo = body.codigo.strip().lower()
+    async with pool.acquire() as conn:
+        if not await embajador_service._codigo_libre(conn, codigo):  # único entre afiliados y embajadores
+            raise HTTPException(status_code=409, detail="Ese código ya está tomado. Elige otro.")
+    try:
+        aplicacion_id = await pool.fetchval(
+            """
+            INSERT INTO public.aplicacion_referidor
+                (tipo, nombre, email, telefono, barrio_id, redes, experiencia, motivacion, codigo_solicitado, estado)
+            VALUES ('embajador', $1, $2, $3, $4, $5, $6, $7, $8, 'nuevo')
+            RETURNING id
+            """,
+            body.nombre, body.email, body.telefono, body.barrio_id, body.redes, body.experiencia,
+            body.motivacion, codigo,
+        )
     except Exception:
         logger.exception("Error inesperado en aplicar_embajador")
         raise HTTPException(status_code=500, detail="Error interno del servidor")
 
     ghl_client.spawn(ghl_client.sync_referidor(aplicacion_id))  # background, best-effort
-    from api.services.aplicaciones_service import _APP_URL
-    from api.utils.email import notify_referidor_aprobado
-    ghl_client.spawn(notify_referidor_aprobado(body.email, body.nombre, "embajador", res["codigo"], _APP_URL()))
-
-    # Assurance (best-effort, POST-commit): representa el modelo del doc (assessment,
-    # requisitos, clearance). Si falla NO rompe el alta — el embajador ya quedó activo.
-    try:
-        async with pool.acquire() as conn:
-            emb_id = await conn.fetchval(
-                "SELECT id FROM public.embajadores WHERE usuario_id = $1", res["usuario_id"])
-            if emb_id:
-                await embajador_assurance_service.crear_assessment(conn, emb_id, roles=["community"])
-    except Exception:
-        logger.warning("crear_assessment embajador falló (no bloquea el alta)", exc_info=True)
+    from api.utils.email import notify_aplicante_recibida
+    ghl_client.spawn(notify_aplicante_recibida(body.email, body.nombre, "embajadores de barrio"))
 
     return AplicarOut(
         ok=True,
         aplicacion_id=aplicacion_id,
-        codigo=res["codigo"],
-        mensaje="¡Felicidades, ya eres el embajador de tu barrio! Inicia sesión con tu correo para ver tu panel.",
+        estado="nuevo",
+        mensaje="¡Recibimos tu solicitud! Nuestro equipo la revisa y te avisa por correo en máximo 2 días hábiles. "
+                "Cuando la aprobemos recibirás tu código y el acceso a tu panel de embajador.",
     )
 
 
@@ -109,7 +115,14 @@ async def panel(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     async with pool.acquire() as conn:
         data = await embajador_service.panel_embajador(conn, user["id"])
         if data is None:
-            raise HTTPException(status_code=404, detail="No eres embajador. Aplica en /embajador.")
+            sol = await aplicaciones_service.estado_solicitud(pool, user["email"], "embajador")
+            if sol and sol["estado"] in ("nuevo", "revisando"):
+                detalle = "Tu solicitud está en revisión. Te avisamos por correo cuando la aprobemos."
+            elif sol and sol["estado"] == "rechazado":
+                detalle = "Tu solicitud no fue aprobada" + (f": {sol['motivo']}" if sol["motivo"] else ".")
+            else:
+                detalle = "No eres embajador. Aplica en /embajador."
+            raise HTTPException(status_code=404, detail=detalle)
         emb_id = await conn.fetchval("SELECT id FROM public.embajadores WHERE usuario_id = $1", user["id"])
         data["assessment"] = await embajador_assurance_service.panel_assessment(conn, emb_id) if emb_id else None
     return data

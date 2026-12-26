@@ -44,13 +44,20 @@ function PanelEmbajador() {
   const t = useT();
   const [data, setData] = useState<Panel | null>(null);
   const [estado, setEstado] = useState<"cargando" | "ok" | "no-embajador" | "error">("cargando");
+  // Motivo por el que no hay panel (la API distingue «en revisión», «no aprobada» y «nunca aplicó»).
+  const [aviso, setAviso] = useState("");
   const [tab, setTab] = useState<"referidos" | "ventas">("referidos");
 
   useEffect(() => {
     apiFetch<Panel>(`${API_BASE_URL}/embajadores/panel`)
       .then((d) => { setData(d); setEstado("ok"); })
-      .catch((e: Error) => setEstado(/404|no eres embajador/i.test(e.message) ? "no-embajador" : "error"));
+      .catch((e: Error) => {
+        setAviso(e.message || "");
+        setEstado(/404|no eres embajador|revisi[oó]n|no fue aprobada/i.test(e.message) ? "no-embajador" : "error");
+      });
   }, []);
+  const enRevision = /revisi[oó]n/i.test(aviso);
+  const rechazada = /no fue aprobada/i.test(aviso);
 
   const refLink = data && typeof window !== "undefined" ? `${window.location.origin}/?ref=${data.codigo}` : "";
   const barrio = titleCase(data?.barrio_nombre);
@@ -83,11 +90,29 @@ function PanelEmbajador() {
           {estado === "no-embajador" && (
             <Card style={{ maxWidth: 560 }}>
               <div style={{ padding: 28, display: "grid", gap: 16 }}>
-                <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Todavía no eres embajador", "You're not an ambassador yet")}</h2>
-                <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>
-                  {t("Representa a tu barrio en Medellín Social y gana por lo que se contrate en él.", "Represent your neighborhood on Medellín Social and earn from what gets bought there.")}
-                </p>
-                <div><PrimaryLink href="/embajador">{t("Aplicar como Embajador", "Apply as an Ambassador")}</PrimaryLink></div>
+                {enRevision ? (
+                  <>
+                    <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Tu solicitud está en revisión", "Your application is under review")}</h2>
+                    <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>
+                      {t("Nuestro equipo revisa cada solicitud personalmente. Cuando la aprobemos te avisamos por correo y aquí verás tu código y tus referidos.",
+                         "Our team reviews every application personally. When we approve it we'll email you, and your code and referrals will show up here.")}
+                    </p>
+                  </>
+                ) : rechazada ? (
+                  <>
+                    <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Tu solicitud no fue aprobada", "Your application wasn't approved")}</h2>
+                    <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>{aviso}</p>
+                    <div><PrimaryLink href="/embajador">{t("Volver a aplicar", "Apply again")}</PrimaryLink></div>
+                  </>
+                ) : (
+                  <>
+                    <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Todavía no eres embajador", "You're not an ambassador yet")}</h2>
+                    <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>
+                      {t("Representa a tu barrio en Medellín Social y gana por lo que se contrate en él.", "Represent your neighborhood on Medellín Social and earn from what gets bought there.")}
+                    </p>
+                    <div><PrimaryLink href="/embajador">{t("Aplicar como Embajador", "Apply as an Ambassador")}</PrimaryLink></div>
+                  </>
+                )}
               </div>
             </Card>
           )}

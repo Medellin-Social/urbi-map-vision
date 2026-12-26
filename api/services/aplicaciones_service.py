@@ -1,10 +1,16 @@
-"""G11: revisión admin de aplicaciones (embajador/afiliado/pasantía) y posts de comunidad."""
+"""G11: revisión admin de aplicaciones (embajador/afiliado/pasantía) y posts de comunidad.
+
+Afiliados y embajadores NO se activan solos: aplican (redes, motivo, y el barrio si es embajador),
+la solicitud queda 'nuevo' en esta cola y recién cuando alguien del equipo la aprueba se crean la
+cuenta, el código y el panel (`aprobar_referidor`)."""
 import logging
 import os
 import secrets
+from typing import Optional
 
 from fastapi import HTTPException
 
+from api.services import afiliado_service, embajador_assurance_service, embajador_service
 from api.utils import email as email_mod
 from api.utils.ghl_client import spawn
 
@@ -23,12 +29,15 @@ async def listar(pool, tipo: str | None, estado: str | None, limit: int = 100) -
     rows = await pool.fetch(
         """
         SELECT * FROM (
-          SELECT 'referidor'::text AS fuente, id, tipo, nombre, email, telefono, canal AS detalle,
-                 barrio_id, COALESCE(estado,'nuevo') AS estado, codigo, motivo, created_at
-          FROM public.aplicacion_referidor
+          SELECT 'referidor'::text AS fuente, a.id, a.tipo, a.nombre, a.email, a.telefono, a.canal AS detalle,
+                 a.barrio_id, b.nombre AS barrio, COALESCE(a.estado,'nuevo') AS estado, a.codigo, a.motivo,
+                 a.redes, a.experiencia, a.motivacion, a.codigo_solicitado, a.created_at
+          FROM public.aplicacion_referidor a
+          LEFT JOIN raw.barrios b ON b.id = a.barrio_id
           UNION ALL
           SELECT 'pasantia', id, 'pasante', nombre, email, telefono,
-                 ruta_interes || ' · ' || programa_semestre, NULL, COALESCE(estado,'nuevo'), NULL, motivo, created_at
+                 ruta_interes || ' · ' || programa_semestre, NULL, NULL, COALESCE(estado,'nuevo'), NULL, motivo,
+                 NULL, NULL, NULL, NULL, created_at
           FROM public.aplicaciones_pasantia
         ) a
         WHERE ($1::text IS NULL OR a.tipo = $1) AND ($2::text IS NULL OR a.estado = $2)
@@ -39,21 +48,41 @@ async def listar(pool, tipo: str | None, estado: str | None, limit: int = 100) -
     return [dict(r, created_at=r["created_at"].isoformat() if r["created_at"] else None) for r in rows]
 
 
-async def _crear_perfil(pool, tipo: str, app, codigo: str) -> None:
-    """Si el aplicante ya tiene cuenta, deja listo su perfil público/atribución."""
-    uid = await pool.fetchval("SELECT id FROM public.usuarios WHERE lower(email) = lower($1)", app["email"])
-    if not uid:
-        return
-    if tipo == "embajador":
-        await pool.execute(
-            """INSERT INTO public.embajadores (usuario_id, barrio_id, codigo, activo, verificado)
-               VALUES ($1, $2, $3, TRUE, TRUE) ON CONFLICT (codigo) DO NOTHING""",
-            uid, app["barrio_id"], codigo)
-    else:
-        await pool.execute(
-            """INSERT INTO public.afiliados (usuario_id, codigo_referido, activo)
-               VALUES ($1, $2, TRUE) ON CONFLICT (codigo_referido) DO NOTHING""",
-            uid, codigo)
+async def estado_solicitud(pool, email: str, tipo: str) -> Optional[dict]:
+    """Última solicitud de ese correo para ese programa (None si nunca aplicó). Lo usan los paneles
+    para decir «tu solicitud está en revisión» en vez de «aplica» a quien ya aplicó."""
+    row = await pool.fetchrow(
+        "SELECT COALESCE(estado,'nuevo') AS estado, motivo FROM public.aplicacion_referidor "
+        "WHERE lower(email) = lower($1) AND tipo = $2 ORDER BY id DESC LIMIT 1",
+        email, tipo)
+    return dict(row) if row else None
+
+
+async def _crear_perfil(conn, app) -> dict:
+    """Crea la cuenta (si no existía), el perfil y el código. Devuelve {usuario_id, codigo, nuevo}.
+
+    Prueba primero el código que pidió el aplicante; si ya lo tomó alguien, genera uno. Cada intento
+    va en su propio savepoint: un choque de código no tumba la aprobación entera."""
+    tipo = app["tipo"]
+    intentos = []
+    if app["codigo_solicitado"]:
+        intentos.append(app["codigo_solicitado"].strip().lower())
+    intentos += [_codigo(tipo).lower() for _ in range(5)]
+    for codigo in intentos:
+        try:
+            async with conn.transaction():
+                if tipo == "embajador":
+                    return await embajador_service.registrar_embajador(
+                        conn, app["nombre"], app["email"], app["telefono"], app["barrio_id"], codigo)
+                return await afiliado_service.registrar_afiliado(
+                    conn, app["nombre"], app["email"], app["telefono"], codigo)
+        except (embajador_service.CodigoTomado, afiliado_service.CodigoTomado):
+            continue
+        except embajador_service.BarrioTomado:
+            raise HTTPException(409, "Ese barrio ya tiene un embajador activo. Rechaza esta solicitud o desactiva al actual.")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+    raise HTTPException(409, "No se pudo asignar un código libre; reintenta")
 
 
 async def aprobar_referidor(pool, app_id: int, admin_email: str) -> dict:
@@ -64,22 +93,30 @@ async def aprobar_referidor(pool, app_id: int, admin_email: str) -> dict:
         return {"id": app_id, "estado": "aprobado", "codigo": app["codigo"]}
     if app["estado"] == "rechazado":
         raise HTTPException(409, "La aplicación ya fue rechazada")
-    for _ in range(5):
-        codigo = _codigo(app["tipo"])
-        row = await pool.fetchrow(
-            """UPDATE public.aplicacion_referidor
-               SET estado='aprobado', codigo=$2, revisado_at=NOW(), revisado_por=$3
-               WHERE id=$1 AND COALESCE(estado,'nuevo') IN ('nuevo','revisando') AND NOT EXISTS
-                 (SELECT 1 FROM public.aplicacion_referidor WHERE codigo=$2)
-               RETURNING id""",
-            app_id, codigo, admin_email)
-        if row:
-            break
-    else:
-        raise HTTPException(409, "No se pudo asignar el código; reintenta")
-    await _crear_perfil(pool, app["tipo"], app, codigo)
-    spawn(email_mod.notify_referidor_aprobado(app["email"], app["nombre"], app["tipo"], codigo, _APP_URL()))
-    return {"id": app_id, "estado": "aprobado", "codigo": codigo}
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            # Bloquea la fila: dos personas aprobando a la vez no crean dos perfiles.
+            app = await conn.fetchrow("SELECT * FROM public.aplicacion_referidor WHERE id=$1 FOR UPDATE", app_id)
+            if app["estado"] == "aprobado":
+                return {"id": app_id, "estado": "aprobado", "codigo": app["codigo"]}
+            if app["estado"] == "rechazado":
+                raise HTTPException(409, "La aplicación ya fue rechazada")
+            res = await _crear_perfil(conn, app)
+            await conn.execute(
+                "UPDATE public.aplicacion_referidor SET estado='aprobado', codigo=$2, revisado_at=NOW(), "
+                "revisado_por=$3 WHERE id=$1",
+                app_id, res["codigo"], admin_email)
+    if app["tipo"] == "embajador" and res.get("nuevo"):
+        # Assessment de la guía del embajador (best-effort, post-commit): si falla no deshace la aprobación.
+        try:
+            async with pool.acquire() as conn:
+                emb_id = await conn.fetchval("SELECT id FROM public.embajadores WHERE usuario_id = $1", res["usuario_id"])
+                if emb_id:
+                    await embajador_assurance_service.crear_assessment(conn, emb_id, roles=["community"])
+        except Exception:
+            logger.warning("crear_assessment embajador falló (no bloquea la aprobación)", exc_info=True)
+    spawn(email_mod.notify_referidor_aprobado(app["email"], app["nombre"], app["tipo"], res["codigo"], _APP_URL()))
+    return {"id": app_id, "estado": "aprobado", "codigo": res["codigo"]}
 
 
 async def rechazar_referidor(pool, app_id: int, motivo: str, admin_email: str) -> dict:

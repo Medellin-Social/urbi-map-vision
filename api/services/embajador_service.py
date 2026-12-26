@@ -40,9 +40,11 @@ async def _codigo_libre(conn, codigo: str) -> bool:
 
 async def registrar_embajador(conn, nombre: str, email: str, telefono: Optional[str],
                               barrio_id: int, codigo: str) -> dict:
-    """First-come: si el barrio está libre, crea cuenta (passwordless, neighbourhood_ambassador)
-    + embajador activo + código. Devuelve {usuario_id, codigo, nuevo}.
-    Levanta BarrioTomado / CodigoTomado."""
+    """Alta del embajador: si el barrio sigue libre, crea cuenta (passwordless, neighbourhood_ambassador)
+    + embajador activo + código. Devuelve {usuario_id, codigo, nuevo}. Levanta BarrioTomado / CodigoTomado.
+
+    Se llama SOLO al aprobar una solicitud (aplicaciones_service.aprobar_referidor): nadie queda de
+    embajador al aplicar. Un embajador por barrio."""
     if not barrio_id:
         raise ValueError("barrio_id requerido")
     if await conn.fetchval("SELECT 1 FROM public.embajadores WHERE barrio_id = $1 AND activo", barrio_id):
@@ -70,11 +72,8 @@ async def registrar_embajador(conn, nombre: str, email: str, telefono: Optional[
     if existente:
         return {"usuario_id": uid, "codigo": existente, "nuevo": False}
     try:
-        # verificado = TRUE: mientras el clearance se otorgue solo ('cleared', ver embajador_assurance_service)
-        # el alta es instantánea y el embajador debe verse ya en la página de su barrio. barrio_page.py exige
-        # `activo AND verificado`; antes NADA ponía verificado=TRUE en este flujo y ningún embajador nuevo
-        # aparecía (solo la vía vieja de aprobación manual lo hacía). Al activar la revisión real, aquí va
-        # FALSE y es la aprobación la que lo sube.
+        # verificado = TRUE: esta función corre al aprobar la solicitud, o sea que un humano ya lo revisó.
+        # barrio_page.py exige `activo AND verificado` para mostrarlo en la página de su barrio.
         await conn.execute(
             "INSERT INTO public.embajadores (usuario_id, barrio_id, codigo, activo, verificado, comision_pct) "
             "VALUES ($1, $2, $3, TRUE, TRUE, 10.0)",

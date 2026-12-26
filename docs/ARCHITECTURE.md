@@ -272,7 +272,7 @@ reemplazando CTEs y JOINs lat/lon por request con tablas precomputadas:
 | `comunidad.py` | Eventos (barrio/municipio/todos), tiendas, ticker, noticias, submit eventos | `eventos`, `tiendas`, `deals`/`hotspots`, `noticias`; filtra activo/aprobado | VIVO |
 | `comunidad_posts.py` | Blog self-serve: posts aprobados + submit | rate-limit + `require_safe_url`; `comunidad_post` (pendiente→admin) | VIVO |
 | `business.py` | Planes negocio, aplicar, deals, hotspots, directorio, mi-negocio | `planes_negocio`, `leads_negocio`, `deals`, `hotspots`, `tiendas` | VIVO |
-| `afiliados.py` / `embajadores.py` | Aplicar a programa afiliados / embajadores de barrio | `aplicacion_referidor`; GHL `sync_referidor` (pata bloqueada, no-op) | VIVO (pata GHL bloqueada) |
+| `afiliados.py` / `embajadores.py` | Solicitar ser afiliado / embajador de barrio (redes + motivo). **No activa nada**: la solicitud queda `nuevo`; al aprobarla en la consola (`admin_aplicaciones` → `aplicaciones_service.aprobar_referidor`) se crean cuenta, código y panel | `aplicacion_referidor` (`redes`, `codigo_solicitado`, mig. 0186); GHL `sync_referidor` (pata bloqueada, no-op) | VIVO (pata GHL bloqueada) |
 | `pasantias.py` | Aplicar a pasantía (convenio EAFIT) | `aplicaciones_pasantia` | VIVO |
 | `alertas.py` | CRUD alertas de precio (Pro) | `alertas_precio`; el notificador vive en cron (`alertas_notificar.py`) | VIVO |
 | `asignador.py` | `/intake/{id}/asignar` (admin), `/pool`, `/pool/{id}/tomar` | **pool/tomar DUPLICAN realtor.py** (el front usa los de realtor); asignar es acción manual de ops sin botón | DUDOSO (§11) |

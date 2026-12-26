@@ -35,12 +35,19 @@ function PanelAfiliado() {
   const { fecha } = useFmt();
   const [data, setData] = useState<Panel | null>(null);
   const [estado, setEstado] = useState<"cargando" | "ok" | "no-afiliado" | "error">("cargando");
+  // Motivo por el que no hay panel (la API distingue «en revisión», «no aprobada» y «nunca aplicó»).
+  const [aviso, setAviso] = useState("");
 
   useEffect(() => {
     apiFetch<Panel>(`${API_BASE_URL}/afiliados/panel`)
       .then((d) => { setData(d); setEstado("ok"); })
-      .catch((e: Error) => setEstado(/404|no eres afiliado/i.test(e.message) ? "no-afiliado" : "error"));
+      .catch((e: Error) => {
+        setAviso(e.message || "");
+        setEstado(/404|no eres afiliado|revisi[oó]n|no fue aprobada/i.test(e.message) ? "no-afiliado" : "error");
+      });
   }, []);
+  const enRevision = /revisi[oó]n/i.test(aviso);
+  const rechazada = /no fue aprobada/i.test(aviso);
 
   const refLink = data && typeof window !== "undefined" ? `${window.location.origin}/?ref=${data.codigo}` : "";
   const pagos = data?.pagos ?? data?.pagados ?? 0;
@@ -68,11 +75,29 @@ function PanelAfiliado() {
           {estado === "no-afiliado" && (
             <Card style={{ maxWidth: 560 }}>
               <div style={{ padding: 28, display: "grid", gap: 16 }}>
-                <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Todavía no eres afiliado", "You're not an affiliate yet")}</h2>
-                <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>
-                  {t("Aplica al programa y recibe tu enlace personal para ganar una comisión por cada persona que pague.", "Apply to the program and get your personal link to earn a commission on every person who pays.")}
-                </p>
-                <div><PrimaryLink href="/afiliado">{t("Aplicar como Afiliado", "Apply as an Affiliate")}</PrimaryLink></div>
+                {enRevision ? (
+                  <>
+                    <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Tu solicitud está en revisión", "Your application is under review")}</h2>
+                    <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>
+                      {t("Nuestro equipo revisa cada solicitud personalmente. Cuando la aprobemos te avisamos por correo y aquí verás tu enlace, tu código y tus referidos.",
+                         "Our team reviews every application personally. When we approve it we'll email you, and your link, code and referrals will show up here.")}
+                    </p>
+                  </>
+                ) : rechazada ? (
+                  <>
+                    <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Tu solicitud no fue aprobada", "Your application wasn't approved")}</h2>
+                    <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>{aviso}</p>
+                    <div><PrimaryLink href="/afiliado">{t("Volver a aplicar", "Apply again")}</PrimaryLink></div>
+                  </>
+                ) : (
+                  <>
+                    <h2 style={{ margin: 0, fontFamily: K.serif, fontSize: "1.4rem", fontWeight: 600, color: K.ink }}>{t("Todavía no eres afiliado", "You're not an affiliate yet")}</h2>
+                    <p style={{ margin: 0, color: K.muted, fontSize: 15, lineHeight: 1.55 }}>
+                      {t("Aplica al programa y recibe tu enlace personal para ganar una comisión por cada persona que pague.", "Apply to the program and get your personal link to earn a commission on every person who pays.")}
+                    </p>
+                    <div><PrimaryLink href="/afiliado">{t("Aplicar como Afiliado", "Apply as an Affiliate")}</PrimaryLink></div>
+                  </>
+                )}
               </div>
             </Card>
           )}
