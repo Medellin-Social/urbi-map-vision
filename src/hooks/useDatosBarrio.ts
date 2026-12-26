@@ -14,13 +14,19 @@ import { useEventosZona } from '@/hooks/useEventosZona'
 export interface Embajador { nombre: string; foto_url: string | null; bio: string | null; video_url: string | null; post_id: number | null }
 export interface Historia { id: number; titulo: string; cuerpo: string; imagen_url: string | null; enlace_url: string | null; autor_nombre: string; created_at: string | null; destacado: boolean }
 export interface RealtorCard { tier?: string | null; id: string; nombre: string; foto_url: string | null; bio: string | null; agencia_nombre: string | null; rating_promedio: number | null; n_resenas: number }
-/** Inmueble que alguien destacó (Featured Listing) y que aplica a esta página: del barrio, de su comuna o de toda la ciudad. */
+/** Inmueble de «Propiedades destacadas». destacado_nivel solo viene en los destacados de verdad
+ *  (de este barrio, de su comuna o de toda la ciudad); en los de respaldo es null. */
 export interface ListingDestacado {
   id: number; foto_principal: string | null; precio_cop: number | null; habitaciones: number | null
   barrio_nombre: string | null; barrio_display: string | null; tipo_operacion: string | null; tipo_inmueble: string | null
-  destacado_nivel: 'barrio' | 'comuna' | 'seccion'
+  destacado_nivel: 'barrio' | 'comuna' | 'seccion' | null
 }
-export interface BarrioPageData { embajador: Embajador | null; historias: Historia[]; realtors: RealtorCard[]; listings_destacados: ListingDestacado[] }
+/** De dónde salen los inmuebles: destacados → agentes preferentes de la comuna → del barrio → al azar. */
+export type ListingsOrigen = 'destacados' | 'preferentes_comuna' | 'preferentes_barrio' | 'aleatorio' | 'ninguno'
+export interface BarrioPageData {
+  embajador: Embajador | null; historias: Historia[]; realtors: RealtorCard[]
+  listings_destacados: ListingDestacado[]; listings_origen: ListingsOrigen
+}
 
 /** cd_comuna (Medellín) o municipio (resto del Valle): la zona que usan la API y /map. */
 export function zonaQS(b: Barrio): string {
@@ -33,7 +39,7 @@ function useBarrioPage(b: Barrio | undefined) {
     enabled: !!b,
     queryFn: async () => {
       const res = await fetch(`${API_BASE_URL}/comunidad/barrio-page?${zonaQS(b!)}${b!.barrio_id != null ? `&barrio_id=${b!.barrio_id}` : ''}`)
-      if (!res.ok) return { embajador: null, historias: [], realtors: [], listings_destacados: [] }
+      if (!res.ok) return { embajador: null, historias: [], realtors: [], listings_destacados: [], listings_origen: 'ninguno' }
       return res.json()
     },
     staleTime: 10 * 60 * 1000,

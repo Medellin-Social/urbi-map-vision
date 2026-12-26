@@ -92,9 +92,14 @@ que canjea su gratis **debe pasar**.
   (`nivel='barrio'` y `zona_codigo = barrio_id`), los de **su comuna** (`nivel='comuna'` y
   `zona_codigo` = comuna de la página) y los de **toda la ciudad** (`nivel='seccion'`). Vigentes
   (`fecha_fin` NULL o futura), publicados y presentes en el mapa. Orden: ciudad → comuna → barrio,
-  rotando dentro de cada nivel; tope 24. Sin ninguno, la sección no se muestra. Sale de
-  `GET /comunidad/barrio-page` (`listings_destacados`). Un `destacado=true` sin `destacado_nivel`
+  rotando dentro de cada nivel; tope 24. Sale de `GET /comunidad/barrio-page`
+  (`listings_destacados` + `listings_origen`). Un `destacado=true` sin `destacado_nivel`
   (filas viejas) no aplica a ninguna zona y por eso no aparece ahí.
+  **Respaldo cuando no hay ningún destacado (26-dic-2026), en este orden:** (2) inmuebles de los
+  agentes preferentes de la **comuna**; (3) los de los agentes preferentes del **barrio**;
+  (4) inmuebles **al azar** de la zona (de toda la ciudad si la zona no tiene ninguno). Los de
+  agentes preferentes solo cuentan si el inmueble está en la zona de la página. El título y la
+  etiqueta de cada tarjeta dicen el origen: solo lo realmente destacado se llama «destacado».
 
 ## 4. Modelo de datos
 

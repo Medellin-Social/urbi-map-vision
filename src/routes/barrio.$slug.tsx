@@ -152,8 +152,13 @@ function BarrioPage({ slug }: { slug: string }) {
   const deals = datos.deals.data ?? []
   const negocios = datos.negocios.data ?? []
   const noticias = datos.noticias.data ?? []
-  // Solo lo que alguien destacó (de este barrio, de su comuna o de toda la ciudad): nunca se rellena con otros inmuebles.
+  // Primero lo que alguien destacó (de este barrio, de su comuna o de toda la ciudad). Si no hay nada destacado:
+  // inmuebles de agentes preferentes de la comuna → del barrio → al azar. El título y la etiqueta dicen cuál es.
   const listings = page?.listings_destacados ?? []
+  const listingsOrigen = page?.listings_origen ?? 'ninguno'
+  const listingsTitulo = listingsOrigen === 'destacados' ? t('Propiedades destacadas', 'Featured listings')
+    : listingsOrigen === 'aleatorio' ? t('Propiedades en la zona', 'Listings in the area')
+    : t('Propiedades de agentes preferentes', 'Listings from preferred agents')
 
   const eventosOrden = useMemo(() => {
     const ql = q.trim().toLowerCase()
@@ -224,7 +229,8 @@ function BarrioPage({ slug }: { slug: string }) {
                   <select data-testid="cambiar-barrio" value={b.slug} aria-label={t('Cambiar de barrio', 'Change neighborhood')}
                     onChange={(e) => navigate({ to: '/barrio/$slug', params: { slug: e.target.value } })}
                     style={{ minHeight: 36, padding: '0 10px', borderRadius: 999, border: '1px solid rgba(255,255,255,.6)', background: 'rgba(17,20,24,.6)', color: '#fff', fontWeight: 700, fontSize: '.85rem', fontFamily: 'inherit', cursor: 'pointer' }}>
-                    {otrosBarrios.map((x) => <option key={x.slug} value={x.slug} style={{ color: '#111418' }}>{x.nombre}</option>)}
+                    {/* La lista desplegable hereda el fondo oscuro del select: sin fondo propio la letra oscura no se leía. */}
+                    {otrosBarrios.map((x) => <option key={x.slug} value={x.slug} style={{ background: '#fff', color: '#111418' }}>{x.nombre}</option>)}
                   </select>
                 </label>
               </div>
@@ -377,7 +383,7 @@ function BarrioPage({ slug }: { slug: string }) {
             </a>
           )}
         </div>
-        {listings.length > 0 && <div style={{ ...kicker(K.rojo), marginBottom: 12 }}>{t('Propiedades destacadas', 'Featured listings')}</div>}
+        {listings.length > 0 && <div style={{ ...kicker(K.rojo), marginBottom: 12 }}>{listingsTitulo}</div>}
         {listings.length > 0 ? (
           <Carousel label={t('Listings', 'Listings')}>
             {listings.map((l) => (
@@ -385,11 +391,17 @@ function BarrioPage({ slug }: { slug: string }) {
                 <a href={`/listing/${l.id}`} style={{ display: 'block', textDecoration: 'none', color: K.ink, background: K.paper, borderRadius: 14, overflow: 'hidden', border: `1px solid ${K.line}` }}>
                   <ImgBox src={l.foto_principal} alt={l.barrio_nombre ?? b.nombre} height={150} fallback="🏢" />
                   <div style={cardBody}>
-                    <span style={{ display: 'inline-block', fontSize: 10, fontWeight: 800, letterSpacing: '.5px', textTransform: 'uppercase', background: K.amarillo, color: K.ink, borderRadius: 999, padding: '2px 8px', marginBottom: 6 }}>
-                      {l.destacado_nivel === 'barrio' ? t('★ Destacado en el barrio', '★ Featured in the neighborhood')
-                        : l.destacado_nivel === 'comuna' ? t('★ Destacado en la comuna', '★ Featured in the district')
-                        : t('★ Destacado en toda la ciudad', '★ Featured citywide')}
-                    </span>
+                    {l.destacado_nivel ? (
+                      <span style={{ display: 'inline-block', fontSize: 10, fontWeight: 800, letterSpacing: '.5px', textTransform: 'uppercase', background: K.amarillo, color: K.ink, borderRadius: 999, padding: '2px 8px', marginBottom: 6 }}>
+                        {l.destacado_nivel === 'barrio' ? t('★ Destacado en el barrio', '★ Featured in the neighborhood')
+                          : l.destacado_nivel === 'comuna' ? t('★ Destacado en la comuna', '★ Featured in the district')
+                          : t('★ Destacado en toda la ciudad', '★ Featured citywide')}
+                      </span>
+                    ) : listingsOrigen === 'preferentes_comuna' || listingsOrigen === 'preferentes_barrio' ? (
+                      <span style={{ display: 'inline-block', fontSize: 10, fontWeight: 800, letterSpacing: '.5px', textTransform: 'uppercase', background: K.azulLight, color: K.azul, borderRadius: 999, padding: '2px 8px', marginBottom: 6 }}>
+                        {listingsOrigen === 'preferentes_comuna' ? t('Agente preferente de la comuna', 'Preferred agent of the district') : t('Agente preferente del barrio', 'Preferred agent of the neighborhood')}
+                      </span>
+                    ) : null}
                     <div style={{ fontFamily: K.serif, fontWeight: 800, fontSize: '1.1rem' }}>{formatPrice(l.precio_cop)}</div>
                     <div style={{ fontSize: '.82rem', color: K.muted }}>
                       {l.habitaciones != null ? `${l.habitaciones} ${t('hab', 'bd')} · ` : ''}<Name>{l.barrio_display ?? l.barrio_nombre ?? b.nombre}</Name>
