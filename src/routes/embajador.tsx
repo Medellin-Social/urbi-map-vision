@@ -10,63 +10,63 @@ import { K as TOKENS } from "@/design/tokens";
 
 export const Route = createFileRoute('/embajador')({
   component: EmbajadorPage,
-  head: () => seo({ title: "Sé Embajador de Barrio · Medellín Social", description: "Sé la voz de tu barrio en Medellín. Conecta negocios y gana comisión recurrente hasta 24 meses.", path: "/embajador" }),
+  head: () => seo({ title: "Sé Embajador de Barrio · Medellín Social", description: "Sé la cara de tu barrio en Medellín Social. Presenta negocios y gana comisión cada mes durante 24 meses.", path: "/embajador" }),
 })
 
 const K = TOKENS;
 
 const DUTIES = [
-  { titulo: 'Curar y publicar contenido semanal', desc: 'Historias locales, eventos, novedades del barrio. Usas el Motor de Contenido IA para redactar — tú aportas la voz editorial y el juicio local.' },
-  { titulo: 'Gestionar el newsletter semanal', desc: 'Cada viernes a las 9 AM. Resumen de contenido, eventos, deals y novedades del barrio. Casi automatizado — tú haces la revisión final.' },
-  { titulo: 'Conectar negocios con la plataforma', desc: 'Incorporas nuevos Featured Businesses, revisas su contenido, apruebas antes de publicar y envías reportes. Eres el gestor de relaciones.' },
-  { titulo: 'Distribuir en redes sociales', desc: 'Instagram y Facebook como principales. El planificador social hace la programación — tú escribes los captions y eliges los ángulos.' },
-  { titulo: 'Crecer la base de suscriptores', desc: 'Visible en eventos locales, cámaras de comercio, grupos de Facebook. Trabajo comunitario real apoyado por herramientas digitales.' },
-  { titulo: 'Ser el referente local de Medellín Social', desc: 'Tu cara, tu voz, tu barrio en el mapa digital. Conectas Colaboradores entre sí y eres el conector que tu comunidad necesitaba.' },
+  { titulo: 'Publicar contenido cada semana', desc: 'Historias, eventos y novedades de tu barrio. Tienes una herramienta que te ayuda a redactar, pero la voz y el criterio local son tuyos.' },
+  { titulo: 'Revisar el boletín de la semana', desc: 'Sale los viernes a las 9 AM con lo mejor del barrio: contenido, eventos y ofertas. Casi todo viene armado, tú lo revisas antes de enviarlo.' },
+  { titulo: 'Presentar negocios a la plataforma', desc: 'Recibes a los nuevos Featured Businesses, revisas lo que van a publicar, lo apruebas y les envías sus reportes. Eres la persona de confianza para ellos.' },
+  { titulo: 'Moverte en redes sociales', desc: 'Instagram y Facebook sobre todo. La programación se hace sola, tú escribes los textos y eliges de qué hablar.' },
+  { titulo: 'Hacer crecer la comunidad', desc: 'Te ven en los eventos del barrio, en la cámara de comercio y en los grupos de Facebook. Es trabajo de calle con herramientas digitales que te ayudan.' },
+  { titulo: 'Ser la cara de Medellín Social en tu barrio', desc: 'Tu cara, tu voz, tu barrio en el mapa. Pones en contacto a los Colaboradores entre sí y te vuelves la persona que tu comunidad necesitaba.' },
 ]
 
 const TOOLS = [
-  { nm: 'Motor de Contenido IA', ds: 'Un formulario genera artículo completo + post social. Tú editas, apruebas y publicas.' },
-  { nm: 'CRM de Embajadores', ds: 'Pipeline de suscriptores, portal de negocios, planificador social, automatización de email y WhatsApp.' },
-  { nm: 'Avatar IA en Vivo', ds: 'Conserje digital de tu comunidad que atiende preguntas de vecinos en tiempo real.' },
-  { nm: 'EVVNT & Google Places', ds: 'Eventos del barrio se agregan automáticamente. El directorio se llena solo. Tú curas, no capturas datos.' },
-  { nm: 'Newsletter automatizado', ds: 'RSS-driven semanal. Tú apruebas. Sale. Las tasas de apertura llegan a tu dashboard.' },
-  { nm: 'App móvil del barrio', ds: 'Tus suscriptores participan desde su cel. Notificaciones, contenido y deals en la palma.' },
-  { nm: 'Apoyo de ventas', ds: 'El equipo central más los Afiliados manejan el outbound. Tú te enfocas en contenido y comunidad.' },
-  { nm: 'Soporte operativo', ds: 'Toda la configuración técnica, automatizaciones e integraciones las manejamos nosotros centralmente.' },
+  { nm: 'Motor de Contenido IA', ds: 'Llenas un formulario y te arma el artículo y el post para redes. Tú lo editas, lo apruebas y lo publicas.' },
+  { nm: 'CRM de Embajadores', ds: 'Seguimiento de suscriptores, portal para negocios, planificador de redes y mensajes automáticos por correo y WhatsApp.' },
+  { nm: 'Avatar IA en Vivo', ds: 'Un conserje digital que responde las preguntas de tus vecinos a cualquier hora.' },
+  { nm: 'EVVNT y Google Places', ds: 'Los eventos del barrio y el directorio de negocios se llenan solos. Tú escoges qué destacar, no digitas datos.' },
+  { nm: 'Boletín automático', ds: 'Se arma cada semana con lo nuevo del barrio. Tú lo apruebas y sale. Las tasas de apertura las ves en tu panel.' },
+  { nm: 'App móvil del barrio', ds: 'Tus suscriptores participan desde el celular: notificaciones, contenido y ofertas.' },
+  { nm: 'Apoyo en ventas', ds: 'El equipo y los afiliados se encargan de buscar negocios. Tú te concentras en el contenido y en la comunidad.' },
+  { nm: 'Soporte técnico', ds: 'La configuración, las automatizaciones y las integraciones las manejamos nosotros.' },
 ]
 
 const PERKS = [
-  { ico: '$', titulo: 'Comisión por desempeño — ejemplo ~US$34K el Año 1', desc: '50% primer mes + 15% recurrente (24 meses, luego 7.5%) sobre clientes que inscribas directo. 5% residual (24 meses, luego 2.5%) del resto de negocios en tu barrio — nunca se suman en la misma cuenta. Cifra ilustrativa, no una promesa: tus resultados dependen de tu cadencia y tu zona.' },
-  { ico: '★', titulo: 'Reconocimiento en tu comunidad', desc: 'Te conviertes en la voz reconocida de tu barrio. Los negocios, líderes cívicos y vecinos te conocen por nombre.' },
-  { ico: '📚', titulo: 'Capacitación editorial real', desc: 'Experiencia práctica con IA, SEO, AEO, MEO, distribución social y CRM. Habilidades que se acumulan.' },
-  { ico: '🤝', titulo: 'Una red que puedes usar', desc: 'Relaciones directas con negocios Featured, cámaras, organizaciones y líderes cívicos — redes que pagan por años.' },
-  { ico: '📈', titulo: 'Un camino de crecimiento', desc: 'Los mejores Embajadores ascienden a roles de Líder Comunitario supervisando varios barrios.' },
-  { ico: '🏡', titulo: 'Flexibilidad', desc: 'Mayormente remoto con presencia local en eventos. El newsletter del viernes y la cadencia social son los puntos fijos.' },
+  { ico: '$', titulo: 'Comisión por resultados. Ejemplo: ~US$34K el año 1', desc: '50% del primer mes y 15% cada mes después (24 meses, luego 7.5%) por los clientes que inscribas tú directamente. 5% del resto de negocios de tu barrio (24 meses, luego 2.5%). Nunca se suman en la misma cuenta. Es un ejemplo, no una promesa: lo que ganes depende de tu constancia y de tu zona.' },
+  { ico: '★', titulo: 'Reconocimiento en tu comunidad', desc: 'Te vuelves la voz conocida de tu barrio. Los negocios, los líderes cívicos y los vecinos te conocen por tu nombre.' },
+  { ico: '📚', titulo: 'Capacitación de verdad', desc: 'Aprendes a usar IA, posicionamiento en Google, redes sociales y CRM. Son habilidades que se quedan contigo.' },
+  { ico: '🤝', titulo: 'Una red que te sirve', desc: 'Relación directa con negocios Featured, cámaras de comercio, organizaciones y líderes del barrio. Son contactos que pagan por años.' },
+  { ico: '📈', titulo: 'Espacio para crecer', desc: 'Los mejores embajadores pasan a ser Líderes Comunitarios y se encargan de varios barrios.' },
+  { ico: '🏡', titulo: 'Flexibilidad', desc: 'Casi todo es remoto, con presencia en los eventos del barrio. Lo único fijo es el boletín del viernes y las publicaciones en redes.' },
 ]
 
 const WHO = [
-  { titulo: 'Vives aquí', desc: 'O tienes vínculos profundos. Conoces los barrios, los negocios, las historias. Entras al restaurante local y alguien te saluda.' },
-  { titulo: 'Sabes escribir con claridad', desc: 'La IA hace el borrador. Tú aportas la voz local, el criterio editorial, la calidez humana.' },
-  { titulo: 'Te gusta la gente', desc: 'Este rol es muy relacional. Featured Businesses, líderes cívicos, organizadores de eventos. Si prefieres solo todo el día, no es para ti.' },
-  { titulo: 'Eres confiable', desc: 'El newsletter sale cada viernes. La revisión del contenido se hace a tiempo. No tienes que ser rápido — tienes que ser consistente.' },
-  { titulo: 'Ves la plataforma', desc: 'Esto no es un pasatiempo. Ves a Medellín Social convirtiéndose en la plaza digital de tu barrio y quieres liderar eso.' },
-  { titulo: 'Bonus: experiencia relevante', desc: 'Encaje fuerte si has trabajado en cámara de comercio, medios locales, inmuebles, organizaciones sin fines de lucro o asociaciones de barrio.' },
+  { titulo: 'Vives aquí', desc: 'O tienes vínculos fuertes con el barrio. Conoces las calles, los negocios y las historias. Entras a la panadería y alguien te saluda.' },
+  { titulo: 'Escribes con claridad', desc: 'La herramienta te adelanta el borrador. Tú le pones la voz del barrio, el criterio y el cariño.' },
+  { titulo: 'Te gusta la gente', desc: 'Este trabajo es de hablar mucho: con dueños de negocios, líderes del barrio y organizadores de eventos. Si prefieres trabajar solo todo el día, probablemente no es para ti.' },
+  { titulo: 'Eres cumplido', desc: 'El boletín sale todos los viernes y el contenido se revisa a tiempo. No necesitas ser rápido, necesitas ser constante.' },
+  { titulo: 'Le crees al proyecto', desc: 'No es un pasatiempo. Ves a Medellín Social como la plaza digital de tu barrio y quieres liderarla.' },
+  { titulo: 'Plus: experiencia en el tema', desc: 'Nos sirve mucho si trabajaste en cámara de comercio, medios locales, inmobiliarias, fundaciones o juntas de acción comunal.' },
 ]
 
 const WEEK = [
-  { day: 'LUN', titulo: 'Planificación editorial', desc: 'Revisa lo que llega de los negocios. Planea los artículos de la semana. Revisa el feed de eventos.' },
-  { day: 'MAR', titulo: 'Contenido + alcance', desc: 'Redacta y aprueba artículos con el Motor de IA. Incorpora nuevos Featured. Haz seguimiento con uno o dos.' },
-  { day: 'MIÉ', titulo: 'Redes + comunidad', desc: 'Captions para el plan social de la semana. Moderación ligera. Quizás un evento o reunión de cámara.' },
-  { day: 'JUE', titulo: 'Armar el newsletter', desc: 'Revisión final del viernes. Curar las mejores historias, deals y eventos. Aprobar el envío.' },
-  { day: 'VIE', titulo: 'Sale el newsletter · 9 AM', desc: 'Sale el boletín. Revisión rápida post-envío. Tarde tranquila. Bienvenido al fin de semana.' },
+  { day: 'LUN', titulo: 'Planear la semana', desc: 'Revisas lo que mandan los negocios, planeas los artículos y miras los eventos que llegaron.' },
+  { day: 'MAR', titulo: 'Contenido y negocios', desc: 'Escribes y apruebas los artículos, recibes a los negocios nuevos y llamas a uno o dos para hacerles seguimiento.' },
+  { day: 'MIÉ', titulo: 'Redes y comunidad', desc: 'Escribes los textos de las redes de la semana, respondes a la gente y, si toca, vas a un evento o a una reunión de la cámara.' },
+  { day: 'JUE', titulo: 'Armar el boletín', desc: 'Escoges las mejores historias, ofertas y eventos, y apruebas el envío del viernes.' },
+  { day: 'VIE', titulo: 'Sale el boletín a las 9 AM', desc: 'Sale el boletín, le echas una última mirada y la tarde queda tranquila. Buen fin de semana.' },
 ]
 
 const KPIS = [
-  { l: 'Crecimiento suscriptores', v: '+5–10% / mes' },
-  { l: 'Apertura newsletter', v: 'meta 35%+' },
-  { l: 'Cadencia de contenido', v: '3–5 / semana' },
-  { l: 'Retención de negocios', v: '90%+ anual' },
-  { l: 'Actividad de negocios', v: '1+ pieza / mes' },
+  { l: 'Crecimiento de suscriptores', v: '+5 a 10% al mes' },
+  { l: 'Apertura del boletín', v: 'meta: 35% o más' },
+  { l: 'Contenido publicado', v: '3 a 5 piezas por semana' },
+  { l: 'Negocios que se quedan', v: '90% o más al año' },
+  { l: 'Actividad de los negocios', v: '1 pieza o más al mes' },
 ]
 
 function EmbajadorPage() {
@@ -153,7 +153,7 @@ function EmbajadorPage() {
         <a href="#aplicar" style={{
           marginLeft: 'auto', background: K.coral, color: '#fff', fontWeight: 700,
           padding: '6px 16px', borderRadius: 8, fontSize: '.85rem', textDecoration: 'none',
-        }}>Aplica →</a>
+        }}>Quiero aplicar</a>
       </div>
     </div>
   )
@@ -175,14 +175,14 @@ function EmbajadorPage() {
               padding: '6px 14px', borderRadius: 999, fontWeight: 700, fontSize: '.75rem',
               letterSpacing: '.6px', textTransform: 'uppercase', marginBottom: 18,
             }}>
-              Contratando ahora · 100% comisión · ejemplo ~US$34K Año 1
+              Estamos buscando embajadores. Ejemplo: ~US$34K el año 1
             </span>
             <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.2rem,5vw,3.4rem)', color: K.ink, margin: '0 0 18px', lineHeight: 1.05, letterSpacing: '-1px' }}>
               Sé la <span style={{ color: K.teal }}>voz</span> de tu barrio<br />
               y construye una cartera que te paga por años.
             </h1>
             <p style={{ fontSize: '1.05rem', color: K.muted, margin: '0 0 30px', lineHeight: 1.6, maxWidth: 560 }}>
-              Los Embajadores de Medellín Social son los líderes editoriales y el motor de ventas local de su barrio. Tú inscribes negocios, cuidas las relaciones, envías el newsletter semanal y conviertes un sitio web en la plaza digital que tus vecinos realmente usan.
+              Los embajadores de Medellín Social son la cara y la voz de su barrio. Tú inscribes negocios, cuidas la relación con ellos, mandas el boletín de cada semana y haces que la página sea el lugar donde tus vecinos se enteran de todo.
             </p>
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 18 }}>
               <a href="#aplicar" style={{
@@ -190,7 +190,7 @@ function EmbajadorPage() {
                 padding: '15px 28px', borderRadius: 10, textDecoration: 'none',
                 boxShadow: '0 8px 24px rgba(216,90,48,.28)',
               }}>
-                Aplica ahora →
+                Quiero aplicar
               </a>
               <a href="#que-haras" style={{
                 background: '#fff', color: K.ink, fontWeight: 700, fontSize: '1rem',
@@ -201,7 +201,7 @@ function EmbajadorPage() {
               </a>
             </div>
             <p style={{ fontSize: '.85rem', color: K.muted, margin: 0 }}>
-              <strong style={{ color: K.ink }}>100% comisión</strong> · <strong style={{ color: K.ink }}>50% + 15% recurrente</strong> (24 meses) sobre clientes directos · <strong style={{ color: K.ink }}>5% residual</strong> del resto de tu barrio — nunca ambos en la misma cuenta
+              <strong style={{ color: K.ink }}>Pago 100% por comisión.</strong> 50% del primer mes y 15% cada mes por 24 meses con tus clientes directos. 5% de los demás negocios de tu barrio. Nunca los dos en la misma cuenta.
             </p>
           </div>
 
@@ -219,10 +219,10 @@ function EmbajadorPage() {
               }}>$</div>
               <div>
                 <div style={{ fontFamily: K.serif, fontWeight: 900, color: K.ink, fontSize: '1.05rem' }}>
-                  Tu curva de ingresos Año 1
+                  Lo que podrías ganar en el año 1
                 </div>
                 <div style={{ fontSize: '.78rem', color: K.muted, marginTop: 2 }}>
-                  Basado en 2 negocios/semana + 1 afiliado/semana
+                  Con 2 negocios y 1 afiliado por semana
                 </div>
                 <span style={{
                   display: 'inline-block', background: K.teal, color: '#fff',
@@ -233,9 +233,9 @@ function EmbajadorPage() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
               {[
-                { n: '~$2.5M', l: 'Mes 1' },
-                { n: '~$10M', l: 'Mes 6' },
-                { n: '~$22M', l: 'Mes 12' },
+                { n: '~$2M', l: 'Mes 1' },
+                { n: '~$7.8M', l: 'Mes 6' },
+                { n: '~$17M', l: 'Mes 12' },
               ].map(s => (
                 <div key={s.l} style={{ background: K.surface, padding: '10px', borderRadius: 8, textAlign: 'center' }}>
                   <span style={{ display: 'block', fontWeight: 800, color: K.teal, fontSize: '1.1rem' }}>{s.n}</span>
@@ -244,9 +244,9 @@ function EmbajadorPage() {
               ))}
             </div>
             {[
-              { t: '💰 Ejemplo Año 1: ~US$34K (~$139M COP)', m: 'Comisión pura · Sin base fija · Cifra ilustrativa, no garantizada' },
-              { t: '📈 Año 2: ~$22M+ COP/mes al madurar', m: 'Cartera recurrente de 100+ clientes directos × 15%' },
-              { t: '🎯 Más cadencia, más ingresos', m: 'Ejemplo con 2 negocios/semana; tus resultados dependen de tu zona y constancia' },
+              { t: '💰 Ejemplo del año 1: ~US$34K (~$109M COP)', m: 'Solo comisión, sin sueldo fijo. Es una cifra de ejemplo, no está garantizada.' },
+              { t: '📈 Año 2: ~$17M+ COP al mes cuando madura', m: 'Cartera de más de 100 clientes directos × 15%' },
+              { t: '🎯 Más constancia, más ingresos', m: 'El ejemplo es con 2 negocios por semana. Lo tuyo depende de tu zona y de qué tan constante seas.' },
             ].map(row => (
               <div key={row.t} style={{ padding: '11px 14px', background: K.surface, borderRadius: 8, marginBottom: 8 }}>
                 <div style={{ fontWeight: 700, color: K.ink, fontSize: '.88rem' }}>{row.t}</div>
@@ -261,10 +261,10 @@ function EmbajadorPage() {
       <section id="que-haras" style={{ padding: '72px 26px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.6rem,3.4vw,2.2rem)', color: K.ink, margin: '0 0 14px' }}>
-            Lo que realmente harás
+            Lo que harás en el día a día
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 700, margin: '0 0 40px' }}>
-            El Embajador es el enlace humano que convierte un sitio web en una comunidad real. Eres el editor, el conector y la cara de Medellín Social en el barrio.
+            El embajador es la persona que convierte una página web en una comunidad de verdad. Eres el editor, el que conecta a la gente y la cara de Medellín Social en tu barrio.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
             {DUTIES.map(d => (
@@ -290,10 +290,10 @@ function EmbajadorPage() {
             borderRadius: 16, padding: '48px 40px',
           }}>
             <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.6rem,3.4vw,2.2rem)', color: '#fff', margin: '0 0 14px' }}>
-              Diseñado para hacerte lucir bien
+              Con qué herramientas vas a trabajar
             </h2>
             <p style={{ color: 'rgba(255,255,255,.8)', fontSize: '1.05rem', maxWidth: 600, margin: '0 0 36px' }}>
-              No te entregamos una página en blanco. Medellín Social te da el toolkit completo y el respaldo operativo.
+              No te dejamos con la página en blanco. Te damos las herramientas y el respaldo del equipo para que te dediques a tu barrio.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
               {TOOLS.map(tool => (
@@ -317,7 +317,7 @@ function EmbajadorPage() {
             Lo que obtienes
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 600, margin: '0 0 40px' }}>
-            Un rol pagado real con verdadero potencial — no una caminadora de contenido.
+            Un trabajo que sí paga y que puede crecer. No es llenar contenido sin parar.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
             {PERKS.map(p => (
@@ -347,7 +347,7 @@ function EmbajadorPage() {
             A quién buscamos
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 640, margin: '0 0 40px' }}>
-            No necesitas ser periodista ni tener título en marketing. Necesitas conocer tu comunidad, escribir con claridad y disfrutar hablar con la gente.
+            No necesitas ser periodista ni tener estudios en marketing. Necesitas conocer tu comunidad, escribir claro y disfrutar hablar con la gente.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20 }}>
             {WHO.map(w => (
@@ -370,7 +370,7 @@ function EmbajadorPage() {
             Cómo se ve una semana típica
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 600, margin: '0 0 36px' }}>
-            Cadencia real, dueño real. Aproximadamente 15–25 horas/semana para una comunidad establecida.
+            Una semana real, con responsables reales. Son más o menos 15 a 25 horas por semana cuando la comunidad ya está armada.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
             {WEEK.map(w => (
@@ -390,7 +390,7 @@ function EmbajadorPage() {
       <section style={{ padding: '0 26px 72px' }}>
         <div style={{ maxWidth: 1200, margin: '0 auto' }}>
           <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.5rem,3vw,2rem)', color: K.ink, margin: '0 0 28px' }}>
-            Cómo medimos el éxito
+            Cómo medimos cómo te va
           </h2>
           <div style={{
             background: K.surface, borderRadius: 12, padding: '28px 24px',
@@ -423,11 +423,11 @@ function EmbajadorPage() {
                   ¡Recibimos tu solicitud!
                 </h2>
                 <p style={{ color: K.muted, lineHeight: 1.6, margin: '0 auto 12px', maxWidth: 520 }}>
-                  Nuestro equipo revisa cada solicitud personalmente y te responde por correo en máximo 2 días hábiles.
+                  Revisamos cada solicitud personalmente y te respondemos por correo en máximo 2 días hábiles.
                 </p>
                 <p style={{ color: K.muted, lineHeight: 1.6, margin: '0 auto', maxWidth: 520, fontSize: '.92rem' }}>
-                  Cuando la aprobemos recibirás tu código en <strong style={{ color: K.ink }}>{email}</strong>, quedarás como embajador
-                  de tu barrio y podrás entrar a tu panel con ese mismo correo. Hasta entonces el barrio no queda reservado.
+                  Cuando la aprobemos te llega tu código a <strong style={{ color: K.ink }}>{email}</strong>, quedas como embajador
+                  de tu barrio y entras a tu panel con ese mismo correo. Mientras tanto, el barrio no queda reservado.
                 </p>
               </div>
             ) : (
@@ -465,7 +465,7 @@ function EmbajadorPage() {
                           const taken = ocupados.includes(b.barrio_id!)
                           return (
                             <option data-i18n-skip key={b.slug} value={b.barrio_id!} disabled={taken}>
-                              {b.nombre}{taken ? ' — ocupado' : ''}
+                              {b.nombre}{taken ? ' (ocupado)' : ''}
                             </option>
                           )
                         })}
@@ -499,7 +499,7 @@ function EmbajadorPage() {
                       <label style={labelStyle}>¿Por qué quieres ser el embajador de este barrio?</label>
                       <textarea
                         required minLength={10} maxLength={1000} value={motivacion} onChange={e => setMotivacion(e.target.value)}
-                        placeholder="¿Qué hace especial tu barrio? ¿Quién vive allí? ¿Cuál es la historia local con la que arrancarías el día uno?"
+                        placeholder="¿Qué tiene de especial tu barrio? ¿Quién vive allí? ¿Con qué historia local arrancarías el primer día?"
                         rows={3} style={{ ...inputStyle, resize: 'vertical' }}
                       />
                     </div>
@@ -507,7 +507,7 @@ function EmbajadorPage() {
                       <label style={labelStyle}>Experiencia relevante (opcional)</label>
                       <textarea
                         maxLength={1000} value={experiencia} onChange={e => setExperiencia(e.target.value)}
-                        placeholder="Escritura, medios, marketing, inmuebles, cívico, organizaciones, ventas, cámara de comercio — cualquier cosa relevante. URL de LinkedIn está bien."
+                        placeholder="Escritura, medios, marketing, inmobiliaria, organizaciones del barrio, ventas, cámara de comercio, lo que creas que sirve. Puedes pegar tu LinkedIn."
                         rows={3} style={{ ...inputStyle, resize: 'vertical' }}
                       />
                     </div>
@@ -524,7 +524,7 @@ function EmbajadorPage() {
                           boxShadow: loading ? 'none' : '0 8px 24px rgba(216,90,48,.28)',
                         }}
                       >
-                        {loading ? 'Enviando…' : 'Enviar solicitud →'}
+                        {loading ? 'Enviando…' : 'Enviar solicitud'}
                       </button>
                       <p style={{ fontSize: '.78rem', color: K.muted, margin: '12px 0 0' }}>
                         Revisamos cada solicitud personalmente. Sabrás de nosotros en 2 días hábiles.

@@ -122,6 +122,26 @@ async def test_embajador_aplica_y_queda_pendiente_sin_cuenta_ni_barrio_reservado
 
 
 @pytest.mark.asyncio
+async def test_afiliado_guarda_sector_y_experiencia():
+    pool = FakePool([("FROM raw.barrios", 1), ("INSERT INTO public.aplicacion_referidor", 8)])
+    r = await _aplicar_afi(pool, _afi(barrio_id=191, experiencia="Vendí pauta en radio local 5 años"))
+    assert r.estado == "nuevo"
+    pedido = [a for s, a in pool.log if "INSERT INTO public.aplicacion_referidor" in s][0]
+    assert 191 in pedido and "Vendí pauta en radio local 5 años" in pedido
+
+
+@pytest.mark.asyncio
+async def test_afiliado_sin_sector_sigue_siendo_valido_y_sector_inexistente_es_422():
+    pool = FakePool([("INSERT INTO public.aplicacion_referidor", 8)])
+    r = await _aplicar_afi(pool, _afi())          # "varios sectores": barrio_id vacío
+    assert r.estado == "nuevo"
+    pool2 = FakePool([])                          # el barrio no existe
+    with pytest.raises(HTTPException) as e:
+        await _aplicar_afi(pool2, _afi(barrio_id=999999))
+    assert e.value.status_code == 422 and not pool2.inserts("aplicacion_referidor")
+
+
+@pytest.mark.asyncio
 async def test_solicitud_repetida_no_duplica():
     pool = FakePool([("FROM public.aplicacion_referidor", {"id": 5, "estado": "nuevo"})])
     r = await _aplicar_afi(pool, _afi())

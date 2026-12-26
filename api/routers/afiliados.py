@@ -22,11 +22,15 @@ class AplicarAfiliadoIn(BaseModel):
     email: EmailStr = Field(max_length=254)
     telefono: Optional[str] = Field(None, max_length=30)
     canal: Optional[str] = Field(None, max_length=200)
+    # Sector (barrio) donde se mueve. Opcional: quien trabaja en varios sectores lo deja vacío.
+    barrio_id: Optional[int] = None
+    experiencia: Optional[str] = Field(None, max_length=1000)
     # Lo que el equipo revisa para aprobar: dónde está su audiencia y por qué quiere ser afiliado.
     redes: str = Field(min_length=3, max_length=500)
     motivacion: str = Field(min_length=10, max_length=1000)
     _v_nombre = field_validator("nombre")(require_plain_text(120, required=True))
     _v_canal = field_validator("canal")(require_plain_text(200))
+    _v_exp = field_validator("experiencia")(require_plain_text(1000))
     _v_redes = field_validator("redes")(require_plain_text(500, required=True))
     _v_mot = field_validator("motivacion")(require_plain_text(1000, required=True))
     habeas_data: bool = False  # autorización de tratamiento de datos (obligatoria, Ley 1581)
@@ -50,6 +54,8 @@ async def aplicar_afiliado(request: Request, body: AplicarAfiliadoIn = Body(...)
     """Solicitud de afiliado. NO activa nada: queda 'nuevo' en la cola de la consola y recién cuando
     alguien del equipo la aprueba se crean la cuenta, el código y el panel."""
     exigir_habeas(body.habeas_data)
+    if body.barrio_id is not None and not await pool.fetchval("SELECT 1 FROM raw.barrios WHERE id = $1", body.barrio_id):
+        raise HTTPException(status_code=422, detail="El sector elegido no existe.")
     await registrar_consentimiento(pool, body.email, 'afiliado')
     email = body.email.lower()
     # Dedup: una solicitud abierta (o ya aprobada) del mismo correo no se duplica.
@@ -74,11 +80,12 @@ async def aplicar_afiliado(request: Request, body: AplicarAfiliadoIn = Body(...)
         aplicacion_id = await pool.fetchval(
             """
             INSERT INTO public.aplicacion_referidor
-                (tipo, nombre, email, telefono, canal, redes, motivacion, codigo_solicitado, estado)
-            VALUES ('afiliado', $1, $2, $3, $4, $5, $6, $7, 'nuevo')
+                (tipo, nombre, email, telefono, canal, barrio_id, redes, experiencia, motivacion, codigo_solicitado, estado)
+            VALUES ('afiliado', $1, $2, $3, $4, $5, $6, $7, $8, $9, 'nuevo')
             RETURNING id
             """,
-            body.nombre, body.email, body.telefono, body.canal, body.redes, body.motivacion, codigo,
+            body.nombre, body.email, body.telefono, body.canal, body.barrio_id, body.redes, body.experiencia,
+            body.motivacion, codigo,
         )
     except Exception:
         logger.exception("Error inesperado en aplicar_afiliado")
