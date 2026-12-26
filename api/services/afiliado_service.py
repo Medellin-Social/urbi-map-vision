@@ -44,7 +44,8 @@ async def _codigo_de_usuario(conn, usuario_id: int) -> Optional[str]:
 async def crear_afiliado_con_codigo(conn, usuario_id: int, codigo: str) -> str:
     """Crea la fila afiliado con el código que eligió el afiliado. Idempotente: si ya
     es afiliado conserva su código (ignora el pedido). Levanta CodigoTomado si otro
-    afiliado ya usa ese código."""
+    afiliado O un embajador ya usa ese código (el resolver de /atribuir mira primero a
+    los afiliados: un código repetido le quitaría sus referidos al embajador)."""
     existente = await _codigo_de_usuario(conn, usuario_id)
     if existente:
         return existente
@@ -53,6 +54,8 @@ async def crear_afiliado_con_codigo(conn, usuario_id: int, codigo: str) -> str:
         "SELECT usuario_id FROM public.afiliados WHERE lower(codigo_referido) = $1", codigo
     )
     if dueno is not None and dueno != usuario_id:
+        raise CodigoTomado(codigo)
+    if await conn.fetchval("SELECT 1 FROM public.embajadores WHERE lower(codigo) = $1", codigo):
         raise CodigoTomado(codigo)
     try:
         return await conn.fetchval(
@@ -121,6 +124,12 @@ async def atribuir_referido(conn, codigo: str, referido_usuario_id: int,
         )
         if not reciente:
             return {"attributed": False, "reason": "cuenta_no_reciente"}
+    # Un referido tiene UN solo referidor entre afiliados Y embajadores (ver embajador_service.atribuir_directo).
+    if await conn.fetchval(
+            "SELECT 1 FROM public.embajador_comision "
+            "WHERE referido_usuario_id = $1 AND origen = 'directo' AND es_atribucion",
+            referido_usuario_id):
+        return {"attributed": False, "reason": "ya_atribuido"}
     ref_id = await conn.fetchval(
         "INSERT INTO public.afiliado_referido (afiliado_id, referido_usuario_id, estado, es_atribucion) "
         "VALUES ($1, $2, 'pendiente', TRUE) "

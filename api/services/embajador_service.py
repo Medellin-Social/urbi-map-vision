@@ -70,9 +70,14 @@ async def registrar_embajador(conn, nombre: str, email: str, telefono: Optional[
     if existente:
         return {"usuario_id": uid, "codigo": existente, "nuevo": False}
     try:
+        # verificado = TRUE: mientras el clearance se otorgue solo ('cleared', ver embajador_assurance_service)
+        # el alta es instantánea y el embajador debe verse ya en la página de su barrio. barrio_page.py exige
+        # `activo AND verificado`; antes NADA ponía verificado=TRUE en este flujo y ningún embajador nuevo
+        # aparecía (solo la vía vieja de aprobación manual lo hacía). Al activar la revisión real, aquí va
+        # FALSE y es la aprobación la que lo sube.
         await conn.execute(
-            "INSERT INTO public.embajadores (usuario_id, barrio_id, codigo, activo, comision_pct) "
-            "VALUES ($1, $2, $3, TRUE, 10.0)",
+            "INSERT INTO public.embajadores (usuario_id, barrio_id, codigo, activo, verificado, comision_pct) "
+            "VALUES ($1, $2, $3, TRUE, TRUE, 10.0)",
             uid, barrio_id, codigo,
         )
     except asyncpg.UniqueViolationError:
@@ -97,6 +102,12 @@ async def atribuir_directo(conn, codigo: str, referido_usuario_id: int, manual: 
             referido_usuario_id, _ATRIB_DIAS)
         if not reciente:
             return {"attributed": False, "reason": "cuenta_no_reciente"}
+    # Un referido tiene UN solo referidor entre afiliados Y embajadores: si ya lo atribuyó un afiliado,
+    # cada pago acreditaría a los dos (los índices únicos de cada tabla no se ven entre sí).
+    if await conn.fetchval(
+            "SELECT 1 FROM public.afiliado_referido WHERE referido_usuario_id = $1 AND es_atribucion",
+            referido_usuario_id):
+        return {"attributed": False, "reason": "ya_atribuido"}
     # Un referido se atribuye una sola vez, a un solo embajador (índice uq_embajador_comision_atribucion).
     try:
         rid = await conn.fetchval(
