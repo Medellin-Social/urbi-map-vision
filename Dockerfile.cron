@@ -66,6 +66,9 @@ ENV TRANSLATE_TOK_EN_ES=/app/models/opus-en-es-tok
 RUN python3 -c "from transformers import pipeline; pipeline('zero-shot-classification', model='Recognai/zeroshot_selectra_medium').save_pretrained('/app/models/zeroshot-noticias')"
 ENV NOTICIAS_CLF_MODEL=/app/models/zeroshot-noticias
 
+# scripts/ y api/ viajan dentro de esta imagen (los jobs importan api.services.*, p. ej. el barrido
+# de pagos de plan acredita comisiones). Si cambian y el servicio en Railway vigila rutas, esas deben
+# incluir scripts/** y api/**; si no, `railway up` sale con "no changes detected in watch paths".
 COPY scripts/ ./scripts/
 COPY api/ ./api/
 COPY scraping/ ./scraping/
