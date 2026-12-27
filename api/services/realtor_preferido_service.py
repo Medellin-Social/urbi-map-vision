@@ -391,16 +391,19 @@ async def procesar_pago_slot(pool, agent_id: str, zona_nivel: str, zona_codigo: 
             if pago_ref and pago_ref != "simulado":
                 await conn.execute("UPDATE realtor_preferido_pago SET slot_id = $1 WHERE pago_ref = $2",
                                    r["slot_id"], pago_ref)
-    # Atribución (best-effort, fuera de la transacción). Nunca levanta.
-    from api.services import afiliado_service, embajador_service
+    # Atribución y comisión (best-effort, fuera de la transacción). Nunca levanta.
+    from api.services.comisiones_service import acreditar_venta
     ref = f"{zona_nivel}:{zona_codigo}"
     # Comisión del embajador = una por PAGO. El simulado (DEV) no trae id → uno único por pago.
     cred_ref = pago_ref if pago_ref and pago_ref != "simulado" else f"simulado:{uuid.uuid4().hex}"
-    await afiliado_service.confirmar_pago_agente(agent_id, "realtor_slot", ref, cred_ref)  # afiliado directo
-    await embajador_service.confirmar_pago_directo_agente(agent_id, "realtor_slot", ref, cred_ref)  # embajador directo
-    if zona_nivel == "barrio" and str(zona_codigo).isdigit():
-        await embajador_service.confirmar_override_agente(  # override del barrio (no si ya pagó como directo)
-            int(zona_codigo), "realtor_slot", ref, cred_ref, agent_id)
+    try:
+        async with pool.acquire() as conn:
+            monto = await precio_slot(conn, zona_nivel, zona_codigo) * max(1, int(meses or 1))
+    except Exception:
+        monto = None
+    # afiliado directo + embajador directo + override del barrio (no si ya pagó como directo)
+    await acreditar_venta("realtor_slot", ref, cred_ref, monto or None, agent_id=agent_id,
+                          barrio_id=int(zona_codigo) if zona_nivel == "barrio" and str(zona_codigo).isdigit() else None)
     return r
 
 

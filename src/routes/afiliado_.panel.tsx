@@ -2,14 +2,16 @@ import { seo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/apiClient";
-import { API_BASE_URL } from "@/config/api";
+import { API_BASE_URL, API_ENDPOINTS } from "@/config/api";
+import { enlaceReferido } from "@/lib/referido";
 import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import {
   Aviso, Card, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PrimaryLink,
-  ReferidosList, SectionHead, Skeleton, StatGrid, useFmt, type Mes, type Referido,
+  ReferidosList, SectionHead, Skeleton, StatGrid, useFmt, type Esquema, type Ganancias, type Mes, type Referido,
 } from "@/components/panel/PanelKit";
+import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
 
 export const Route = createFileRoute("/afiliado_/panel")({
   component: PanelAfiliado,
@@ -18,7 +20,8 @@ export const Route = createFileRoute("/afiliado_/panel")({
 
 type Panel = {
   codigo: string;
-  comision_pct: number;
+  esquema: Esquema;
+  ganancias: Ganancias;
   activo: boolean;
   afiliado_desde?: string | null;
   total: number;
@@ -49,7 +52,7 @@ function PanelAfiliado() {
   const enRevision = /revisi[oó]n/i.test(aviso);
   const rechazada = /no fue aprobada/i.test(aviso);
 
-  const refLink = data && typeof window !== "undefined" ? `${window.location.origin}/?ref=${data.codigo}` : "";
+  const refLink = data && typeof window !== "undefined" ? enlaceReferido(data.codigo) : "";
   const pagos = data?.pagos ?? data?.pagados ?? 0;
   const conversion = data?.conversion_pct ?? (data && data.total ? Math.round((100 * data.pagados) / data.total) : 0);
 
@@ -113,9 +116,15 @@ function PanelAfiliado() {
           {estado === "ok" && data && (
             <>
               <LinkCard
-                label={t("Tu enlace de referido", "Your referral link")} link={refLink} codigo={data.codigo} pct={data.comision_pct} activo={data.activo}
+                label={t("Tu enlace de referido", "Your referral link")} link={refLink} codigo={data.codigo} esquema={data.esquema} activo={data.activo}
                 nota={t("Cualquier persona que se registre desde este enlace queda como tu referido. También puede escribir tu código al pagar.",
                         "Anyone who signs up from this link becomes your referral. They can also enter your code at checkout.")}
+              />
+
+              <GananciasCard
+                g={data.ganancias}
+                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes`,
+                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones`)}
               />
 
               <StatGrid stats={[
@@ -150,7 +159,7 @@ function PanelAfiliado() {
                     <div style={{ padding: 20 }}>
                       <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.muted }}>{t("Cómo se cuenta", "How it's counted")}</p>
                       <ul style={{ margin: 0, paddingLeft: 18, listStyle: "disc", display: "grid", gap: 8, fontSize: 13.5, color: K.ink, lineHeight: 1.5 }}>
-                        <li>{t(`Ganas ${data.comision_pct}% de cada pago de tus referidos.`, `You earn ${data.comision_pct}% of every payment from your referrals.`)}</li>
+                        <li>{t(`Ganas ${data.esquema.primero_pct}% del primer pago de cada referido y ${data.esquema.recurrente_pct}% de cada pago siguiente.`, `You earn ${data.esquema.primero_pct}% of each referral's first payment and ${data.esquema.recurrente_pct}% of every payment after that.`)}</li>
                         <li>{t("Cada persona se atribuye una sola vez, al primer enlace o código que use.", "Each person is credited once, to the first link or code they use.")}</li>
                         <li>{t("Las renovaciones y compras nuevas también cuentan como pago.", "Renewals and new purchases count as payments too.")}</li>
                       </ul>
@@ -158,6 +167,8 @@ function PanelAfiliado() {
                   </Card>
                 </aside>
               </div>
+
+              <PerfilCard endpoint={API_ENDPOINTS.afiliadosPerfil} />
             </>
           )}
         </PanelBody>

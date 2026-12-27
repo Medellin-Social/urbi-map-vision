@@ -4,6 +4,7 @@ import {
 } from "lucide-react";
 import { K } from "@/design/tokens";
 import { useLang, useT } from "@/lib/i18n";
+import { useTrm } from "@/hooks/useTrm";
 import { BARRIOS } from "@/components/comunidad/BarrioContext";
 import { TriBar } from "@/components/planes/PlanKit";
 
@@ -22,12 +23,20 @@ export type Entidad =
   | { tipo: "evento"; id: number; nombre: string; fecha: string | null; barrio_id: number | null; barrio_nombre: string | null }
   | { tipo: "zona"; nivel: string; codigo: string; nombre: string; barrio_id: number | null }
   | { tipo: "plan"; nombre: string | null };
-export type Referido = {
+/** Lo que ganó la persona por UN pago: monto del cliente, % y comisión en USD (null = el equipo aún confirma el valor). */
+export type Comision = {
+  pago_tipo?: "primero" | "recurrente" | "override" | null;
+  liquidacion?: "por_pagar" | "pagada" | "anulada" | null;
+  monto_usd?: number | null; comision_pct?: number | null; comision_usd?: number | null;
+};
+export type Esquema = { primero_pct: number; recurrente_pct: number; override_pct?: number };
+export type Ganancias = { total_usd: number; por_cobrar_usd: number; cobrado_usd: number; sin_monto: number; ventas: number };
+export type Referido = Comision & {
   nombre: string; estado: string; producto: string | null; fecha: string | null;
   es_atribucion?: boolean; producto_ref?: string | null; entidad?: Entidad | null;
   agente?: AgenteRef | null; negocios?: NegocioRef[]; tipo_cuenta?: "agente" | "negocio" | "usuario"; usuario_desde?: string | null;
 };
-export type Venta = { producto: string | null; ref: string | null; fecha: string | null; entidad?: Entidad | null };
+export type Venta = Comision & { producto: string | null; ref: string | null; fecha: string | null; entidad?: Entidad | null };
 export type Mes = { mes: string; registros: number; pagos: number };
 
 const R = 6;
@@ -63,6 +72,20 @@ export function useFmt() {
   return { t, lang, fecha, hace, mes };
 }
 
+/** Dólares y su equivalente en pesos con la TRM vigente (public.trm). Sin TRM cargada, solo dólares. */
+export function useDinero() {
+  const { lang } = useLang();
+  const { valor } = useTrm();
+  const loc = lang === "en" ? "en-US" : "es-CO";
+  const usd = (n: number) => `US$${n.toLocaleString(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const cop = (n: number): string => {
+    if (!valor) return "";
+    const v = Math.round(n * valor).toLocaleString("es-CO");
+    return lang === "en" ? `about COP $${v}` : `aprox. $${v} COP`;
+  };
+  return { usd, cop, trm: valor };
+}
+
 export const slugDeBarrio = (id?: number | null) => (id == null ? undefined : BARRIOS.find((b) => b.barrio_id === id)?.slug);
 export const hrefAgente = (a: AgenteRef) => `/agentes/${a.slug || a.id}`;
 export const hrefNegocio = (n: { id: number; barrio_id: number | null }) => `/local-business/${slugDeBarrio(n.barrio_id) ?? "todos"}?negocio=${n.id}`;
@@ -73,6 +96,11 @@ function labelProducto(tipo: string | null | undefined, t: T): string | null {
     case "evento_destacado": return t("Evento destacado", "Featured event");
     case "suscripcion": return t("Suscripción", "Subscription");
     case "realtor_slot": return t("Agente preferido de zona", "Preferred agent of a zone");
+    case "plan": return t("Contrató", "Bought");
+    case "certificacion": return t("Certificación de agente", "Agent certification");
+    case "inmueble_destacado": return t("Inmueble destacado", "Featured property");
+    case "zona_patrocinada": return t("Zona patrocinada", "Sponsored zone");
+    case "vista_3d": return t("Vista 3D", "3D view");
     default: return tipo ?? null;
   }
 }
@@ -152,18 +180,20 @@ export function SectionHead({ kicker, title, right }: { kicker?: string; title: 
   );
 }
 
-const Eyebrow = ({ children }: { children: ReactNode }) => (
+export const Eyebrow = ({ children }: { children: ReactNode }) => (
   <p style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.muted }}>{children}</p>
 );
 
 /* ── Enlace para compartir ── */
-export function LinkCard({ label, link, codigo, pct, activo, nota }: {
-  label: string; link: string; codigo: string; pct: number; activo: boolean; nota: string;
+export function LinkCard({ label, link, codigo, esquema, activo, nota }: {
+  label: string; link: string; codigo: string; esquema: Esquema; activo: boolean; nota: string;
 }) {
   const t = useT();
   const [ok, setOk] = useState(false);
   const copy = () => navigator.clipboard?.writeText(link).then(() => { setOk(true); setTimeout(() => setOk(false), 2000); });
-  const msg = t(`Únete a Medellín Social: ${link}`, `Join Medellín Social: ${link}`);
+  // Cada canal lleva su utm_source: así sabes cuál te trae gente (se guarda con cada referido).
+  const linkWa = `${link}?utm_source=whatsapp`;
+  const msg = t(`Únete a Medellín Social: ${linkWa}`, `Join Medellín Social: ${linkWa}`);
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   return (
     <Card accent={activo ? K.teal : K.rojo}>
@@ -171,7 +201,7 @@ export function LinkCard({ label, link, codigo, pct, activo, nota }: {
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
           <Eyebrow>{label}</Eyebrow>
           <p style={{ margin: 0, fontSize: 13, color: K.muted }}>
-            {t("Código", "Code")} <strong style={{ color: K.ink, letterSpacing: "0.04em" }}>{codigo}</strong> · {t("ganas", "you earn")} <strong style={{ color: K.tealDeep }}>{pct}%</strong> {t("de cada pago", "of every payment")}
+            {t("Código", "Code")} <strong style={{ color: K.ink, letterSpacing: "0.04em" }}>{codigo}</strong> · {t("ganas", "you earn")} <strong style={{ color: K.tealDeep }}>{esquema.primero_pct}%</strong> {t("del primer pago y", "of the first payment and")} <strong style={{ color: K.tealDeep }}>{esquema.recurrente_pct}%</strong> {t("de los siguientes", "of the following ones")}
             {!activo && <span style={{ color: K.rojo, fontWeight: 600 }}> · {t("cuenta inactiva", "inactive account")}</span>}
           </p>
         </div>
@@ -187,13 +217,18 @@ export function LinkCard({ label, link, codigo, pct, activo, nota }: {
             <Share2 size={16} aria-hidden />WhatsApp
           </a>
           {canShare && (
-            <button type="button" className="pn-btn" onClick={() => navigator.share({ title: "Medellín Social", text: t("Únete a Medellín Social", "Join Medellín Social"), url: link }).catch(() => {})}
+            <button type="button" className="pn-btn" onClick={() => navigator.share({ title: "Medellín Social", text: t("Únete a Medellín Social", "Join Medellín Social"), url: `${link}?utm_source=compartir` }).catch(() => {})}
               style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 46, padding: "0 18px", border: `1px solid ${K.line}`, borderRadius: R, background: "#fff", color: K.ink, fontWeight: 600, fontSize: 14.5, cursor: "pointer", fontFamily: "inherit" }}>
               {t("Compartir…", "Share…")}
             </button>
           )}
         </div>
         <p style={{ margin: 0, fontSize: 13, color: K.muted, lineHeight: 1.5 }}>{nota}</p>
+        <p style={{ margin: 0, fontSize: 12.5, color: K.muted, lineHeight: 1.5 }}>
+          {t("Para saber qué canal te funciona mejor, agrega al final de tu enlace ", "To see which channel works best, add this to the end of your link: ")}
+          <code style={{ background: K.surface, padding: "1px 6px", borderRadius: 3, color: K.ink }}>?utm_source=instagram</code>
+          {t(" (o tiktok, facebook, correo…). Lo ves guardado con cada referido.", " (or tiktok, facebook, email…). It is saved with each referral.")}
+        </p>
       </div>
     </Card>
   );
@@ -329,6 +364,41 @@ function entidadTexto(e: Entidad, t: T, fecha: (s?: string | null) => string): {
 }
 
 /* ── Tarjeta de un referido ── */
+/* ── Lo que ganas por un pago (dólares + pesos) ── */
+export function ComisionLinea({ c, privado = false }: { c: Comision; privado?: boolean }) {
+  const { t } = useFmt();
+  const { usd, cop } = useDinero();
+  if (!c.liquidacion) return null;
+  const estado = {
+    por_pagar: { tone: "yellow" as const, label: t("Por cobrar", "To collect") },
+    pagada: { tone: "green" as const, label: t("Cobrada", "Collected") },
+    anulada: { tone: "gray" as const, label: t("Anulada", "Voided") },
+  }[c.liquidacion];
+  const cuando = c.pago_tipo === "primero" ? t("del primer pago", "of the first payment")
+    : c.pago_tipo === "override" ? t("de una venta en tu barrio", "of a sale in your area")
+    : t("de este pago", "of this payment");
+  const base = !privado && c.monto_usd != null ? ` (${usd(c.monto_usd)})` : "";
+  return (
+    <div style={{ display: "flex", gap: "6px 12px", alignItems: "center", flexWrap: "wrap", padding: "10px 12px", background: c.liquidacion === "pagada" ? K.tealLight : K.surface, borderRadius: R }}>
+      {c.comision_usd == null ? (
+        <span style={{ fontSize: 13.5, color: K.ink }}>
+          <strong>{t("Comisión por confirmar.", "Commission to be confirmed.")}</strong>{" "}
+          <span style={{ color: K.muted }}>{t("Estamos confirmando el valor de este pago; apenas esté se suma a tus ganancias.", "We're confirming the value of this payment; once it's in, it adds to your earnings.")}</span>
+        </span>
+      ) : (
+        <span style={{ fontSize: 13.5, color: K.ink, fontVariantNumeric: "tabular-nums" }}>
+          {t("Ganas", "You earn")} <strong style={{ color: K.tealDeep }}>{usd(c.comision_usd)}</strong>{" "}
+          <span style={{ color: K.muted }}>
+            {c.comision_pct != null ? `${c.comision_pct}% ` : ""}{cuando}{base}
+            {cop(c.comision_usd) ? ` · ${cop(c.comision_usd)}` : ""}
+          </span>
+        </span>
+      )}
+      <span style={{ marginLeft: "auto" }}><Chip tone={c.comision_usd == null ? "yellow" : estado.tone}>{c.comision_usd == null ? t("Por confirmar", "To confirm") : estado.label}</Chip></span>
+    </div>
+  );
+}
+
 export function ReferidoCard({ r }: { r: Referido }) {
   const { t, fecha, hace } = useFmt();
   const pagando = r.estado === "pagado";
@@ -357,6 +427,8 @@ export function ReferidoCard({ r }: { r: Referido }) {
           <div style={{ fontSize: 12, color: K.muted }}>{fecha(r.fecha)}</div>
         </div>
       </div>
+
+      {r.liquidacion && <ComisionLinea c={r} />}
 
       {(r.agente || ent || prodLabel || negociosExtra.length > 0 || !pagando) && (
         <div style={{ display: "grid", gap: 8 }}>
@@ -408,6 +480,7 @@ export function VentaCard({ v }: { v: Venta }) {
         <Detail icon={<ent.Icon size={18} aria-hidden />} title={ent.titulo} sub={ent.sub}
           action={link && <LinkBtn href={link.href}>{link.label}</LinkBtn>} />
       )}
+      {v.liquidacion && <ComisionLinea c={v} privado />}
     </article>
   );
 }

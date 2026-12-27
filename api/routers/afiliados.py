@@ -10,7 +10,9 @@ from api.consent import exigir_habeas, registrar_consentimiento
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
-from api.services import afiliado_service, aplicaciones_service, embajador_service
+from api.services import (
+    afiliado_service, aplicaciones_service, embajador_service, referido_comun, referido_perfil,
+)
 from api.utils import ghl_client
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,8 @@ async def aplicar_afiliado(request: Request, body: AplicarAfiliadoIn = Body(...)
                      else "Ya tenemos tu solicitud y la estamos revisando. Te avisamos por correo."))
 
     codigo = body.codigo.strip().lower()
+    if referido_comun.codigo_reservado(codigo):
+        raise HTTPException(status_code=409, detail="Ese código no está disponible. Elige otro.")
     async with pool.acquire() as conn:
         if not await embajador_service._codigo_libre(conn, codigo):  # único entre afiliados y embajadores
             raise HTTPException(status_code=409, detail="Ese código ya está tomado. Elige otro.")
@@ -107,6 +111,9 @@ async def aplicar_afiliado(request: Request, body: AplicarAfiliadoIn = Body(...)
 class AtribuirIn(BaseModel):
     codigo: str = Field(min_length=1, max_length=60)
     manual: bool = False  # True = el usuario escribió el código en un form de pago
+    # De dónde llegó: utm_source/medium/campaign/content/term, landing, via. Se limpia en el servidor
+    # (referido_comun.limpiar_meta) y se guarda con la atribución para poder medir cada canal.
+    meta: Optional[dict] = None
 
 
 @router.post("/atribuir")
@@ -118,12 +125,42 @@ async def atribuir(request: Request, body: AtribuirIn = Body(...),
     - explícito (manual=True): el usuario escribió el código en un form de pago.
     Responde siempre 200 con el resultado (el front limpia la cookie sin importar el motivo)."""
     async with pool.acquire() as conn:
-        res = await afiliado_service.atribuir_referido(conn, body.codigo, user["id"], manual=body.manual)
+        res = await afiliado_service.atribuir_referido(conn, body.codigo, user["id"], manual=body.manual,
+                                                        meta=body.meta)
         # El código puede ser de un afiliado O de un embajador — mismo campo en el front.
         # Si no resolvió como afiliado, probamos embajador.
         if not res["attributed"] and res["reason"] == "codigo_invalido":
-            res = await embajador_service.atribuir_directo(conn, body.codigo, user["id"], manual=body.manual)
+            res = await embajador_service.atribuir_directo(conn, body.codigo, user["id"], manual=body.manual,
+                                                            meta=body.meta)
     return res
+
+
+@router.get("/resolver/{codigo}")
+@limiter.limit("300/minute")   # lo consulta el servidor web por cada visita al enlace corto (misma IP para todos)
+async def resolver(request: Request, codigo: str, pool=Depends(get_pool)):
+    """Público. A quién pertenece un código del enlace corto medellinsocial.com/<codigo>.
+    El front lo usa para decidir a dónde mandar al visitante (embajador → la página de su barrio,
+    afiliado → /planes). 404 si el código no existe o su dueño no está activo. Solo devuelve el
+    primer nombre: es lo único que el visitante necesita ver."""
+    c = (codigo or "").strip().lower()
+    if not referido_comun.codigo_valido(c):
+        raise HTTPException(status_code=404, detail="Código no encontrado")
+    af = await pool.fetchrow(
+        "SELECT a.codigo_referido AS codigo, u.nombre FROM public.afiliados a JOIN usuarios u ON u.id = a.usuario_id "
+        "WHERE lower(a.codigo_referido) = $1 AND a.activo", c)
+    if af:
+        return {"tipo": "afiliado", "codigo": af["codigo"], "nombre": _primer_nombre(af["nombre"]), "barrio_id": None}
+    em = await pool.fetchrow(
+        "SELECT e.codigo, e.barrio_id, u.nombre FROM public.embajadores e JOIN usuarios u ON u.id = e.usuario_id "
+        "WHERE lower(e.codigo) = $1 AND e.activo", c)
+    if em:
+        return {"tipo": "embajador", "codigo": em["codigo"], "nombre": _primer_nombre(em["nombre"]),
+                "barrio_id": em["barrio_id"]}
+    raise HTTPException(status_code=404, detail="Código no encontrado")
+
+
+def _primer_nombre(nombre: Optional[str]) -> Optional[str]:
+    return (nombre or "").strip().split(" ")[0] or None
 
 
 async def _detalle_sin_panel(pool, user: dict, tipo: str) -> str:
@@ -140,6 +177,27 @@ async def _detalle_sin_panel(pool, user: dict, tipo: str) -> str:
 async def panel(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     async with pool.acquire() as conn:
         data = await afiliado_service.panel_afiliado(conn, user["id"])
+    if data is None:
+        raise HTTPException(status_code=404, detail=await _detalle_sin_panel(pool, user, "afiliado"))
+    return data
+
+
+@router.get("/panel/perfil")
+async def perfil(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Perfil editable del afiliado (nombre, teléfono, foto, bio, Instagram y datos para su pago)."""
+    async with pool.acquire() as conn:
+        data = await referido_perfil.leer(conn, "afiliado", user["id"])
+    if data is None:
+        raise HTTPException(status_code=404, detail=await _detalle_sin_panel(pool, user, "afiliado"))
+    return data
+
+
+@router.put("/panel/perfil")
+@limiter.limit("20/minute")
+async def guardar_perfil(request: Request, body: referido_perfil.PerfilIn = Body(...),
+                         user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    async with pool.acquire() as conn:
+        data = await referido_perfil.guardar(conn, "afiliado", user["id"], body.model_dump())
     if data is None:
         raise HTTPException(status_code=404, detail=await _detalle_sin_panel(pool, user, "afiliado"))
     return data

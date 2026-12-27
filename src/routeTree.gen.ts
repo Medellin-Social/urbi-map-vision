@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CodigoRouteImport } from './routes/$codigo'
 import { Route as AfiliadoRouteImport } from './routes/afiliado'
 import { Route as AgentesRouteImport } from './routes/agentes'
 import { Route as BlogRouteImport } from './routes/blog'
@@ -76,6 +77,11 @@ import { Route as SuscripcionExitoRouteImport } from './routes/suscripcion/exito
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CodigoRoute = CodigoRouteImport.update({
+  id: '/$codigo',
+  path: '/$codigo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AfiliadoRoute = AfiliadoRouteImport.update({
@@ -392,6 +398,7 @@ const SuscripcionExitoRoute = SuscripcionExitoRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$codigo': typeof CodigoRoute
   '/afiliado': typeof AfiliadoRoute
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
@@ -457,6 +464,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/$codigo': typeof CodigoRoute
   '/afiliado': typeof AfiliadoRoute
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
@@ -523,6 +531,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$codigo': typeof CodigoRoute
   '/afiliado': typeof AfiliadoRoute
   '/agentes': typeof AgentesRoute
   '/blog': typeof BlogRoute
@@ -590,6 +599,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/$codigo'
     | '/afiliado'
     | '/agentes'
     | '/blog'
@@ -655,6 +665,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/$codigo'
     | '/afiliado'
     | '/agentes'
     | '/blog'
@@ -720,6 +731,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/$codigo'
     | '/afiliado'
     | '/agentes'
     | '/blog'
@@ -786,6 +798,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CodigoRoute: typeof CodigoRoute
   AfiliadoRoute: typeof AfiliadoRoute
   AgentesRoute: typeof AgentesRoute
   BlogRoute: typeof BlogRoute
@@ -857,6 +870,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$codigo': {
+      id: '/$codigo'
+      path: '/$codigo'
+      fullPath: '/$codigo'
+      preLoaderRoute: typeof CodigoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/afiliado': {
@@ -1298,6 +1318,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CodigoRoute: CodigoRoute,
   AfiliadoRoute: AfiliadoRoute,
   AgentesRoute: AgentesRoute,
   BlogRoute: BlogRoute,

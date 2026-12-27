@@ -476,10 +476,10 @@ async def _activar_plan(
         await _email_bienvenida_plan(user["email"], user["nombre"], plan)
 
     # Atribución (best-effort): si este usuario fue referido (afiliado o embajador),
-    # su suscripción confirma la comisión directa. Sin barrio → sin override. Nunca levanta.
-    from api.services import afiliado_service, embajador_service
-    await afiliado_service.confirmar_pago_usuario(usuario_id, "suscripcion", plan, pago_ref)
-    await embajador_service.confirmar_pago_directo(usuario_id, "suscripcion", plan, pago_ref)
+    # su suscripción confirma la comisión directa (monto = precio de lista del plan en USD).
+    # Sin barrio → sin override. Nunca levanta.
+    from api.services.comisiones_service import acreditar_venta
+    await acreditar_venta("suscripcion", plan, pago_ref, PLANES[plan]["precio_usd"], usuario_id=usuario_id)
 
 
 _SUB_ID_COL = {"stripe": "stripe_subscription_id", "ghl": "ghl_subscription_id"}
@@ -502,10 +502,10 @@ async def _renovar_suscripcion(stripe_sub_id: str, gateway: str = "stripe",
         fecha_fin, stripe_sub_id,
     )
     if rows and pago_ref:
-        from api.services import afiliado_service, embajador_service
+        from api.services.comisiones_service import acreditar_venta
         uid, plan = rows[0]["usuario_id"], rows[0]["plan"]
-        await afiliado_service.confirmar_pago_usuario(uid, "suscripcion", plan, pago_ref)
-        await embajador_service.confirmar_pago_directo(uid, "suscripcion", plan, pago_ref)
+        await acreditar_venta("suscripcion", plan, pago_ref, (PLANES.get(plan) or {}).get("precio_usd"),
+                              usuario_id=uid)
     return bool(rows)
 
 

@@ -615,7 +615,7 @@ function AfiliadoPage() {
                       <p style={{ fontSize: '.78rem', color: K.muted, margin: '6px 0 0' }}>
                         Tu enlace será{' '}
                         <strong style={{ color: K.ink }}>
-                          {(origin || 'https://medellinsocial').replace(/^https?:\/\//, '')}/?ref={codigoDeseado || 'tu-codigo'}
+                          {(origin || 'https://medellinsocial.com').replace(/^https?:\/\//, '').replace(/^www\./, '')}/{codigoDeseado || 'tu-codigo'}
                         </strong>
                         . Letras, números y guiones. Si sigue libre cuando aprobemos tu solicitud, será tu código.
                       </p>

@@ -395,12 +395,23 @@ async def notify_aplicante_recibida(email: str, nombre: str, programa: str) -> N
     await send_email(email, "Recibimos tu aplicación · Medellín Social", html)
 
 
+def _enlace_visible(app_url: str, codigo: str) -> str:
+    """medellinsocial.com/<codigo>, sin esquema ni www (es lo que la persona copia y comparte)."""
+    base = (app_url or "").strip().rstrip("/")
+    for pref in ("https://", "http://"):
+        if base.startswith(pref):
+            base = base[len(pref):]
+    if base.startswith("www."):
+        base = base[4:]
+    return f"{base}/{codigo}"
+
+
 async def notify_referidor_aprobado(email: str, nombre: str, tipo: str, codigo: str, app_url: str) -> None:
     html = _wrap(f"""
       <h3 style="color:#1D9E75">¡Bienvenido al programa de {esc(tipo)}s!</h3>
       <p>Hola {esc(nombre)}, tu aplicación fue aprobada.</p>
       <p>Tu código: <strong style="font-size:18px">{esc(codigo)}</strong></p>
-      <p>Tu enlace: <a href="{safe_url(app_url)}/?ref={esc(codigo)}" style="color:#085041;font-weight:600">{safe_url(app_url)}/?ref={esc(codigo)}</a></p>
+      <p>Tu enlace: <a href="{safe_url(app_url)}/{esc(codigo)}" style="color:#085041;font-weight:600">{esc(_enlace_visible(app_url, codigo))}</a></p>
       <p style="color:#62736d;font-size:13px">Las condiciones de comisión te las confirmamos por escrito antes de cualquier pago.</p>
     """)
     await send_email(email, "Tu aplicación fue aprobada · Medellín Social", html)

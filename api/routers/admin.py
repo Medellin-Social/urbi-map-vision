@@ -1253,12 +1253,11 @@ async def editar_evento(request: Request, evento_id: int, body: DestacadoPatch =
     # Atribución (best-effort): destacar un evento = su producto pago. Nunca levanta.
     if row["destacado"]:
         e = await pool.fetchrow("SELECT subido_por, barrio_id FROM eventos WHERE id = $1", evento_id)
-        from api.services import afiliado_service, embajador_service
-        if e and e["subido_por"]:
-            await afiliado_service.confirmar_pago_usuario(e["subido_por"], "evento_destacado", str(evento_id))
-            await embajador_service.confirmar_pago_directo(e["subido_por"], "evento_destacado", str(evento_id))
-        await embajador_service.confirmar_override(e["barrio_id"] if e else None, "evento_destacado", str(evento_id),
-                                                   comprador_usuario_id=e["subido_por"] if e else None)
+        if e:
+            from api.services.comisiones_service import acreditar_venta
+            # Sin monto: el admin destaca a mano, no hay cobro en el sistema → 'falta monto' en Comisiones.
+            await acreditar_venta("evento_destacado", str(evento_id), None, None,
+                                  usuario_id=e["subido_por"], barrio_id=e["barrio_id"])
     return dict(row)
 
 
@@ -1266,10 +1265,9 @@ async def editar_evento(request: Request, evento_id: int, body: DestacadoPatch =
 
 @router.get("/afiliados/comisiones")
 async def afiliados_comisiones(admin: dict = Depends(require_admin)):
-    """Worklist de pago: cada afiliado con ventas CONFIRMADAS (referidos 'pagado'),
-    el producto que gatilló cada una y su comision_pct. El monto $ lo aplica quien
-    paga (GHL Affiliate Manager) sobre el precio vigente — acá va la ATRIBUCIÓN, no
-    el monto (los precios aún no están confirmados)."""
+    """Worklist de pago: cada afiliado con ventas CONFIRMADAS (referidos 'pagado') y el producto
+    que gatilló cada una. LEGADO: los montos y la liquidación viven en GET /admin/comisiones
+    (admin_comisiones.py), que es lo que usa la consola."""
     pool = get_pool()
     rows = await pool.fetch(
         """
@@ -1310,7 +1308,8 @@ async def embajadores_assurance(admin: dict = Depends(require_admin)):
 @router.get("/embajadores/comisiones")
 async def embajadores_comisiones(admin: dict = Depends(require_admin)):
     """Worklist de pago de embajadores: cada embajador con sus ventas DIRECTAS confirmadas
-    y sus OVERRIDE territoriales (ventas cerradas en su barrio). El monto lo aplica GHL."""
+    y sus OVERRIDE territoriales (ventas cerradas en su barrio). LEGADO: los montos y la
+    liquidación viven en GET /admin/comisiones (admin_comisiones.py)."""
     pool = get_pool()
     rows = await pool.fetch(
         """
@@ -1614,12 +1613,11 @@ async def editar_tienda(request: Request, tienda_id: int, body: DestacadoPatch =
     # Atribución (best-effort): destacar un negocio = su producto pago. Nunca levanta.
     if row["destacado"]:
         t = await pool.fetchrow("SELECT subido_por, barrio_id FROM tiendas WHERE id = $1", tienda_id)
-        from api.services import afiliado_service, embajador_service
-        if t and t["subido_por"]:
-            await afiliado_service.confirmar_pago_usuario(t["subido_por"], "negocio_featured", str(tienda_id))
-            await embajador_service.confirmar_pago_directo(t["subido_por"], "negocio_featured", str(tienda_id))
-        await embajador_service.confirmar_override(t["barrio_id"] if t else None, "negocio_featured", str(tienda_id),
-                                                   comprador_usuario_id=t["subido_por"] if t else None)
+        if t:
+            from api.services.comisiones_service import acreditar_venta
+            # Sin monto: el admin destaca a mano, no hay cobro en el sistema → 'falta monto' en Comisiones.
+            await acreditar_venta("negocio_featured", str(tienda_id), None, None,
+                                  usuario_id=t["subido_por"], barrio_id=t["barrio_id"])
     return dict(row)
 
 

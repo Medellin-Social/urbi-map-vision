@@ -15,6 +15,7 @@ import { TargetProvider } from "@/contexts/TargetContext";
 import { initSentry } from "@/lib/sentry";
 import { API_BASE_URL } from "@/config/api";
 import { apiFetch, getToken } from "@/lib/apiClient";
+import { CODIGO_RE, guardarReferido, leerReferido, limpiarReferido, utmDe } from "@/lib/referido";
 
 initSentry();
 
@@ -258,19 +259,20 @@ function RouteGuard() {
   return null;
 }
 
-// Link de referido del afiliado: `?ref=CODIGO` al entrar (link externo = full load)
-// se guarda en cookie 90d; cuando hay sesión se atribuye UNA vez al usuario actual
-// (el backend aplica las guardas: no auto-referido, cuenta reciente, sin repetir).
+// Enlace de referido: medellinsocial.com/<codigo> (el enlace corto redirige con `?ref=CODIGO` + UTM; los
+// enlaces viejos `?ref=` siguen valiendo). Al entrar se guarda en cookie 90d junto con de dónde llegó
+// (src/lib/referido.ts); cuando hay sesión se atribuye UNA vez al usuario actual (el backend aplica las
+// guardas: no auto-referido, cuenta reciente, sin repetir) y guarda los UTM con la atribución.
 async function _atribuirSiPendiente() {
   if (!getToken()) return; // sin sesión: la cookie espera al registro/login
-  const m = document.cookie.match(/(?:^|; )ms_ref=([^;]+)/);
-  if (!m) return;
+  const pendiente = leerReferido();
+  if (!pendiente) return;
   try {
     await apiFetch(`${API_BASE_URL}/afiliados/atribuir`, {
       method: "POST",
-      body: JSON.stringify({ codigo: decodeURIComponent(m[1]) }),
+      body: JSON.stringify({ codigo: pendiente.codigo, meta: pendiente.meta }),
     });
-    document.cookie = "ms_ref=; path=/; max-age=0"; // one-shot: solo al tener éxito
+    limpiarReferido(); // one-shot: solo al tener éxito
   } catch {
     /* red caída: deja la cookie, se reintenta en la próxima carga */
   }
@@ -279,9 +281,14 @@ async function _atribuirSiPendiente() {
 function RefCapture() {
   useEffect(() => {
     try {
-      const ref = new URLSearchParams(window.location.search).get("ref");
-      if (ref && /^[A-Za-z0-9_-]{1,60}$/.test(ref)) {
-        document.cookie = `ms_ref=${encodeURIComponent(ref)}; path=/; max-age=${90 * 24 * 3600}; SameSite=Lax`;
+      const sp = new URLSearchParams(window.location.search);
+      const ref = sp.get("ref");
+      if (ref && CODIGO_RE.test(ref)) {
+        guardarReferido(ref, {
+          ...utmDe(window.location.search),
+          via: sp.get("via") === "enlace_corto" ? "enlace_corto" : "ref_param",
+          landing: window.location.pathname,
+        });
       }
     } catch { /* ignore */ }
     _atribuirSiPendiente();

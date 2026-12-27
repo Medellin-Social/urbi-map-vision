@@ -21,6 +21,11 @@ registrado como {"accion": "pendiente"} y se aplica solo cuando ese correo crea 
 featured_realtor NO pasa por aquí: tiene su propio flujo (/realtor-preferido/checkout →
 webhook object_type "realtor_slot").
 
+Comisiones: cada pago aplicado (nuevo, renovado o que estaba en espera) se acredita al afiliado/
+embajador que refirió al comprador y al embajador del barrio del negocio (comisiones_service),
+con el monto = precio del plan × meses. Listing Member no tiene precio en la base: queda 'falta
+monto' y se completa en la consola.
+
 vencer() lo corre el cron diario (scripts/run_realtor_slots.py).
 """
 from __future__ import annotations
@@ -186,7 +191,9 @@ async def _activar_negocio(conn, producto: str, tienda_id: int, meses: int) -> d
         await conn.execute(
             "UPDATE tiendas SET plan = 'hotspot', updated_at = NOW() "
             "WHERE id = $1 AND COALESCE(plan, 'free') = 'free'", tienda_id)
-    return {"accion": accion, "tienda_id": tienda_id, "suscripcion_id": sid, "fecha_fin": fin.isoformat()}
+    monto = round(float(plan["precio_usd"]) * meses, 2) if plan["precio_usd"] else None
+    return {"accion": accion, "tienda_id": tienda_id, "suscripcion_id": sid, "fecha_fin": fin.isoformat(),
+            "monto_usd": monto}
 
 
 async def _activar_agente(conn, agent_id, email: Optional[str], meses: int) -> dict:
@@ -201,11 +208,37 @@ async def _activar_agente(conn, agent_id, email: Optional[str], meses: int) -> d
         "+ $2::int WHERE id = $1::uuid RETURNING listing_member_hasta", str(agent_id), DIAS_POR_MES * meses)
     if fin is None:
         raise PlanError("agente no encontrado", 404)
-    return {"accion": "activado", "agent_id": str(agent_id), "fecha_fin": fin.isoformat()}
+    return {"accion": "activado", "agent_id": str(agent_id), "fecha_fin": fin.isoformat(), "monto_usd": None}
+
+
+async def _acreditar(r: dict, pago_ref: str, producto: str, email: Optional[str]) -> None:
+    """Acredita a quien corresponda un pago que quedó APLICADO (nuevo, renovado o que estaba en espera).
+    Va después del commit y es best-effort: nunca rompe el pago."""
+    if r.get("accion") not in ("activado", "renovado"):
+        return
+    from api.services.comisiones_service import acreditar_venta
+    await acreditar_venta("plan", producto, pago_ref, r.get("monto_usd"),
+                          agent_id=r.get("agent_id"), tienda_id=r.get("tienda_id"), email=email)
+
+
+async def acreditar_aplicados(aplicados: list[dict]) -> None:
+    """Acredita los pagos en espera que se acaban de aplicar (lista `aplicados` de aplicar_pendientes /
+    barrer_pendientes). Necesita el pool de la API iniciado (en el cron, db.create_pool() antes)."""
+    for a in aplicados:
+        await _acreditar(a, a["pago_ref"], a.get("producto") or "", a.get("email"))
 
 
 async def procesar_pago_plan(pool, *, producto: str, pago_ref: str, email: Optional[str] = None,
                              agent_id: Optional[str] = None, tienda_id=None, meses: int = 1) -> dict:
+    """procesar_pago + acreditar la comisión de quien refirió al comprador (ver `_procesar_pago_plan`)."""
+    r = await _procesar_pago_plan(pool, producto=producto, pago_ref=pago_ref, email=email,
+                                  agent_id=agent_id, tienda_id=tienda_id, meses=meses)
+    await _acreditar(r, pago_ref, r.get("producto") or producto, r.get("email") or email)
+    return r
+
+
+async def _procesar_pago_plan(pool, *, producto: str, pago_ref: str, email: Optional[str] = None,
+                              agent_id: Optional[str] = None, tienda_id=None, meses: int = 1) -> dict:
     """Punto único donde un plan de /planes se activa tras pago verificado (webhook GHL).
     Idempotente por pago_ref. Todo en una transacción: si la activación falla, el pago
     NO queda registrado y el reenvío del webhook lo reintenta. Única excepción: plan de
@@ -274,12 +307,15 @@ async def aplicar_pendientes(pool, email: Optional[str], tienda_id: Optional[int
     Devuelve {"aplicados": [...], "en_revision": n}."""
     async with pool.acquire() as conn:
         async with conn.transaction():
-            return await _aplicar_pendientes_conn(conn, email, tienda_id)
+            res = await _aplicar_pendientes_conn(conn, email, tienda_id)
+    await acreditar_aplicados(res["aplicados"])
+    return res
 
 
 async def barrer_pendientes(conn) -> dict:
     """Cron diario: reintenta los pagos en espera (p. ej. si falló la aplicación al crear el
-    negocio, o si el dueño verificó su correo después)."""
+    negocio, o si el dueño verificó su correo después). No acredita comisiones (el cron trabaja con una
+    conexión suelta, sin el pool): el que llama usa `acreditar_aplicados(res["aplicados"])`."""
     correos = await conn.fetch(
         "SELECT DISTINCT lower(email) AS email FROM ghl_pago WHERE object_type = 'plan' "
         "AND resultado->>'accion' = 'pendiente' AND email IS NOT NULL")
@@ -322,7 +358,9 @@ async def aplicar_pendiente_admin(pool, pago_ref: str, tienda_id: int) -> dict:
                 raise PlanError("ese pago no está en espera", 409)
             if not await conn.fetchval("SELECT 1 FROM tiendas WHERE id = $1", tienda_id):
                 raise PlanError("negocio no encontrado", 404)
-            return await _aplicar_fila(conn, pago_ref, fila["producto"], fila["meses"], fila["email"], tienda_id)
+            r = await _aplicar_fila(conn, pago_ref, fila["producto"], fila["meses"], fila["email"], tienda_id)
+    await acreditar_aplicados([r])
+    return r
 
 
 async def vencer(conn) -> dict:

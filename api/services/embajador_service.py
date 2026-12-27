@@ -6,15 +6,18 @@ Embajador = 1 por barrio EXCLUSIVO (first-come). Gana:
             negocio featured, evento destacado), la haya traído él o no.
 
 Reusa la tabla viva `embajadores` (guía del barrio) y escribe la atribución en
-`embajador_comision` (sin tocar el flujo afiliado). El $ queda diferido (GHL).
+`embajador_comision` (sin tocar el flujo afiliado). Cada fila guarda monto, % y comisión en USD
+(50% del primer pago directo, 15% de los siguientes, 5% de override; ver referido_comun) y queda
+'por_pagar' hasta que la consola la liquide.
 """
+import json
 import logging
 from typing import Optional
 
 import asyncpg
 
 from api.db import get_pool
-from api.services import referido_detalle
+from api.services import referido_comun, referido_detalle
 from api.services.afiliado_service import _random_hash  # cuenta passwordless (mismo patrón)
 
 logger = logging.getLogger(__name__)
@@ -33,6 +36,8 @@ class CodigoTomado(Exception):
 async def _codigo_libre(conn, codigo: str) -> bool:
     """Único across afiliados + embajadores → el resolver de /atribuir no es ambiguo."""
     c = codigo.lower()
+    if referido_comun.codigo_reservado(c):
+        return False   # taparía una página del sitio: medellinsocial.com/<codigo>
     en_afi = await conn.fetchval("SELECT 1 FROM public.afiliados WHERE lower(codigo_referido) = $1", c)
     en_emb = await conn.fetchval("SELECT 1 FROM public.embajadores WHERE lower(codigo) = $1", c)
     return not (en_afi or en_emb)
@@ -87,8 +92,10 @@ async def registrar_embajador(conn, nombre: str, email: str, telefono: Optional[
     return {"usuario_id": uid, "codigo": codigo, "nuevo": True}
 
 
-async def atribuir_directo(conn, codigo: str, referido_usuario_id: int, manual: bool = False) -> dict:
-    """Atribuye un referido DIRECTO al embajador dueño del código. Mismas guardas que afiliado."""
+async def atribuir_directo(conn, codigo: str, referido_usuario_id: int, manual: bool = False,
+                           meta: Optional[dict] = None) -> dict:
+    """Atribuye un referido DIRECTO al embajador dueño del código. Mismas guardas que afiliado.
+    `meta` = UTM/origen del enlace (se limpia con referido_comun.limpiar_meta)."""
     emb = await conn.fetchrow(
         "SELECT id, usuario_id FROM public.embajadores WHERE lower(codigo) = lower($1) AND activo", codigo)
     if not emb:
@@ -108,12 +115,13 @@ async def atribuir_directo(conn, codigo: str, referido_usuario_id: int, manual: 
             referido_usuario_id):
         return {"attributed": False, "reason": "ya_atribuido"}
     # Un referido se atribuye una sola vez, a un solo embajador (índice uq_embajador_comision_atribucion).
+    meta_limpia = referido_comun.limpiar_meta(meta)
     try:
         rid = await conn.fetchval(
             "INSERT INTO public.embajador_comision "
-            "(embajador_id, origen, referido_usuario_id, estado, es_atribucion) "
-            "VALUES ($1, 'directo', $2, 'pendiente', TRUE) RETURNING id",
-            emb["id"], referido_usuario_id)
+            "(embajador_id, origen, referido_usuario_id, estado, es_atribucion, atribucion_meta) "
+            "VALUES ($1, 'directo', $2, 'pendiente', TRUE, $3::jsonb) RETURNING id",
+            emb["id"], referido_usuario_id, json.dumps(meta_limpia) if meta_limpia else None)
     except asyncpg.UniqueViolationError:
         return {"attributed": False, "reason": "ya_atribuido"}
     await conn.execute("UPDATE public.embajadores SET total_referidos = total_referidos + 1 WHERE id = $1", emb["id"])
@@ -127,10 +135,11 @@ def _ref_pago(producto_tipo: str, producto_ref: Optional[str], pago_ref: Optiona
 
 
 async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_ref: Optional[str] = None,
-                                 pago_ref: Optional[str] = None) -> None:
+                                 pago_ref: Optional[str] = None, monto_usd: Optional[float] = None) -> None:
     """Acredita al embajador que refirió a `usuario_id` por UN pago.
-    Primer pago → la atribución pasa a 'pagado'. Pagos siguientes (renovación, otra compra)
-    → fila nueva 'pagado'. Idempotente por pago_ref. Best-effort — nunca levanta."""
+    Primer pago → la atribución pasa a 'pagado' (primer pago, 50%). Pagos siguientes (renovación,
+    otra compra) → fila nueva 'pagado' (recurrente, 15%). Idempotente por pago_ref. Sin `monto_usd`
+    la comisión queda NULL ('falta monto') hasta que el equipo la complete. Best-effort — nunca levanta."""
     try:
         pool = get_pool()
         ref = _ref_pago(producto_tipo, producto_ref, pago_ref)
@@ -148,35 +157,42 @@ async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_r
                         atrib["embajador_id"], ref):
                     return  # este pago ya se acreditó (reintento del webhook)
                 if atrib["estado"] == "pendiente":
+                    pct, comision = referido_comun.calcular("embajador", "primero", monto_usd)
                     await conn.execute(
                         "UPDATE public.embajador_comision SET estado = 'pagado', producto_tipo = $2, "
-                        "producto_ref = $3, pago_ref = $4, updated_at = NOW() WHERE id = $1",
-                        atrib["id"], producto_tipo, producto_ref, ref)
+                        "producto_ref = $3, pago_ref = $4, monto_usd = $5, comision_pct = $6, "
+                        "comision_usd = $7, pago_tipo = 'primero', liquidacion = 'por_pagar', "
+                        "updated_at = NOW() WHERE id = $1",
+                        atrib["id"], producto_tipo, producto_ref, ref, monto_usd, pct, comision)
                 else:
+                    pct, comision = referido_comun.calcular("embajador", "recurrente", monto_usd)
                     await conn.execute(
                         "INSERT INTO public.embajador_comision "
-                        "(embajador_id, origen, referido_usuario_id, producto_tipo, producto_ref, pago_ref, estado) "
-                        "VALUES ($1, 'directo', $2, $3, $4, $5, 'pagado')",
-                        atrib["embajador_id"], usuario_id, producto_tipo, producto_ref, ref)
+                        "(embajador_id, origen, referido_usuario_id, producto_tipo, producto_ref, pago_ref, estado, "
+                        "monto_usd, comision_pct, comision_usd, pago_tipo, liquidacion) "
+                        "VALUES ($1, 'directo', $2, $3, $4, $5, 'pagado', $6, $7, $8, 'recurrente', 'por_pagar')",
+                        atrib["embajador_id"], usuario_id, producto_tipo, producto_ref, ref,
+                        monto_usd, pct, comision)
     except Exception as e:
         logger.warning("embajador.confirmar_pago_directo(%s) falló: %s", usuario_id, e)
 
 
 async def confirmar_pago_directo_agente(agent_id: str, producto_tipo: str, producto_ref: Optional[str] = None,
-                                        pago_ref: Optional[str] = None) -> None:
+                                        pago_ref: Optional[str] = None, monto_usd: Optional[float] = None) -> None:
     try:
         pool = get_pool()
         uid = await pool.fetchval("SELECT usuario_id FROM agent WHERE id = $1", agent_id)
         if uid:
-            await confirmar_pago_directo(uid, producto_tipo, producto_ref, pago_ref)
+            await confirmar_pago_directo(uid, producto_tipo, producto_ref, pago_ref, monto_usd)
     except Exception as e:
         logger.warning("embajador.confirmar_pago_directo_agente(%s) falló: %s", agent_id, e)
 
 
 async def confirmar_override(barrio_id: Optional[int], producto_tipo: str, producto_ref: str,
                              pago_ref: Optional[str] = None,
-                             comprador_usuario_id: Optional[int] = None) -> None:
-    """Override territorial: credita al embajador ACTIVO del barrio por una venta cerrada ahí.
+                             comprador_usuario_id: Optional[int] = None,
+                             monto_usd: Optional[float] = None) -> None:
+    """Override territorial (5%): credita al embajador ACTIVO del barrio por una venta cerrada ahí.
     NO acredita si el comprador es el propio embajador o su referido directo — esa venta ya
     paga como directo ("nunca ambos en la misma cuenta"). Idempotente por pago_ref.
     Se inserta ya 'pagado' (la venta ya ocurrió). Best-effort — nunca levanta."""
@@ -195,12 +211,15 @@ async def confirmar_override(barrio_id: Optional[int], producto_tipo: str, produ
                     "SELECT 1 FROM public.embajador_comision WHERE embajador_id = $1 AND origen = 'directo' "
                     "AND es_atribucion AND referido_usuario_id = $2", emb["id"], comprador_usuario_id):
                 return
+        pct, comision = referido_comun.calcular("embajador", "override", monto_usd)
         try:
             await pool.execute(
                 "INSERT INTO public.embajador_comision "
-                "(embajador_id, origen, producto_tipo, producto_ref, pago_ref, barrio_id, estado) "
-                "VALUES ($1, 'override', $2, $3, $4, $5, 'pagado')",
-                emb["id"], producto_tipo, producto_ref, _ref_pago(producto_tipo, producto_ref, pago_ref), barrio_id)
+                "(embajador_id, origen, producto_tipo, producto_ref, pago_ref, barrio_id, estado, "
+                "monto_usd, comision_pct, comision_usd, pago_tipo, liquidacion) "
+                "VALUES ($1, 'override', $2, $3, $4, $5, 'pagado', $6, $7, $8, 'override', 'por_pagar')",
+                emb["id"], producto_tipo, producto_ref, _ref_pago(producto_tipo, producto_ref, pago_ref), barrio_id,
+                monto_usd, pct, comision)
         except asyncpg.UniqueViolationError:
             pass  # este pago ya se acreditó
     except Exception as e:
@@ -208,14 +227,15 @@ async def confirmar_override(barrio_id: Optional[int], producto_tipo: str, produ
 
 
 async def confirmar_override_agente(barrio_id: Optional[int], producto_tipo: str, producto_ref: str,
-                                    pago_ref: Optional[str], agent_id: str) -> None:
+                                    pago_ref: Optional[str], agent_id: str,
+                                    monto_usd: Optional[float] = None) -> None:
     """confirmar_override con el comprador identificado por su agent_id."""
     try:
         uid = await get_pool().fetchval("SELECT usuario_id FROM agent WHERE id = $1", agent_id)
     except Exception as e:
         logger.warning("embajador.confirmar_override_agente(%s) falló: %s", agent_id, e)
         return
-    await confirmar_override(barrio_id, producto_tipo, producto_ref, pago_ref, uid)
+    await confirmar_override(barrio_id, producto_tipo, producto_ref, pago_ref, uid, monto_usd)
 
 
 def _mask_email(email: str) -> str:
@@ -228,12 +248,13 @@ def _mask_email(email: str) -> str:
 
 async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
     emb = await conn.fetchrow(
-        "SELECT id, codigo, barrio_id, comision_pct, activo FROM public.embajadores WHERE usuario_id = $1",
+        "SELECT id, codigo, barrio_id, activo FROM public.embajadores WHERE usuario_id = $1",
         usuario_id)
     if not emb:
         return None
     directos = await conn.fetch(
         "SELECT c.estado, c.producto_tipo, c.producto_ref, c.created_at, c.es_atribucion, c.referido_usuario_id, "
+        "c.monto_usd, c.comision_pct, c.comision_usd, c.pago_tipo, c.liquidacion, "
         "u.nombre, u.email, u.created_at AS usuario_desde "
         "FROM public.embajador_comision c LEFT JOIN usuarios u ON u.id = c.referido_usuario_id "
         "WHERE c.embajador_id = $1 AND c.origen = 'directo' ORDER BY c.created_at DESC LIMIT 200",
@@ -242,7 +263,8 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
         {"usuario_id": r["referido_usuario_id"], "producto_tipo": r["producto_tipo"],
          "producto_ref": r["producto_ref"], "usuario_desde": r["usuario_desde"]} for r in directos])
     overrides = await conn.fetch(
-        "SELECT producto_tipo, producto_ref, created_at FROM public.embajador_comision "
+        "SELECT producto_tipo, producto_ref, created_at, comision_pct, comision_usd, liquidacion "
+        "FROM public.embajador_comision "
         "WHERE embajador_id = $1 AND origen = 'override' ORDER BY created_at DESC LIMIT 200",
         emb["id"])
     det_override = await referido_detalle.detalle_referidos(conn, [
@@ -260,7 +282,8 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
         "codigo": emb["codigo"],
         "barrio_id": emb["barrio_id"],
         "barrio_nombre": barrio_nombre,
-        "comision_pct": float(emb["comision_pct"] or 0),
+        "esquema": referido_comun.esquema_publico("embajador"),
+        "ganancias": await referido_comun.ganancias(conn, "embajador", emb["id"]),
         "activo": emb["activo"],
         "directos": {
             # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas).
@@ -275,7 +298,11 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
                 {"nombre": r["nombre"] or _mask_email(r["email"] or ""),
                  "estado": r["estado"], "producto": r["producto_tipo"],
                  "fecha": r["created_at"].isoformat() if r["created_at"] else None,
-                 "es_atribucion": bool(r["es_atribucion"]), **d}
+                 "es_atribucion": bool(r["es_atribucion"]),
+                 "pago_tipo": r["pago_tipo"], "liquidacion": r["liquidacion"],
+                 "monto_usd": float(r["monto_usd"]) if r["monto_usd"] is not None else None,
+                 "comision_pct": float(r["comision_pct"]) if r["comision_pct"] is not None else None,
+                 "comision_usd": float(r["comision_usd"]) if r["comision_usd"] is not None else None, **d}
                 for r, d in zip(directos, det_directos)
             ],
         },
@@ -283,8 +310,12 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
             "total": len(overrides),
             "por_mes": referido_detalle.serie_mensual((r["created_at"], "pagado", False) for r in overrides),
             "lista": [
+                # De un override no se muestra lo que pagó el vecino, solo la comisión que le toca al embajador.
                 {"producto": r["producto_tipo"], "ref": r["producto_ref"],
-                 "fecha": r["created_at"].isoformat() if r["created_at"] else None, **d}
+                 "fecha": r["created_at"].isoformat() if r["created_at"] else None,
+                 "liquidacion": r["liquidacion"],
+                 "comision_pct": float(r["comision_pct"]) if r["comision_pct"] is not None else None,
+                 "comision_usd": float(r["comision_usd"]) if r["comision_usd"] is not None else None, **d}
                 for r, d in zip(overrides, det_override)
             ],
         },

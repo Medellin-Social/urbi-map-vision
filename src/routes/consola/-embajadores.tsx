@@ -1,15 +1,17 @@
 // Embajadores & Afiliados. Nadie queda activo al aplicar: la solicitud llega a la pestaña «Solicitudes»
-// y recién al aprobarla se crean la cuenta, el código y el panel. Las otras dos pestañas gestionan a
-// los ya aprobados (activar/desactivar es cambio de privilegio → pide la contraseña del admin).
+// y recién al aprobarla se crean la cuenta, el código y el panel. «Embajadores» y «Afiliados» gestionan a
+// los ya aprobados (activar/desactivar es cambio de privilegio → pide la contraseña del admin) y
+// «Comisiones» lleva lo que ganan, en USD (ver -comisiones.tsx).
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Users, Share2, MapPinned, Inbox } from "@/lib/icons";
+import { Users, Share2, MapPinned, Inbox, BarChart2 } from "@/lib/icons";
 import { Name } from "@/lib/i18n";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { toast } from "sonner";
 import { K } from "@/design/tokens";
 import { usePasswordPrompt, AccessError } from "./-sections";
+import { ComisionesTabla } from "./-comisiones";
 
 type Embajador = {
   id: number; codigo: string; barrio_id: number | null; barrio: string | null;
@@ -22,8 +24,6 @@ type Afiliado = {
   activo: boolean; created_at: string | null; nombre: string | null; email: string;
   ventas_pagadas: number; referidos_pendientes: number;
 };
-
-const pct = (n: number | null) => (n == null ? "—" : `${Number(n)}%`);
 
 function EstadoToggle({ activo, onToggle, disabled }: { activo: boolean; onToggle: () => void; disabled?: boolean }) {
   return (
@@ -72,7 +72,6 @@ function EmbajadoresTabla() {
                 <th className="px-4 py-3 font-medium">Embajador</th>
                 <th className="px-4 py-3 font-medium">Barrio</th>
                 <th className="px-4 py-3 font-medium">Código</th>
-                <th className="px-4 py-3 text-right font-medium">Comisión</th>
                 <th className="px-4 py-3 text-right font-medium">Ventas</th>
                 <th className="px-4 py-3 text-center font-medium">Estado</th>
               </tr>
@@ -88,7 +87,6 @@ function EmbajadoresTabla() {
                     {e.barrio ? <span className="inline-flex items-center gap-1"><MapPinned className="h-3.5 w-3.5" style={{ color: K.teal }} /><Name>{e.barrio}</Name></span> : <span style={{ color: K.muted }}>—</span>}
                   </td>
                   <td className="px-4 py-3"><span className="rounded-md px-1.5 py-0.5 text-xs font-mono" style={{ background: K.surface, color: K.ink }}>{e.codigo}</span></td>
-                  <td className="px-4 py-3 text-right" style={{ color: K.muted }}>{pct(e.comision_pct)}</td>
                   <td className="px-4 py-3 text-right" style={{ color: K.ink }}>
                     {e.ventas_pagadas}
                     {e.ventas_pendientes > 0 && <span className="text-xs" style={{ color: K.muted }}> (+{e.ventas_pendientes} pend.)</span>}
@@ -130,7 +128,7 @@ function AfiliadosTabla() {
   return (
     <div className="space-y-3">
       {modal}
-      <p className="text-sm" style={{ color: K.muted }}>{data.length} afiliados · {activos} activos · comisión por referido pagado</p>
+      <p className="text-sm" style={{ color: K.muted }}>{data.length} afiliados · {activos} activos · lo que ganan está en la pestaña Comisiones</p>
       {data.length === 0 ? (
         <p className="text-sm" style={{ color: K.muted }}>Aún no hay afiliados. Aparecen aquí cuando apruebas su solicitud.</p>
       ) : (
@@ -140,7 +138,6 @@ function AfiliadosTabla() {
               <tr className="border-b text-left text-xs" style={{ borderColor: K.line, color: K.muted }}>
                 <th className="px-4 py-3 font-medium">Afiliado</th>
                 <th className="px-4 py-3 font-medium">Código</th>
-                <th className="px-4 py-3 text-right font-medium">Comisión</th>
                 <th className="px-4 py-3 text-right font-medium">Referidos</th>
                 <th className="px-4 py-3 text-center font-medium">Estado</th>
               </tr>
@@ -153,7 +150,6 @@ function AfiliadosTabla() {
                     <div className="text-xs" style={{ color: K.muted }}>{a.email}</div>
                   </td>
                   <td className="px-4 py-3"><span className="rounded-md px-1.5 py-0.5 text-xs font-mono" style={{ background: K.surface, color: K.ink }}>{a.codigo_referido}</span></td>
-                  <td className="px-4 py-3 text-right" style={{ color: K.muted }}>{pct(a.comision_pct)}</td>
                   <td className="px-4 py-3 text-right" style={{ color: K.ink }}>
                     {a.ventas_pagadas}
                     {a.referidos_pendientes > 0 && <span className="text-xs" style={{ color: K.muted }}> (+{a.referidos_pendientes} pend.)</span>}
@@ -292,11 +288,11 @@ function SolicitudesTabla() {
 }
 
 export function EmbajadoresSection() {
-  const [sub, setSub] = useState<"solicitudes" | "embajadores" | "afiliados">("solicitudes");
+  const [sub, setSub] = useState<"solicitudes" | "embajadores" | "afiliados" | "comisiones">("solicitudes");
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        {([["solicitudes", "Solicitudes", Inbox], ["embajadores", "Embajadores", Users], ["afiliados", "Afiliados", Share2]] as const).map(([id, label, Icon]) => (
+      <div className="flex flex-wrap gap-2">
+        {([["solicitudes", "Solicitudes", Inbox], ["embajadores", "Embajadores", Users], ["afiliados", "Afiliados", Share2], ["comisiones", "Comisiones", BarChart2]] as const).map(([id, label, Icon]) => (
           <button key={id} onClick={() => setSub(id)}
             className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition"
             style={sub === id ? { borderColor: K.teal, background: K.tealLight, color: K.tealDeep } : { borderColor: K.line, color: K.muted }}>
@@ -304,7 +300,10 @@ export function EmbajadoresSection() {
           </button>
         ))}
       </div>
-      {sub === "solicitudes" ? <SolicitudesTabla /> : sub === "embajadores" ? <EmbajadoresTabla /> : <AfiliadosTabla />}
+      {sub === "solicitudes" ? <SolicitudesTabla />
+        : sub === "embajadores" ? <EmbajadoresTabla />
+        : sub === "afiliados" ? <AfiliadosTabla />
+        : <ComisionesTabla />}
     </div>
   );
 }

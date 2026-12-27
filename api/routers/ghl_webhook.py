@@ -65,6 +65,7 @@ from fastapi import APIRouter, HTTPException, Request
 from api.cache import sincronizar_destacados_en_cache
 from api.db import get_pool
 from api.limiter import limiter
+from api.services.comisiones_service import acreditar_venta, usd_desde_cop
 from api.utils import ghl_client
 
 import logging
@@ -721,6 +722,10 @@ async def _pago_agent_program(payload: dict) -> None:
         logger.info("agent_program pago %s %s → %s", producto, pago_ref, r.get("accion"))
         if r.get("accion") != "duplicado":
             await _campanita_pago(agent_id, pago_ref, "Recibimos tu pago del programa de agentes.")
+            # Comisión de quien refirió a este agente: lo que se cobró está en agent_program_pago.
+            monto = await pool.fetchval("SELECT monto_usd FROM agent_program_pago WHERE pago_ref = $1", pago_ref)
+            await acreditar_venta("certificacion", producto, pago_ref, float(monto) if monto else None,
+                                  agent_id=str(agent_id))
     except ProgramError as e:
         logger.error("agent_program PAGO NO APLICADO pago_ref=%s agent=%s producto=%s: %s",
                      pago_ref, agent_id, producto, e)
@@ -765,6 +770,15 @@ async def _pago_sponsorship(payload: dict) -> None:
                      pago_ref, agent_id, zona_nivel, zona_codigo, e)
         raise HTTPException(status_code=409, detail=str(e))
     await _campanita_pago(agent_id, pago_ref, "Tu zona patrocinada quedó activa. Los leads de la zona te llegan a ti.")
+    # Comisión: monto del cobro si GHL lo manda (USD), si no el precio de la zona (COP) a la TRM de hoy.
+    cobrado = props.get("monto_usd") or props.get("amount_usd")
+    monto_usd = _monto_usd(cobrado) if cobrado else None
+    if monto_usd is None and sid:
+        precio_cop = await pool.fetchval("SELECT precio_mensual FROM sponsorship WHERE id = $1::uuid", sid)
+        monto_usd = await usd_desde_cop(float(precio_cop) * meses) if precio_cop else None
+    await acreditar_venta("zona_patrocinada", f"{zona_nivel}:{zona_codigo}", pago_ref, monto_usd,
+                          agent_id=str(agent_id),
+                          barrio_id=int(zona_codigo) if zona_nivel == "barrio" and zona_codigo.isdigit() else None)
     from api.utils import ghl_client
     ghl_client.spawn(ghl_client.sync_agent_safe(agent_id))
 
@@ -837,6 +851,7 @@ async def _pago_listing_featured(payload: dict) -> None:
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="meses inválido")
     pool = get_pool()
+    monto_cobrado: float | None = None     # lo que GHL dice que se cobró (para la comisión de referidos)
     async with pool.acquire() as conn:
         if not agent_id:
             agent_id = await conn.fetchval(
@@ -856,6 +871,7 @@ async def _pago_listing_featured(payload: dict) -> None:
             if pagado is None:
                 raise HTTPException(status_code=400, detail="monto inválido")
             debe = await precio_featured(conn, nivel) * meses
+            monto_cobrado = pagado
             if pagado + 0.01 < debe:
                 logger.error("listing_featured MONTO INSUFICIENTE pago_ref=%s nivel=%s pagado=%s debe=%s",
                              pago_ref, nivel, pagado, debe)
@@ -881,6 +897,13 @@ async def _pago_listing_featured(payload: dict) -> None:
     if r.get("accion") != "duplicado":
         hasta = f" hasta el {r['fecha_fin']}" if r.get("fecha_fin") else ""
         await _campanita_pago(agent_id, pago_ref, f"Tu inmueble quedó destacado{hasta}.")
+        # Comisión: lo cobrado según GHL, o el precio del nivel × meses si no vino el monto.
+        if monto_cobrado is None:
+            async with pool.acquire() as conn:
+                monto_cobrado = await precio_featured(conn, nivel) * meses
+        zona_f = str(r.get("zona_codigo") or "")
+        await acreditar_venta("inmueble_destacado", listing_id, pago_ref, monto_cobrado, agent_id=str(agent_id),
+                              barrio_id=int(zona_f) if nivel == "barrio" and zona_f.isdigit() else None)
 
 
 # Estados que dicen SIN DUDA que no entró plata. Cualquier otro texto (p. ej. "processing" de un
@@ -992,6 +1015,11 @@ async def _pago_tour3d_extra(payload: dict) -> None:
         await _aviso_duplicado()
     else:
         await _campanita_pago(agent_id, pago_ref, "Tu inmueble ya tiene vista 3D.")
+        from api.services.tour3d_service import PRECIO_EXTRA_USD
+        monto = props.get("amount_usd") if props.get("amount_usd") not in (None, "") else payload.get("amount_usd")
+        await acreditar_venta("vista_3d", listing_id, pago_ref,
+                              _monto_usd(monto) if monto not in (None, "") else PRECIO_EXTRA_USD,
+                              agent_id=str(agent_id))
 
 
 async def _pago_plan(payload: dict) -> None:

@@ -61,6 +61,22 @@ async def _sync_ghl(conn) -> None:
         log.exception("sync GHL del cron falló (ignorado)")
 
 
+async def _acreditar_comisiones(aplicados: list) -> None:
+    """Pagos en espera que el barrido acaba de aplicar → comisión del afiliado/embajador que refirió.
+    Best-effort (el cron no debe caerse por esto); necesita el pool, que este script no abre solo."""
+    if not aplicados:
+        return
+    try:
+        from api import db
+        await db.create_pool()
+        try:
+            await planes_pago.acreditar_aplicados(aplicados)
+        finally:
+            await db.close_pool()
+    except Exception:
+        log.exception("acreditar comisiones del barrido falló (ignorado)")
+
+
 async def main() -> int:
     conn = await asyncpg.connect(os.environ["DATABASE_URL"])
     try:
@@ -78,6 +94,7 @@ async def main() -> int:
         negocios = await planes_pago.vencer(conn)
         # Pagos de plan hechos antes de tener negocio: reintento diario (red de seguridad).
         en_espera = await planes_pago.barrer_pendientes(conn)
+        await _acreditar_comisiones(en_espera["aplicados"])
         if en_espera["aplicados"]:
             from api.utils.email import ADMIN_EMAIL, _wrap, esc, send_email
             await send_email(ADMIN_EMAIL, "Pagos en espera aplicados por el barrido diario", _wrap("".join(

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { apiFetch, getToken } from "@/lib/apiClient";
 import { API_BASE_URL } from "@/config/api";
 import { K } from "@/design/tokens";
+import { guardarReferido } from "@/lib/referido";
 
 /**
  * Campo "¿Tienes código de referido?" para los formularios de pago. El código NO da
@@ -9,7 +10,7 @@ import { K } from "@/design/tokens";
  *
  * Logueado → POST /afiliados/atribuir (manual:true, sin guarda de cuenta reciente).
  * Deslogueado → guarda en la cookie ms_ref; se atribuye al crear cuenta / loguear
- * (mismo mecanismo que el link ?ref, ver __root.tsx).
+ * (mismo mecanismo que el enlace medellinsocial.com/<codigo>, ver __root.tsx y src/lib/referido.ts).
  */
 const MENSAJES: Record<string, string> = {
   ok: "✓ Código aplicado",
@@ -29,7 +30,7 @@ export function ReferralCodeField({ titulo = "¿Tienes un código de referido?" 
     setLoading(true);
     setStatus(null);
     if (!getToken()) {
-      document.cookie = `ms_ref=${encodeURIComponent(c)}; path=/; max-age=${90 * 24 * 3600}; SameSite=Lax`;
+      guardarReferido(c, { via: "codigo_manual", landing: window.location.pathname });
       setStatus({ ok: true, msg: "✓ Lo aplicaremos al crear tu cuenta" });
       setLoading(false);
       return;
@@ -37,7 +38,7 @@ export function ReferralCodeField({ titulo = "¿Tienes un código de referido?" 
     try {
       const r = await apiFetch<{ attributed: boolean; reason: string }>(
         `${API_BASE_URL}/afiliados/atribuir`,
-        { method: "POST", body: JSON.stringify({ codigo: c, manual: true }) },
+        { method: "POST", body: JSON.stringify({ codigo: c, manual: true, meta: { via: "codigo_manual", landing: window.location.pathname } }) },
       );
       setStatus({
         ok: r.attributed || r.reason === "ya_atribuido",

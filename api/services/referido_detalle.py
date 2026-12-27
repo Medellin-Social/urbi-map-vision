@@ -17,7 +17,16 @@ PRODUCTO_LABEL = {
     "evento_destacado": "Evento destacado",
     "suscripcion": "Suscripción",
     "realtor_slot": "Agente preferido de zona",
+    "plan": "Plan",
+    "certificacion": "Certificación de agente",
+    "inmueble_destacado": "Inmueble destacado",
+    "zona_patrocinada": "Zona patrocinada",
+    "vista_3d": "Vista 3D",
 }
+# Planes de /planes que se pagan por GHL (producto_ref de los pagos 'plan').
+PLAN_NOMBRE = {"hot_spot": "Hot Spot", "business_pro": "Business Pro", "deal": "Deal", "listing_member": "Listing Member"}
+# Productos cuyo producto_ref es una zona "barrio:<id>" / "comuna:<codigo>".
+PRODUCTOS_DE_ZONA = ("realtor_slot", "zona_patrocinada")
 
 
 def _ints(vals: Iterable[Any]) -> list[int]:
@@ -74,6 +83,8 @@ async def entidades_producto(conn, pares: Iterable[tuple[Optional[str], Optional
     for t, r in pares:
         if t == "suscripcion":
             out[(t, r)] = {"tipo": "plan", "nombre": r}
+        elif t == "plan":
+            out[(t, r)] = {"tipo": "plan", "nombre": PLAN_NOMBRE.get(r or "", r)}
 
     ids_tienda = _ints(r for t, r in pares if t == "negocio_featured")
     if ids_tienda:
@@ -103,7 +114,7 @@ async def entidades_producto(conn, pares: Iterable[tuple[Optional[str], Optional
         except Exception as e:  # noqa: BLE001
             logger.warning("referido_detalle.eventos falló: %s", e)
 
-    zonas = [(t, r) for t, r in pares if t == "realtor_slot" and r and ":" in r]
+    zonas = [(t, r) for t, r in pares if t in PRODUCTOS_DE_ZONA and r and ":" in r]
     ids_barrio = _ints(r.split(":", 1)[1] for _, r in zonas if r.startswith("barrio:"))
     nombres_barrio: dict[int, str] = {}
     if ids_barrio:

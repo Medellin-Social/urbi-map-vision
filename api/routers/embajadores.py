@@ -10,7 +10,9 @@ from api.consent import exigir_habeas, registrar_consentimiento
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
-from api.services import aplicaciones_service, embajador_assurance_service, embajador_service
+from api.services import (
+    aplicaciones_service, embajador_assurance_service, embajador_service, referido_comun, referido_perfil,
+)
 from api.utils import ghl_client
 
 logger = logging.getLogger(__name__)
@@ -70,6 +72,8 @@ async def aplicar_embajador(request: Request, body: AplicarEmbajadorIn = Body(..
     if await pool.fetchval("SELECT 1 FROM public.embajadores WHERE barrio_id = $1 AND activo", body.barrio_id):
         raise HTTPException(status_code=409, detail="Ese barrio ya tiene un embajador. Elige otro barrio.")
     codigo = body.codigo.strip().lower()
+    if referido_comun.codigo_reservado(codigo):
+        raise HTTPException(status_code=409, detail="Ese código no está disponible. Elige otro.")
     async with pool.acquire() as conn:
         if not await embajador_service._codigo_libre(conn, codigo):  # único entre afiliados y embajadores
             raise HTTPException(status_code=409, detail="Ese código ya está tomado. Elige otro.")
@@ -125,4 +129,25 @@ async def panel(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
             raise HTTPException(status_code=404, detail=detalle)
         emb_id = await conn.fetchval("SELECT id FROM public.embajadores WHERE usuario_id = $1", user["id"])
         data["assessment"] = await embajador_assurance_service.panel_assessment(conn, emb_id) if emb_id else None
+    return data
+
+
+@router.get("/panel/perfil")
+async def perfil(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Perfil editable del embajador. Foto, bio y video salen en la página pública de su barrio."""
+    async with pool.acquire() as conn:
+        data = await referido_perfil.leer(conn, "embajador", user["id"])
+    if data is None:
+        raise HTTPException(status_code=404, detail="No eres embajador. Aplica en /embajador.")
+    return data
+
+
+@router.put("/panel/perfil")
+@limiter.limit("20/minute")
+async def guardar_perfil(request: Request, body: referido_perfil.PerfilEmbajadorIn = Body(...),
+                         user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    async with pool.acquire() as conn:
+        data = await referido_perfil.guardar(conn, "embajador", user["id"], body.model_dump())
+    if data is None:
+        raise HTTPException(status_code=404, detail="No eres embajador. Aplica en /embajador.")
     return data

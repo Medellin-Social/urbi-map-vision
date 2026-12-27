@@ -3,15 +3,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Check, MapPin } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
-import { API_BASE_URL } from "@/config/api";
+import { API_BASE_URL, API_ENDPOINTS } from "@/config/api";
+import { enlaceReferido } from "@/lib/referido";
 import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import {
   Aviso, Card, Chip, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PrimaryLink,
   ReferidosList, SectionHead, Skeleton, StatGrid, VentaCard, slugDeBarrio, titleCase,
-  type Mes, type Referido, type Venta,
+  type Esquema, type Ganancias, type Mes, type Referido, type Venta,
 } from "@/components/panel/PanelKit";
+import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
 
 export const Route = createFileRoute("/embajador_/panel")({
   component: PanelEmbajador,
@@ -33,7 +35,8 @@ type Panel = {
   codigo: string;
   barrio_id: number | null;
   barrio_nombre: string | null;
-  comision_pct: number;
+  esquema: Esquema;
+  ganancias: Ganancias;
   activo: boolean;
   directos: { total: number; pendientes: number; pagados: number; pagos?: number; conversion_pct?: number | null; por_mes?: Mes[]; lista: Referido[] };
   override: { total: number; por_mes?: Mes[]; lista: Venta[] };
@@ -59,7 +62,7 @@ function PanelEmbajador() {
   const enRevision = /revisi[oó]n/i.test(aviso);
   const rechazada = /no fue aprobada/i.test(aviso);
 
-  const refLink = data && typeof window !== "undefined" ? `${window.location.origin}/?ref=${data.codigo}` : "";
+  const refLink = data && typeof window !== "undefined" ? enlaceReferido(data.codigo) : "";
   const barrio = titleCase(data?.barrio_nombre);
   const barrioSlug = slugDeBarrio(data?.barrio_id);
   const d = data?.directos;
@@ -128,9 +131,15 @@ function PanelEmbajador() {
           {estado === "ok" && data && d && (
             <>
               <LinkCard
-                label={t("Tu enlace de embajador", "Your ambassador link")} link={refLink} codigo={data.codigo} pct={data.comision_pct} activo={data.activo}
-                nota={t("Quien se registre desde este enlace queda como tu referido directo. Además cobras residual por las ventas que se cierren en tu barrio, las hayas traído tú o no.",
-                        "Anyone who signs up from this link becomes your direct referral. You also earn a residual on sales closed in your neighborhood, whether you brought them in or not.")}
+                label={t("Tu enlace de embajador", "Your ambassador link")} link={refLink} codigo={data.codigo} esquema={data.esquema} activo={data.activo}
+                nota={t(`Quien se registre desde este enlace queda como tu referido directo. Además ganas ${data.esquema.override_pct ?? 5}% de lo que se venda en tu barrio, lo hayas traído tú o no.`,
+                        `Anyone who signs up from this link becomes your direct referral. You also earn ${data.esquema.override_pct ?? 5}% of what is sold in your neighborhood, whether you brought it in or not.`)}
+              />
+
+              <GananciasCard
+                g={data.ganancias}
+                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes · ${data.esquema.override_pct ?? 5}% de las ventas de tu barrio`,
+                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones · ${data.esquema.override_pct ?? 5}% of sales in your area`)}
               />
 
               <StatGrid stats={[
@@ -193,6 +202,8 @@ function PanelEmbajador() {
                   {data.assessment && <Calificacion a={data.assessment} />}
                 </aside>
               </div>
+
+              <PerfilCard endpoint={API_ENDPOINTS.embajadoresPerfil} embajador />
             </>
           )}
         </PanelBody>

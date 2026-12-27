@@ -160,6 +160,14 @@ export const API_ENDPOINTS = {
   adminAplicacionRechazar: (id: number) => `${API_BASE_URL}/admin/aplicaciones/referidor/${id}/rechazar`,
   adminAfiliado: (id: number) => `${API_BASE_URL}/admin/afiliados/${id}`,
   adminAfiliadosComisiones: `${API_BASE_URL}/admin/afiliados/comisiones`,
+  // Consola — libro de comisiones en USD (listar, completar monto, pagar/anular, liquidar a una persona)
+  adminComisiones: `${API_BASE_URL}/admin/comisiones`,
+  adminComision: (fuente: "afiliado" | "embajador", id: number) => `${API_BASE_URL}/admin/comisiones/${fuente}/${id}`,
+  adminComisionesLiquidar: `${API_BASE_URL}/admin/comisiones/liquidar`,
+  // Enlace corto medellinsocial.com/<codigo> y perfil editable de afiliados/embajadores
+  afiliadosResolver: (codigo: string) => `${API_BASE_URL}/afiliados/resolver/${encodeURIComponent(codigo)}`,
+  afiliadosPerfil: `${API_BASE_URL}/afiliados/panel/perfil`,
+  embajadoresPerfil: `${API_BASE_URL}/embajadores/panel/perfil`,
   // Compra de zonas (realtor self-serve)
   zonasDisponibles: `${API_BASE_URL}/zonas/disponibles`,
   zonasCheckout: `${API_BASE_URL}/zonas/checkout`,
