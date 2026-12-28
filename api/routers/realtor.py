@@ -108,11 +108,18 @@ async def perfil(user: dict = Depends(get_current_user), pool=Depends(get_pool))
     agent = await _agent_del_usuario(user, pool, exigir_activo=False)
     async with pool.acquire() as conn:
         zonas = await conn.fetch(_ZONAS_SQL, agent.id)
+        pro = await conn.fetchrow(
+            "SELECT slug, titulo, anios_experiencia, idiomas, especialidades FROM agent WHERE id = $1", agent.id)
     return {
         "id": str(agent.id),
+        "slug": pro["slug"],
         "nombre": agent.nombre,
         "avatar": agent.foto_url,
         "bio": agent.bio,
+        "titulo": pro["titulo"],
+        "anios_experiencia": pro["anios_experiencia"],
+        "idiomas": pro["idiomas"] or [],
+        "especialidades": pro["especialidades"] or [],
         "estado": str(agent.estado),
         "zonas_patrocinadas": [
             {"codigo": z["zona_codigo"], "nombre": z["nombre"],

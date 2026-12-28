@@ -2,7 +2,7 @@ import { seo } from "@/lib/seo";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { rutaDeRetorno } from "@/hooks/useAuthSearch";
 import { RouteError, RoutePending } from "@/components/RouteStates";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft, ArrowRight, Inbox, MapPinned, Plus, Eye, Heart, Home, Building2, Store, MapPin, Camera, X, Bed, Bath, Car, Maximize2,
@@ -43,10 +43,10 @@ import { AccesoInfo, FichaInmueble, filasDeclaradas } from "@/components/FichaIn
 import { C } from "./_kit";
 import { Avatar, EmptyBlock, FilterTabs, IconChip, KpiCard, KpiGrid, MetricCell, MiniRing, PageHeader, Panel, Pill, Steps, TONE, type Tone } from "./-ui";
 import { formatCOP } from "@/lib/format";
-import { Name } from "@/lib/i18n";
-import { auth } from "@/lib/auth";
+import { Name, useT } from "@/lib/i18n";
 import { ResumenCuenta } from "@/components/perfil/ResumenCuenta";
-import { CuentaTab, FavoritosTab } from "@/components/perfil/account-tabs";
+import { CuentaTab } from "@/components/perfil/account-tabs";
+import { PersonaSwitcher, useSesion } from "@/components/perfil/PersonaSwitcher";
 import {
   datosMinimosCompletos,
   realtorApi,
@@ -137,8 +137,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   // Componente (MercadoSection) se deja en el archivo por si se repurposea.
   { id: "herramientas", label: "Herramientas" },
   { id: "inicio",       label: "Resultados" },
-  // Cuenta + Favoritos (movido desde /perfil): los suscriptores usan /perfil,
-  // los agentes su propia cuenta aquí dentro del dashboard.
+  // Perfil del agente: aquí dentro, separado del de suscriptores, negocios y embajadores.
   { id: "cuenta",       label: "Cuenta" },
 ];
 
@@ -171,7 +170,7 @@ const TAB_TO_SECTION: Record<string, Section> = {
   inbox: "bandeja", agenda: "bandeja",
   resultados: "inicio", inteligencia: "inicio",  // Mercado oculto → viejos deep-links caen en Inicio
   simulador: "herramientas", comparador: "herramientas",
-  config: "cuenta", servicios: "cuenta",  // viejos deep-links de Servicios → Cuenta
+  config: "cuenta", perfil: "cuenta", horario: "cuenta", servicios: "cuenta",  // viejos deep-links de Servicios → Cuenta
 };
 
 // El viejo ?tab= también fija el sub-tab de la sección (p.ej. /realtor/dashboard?tab=comparador
@@ -4465,66 +4464,82 @@ function relativeTime(iso: string): string {
   return `hace ${d}d`;
 }
 
-// ── Horario / disponibilidad del agente (slots de visita, sin Google) ─────────
-// ══ TAB 6: Configuración — horario de visitas + zonas patrocinadas ═════════════
+// ── Sección: Cuenta del agente ────────────────────────────────────────────────
+// Solo lo profesional: certificación y zonas (resumen), perfil público, horario y datos de acceso.
+// Guardados e historial son de la pantalla personal (/perfil?como=miembro).
+type CuentaSub = "resumen" | "perfil" | "horario" | "cuenta";
+const CUENTA_SUBS: CuentaSub[] = ["resumen", "perfil", "horario", "cuenta"];
 
-// ── Sección: Cuenta (Cuenta + Favoritos, reusadas de /perfil) ─────────────────
 function CuentaSection() {
-  const [sub, setSub] = useState<"resumen" | "cuenta" | "favoritos">("resumen");
-  // Usuario de auth (no el perfil de realtor): CuentaTab/FavoritosTab operan
-  // sobre la cuenta logueada. Mismo patrón de sync que /perfil.
-  const [user, setUser] = useState(() => auth.get());
+  const t = useT();
+  const [sub, setSub] = useState<CuentaSub>("resumen");
   useEffect(() => {
-    const sync = () => setUser(auth.get());
-    window.addEventListener("medellin-social:user", sync);
-    return () => window.removeEventListener("medellin-social:user", sync);
+    // ?tab=perfil / ?tab=horario abren directo su pestaña (se lee tras montar, como la sección).
+    const q = CUENTA_SUBS.find((x) => x === tabParam());
+    if (q) setSub(q);
   }, []);
+  const user = useSesion();
+  const { data: perfil } = useRealtorPerfil();
   if (!user) return null;
+  // Con la cuenta pendiente la API no deja editar el horario: se explica en vez de mostrar un error.
+  const bloqueado = !!perfil && perfil.estado !== "activo" && sub === "horario";
 
   return (
-    <section className="perfil-light">
-      <div className="mb-5">
+    <section className="perfil-light" data-testid="perfil-agente">
+      <h1 className="mb-4 text-2xl font-bold tracking-tight" style={{ color: C.ink }}>{t("Perfil de agente", "Agent profile")}</h1>
+      <PersonaSwitcher actual="agente" />
+      <div className="my-5">
         <FilterTabs
-          label="Cuenta"
+          label={t("Perfil de agente", "Agent profile")}
           value={sub}
           onChange={setSub}
           options={[
-            { v: "resumen", label: "Resumen" },
-            { v: "cuenta", label: "Datos" },
-            { v: "favoritos", label: "Favoritos" },
+            { v: "resumen", label: t("Mi carrera", "My career") },
+            { v: "perfil", label: t("Perfil público", "Public profile") },
+            { v: "horario", label: t("Horario de visitas", "Visit hours") },
+            { v: "cuenta", label: t("Mis datos", "My details") },
           ]}
         />
       </div>
-      {sub === "resumen" && <ResumenCuenta user={user} />}
+      {sub === "resumen" && <ResumenCuenta user={user} vista="agente" />}
+      {bloqueado && (
+        <p className="max-w-2xl rounded-2xl p-5 text-sm" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.ink }}>
+          {t("Podrás editarlo cuando tu cuenta de agente esté activa.", "You can edit this once your agent account is active.")}
+        </p>
+      )}
+      {sub === "perfil" && <PerfilTab />}
+      {!bloqueado && sub === "horario" && <DisponibilidadTab />}
       {sub === "cuenta" && <CuentaTab user={user} />}
-      {sub === "favoritos" && <FavoritosTab user={user} />}
     </section>
   );
 }
 
-type ConfigSub = "perfil" | "horario" | "zonas";
+const IDIOMAS_AGENTE = ["Español", "Inglés", "Portugués", "Francés"];
+const ESPECIALIDADES_AGENTE: [string, string, string][] = [
+  ["compra", "Compra", "Buying"], ["venta", "Venta", "Selling"], ["arriendo", "Arriendo", "Rentals"],
+  ["inversion", "Inversión", "Investment"], ["extranjeros", "Compradores extranjeros", "Foreign buyers"], ["airbnb", "Airbnb / renta corta", "Airbnb / short-term"],
+];
+const IDIOMA_EN: Record<string, string> = { "Español": "Spanish", "Inglés": "English", "Portugués": "Portuguese", "Francés": "French" };
 
-function ConfiguracionTab() {
-  const [sub, setSub] = useState<ConfigSub>("perfil");
-
+function Opciones({ titulo, opciones, valor, onChange }: {
+  titulo: string; opciones: { v: string; label: string }[]; valor: string[]; onChange: (v: string[]) => void;
+}) {
   return (
-    <section>
-      <div className="mb-5">
-        <FilterTabs
-          label="Configuración"
-          value={sub}
-          onChange={setSub}
-          options={[
-            { v: "perfil", label: "Perfil público" },
-            { v: "horario", label: "Horario de visitas" },
-            { v: "zonas", label: "Zonas patrocinadas" },
-          ]}
-        />
+    <fieldset className="mt-5">
+      <legend className="mb-2 text-[13px] font-semibold" style={{ color: C.ink }}>{titulo}</legend>
+      <div className="flex flex-wrap gap-2">
+        {opciones.map(({ v, label }) => {
+          const on = valor.includes(v);
+          return (
+            <button key={v} type="button" aria-pressed={on} onClick={() => onChange(on ? valor.filter((x) => x !== v) : [...valor, v])}
+              className="min-h-[40px] rounded-xl px-3.5 text-[13px] font-semibold transition"
+              style={on ? { background: BRAND_DEEP, color: "#fff" } : { background: C.card, color: C.ink, boxShadow: `inset 0 0 0 1px ${C.line}` }}>
+              {label}
+            </button>
+          );
+        })}
       </div>
-      {sub === "perfil" && <PerfilTab />}
-      {sub === "horario" && <DisponibilidadTab />}
-      {sub === "zonas" && <ZonasCompraTab />}
-    </section>
+    </fieldset>
   );
 }
 
@@ -4533,19 +4548,35 @@ function ConfiguracionTab() {
 function PerfilTab() {
   const { data: perfil } = useRealtorPerfil();
   const qc = useQueryClient();
+  const t = useT();
   const [bio, setBio] = useState("");
+  const [titulo, setTitulo] = useState("");
+  const [anios, setAnios] = useState("");
+  const [idiomas, setIdiomas] = useState<string[]>([]);
+  const [especialidades, setEspecialidades] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [subiendo, setSubiendo] = useState(false);
   const [initd, setInitd] = useState(false);
 
   useEffect(() => {
-    if (perfil && !initd) { setBio(perfil.bio ?? ""); setInitd(true); }
+    if (!perfil || initd) return;
+    setBio(perfil.bio ?? "");
+    setTitulo(perfil.titulo ?? "");
+    setAnios(perfil.anios_experiencia != null ? String(perfil.anios_experiencia) : "");
+    setIdiomas(perfil.idiomas ?? []);
+    setEspecialidades(perfil.especialidades ?? []);
+    setInitd(true);
   }, [perfil, initd]);
 
-  async function guardarBio() {
+  async function guardarPerfil() {
+    const n = anios.trim() === "" ? null : Number(anios);
+    if (n !== null && (!Number.isInteger(n) || n < 0 || n > 70)) {
+      toast.error(t("Los años de experiencia van de 0 a 70", "Years of experience must be between 0 and 70"));
+      return;
+    }
     setSaving(true);
     try {
-      await realtorApi.editarPerfil(bio.trim());
+      await realtorApi.editarPerfil({ bio: bio.trim(), titulo: titulo.trim(), anios_experiencia: n, idiomas, especialidades });
       await qc.invalidateQueries({ queryKey: ["realtor", "perfil"] });
       toast.success("Perfil actualizado");
     } catch (e) {
@@ -4583,16 +4614,29 @@ function PerfilTab() {
               : initials}
           </div>
           <div>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold transition hover:opacity-85" style={{ border: `1px solid ${C.line}`, color: C.ink }}>
+            <label className="relative inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-[13px] font-semibold transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#003893] hover:opacity-85" style={{ border: `1px solid ${C.line}`, color: C.ink }}>
               <Camera className="h-4 w-4" /> {subiendo ? "Subiendo…" : "Cambiar foto"}
-              <input type="file" accept="image/*" onChange={subirFoto} disabled={subiendo} className="hidden" />
+              <input type="file" accept="image/*" onChange={subirFoto} disabled={subiendo} className="sr-only" />
             </label>
             <p className="mt-1.5 text-[11.5px]" style={{ color: C.muted }}>Una foto clara de tu rostro genera más confianza.</p>
           </div>
         </div>
 
-        <label className="mb-1.5 block text-[13px] font-semibold" style={{ color: C.ink }}>Descripción</label>
+        <div className="mb-5 grid gap-4 sm:grid-cols-[1fr_160px]">
+          <label className="block text-[13px] font-semibold" style={{ color: C.ink }}>
+            {t("Tu cargo o especialidad", "Your title")}
+            <input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={120} className={`${inputCls} mt-1.5 rounded-xl font-normal`}
+              placeholder={t("Asesora inmobiliaria en Laureles", "Real estate advisor in Laureles")} />
+          </label>
+          <label className="block text-[13px] font-semibold" style={{ color: C.ink }}>
+            {t("Años de experiencia", "Years of experience")}
+            <input value={anios} onChange={(e) => setAnios(e.target.value)} type="number" min={0} max={70} inputMode="numeric" className={`${inputCls} mt-1.5 rounded-xl font-normal`} />
+          </label>
+        </div>
+
+        <label htmlFor="agente-bio" className="mb-1.5 block text-[13px] font-semibold" style={{ color: C.ink }}>Descripción</label>
         <textarea
+          id="agente-bio"
           value={bio}
           onChange={(e) => setBio(e.target.value)}
           maxLength={2000}
@@ -4600,11 +4644,20 @@ function PerfilTab() {
           placeholder="Cuéntales a los clientes sobre ti: tu experiencia, las zonas que conoces, tu estilo de trabajo."
           className="w-full resize-none rounded-xl border border-border bg-background p-3 text-sm text-foreground outline-none focus:border-primary"
         />
-        <div className="mt-2 flex items-center justify-between">
-          <span className="text-[11.5px] tabular-nums" style={{ color: C.muted }}>{bio.length}/2000</span>
+        <span className="mt-1 block text-[11.5px] tabular-nums" style={{ color: C.muted }}>{bio.length}/2000</span>
+        <Opciones titulo={t("Idiomas en los que atiendes", "Languages you work in")} valor={idiomas} onChange={setIdiomas}
+          opciones={[...new Set([...IDIOMAS_AGENTE, ...idiomas])].map((v) => ({ v, label: t(v, IDIOMA_EN[v] ?? v) }))} />
+        <Opciones titulo={t("En qué te especializas", "What you specialize in")} valor={especialidades} onChange={setEspecialidades}
+          opciones={ESPECIALIDADES_AGENTE.map(([v, es, en]) => ({ v, label: t(es, en) }))} />
+        <div className="mt-6 flex items-center justify-end gap-3">
+          {perfil && perfil.estado === "activo" && (
+            <Link to="/agentes/$id" params={{ id: perfil.slug || perfil.id }} className="text-[13px] font-semibold underline underline-offset-4" style={{ color: C.ink }}>
+              {t("Ver mi perfil público", "View my public profile")}
+            </Link>
+          )}
           <button
-            onClick={guardarBio}
-            disabled={saving}
+            onClick={guardarPerfil}
+            disabled={saving || !initd}
             className="rounded-xl px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
             style={{ background: C.brand }}
           >
@@ -4623,6 +4676,7 @@ function PerfilTab() {
               {perfil?.avatar ? <img src={perfil.avatar} alt="" className="h-full w-full object-cover" /> : initials}
             </div>
             <div className="mt-2 text-[15px] font-bold" style={{ color: C.ink }}>{perfil ? <Name>{perfil.nombre}</Name> : "—"}</div>
+            {titulo && <div className="text-[12.5px] font-semibold" style={{ color: C.sub }}>{titulo}</div>}
             {perfil && perfil.zonas_patrocinadas.length > 0 && (
               <div className="mt-0.5 flex items-center gap-1 text-[12px]" style={{ color: C.muted }}>
                 <MapPinned className="h-3.5 w-3.5" />{perfil.zonas_patrocinadas.map((z) => z.nombre).join(" · ")}
@@ -4644,51 +4698,70 @@ const HORAS_OPC: string[] = (() => {
   for (let h = 6; h <= 21; h++) for (const m of ["00", "30"]) out.push(`${String(h).padStart(2, "0")}:${m}`);
   return out;
 })();
-type DiaState = { enabled: boolean; inicio: string; fin: string };
+type Tramo = { inicio: string; fin: string };
+type DiaState = { enabled: boolean; tramos: Tramo[] };
+const TRAMO_NUEVO: Tramo = { inicio: "09:00", fin: "18:00" };
 
-function horasDe(d: DiaState): number {
-  if (!d.enabled) return 0;
-  const [h1, m1] = d.inicio.split(":").map(Number);
-  const [h2, m2] = d.fin.split(":").map(Number);
-  return Math.max(0, (h2 * 60 + m2 - (h1 * 60 + m1)) / 60);
+/** Un día puede tener varias franjas (mañana y tarde): guardar reemplaza TODO el horario, así que se conservan todas. */
+function diasDeFranjas(fr: Franja[]): DiaState[] {
+  return Array.from({ length: 7 }, (_, i) => {
+    const tramos = fr.filter((f) => f.dia_semana === i).map((f) => ({ inicio: f.hora_inicio, fin: f.hora_fin }));
+    return { enabled: tramos.length > 0, tramos: tramos.length ? tramos : [TRAMO_NUEVO] };
+  });
 }
 
+function franjasDeDias(dias: DiaState[]): Franja[] {
+  return dias.flatMap((d, i) => (d.enabled ? d.tramos.map((x) => ({ dia_semana: i, hora_inicio: x.inicio, hora_fin: x.fin })) : []));
+}
+
+const minutos = (h: string) => { const [a, b] = h.split(":").map(Number); return a * 60 + b; };
+
 function DisponibilidadTab() {
-  const [dias, setDias] = useState<DiaState[]>(() =>
-    Array.from({ length: 7 }, () => ({ enabled: false, inicio: "09:00", fin: "18:00" })));
-  const [loading, setLoading] = useState(true);
+  const t = useT();
+  const [dias, setDias] = useState<DiaState[] | null>(null);
+  const [fallo, setFallo] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    realtorApi.getDisponibilidad().then((fr) => {
-      setDias((prev) => {
-        const next = prev.map((d) => ({ ...d, enabled: false }));
-        for (const f of fr) {
-          if (f.dia_semana >= 0 && f.dia_semana < 7)
-            next[f.dia_semana] = { enabled: true, inicio: f.hora_inicio, fin: f.hora_fin };
-        }
-        return next;
-      });
-    }).catch(() => {}).finally(() => setLoading(false));
+  const cargar = useCallback(() => {
+    setFallo(false);
+    realtorApi.getDisponibilidad().then((fr) => setDias(diasDeFranjas(fr))).catch(() => setFallo(true));
   }, []);
+  useEffect(cargar, [cargar]);
+
+  // Sin el horario real a la vista no se deja guardar: se borraría lo que ya había.
+  if (fallo) {
+    return (
+      <div role="alert" className="max-w-2xl rounded-2xl p-5" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+        <p className="text-sm" style={{ color: C.ink }}>{t("No pudimos cargar tu horario.", "We couldn't load your hours.")}</p>
+        <button type="button" onClick={cargar} className="mt-3 rounded-xl px-4 py-2 text-sm font-semibold text-white" style={{ background: C.brand }}>
+          {t("Volver a cargar", "Reload")}
+        </button>
+      </div>
+    );
+  }
+  if (!dias) return <Skeleton className="h-64 w-full rounded-2xl" />;
 
   const set = (i: number, patch: Partial<DiaState>) =>
-    setDias((prev) => prev.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+    setDias((prev) => prev && prev.map((d, j) => (j === i ? { ...d, ...patch } : d)));
+  const setTramo = (i: number, k: number, patch: Partial<Tramo>) =>
+    set(i, { tramos: dias[i].tramos.map((x, j) => (j === k ? { ...x, ...patch } : x)) });
 
   const guardar = async () => {
     for (let i = 0; i < 7; i++) {
-      if (dias[i].enabled && dias[i].fin <= dias[i].inicio) {
+      if (!dias[i].enabled) continue;
+      const orden = [...dias[i].tramos].sort((a, b) => a.inicio.localeCompare(b.inicio));
+      if (orden.some((x) => x.fin <= x.inicio)) {
         toast.error(`${DIAS_LABEL[i]}: la hora de fin debe ser mayor a la de inicio`);
         return;
       }
+      if (orden.some((x, k) => k > 0 && x.inicio < orden[k - 1].fin)) {
+        toast.error(`${DIAS_LABEL[i]}: ${t("dos franjas se cruzan", "two time ranges overlap")}`);
+        return;
+      }
     }
-    const franjas: Franja[] = dias
-      .map((d, i) => ({ dia_semana: i, hora_inicio: d.inicio, hora_fin: d.fin, _on: d.enabled }))
-      .filter((x) => x._on)
-      .map(({ _on, ...f }) => f);
     setSaving(true);
     try {
-      await realtorApi.putDisponibilidad(franjas);
+      await realtorApi.putDisponibilidad(franjasDeDias(dias));
       toast.success("Horario guardado");
     } catch {
       toast.error("No se pudo guardar el horario");
@@ -4697,11 +4770,15 @@ function DisponibilidadTab() {
     }
   };
 
-  if (loading) return <Skeleton className="h-64 w-full rounded-2xl" />;
-
   const diasOn = dias.filter((d) => d.enabled).length;
-  const horas = dias.reduce((s, d) => s + horasDe(d), 0);
-  const sel = "rounded-lg border px-2 py-1.5 text-[13px] tabular-nums";
+  const horas = franjasDeDias(dias).reduce((s, f) => s + Math.max(0, minutos(f.hora_fin) - minutos(f.hora_inicio)) / 60, 0);
+  const hora = (valor: string, onChange: (v: string) => void, etiqueta: string) => (
+    <select value={valor} onChange={(e) => onChange(e.target.value)} aria-label={etiqueta}
+      className="rounded-lg border px-2 py-1.5 text-[13px] tabular-nums" style={{ borderColor: C.line, color: C.ink, background: C.card }}>
+      {/* Una hora guardada que no está en la lista (7:15) también se muestra. */}
+      {[...new Set([...HORAS_OPC, valor])].sort().map((h) => <option key={h} value={h}>{h}</option>)}
+    </select>
+  );
 
   return (
     <div className="max-w-2xl">
@@ -4714,24 +4791,36 @@ function DisponibilidadTab() {
         actions={<Pill tone={diasOn > 0 ? "brand" : "neutral"}>{diasOn} días · {horas.toLocaleString("es-CO")} h/semana</Pill>}
       >
         {DIAS_LABEL.map((lbl, i) => (
-          <div key={i} className="flex flex-wrap items-center gap-3 px-5 py-3" style={{ borderTop: i === 0 ? undefined : `1px solid ${C.line}`, background: dias[i].enabled ? undefined : "#FCFBF8" }}>
-            <label className="flex w-36 cursor-pointer items-center gap-3">
+          <div key={i} className="flex flex-wrap items-start gap-3 px-5 py-3" style={{ borderTop: i === 0 ? undefined : `1px solid ${C.line}`, background: dias[i].enabled ? undefined : "#FCFBF8" }}>
+            <label className="flex w-36 cursor-pointer items-center gap-3 py-1.5">
               <Switch checked={dias[i].enabled} onCheckedChange={(v) => set(i, { enabled: v })} aria-label={lbl}
                 className="data-[state=unchecked]:bg-[#CFC9BB]" />
               <span className="text-[13.5px] font-semibold" style={{ color: dias[i].enabled ? C.ink : C.muted }}>{lbl}</span>
             </label>
             {dias[i].enabled ? (
-              <div className="flex items-center gap-2 text-sm">
-                <select value={dias[i].inicio} onChange={(e) => set(i, { inicio: e.target.value })} className={sel} style={{ borderColor: C.line, color: C.ink, background: C.card }}>
-                  {HORAS_OPC.map((h) => <option key={h} value={h}>{h}</option>)}
-                </select>
-                <span style={{ color: C.muted }}>a</span>
-                <select value={dias[i].fin} onChange={(e) => set(i, { fin: e.target.value })} className={sel} style={{ borderColor: C.line, color: C.ink, background: C.card }}>
-                  {HORAS_OPC.map((h) => <option key={h} value={h}>{h}</option>)}
-                </select>
+              <div className="flex flex-col gap-2 text-sm">
+                {dias[i].tramos.map((x, k) => (
+                  <div key={k} className="flex items-center gap-2">
+                    {hora(x.inicio, (v) => setTramo(i, k, { inicio: v }), `${lbl}, ${t("desde", "from")}`)}
+                    <span style={{ color: C.muted }}>a</span>
+                    {hora(x.fin, (v) => setTramo(i, k, { fin: v }), `${lbl}, ${t("hasta", "until")}`)}
+                    {dias[i].tramos.length > 1 && (
+                      <button type="button" onClick={() => set(i, { tramos: dias[i].tramos.filter((_, j) => j !== k) })}
+                        className="min-h-[36px] px-2 text-[13px] font-semibold underline underline-offset-4" style={{ color: C.muted }}>
+                        {t("Quitar", "Remove")}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {dias[i].tramos.length < 4 && (
+                  <button type="button" onClick={() => set(i, { tramos: [...dias[i].tramos, { inicio: "19:00", fin: "20:00" }] })}
+                    className="min-h-[36px] self-start text-[13px] font-semibold underline underline-offset-4" style={{ color: C.ink }}>
+                    {t("Agregar otra franja", "Add another time range")}
+                  </button>
+                )}
               </div>
             ) : (
-              <span className="text-[13px]" style={{ color: C.muted }}>Cerrado</span>
+              <span className="py-1.5 text-[13px]" style={{ color: C.muted }}>Cerrado</span>
             )}
           </div>
         ))}
@@ -4747,6 +4836,8 @@ function DisponibilidadTab() {
   );
 }
 
+// NO se muestra: su pago sigue en modo demo (zonasConfirmarSimulado). Las zonas se compran en
+// /planes/featured-realtor y las activas salen en «Mi carrera».
 // ── Zonas: comprar patrocinio (self-serve) ────────────────────────────────────
 // El precio es POR ZONA (varía por nivel A/B/C/D): cada comuna/barrio trae su
 // precio_mensual. El backend ya NO devuelve un `precios` plano {comuna,barrio}.

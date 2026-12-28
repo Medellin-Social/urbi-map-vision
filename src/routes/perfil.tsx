@@ -2,41 +2,21 @@ import { seo } from "@/lib/seo";
 import { createFileRoute, Link, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { rutaDeRetorno } from "@/hooks/useAuthSearch";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/apiClient";
-import { API_ENDPOINTS } from "@/config/api";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  ArrowLeft,
-  Building2,
-  Check,
-  Heart,
-  History,
-  Search,
-  Settings,
-  Star,
-  Trash2,
-  TrendingUp,
-  User as UserIcon,
-} from "@/lib/icons";
-import {
-  auth,
-  GOAL_LABEL,
-  type Budget,
-  type Goal,
-  type PerfilBusqueda,
-  type Risk,
-  type UrbiUser,
-} from "@/lib/auth";
-import { useUpdateAuthPerfil } from "@/hooks/useAuth";
-import { useTarget } from "@/contexts/TargetContext";
+import { Building2, Heart, History, Search, Star, Store, Trash2, User as UserIcon } from "@/lib/icons";
+import type { UrbiUser } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { useFavoritos, useHistorial } from "@/hooks/useUser";
+import { useCuentaResumen } from "@/hooks/useCuentaResumen";
+import { destinoPerfil, personasDe, TABS_LOCALES, type PersonaLocal, type TabPerfil } from "@/lib/personas";
 import { formatCOP } from "@/lib/format";
 import { getSearches, removeSearch, describeSearch, type SavedSearch } from "@/lib/searchHistory";
 import { ResumenCuenta } from "@/components/perfil/ResumenCuenta";
-import { CuentaTab, FavoritosTab, Field, SectionTitle, titleCaseEs } from "@/components/perfil/account-tabs";
+import { NegocioPanel } from "@/components/perfil/NegocioPanel";
+import { PropietarioPanel } from "@/components/perfil/PropietarioPanel";
+import { PersonaSwitcher, useSesion } from "@/components/perfil/PersonaSwitcher";
+import { SumarPerfil } from "@/components/perfil/SumarPerfil";
+import { CuentaTab, FavoritosTab, SectionTitle } from "@/components/perfil/account-tabs";
 
 export const Route = createFileRoute("/perfil")({
   head: () => seo({ title: "Mi perfil · Medellín Social", description: "Tu cuenta en Medellín Social.", noindex: true }),
@@ -58,106 +38,103 @@ function PerfilRoute() {
   );
 }
 
-type Tab = "resumen" | "cuenta" | "inmuebles" | "busqueda" | "inversor" | "favoritos" | "historial";
+const TAB_INFO: Record<TabPerfil, { es: string; en: string; Icon: typeof UserIcon }> = {
+  resumen: { es: "Resumen", en: "Overview", Icon: Star },
+  negocios: { es: "Mi negocio", en: "My business", Icon: Store },
+  inmuebles: { es: "Mis inmuebles", en: "My properties", Icon: Building2 },
+  favoritos: { es: "Guardados", en: "Saved", Icon: Heart },
+  historial: { es: "Historial", en: "History", Icon: History },
+  cuenta: { es: "Mis datos", en: "My details", Icon: UserIcon },
+};
 
-// `consumer`: concepto de persona-normal (intención de búsqueda / perfil
-// inversionista). HOY oculto para todos (decisión usuario nov-2026). El flag
-// queda para re-habilitar sin re-cablear: borrar el filtro de VISIBLE_TABS.
-const TABS: { id: Tab; label: string; Icon: typeof UserIcon; consumer?: boolean }[] = [
-  { id: "resumen", label: "Resumen", Icon: Star },
-  { id: "cuenta", label: "Cuenta", Icon: UserIcon },
-  { id: "inmuebles", label: "Tus inmuebles", Icon: Building2 },
-  { id: "busqueda", label: "Perfil de búsqueda", Icon: Search, consumer: true },
-  { id: "inversor", label: "Perfil inversor", Icon: TrendingUp, consumer: true },
-  { id: "favoritos", label: "Favoritos", Icon: Heart },
-  { id: "historial", label: "Historial", Icon: History },
-];
+// La franja de arriba dice de quién es la pantalla antes de leer nada (embajador: verde, afiliado: azul).
+const BANDA: Record<PersonaLocal, { fondo: string; texto: string; borde: string }> = {
+  negocio: { fondo: "#FCD116", texto: "#111418", borde: "#111418" },
+  propietario: { fondo: "#111418", texto: "#FAF8F3", borde: "#FCD116" },
+  miembro: { fondo: "#F3F0E8", texto: "#111418", borde: "#E5E0D5" },
+};
 
-const VISIBLE_TABS = TABS.filter((t) => !t.consumer);
-
+// Cada persona tiene su pantalla (regla en @/lib/personas). Agente, embajador y afiliado no se ven
+// aquí: /perfil los lleva a su propio espacio.
 function PerfilPage() {
+  const t = useT();
   const navigate = useNavigate();
-  // El menú enlaza a /perfil?tab=… también estando ya en /perfil: seguir la URL, no solo leerla al montar.
-  const enUrl = useRouterState({ select: (s) => new URLSearchParams(s.location.searchStr).get("tab") });
-  // Sesión y ?tab= se leen después de montar: el servidor no las conoce y leerlas en el
-  // primer render rompía la hidratación (error 418 de React).
-  const [tab, setTab] = useState<Tab>("resumen");
-  const [user, setUser] = useState<UrbiUser | null>(null);
-
+  const user = useSesion();
+  // Seguir la URL, no solo leerla al montar: el menú enlaza a /perfil?tab=… también estando ya aquí.
+  const busqueda = useRouterState({ select: (s) => s.location.searchStr });
+  const { data, isError } = useCuentaResumen(user?.email);
+  const params = new URLSearchParams(busqueda);
+  // Si el resumen falla, la pantalla personal sigue sirviendo (guardados, historial y datos).
+  const destino = data || isError
+    ? destinoPerfil(data ? personasDe(data) : ["miembro"], params.get("como"), params.get("tab"))
+    : null;
+  const ir = destino && "ir" in destino ? destino.ir : null;
   useEffect(() => {
-    const sync = () => setUser(auth.get());
-    sync();
-    window.addEventListener("medellin-social:user", sync);
-    return () => window.removeEventListener("medellin-social:user", sync);
-  }, []);
-
-  useEffect(() => {
-    // Sin ?tab= o con uno oculto/desconocido (?tab=inversor) → resumen.
-    setTab(VISIBLE_TABS.find((x) => x.id === enUrl)?.id ?? "resumen");
-  }, [enUrl]);
+    if (ir) void navigate({ href: ir, replace: true });
+  }, [ir, navigate]);
 
   if (!user) return null;
+  if (!destino || "ir" in destino) {
+    return <p role="status" className="mx-auto max-w-6xl px-4 py-24 text-center text-sm text-[#5B5F5C]">{t("Abriendo tu perfil…", "Opening your profile…")}</p>;
+  }
+  const { persona, tab } = destino;
+  const titulo = {
+    negocio: t("Perfil de negocio", "Business profile"),
+    propietario: t("Perfil de propietario", "Property owner profile"),
+    miembro: t("Mi perfil", "My profile"),
+  }[persona];
+  const bajada = {
+    negocio: t("Si ya apareces en el directorio, qué plan tienes y cuánta gente te contacta.", "Whether you're in the directory, your plan and how many people contact you."),
+    propietario: t("Cómo va cada inmueble que publicaste y qué puedes hacer con él.", "How each property you listed is doing and what you can do with it."),
+    miembro: t("Lo que guardaste, lo que has visto y tus datos.", "What you saved, what you've viewed and your details."),
+  }[persona];
+  const banda = BANDA[persona];
 
   return (
-    <div className="perfil-light mx-auto max-w-6xl px-4 pb-16 pt-10 sm:px-6">
-        <Link
-          to="/map"
-          className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-widest text-muted-foreground transition hover:text-primary"
-        >
-          <ArrowLeft className="h-3 w-3" /> Volver al mapa
-        </Link>
-
-        <div className="mt-4 flex items-center gap-1.5 text-[#6E726E]">
-          <Settings className="h-3 w-3" />
-          <h1 className="text-[11px] font-bold uppercase tracking-[0.15em]">Mi cuenta</h1>
+    <div data-testid={`perfil-${persona}`}>
+      <header style={{ background: banda.fondo, color: banda.texto, borderBottom: `4px solid ${banda.borde}` }} data-i18n-skip>
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+          <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">{titulo}</h1>
+          <p className="mt-2 max-w-xl text-[15px] leading-relaxed">{bajada}</p>
         </div>
+      </header>
+      <div className="perfil-light mx-auto max-w-6xl px-4 pb-16 pt-6 sm:px-6">
+      <PersonaSwitcher actual={persona} />
 
-        {/* El resumen ya abre con la credencial (nombre y foto): no repetir la cabecera. */}
-        {tab !== "resumen" && <ProfileHeader user={user} />}
+      {persona === "miembro" && tab !== "resumen" && <ProfileHeader user={user} />}
 
-        <div className="mt-6 grid gap-6 md:grid-cols-[240px_1fr]">
-          {/* Sidebar tabs */}
-          <aside className="flex flex-row gap-2 overflow-x-auto md:flex-col md:overflow-visible">
-            {VISIBLE_TABS.map((t) => {
-              const active = tab === t.id;
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => { setTab(t.id); void navigate({ to: "/perfil", search: { tab: t.id } as never, replace: true, resetScroll: false }); }}
-                  className={`group flex items-center gap-2 whitespace-nowrap rounded-xl border px-3 py-2 text-sm transition ${
-                    active
-                      ? "border-[#0F8A4F]/50 border-l-[3px] border-l-[#0F8A4F] bg-[#E7F4EC] text-[#0A5C36] font-semibold"
-                      : "border-transparent bg-transparent text-[#5B5F5C] hover:bg-[#F3F0E8] hover:text-[#111418]"
-                  }`}
-                >
-                  <t.Icon className="h-4 w-4" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </aside>
-
-          {/* Content */}
-          <section className="rounded-2xl p-5 sm:p-6" style={{ background: '#FFFFFF', border: '0.5px solid #E5E0D5', boxShadow: '0 1px 3px rgba(26,18,8,0.05)' }}>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={tab}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.18 }}
+      <div className="mt-6 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
+        <nav aria-label={titulo} className="flex flex-row gap-2 overflow-x-auto md:flex-col md:overflow-visible" data-i18n-skip>
+          {TABS_LOCALES[persona].map((id) => {
+            const { es, en, Icon } = TAB_INFO[id];
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => void navigate({ to: "/perfil", search: { como: persona, tab: id } as never, replace: true, resetScroll: false })}
+                className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm transition ${
+                  active ? "bg-[#E7F4EC] font-semibold text-[#0A5C36]" : "text-[#5B5F5C] hover:bg-[#F3F0E8] hover:text-[#111418]"
+                }`}
               >
-                {tab === "resumen" && <ResumenCuenta user={user} />}
-                {tab === "cuenta" && <CuentaTab user={user} />}
-                {tab === "inmuebles" && <InmueblesTab />}
-                {tab === "busqueda" && <BusquedaTab user={user} />}
-                {tab === "inversor" && <InversorTab user={user} />}
-                {tab === "favoritos" && <FavoritosTab user={user} />}
-                {tab === "historial" && <HistorialTab user={user} />}
-              </motion.div>
-            </AnimatePresence>
-          </section>
-        </div>
+                <Icon className="h-4 w-4" />
+                {t(es, en)}
+              </button>
+            );
+          })}
+        </nav>
+
+        <section className="min-w-0 rounded-2xl p-5 sm:p-6" style={{ background: "#FFFFFF", border: "1px solid #E5E0D5" }}>
+          {tab === "resumen" && <><ResumenCuenta user={user} vista="miembro" />{data && <SumarPerfil data={data} />}</>}
+          {tab === "negocios" && <NegocioPanel user={user} />}
+          {tab === "inmuebles" && <PropietarioPanel user={user} />}
+          {tab === "favoritos" && <FavoritosTab user={user} />}
+          {tab === "historial" && <HistorialTab user={user} />}
+          {tab === "cuenta" && <CuentaTab user={user} />}
+        </section>
+      </div>
+      </div>
     </div>
   );
 }
@@ -182,8 +159,6 @@ function ProfileHeader({ user }: { user: UrbiUser }) {
   const { data: favs } = useFavoritos();
   const { data: hist } = useHistorial();
   const initials = user.name.split(/\s+/).map((s) => s[0]).slice(0, 2).join("").toUpperCase();
-  // Badge de perfil de búsqueda oculto (tab deshabilitado para todos, nov-2026).
-  const perfilInfo = null as (typeof BUSQUEDA_OPTIONS)[number] | null;
   const footprint = zonaFootprint(favs ?? []);
   const maxCount = footprint[0]?.[1] ?? 1;
 
@@ -207,11 +182,6 @@ function ProfileHeader({ user }: { user: UrbiUser }) {
               )}
             </div>
             <div className="text-xs text-[#5B5F5C]">{user.email}</div>
-            {perfilInfo && (
-              <div className="mt-1 text-[11px] font-medium text-[#0F8A4F]">
-                {perfilInfo.icon} {perfilInfo.title}
-              </div>
-            )}
           </div>
         </div>
 
@@ -262,295 +232,6 @@ function StatBlock({ label, value }: { label: string; value: number }) {
     <div className="text-center sm:text-right">
       <div className="font-display text-2xl font-bold text-[#111418]">{value}</div>
       <div className="text-[10px] uppercase tracking-widest text-[#5B5F5C]">{label}</div>
-    </div>
-  );
-}
-
-/* ---------------- Búsqueda ---------------- */
-
-const BUSQUEDA_OPTIONS: { value: PerfilBusqueda; icon: string; title: string; hint: string }[] = [
-  { value: "comprador", icon: "🏠", title: "Comprar o arrendar", hint: "Busco una propiedad para vivir en el Valle de Aburrá" },
-  { value: "inversor", icon: "📈", title: "Invertir en finca raíz", hint: "Analizo rentabilidad, yields y oportunidades" },
-  { value: "vendedor", icon: "🏡", title: "Vender mi propiedad", hint: "Quiero publicar y conectar con compradores" },
-  { value: "agente", icon: "🤝", title: "Soy agente inmobiliario", hint: "Uso las herramientas profesionales del MLS" },
-];
-
-const PERFIL_TO_TARGET: Record<PerfilBusqueda, "buyer" | "investor" | "seller" | null> = {
-  comprador: "buyer",
-  inversor: "investor",
-  vendedor: "seller",
-  agente: null,
-};
-
-function BusquedaTab({ user }: { user: UrbiUser }) {
-  const [selected, setSelected] = useState<PerfilBusqueda | null>(
-    (user.perfilBusqueda as PerfilBusqueda) ?? null
-  );
-  const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<"ok" | "err" | null>(null);
-  const updatePerfil = useUpdateAuthPerfil();
-  const { setTarget } = useTarget();
-
-  async function save(perfil: PerfilBusqueda) {
-    setSelected(perfil);
-    setSaving(true);
-    try {
-      await updatePerfil.mutateAsync({ perfil_busqueda: perfil });
-      auth.patch({ perfilBusqueda: perfil });
-      const target = PERFIL_TO_TARGET[perfil];
-      if (target) setTarget(target as never);
-      setToast("ok");
-    } catch {
-      setToast("err");
-    } finally {
-      setSaving(false);
-      setTimeout(() => setToast(null), 3000);
-    }
-  }
-
-  return (
-    <div className="space-y-5">
-      <SectionTitle
-        title="¿Qué estás buscando?"
-        hint="Personalizamos el mapa y las recomendaciones según tu perfil."
-      />
-
-      <div className="space-y-2.5">
-        {BUSQUEDA_OPTIONS.map((o) => {
-          const active = selected === o.value;
-          return (
-            <button
-              key={o.value}
-              onClick={() => !saving && save(o.value)}
-              disabled={saving}
-              className="flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition disabled:opacity-60"
-              style={{
-                background: "#FFFFFF",
-                borderColor: active ? "#0F8A4F" : "#E5E0D5",
-                boxShadow: active ? "0 0 0 1px #0F8A4F" : "none",
-              }}
-            >
-              <span className="mt-0.5 text-xl leading-none">{o.icon}</span>
-              <div className="flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-[#111418]">{o.title}</span>
-                  {active && <Check className="h-4 w-4 text-[#0F8A4F]" />}
-                </div>
-                <p className="mt-0.5 text-xs text-[#5B5F5C]">{o.hint}</p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex items-center gap-3 pt-1">
-        {toast === "ok" && (
-          <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="text-xs text-success">
-            ✅ Perfil actualizado
-          </motion.span>
-        )}
-        {toast === "err" && (
-          <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="text-xs text-danger">
-            ❌ Error al guardar. Intenta de nuevo.
-          </motion.span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ---------------- Inversor ---------------- */
-
-function InversorTab({ user }: { user: UrbiUser }) {
-  const [budget, setBudget] = useState<Budget | undefined>(user.budget);
-  const [goal, setGoal] = useState<Goal | undefined>(user.goal);
-  const [risk, setRisk] = useState<Risk | undefined>(user.risk);
-  const [dirty, setDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<"ok" | "err" | null>(null);
-
-  async function save() {
-    setSaving(true);
-    try {
-      await apiFetch(API_ENDPOINTS.perfil, {
-        method: "PUT",
-        body: JSON.stringify({
-          objetivo: goal ?? null,
-          perfil_riesgo: risk ?? null,
-          presupuesto: budget ?? null,
-        }),
-      });
-      auth.patch({ budget, goal, risk });
-      window.dispatchEvent(new CustomEvent("perfil-updated", { detail: auth.get() }));
-      setDirty(false);
-      setToast("ok");
-    } catch {
-      setToast("err");
-    } finally {
-      setSaving(false);
-      setTimeout(() => setToast(null), 3000);
-    }
-  }
-
-  return (
-    <div className="space-y-6">
-      <SectionTitle title="Perfil inversor" hint="Editamos tus filtros y recomendaciones del mapa." />
-
-      <Field label="Presupuesto">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {(["<200", "200-500", "500-1000", ">1000"] as Budget[]).map((b) => (
-            <Pill key={b} active={budget === b} onClick={() => { setBudget(b); setDirty(true); }}>
-              {b === "<200" ? "< $200M" : b === "200-500" ? "$200–500M" : b === "500-1000" ? "$500M–1.000M" : "> $1.000M"}
-            </Pill>
-          ))}
-        </div>
-      </Field>
-
-      <Field label="Objetivo">
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          {(Object.keys(GOAL_LABEL) as Goal[]).filter((g) => g !== "valorizacion").map((g) => (
-            <Pill key={g} active={goal === g} onClick={() => { setGoal(g as Goal); setDirty(true); }}>{GOAL_LABEL[g]}</Pill>
-          ))}
-        </div>
-      </Field>
-
-      <Field label="Perfil de riesgo">
-        <div className="grid grid-cols-3 gap-2">
-          {(["conservador", "moderado", "agresivo"] as Risk[]).map((r) => (
-            <Pill key={r} active={risk === r} onClick={() => { setRisk(r); setDirty(true); }}>
-              <span className="capitalize">{r}</span>
-            </Pill>
-          ))}
-        </div>
-      </Field>
-
-      <div className="flex flex-wrap items-center gap-3">
-        {dirty && (
-          <button
-            onClick={save}
-            disabled={saving}
-            className="rounded-md bg-primary px-5 py-2 text-sm font-semibold text-primary-foreground transition hover:opacity-90 glow-cyan disabled:opacity-50"
-          >
-            {saving ? "Guardando…" : "Guardar cambios"}
-          </button>
-        )}
-        {toast === "ok" && (
-          <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="text-xs text-success">
-            ✅ Perfil actualizado
-          </motion.span>
-        )}
-        {toast === "err" && (
-          <motion.span initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="text-xs text-danger">
-            ❌ Error al guardar. Intenta de nuevo.
-          </motion.span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ---------------- Tus inmuebles (propiedades publicadas por el usuario) ---------------- */
-
-type MisListing = {
-  id: string;
-  map_id: number | null;
-  tipo_operacion: string | null;
-  tipo_inmueble: string | null;
-  precio_cop: number | null;
-  area_m2: number | null;
-  habitaciones: number | null;
-  estado: string | null;
-  verificado: boolean | null;
-  destacado: boolean | null;
-  fotos: string[];
-  barrio: string | null;
-  municipio: string | null;
-  vistas_total: number | null;
-  vistas_30d: number | null;
-  favoritos: number | null;
-};
-
-const ESTADO_BADGE: Record<string, { label: string; bg: string; color: string }> = {
-  borrador:    { label: "Borrador",    bg: "#F3F0E8", color: "#6E726E" },
-  en_revision: { label: "En revisión", bg: "#FFF4D6", color: "#8A6D1D" },
-  publicado:   { label: "Publicado",   bg: "#E7F4EC", color: "#0A5C36" },
-  activo:      { label: "Activo",       bg: "#E7F4EC", color: "#0A5C36" },
-  pausado:     { label: "Pausado",      bg: "#F3F0E8", color: "#6E726E" },
-  rechazado:   { label: "Rechazado",    bg: "#FCE8EA", color: "#8B2A10" },
-};
-
-function InmueblesTab() {
-  const { data: listings = [], isLoading, isError } = useQuery<MisListing[]>({
-    queryKey: ["mis-listings"],
-    queryFn: () => apiFetch<MisListing[]>(API_ENDPOINTS.listingsPropiosMis),
-    staleTime: 60_000,
-  });
-
-  return (
-    <div className="space-y-5">
-      <SectionTitle title="Tus inmuebles" hint="Las propiedades que publicaste en Medellín Social." />
-      {isLoading ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">Cargando…</div>
-      ) : isError ? (
-        <div className="rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">Error al cargar. Verifica tu conexión.</div>
-      ) : listings.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[#E5E0D5] p-8 text-center">
-          <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-[#E7F4EC] text-[#0F8A4F]"><Building2 className="h-6 w-6" /></div>
-          <p className="text-sm font-semibold text-[#111418]">Aún no has publicado inmuebles</p>
-          <p className="mx-auto mt-1 max-w-xs text-xs text-[#6E726E]">Publica tu propiedad gratis y aparecerá en el mapa de Medellín Social frente a miles de compradores.</p>
-          <a href="/publicar" className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#0F8A4F] px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90">
-            Publicar una propiedad →
-          </a>
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {listings.map((l) => {
-            const est = l.estado ? ESTADO_BADGE[l.estado] : null;
-            return (
-              <div key={l.id} className="overflow-hidden rounded-2xl border border-[#E5E0D5] bg-white transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#111418]/5">
-                <div className="relative h-36 overflow-hidden bg-[#E7F4EC]">
-                  {l.fotos?.[0] ? (
-                    <img src={l.fotos[0]} alt="" className="h-full w-full object-cover" loading="lazy" />
-                  ) : (
-                    <div className="grid h-full w-full place-items-center text-[#0F8A4F]/40"><Building2 className="h-8 w-8" /></div>
-                  )}
-                  {est && (
-                    <span className="absolute left-2 top-2 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider" style={{ background: est.bg, color: est.color }}>
-                      {est.label}
-                    </span>
-                  )}
-                  {l.verificado && (
-                    <span className="absolute right-2 top-2 rounded px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: "#0A5C36" }}>✓ Documentos verificados</span>
-                  )}
-                </div>
-                <div className="p-3.5">
-                  <div className="font-display text-lg font-bold text-[#111418]">{l.precio_cop != null ? formatCOP(l.precio_cop) : "—"}</div>
-                  <div className="mt-0.5 text-[12px] text-[#5B5F5C]">
-                    {[l.tipo_inmueble && titleCaseEs(l.tipo_inmueble), l.habitaciones != null && `${l.habitaciones} hab`, l.area_m2 != null && `${Math.round(l.area_m2)} m²`].filter(Boolean).join(" · ") || "—"}
-                  </div>
-                  {(l.barrio || l.municipio) && (
-                    <div className="mt-1 truncate text-[11px] text-[#6E726E]">{[l.barrio && titleCaseEs(l.barrio), l.municipio && titleCaseEs(l.municipio)].filter(Boolean).join(", ")}</div>
-                  )}
-                  <div className="mt-3 flex items-center gap-4 border-t border-[#F3F0E8] pt-2.5 text-[11px] text-[#5B5F5C]">
-                    <span><strong className="text-[#111418]">{l.vistas_30d ?? 0}</strong> vistas (30d)</span>
-                    <span><strong className="text-[#111418]">{l.favoritos ?? 0}</strong> guardados</span>
-                  </div>
-                  {/* Solo publicados están en el mapa; abre el drawer (info) + resalta el pin. */}
-                  {l.estado === "publicado" && l.map_id != null && (
-                    <a href={`/map?listing=${l.map_id}`}
-                      className="mt-3 block rounded-lg border border-[#E5E0D5] py-2 text-center text-[11px] font-semibold text-[#0F8A4F] transition hover:bg-[#E7F4EC]">
-                      Ver en el mapa →
-                    </a>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          <a href="/publicar" className="grid place-items-center rounded-2xl border border-dashed border-[#0F8A4F]/40 p-6 text-center text-sm font-semibold text-[#0F8A4F] transition hover:bg-[#E7F4EC]">
-            + Publicar otra propiedad
-          </a>
-        </div>
-      )}
     </div>
   );
 }

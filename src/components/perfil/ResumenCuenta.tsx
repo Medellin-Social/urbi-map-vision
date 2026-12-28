@@ -1,17 +1,16 @@
 // Resumen de la cuenta: qué eres, qué tienes activo, qué resultado te da y qué sigue.
-// Se usa en /perfil y en la sección Cuenta del dashboard del realtor (los agentes llegan ahí).
+// `vista` decide de quién es la pantalla: "agente" (sección Cuenta de su dashboard) muestra solo lo
+// profesional; "miembro" (/perfil) solo lo personal. Negocio, propietario, embajador y afiliado tienen la suya.
 // Datos: GET /cuenta/resumen. No se anuncia como ganado lo que falta: el sello se llena por
 // tramos y solo dice "Agente certificado" cuando el backend lo dice.
 import { Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { apiFetch } from "@/lib/apiClient";
-import { API_ENDPOINTS } from "@/config/api";
+import { useCuentaResumen } from "@/hooks/useCuentaResumen";
+import type { EstadoPrograma } from "@/lib/personas";
 import type { UrbiUser } from "@/lib/auth";
 import { useLang, useT } from "@/lib/i18n";
-import { Building2, GraduationCap, MapPin, Star, Store, User as UserIcon } from "@/lib/icons";
+import { Building2, GraduationCap, MapPin, Star, User as UserIcon } from "@/lib/icons";
 import { tipoInmuebleLabel } from "@/lib/tipoInmueble";
-import { BuyLink } from "@/components/ventas/ProductCta";
 import "./resumen-cuenta.css";
 
 type Eval = "pendiente" | "enviado" | "aprobado" | "no_aprobado" | null;
@@ -23,10 +22,13 @@ export type ResumenData = {
     certificacion: { inscrito_at: string | null; certificado: boolean; examen_estado: Eval; revision_estado: Eval; curso_url: string | null };
     zonas: { nivel: Nivel; nombre: string | null; fecha_fin: string | null }[];
   };
+  embajador?: EstadoPrograma;
+  afiliado?: EstadoPrograma;
   destacados: { id: string; tipo_inmueble: string | null; barrio: string | null; nivel: Nivel | null; zona: string | null; tipo: string | null; fecha_fin: string | null; publicado: boolean }[];
+  propietario?: { inmuebles: ResumenData["inmuebles"]; destacados: ResumenData["destacados"] };
   negocios: { id: number; nombre: string; activo: boolean; planes: { tipo: "featured" | "hotspot" | "deal"; cantidad: number; fecha_fin: string | null }[]; impresiones_30d: number; clics_30d: number }[];
   inmuebles: {
-    total: number; publicados: number; vistas_30d: number; vistas_previas: number; guardados_30d: number; visitas_30d: number; contactos_30d: number;
+    total: number; como_dueno?: number; publicados: number; vistas_30d: number; vistas_previas: number; guardados_30d: number; visitas_30d: number; contactos_30d: number;
     mejor: null | { id: string; tipo_inmueble: string | null; barrio: string | null; map_id: number; vistas_30d: number };
   };
 };
@@ -48,7 +50,7 @@ export function pasosCertificacion(c: Cert, t: T): PasoCert[] {
   ];
 }
 
-function useFecha() {
+export function useFecha() {
   const { lang } = useLang();
   return (s: string | null) => {
     if (!s) return "";
@@ -80,7 +82,7 @@ function Sello({ pasos, certificado }: { pasos: PasoCert[]; certificado: boolean
   );
 }
 
-function Fila({ Icono, titulo, estado, tono = "activo", children, accion }: {
+export function Fila({ Icono, titulo, estado, tono = "activo", children, accion }: {
   Icono: typeof Star; titulo: ReactNode; estado: string; tono?: "activo" | "proceso" | "espera"; children: ReactNode; accion?: ReactNode;
 }) {
   return (
@@ -96,17 +98,87 @@ function Fila({ Icono, titulo, estado, tono = "activo", children, accion }: {
   );
 }
 
+function useNivel() {
+  const t = useT();
+  return (n: Nivel | null) => (n === "barrio" ? t("barrio", "neighborhood") : n === "comuna" ? t("comuna", "commune") : t("sección Real Estate", "Real Estate section"));
+}
 
-export function ResumenCuenta({ user }: { user: UrbiUser }) {
+function useHasta() {
   const t = useT();
   const fecha = useFecha();
+  return (f: string | null) => (f ? t(`Activo hasta el ${fecha(f)}`, `Active until ${fecha(f)}`) : t("Activo", "Active"));
+}
+
+export function FilasDestacados({ destacados }: { destacados: ResumenData["destacados"] }) {
+  const t = useT();
+  const fecha = useFecha();
+  const nivel = useNivel();
+  const hasta = useHasta();
+  const { lang } = useLang();
+  const inmueble = (tipo: string | null) => tipoInmuebleLabel(tipo, lang);
+  return (
+    <>
+          {destacados.map((d) => (
+            <Fila key={d.id} Icono={Star} tono={d.publicado ? "activo" : "espera"} titulo={`${inmueble(d.tipo_inmueble)}${d.barrio ? ` ${t("en", "in")} ${d.barrio}` : ""}`} estado={d.publicado ? `${t("Destacado", "Featured")}. ${hasta(d.fecha_fin)}` : t(`${d.tipo === "pago" ? "Destacado pagado" : "Destacado incluido"}${d.fecha_fin ? ` hasta el ${fecha(d.fecha_fin)}` : ""}, pero el anuncio no está publicado`, `${d.tipo === "pago" ? "Feature paid" : "Feature included"}${d.fecha_fin ? ` until ${fecha(d.fecha_fin)}` : ""}, but the listing isn't published`)}>
+              <p>{d.publicado ? t(`Sale entre los destacados de ${d.zona ?? nivel(d.nivel)}.`, `Shown among the featured listings in ${d.zona ?? nivel(d.nivel)}.`) : d.tipo === "pago" ? t("Publícalo para aprovechar los días que ya pagaste.", "Publish it to use the days you already paid for.") : t("Publícalo para que salga destacado.", "Publish it so it shows as featured.")}</p>
+            </Fila>
+          ))}
+    </>
+  );
+}
+
+export function Resultados({ inmuebles }: { inmuebles: ResumenData["inmuebles"] }) {
+  const t = useT();
   const { lang } = useLang();
   const num = (n: number) => n.toLocaleString(lang === "en" ? "en-US" : "es-CO");
-  const { data, isLoading, isError, refetch } = useQuery<ResumenData>({
-    queryKey: ["cuenta-resumen", user.email],
-    queryFn: () => apiFetch<ResumenData>(API_ENDPOINTS.cuentaResumen),
-    staleTime: 60_000,
-  });
+  const inmueble = (tipo: string | null) => tipoInmuebleLabel(tipo, lang);
+  const cambio = inmuebles.vistas_30d - inmuebles.vistas_previas;
+  const cifras = [
+    { n: inmuebles.vistas_30d, l: t("vistas de tus inmuebles", "views of your listings") },
+    { n: inmuebles.contactos_30d, l: t("toques en tu botón de contacto", "taps on your contact button") },
+    { n: inmuebles.visitas_30d, l: t("visitas solicitadas", "visits requested") },
+    { n: inmuebles.guardados_30d, l: t("personas los guardaron", "people saved them") },
+  ].filter((c) => c.n > 0);
+
+  return (
+        <section aria-labelledby="rc-result">
+          <h2 id="rc-result" className="rc-h2">{t("Tus últimos 30 días", "Your last 30 days")}</h2>
+          {cifras.length > 0 ? (
+            <dl className="rc-cifras">
+              {cifras.map((c) => <div key={c.l}><dt>{c.l}</dt><dd>{num(c.n)}</dd></div>)}
+            </dl>
+          ) : (
+            <p className="rc-nota">{t("Tus inmuebles todavía no registran actividad.", "Your listings have no activity yet.")}</p>
+          )}
+          {inmuebles.vistas_previas > 0 && cambio !== 0 && (
+            <p className="rc-nota">{cambio > 0
+              ? t(`${cambio} vistas más que en los 30 días anteriores.`, `${cambio} more views than the previous 30 days.`)
+              : t(`${-cambio} vistas menos que en los 30 días anteriores. Fotos nuevas o un precio actualizado ayudan.`, `${-cambio} fewer views than the previous 30 days. New photos or an updated price can help.`)}</p>
+          )}
+          {inmuebles.mejor && (
+            <p className="rc-nota">
+              {t("El más visto:", "Most viewed:")}{" "}
+              <a href={`/map?listing=${inmuebles.mejor.map_id}`}>{inmueble(inmuebles.mejor.tipo_inmueble)}{inmuebles.mejor.barrio ? ` ${t("en", "in")} ${inmuebles.mejor.barrio}` : ""}</a>
+              {t(`, con ${inmuebles.mejor.vistas_30d} vistas.`, `, with ${inmuebles.mejor.vistas_30d} views.`)}
+            </p>
+          )}
+        </section>
+  );
+}
+
+const SIN_INMUEBLES: ResumenData["inmuebles"] = { total: 0, publicados: 0, vistas_30d: 0, vistas_previas: 0, guardados_30d: 0, visitas_30d: 0, contactos_30d: 0, mejor: null };
+
+/** Quita lo que pertenece a otra persona de la misma cuenta. */
+export function soloDe(vista: "agente" | "miembro", d: ResumenData): ResumenData {
+  return vista === "agente" ? { ...d, negocios: [] } : { ...d, agente: null, negocios: [], destacados: [], inmuebles: SIN_INMUEBLES };
+}
+
+export function ResumenCuenta({ user, vista }: { user: UrbiUser; vista: "agente" | "miembro" }) {
+  const t = useT();
+  const fecha = useFecha();
+  const nivel = useNivel();
+  const hasta = useHasta();
+  const { data, isLoading, isError, refetch } = useCuentaResumen(user.email);
 
   if (isLoading) return <div className="rc-carga" role="status">{t("Cargando tu cuenta…", "Loading your account…")}</div>;
   if (isError || !data) {
@@ -118,21 +190,16 @@ export function ResumenCuenta({ user }: { user: UrbiUser }) {
     );
   }
 
-  const { agente, negocios, destacados, inmuebles } = data;
+  const { agente, destacados, inmuebles } = soloDe(vista, data);
   const cert = agente?.certificacion;
   const pasos = cert ? pasosCertificacion(cert, t) : [];
   const certificado = !!cert?.certificado;
   const enCurso = !!cert && !certificado && pasos.some((p) => p.hecho);
   const agenteActivo = agente?.estado === "activo";
-  const conPlan = negocios.filter((n) => n.activo && n.planes.some((p) => p.tipo === "featured"));
-  const inmueble = (tipo: string | null) => tipoInmuebleLabel(tipo, lang);
   const iniciales = user.name.split(/\s+/).map((s) => s[0]).slice(0, 2).join("").toUpperCase() || "U";
-  const nivel = (n: Nivel | null) => (n === "barrio" ? t("barrio", "neighborhood") : n === "comuna" ? t("comuna", "commune") : t("sección Real Estate", "Real Estate section"));
-  const hasta = (f: string | null) => (f ? t(`Activo hasta el ${fecha(f)}`, `Active until ${fecha(f)}`) : t("Activo", "Active"));
 
   const titulo = certificado ? t("Agente certificado", "Certified agent")
     : agente ? t("Agente inmobiliario", "Real estate agent")
-    : negocios.length ? t("Negocio local", "Local business")
     : t("Miembro de la comunidad", "Community member");
 
   // Qué sigue: UNA sola acción, la que destraba lo que ya se empezó.
@@ -144,14 +211,7 @@ export function ResumenCuenta({ user }: { user: UrbiUser }) {
     : cert.examen_estado === "pendiente" ? { texto: t("Tu trayectoria ya llegó. Falta tu examen.", "We have your track record. Your exam is next."), boton: t("Continuar con el examen", "Continue to the exam") }
     : { texto: t("Ya hiciste tu parte. El equipo está revisando tu solicitud.", "You've done your part. The team is reviewing your application."), boton: t("Ver mi solicitud", "View my application") };
 
-  const nada = !agente && !negocios.length && !destacados.length;
-  const cambio = inmuebles.vistas_30d - inmuebles.vistas_previas;
-  const cifras = [
-    { n: inmuebles.vistas_30d, l: t("vistas de tus inmuebles", "views of your listings") },
-    { n: inmuebles.contactos_30d, l: t("toques en tu botón de contacto", "taps on your contact button") },
-    { n: inmuebles.visitas_30d, l: t("visitas solicitadas", "visits requested") },
-    { n: inmuebles.guardados_30d, l: t("personas los guardaron", "people saved them") },
-  ].filter((c) => c.n > 0);
+  const nada = !agente && !destacados.length;
 
   return (
     <div className="rc" data-testid="resumen-cuenta">
@@ -164,7 +224,6 @@ export function ResumenCuenta({ user }: { user: UrbiUser }) {
             {agenteActivo && agente!.zonas.length > 0 && (
               <p className="rc-zonas">{t("Agente preferente en", "Preferred agent in")} {agente!.zonas.map((z) => z.nombre).filter(Boolean).join(", ")}</p>
             )}
-            {conPlan.length > 0 && <p className="rc-zonas">{conPlan.map((n) => n.nombre).join(", ")}: {t("negocio destacado", "featured business")}</p>}
           </div>
         </div>
         {agente && !agenteActivo && (
@@ -207,30 +266,12 @@ export function ResumenCuenta({ user }: { user: UrbiUser }) {
                 : t("Se mostrará cuando tu cuenta de agente esté activa.", "It will show once your agent account is active.")}</p>
             </Fila>
           ))}
-          {destacados.map((d) => (
-            <Fila key={d.id} Icono={Star} tono={d.publicado ? "activo" : "espera"} titulo={`${inmueble(d.tipo_inmueble)}${d.barrio ? ` ${t("en", "in")} ${d.barrio}` : ""}`} estado={d.publicado ? `${t("Destacado", "Featured")}. ${hasta(d.fecha_fin)}` : t(`${d.tipo === "pago" ? "Destacado pagado" : "Destacado incluido"}${d.fecha_fin ? ` hasta el ${fecha(d.fecha_fin)}` : ""}, pero el anuncio no está publicado`, `${d.tipo === "pago" ? "Feature paid" : "Feature included"}${d.fecha_fin ? ` until ${fecha(d.fecha_fin)}` : ""}, but the listing isn't published`)}>
-              <p>{d.publicado ? t(`Sale entre los destacados de ${d.zona ?? nivel(d.nivel)}.`, `Shown among the featured listings in ${d.zona ?? nivel(d.nivel)}.`) : d.tipo === "pago" ? t("Publícalo para aprovechar los días que ya pagaste.", "Publish it to use the days you already paid for.") : t("Publícalo para que salga destacado.", "Publish it so it shows as featured.")}</p>
-            </Fila>
-          ))}
+          <FilasDestacados destacados={destacados} />
           {agente?.listing_member_hasta && (
             <Fila Icono={Building2} titulo="Listing Member" estado={hasta(agente.listing_member_hasta)}>
               <p>{t("Tu membresía de anuncios está activa.", "Your listing membership is active.")}</p>
             </Fila>
           )}
-          {negocios.map((n) => {
-            const pro = n.planes.some((p) => p.tipo === "featured");
-            const planes = n.planes.map((p) => `${p.tipo === "featured" ? "Business Pro" : p.tipo === "hotspot" ? "Hot Spot" : p.cantidad > 1 ? t(`${p.cantidad} cupos de Deal`, `${p.cantidad} Deal slots`) : t("Cupo de Deal", "Deal slot")}${p.fecha_fin ? ` ${t("hasta el", "until")} ${fecha(p.fecha_fin)}` : ""}`).join(", ");
-            return (
-              <Fila key={n.id} Icono={Store} titulo={n.nombre} tono={n.activo ? "activo" : "espera"}
-                estado={[!n.activo && t("En revisión por el equipo", "Under review by the team"), planes || (n.activo && t("Publicado gratis en el directorio", "Listed free in the directory"))].filter(Boolean).join(". ")}
-                accion={n.activo && !pro && <BuyLink plan="business_pro" origen="perfil-resumen" tiendaId={n.id}>{t("Destacar mi negocio", "Feature my business")}</BuyLink>}>
-                <p>{!n.activo ? t("Se mostrará en el directorio cuando el equipo lo apruebe.", "It will show in the directory once the team approves it.")
-                  : pro ? t("Lleva el distintivo de destacado y sale en los servicios destacados.", "Carries the featured badge and appears in featured services.")
-                  : t("Los vecinos lo encuentran en el directorio.", "Neighbors find it in the directory.")}</p>
-                {n.impresiones_30d + n.clics_30d > 0 && <p><strong>{num(n.impresiones_30d)}</strong> {t("apariciones y", "appearances and")} <strong>{num(n.clics_30d)}</strong> {t("clics en WhatsApp, teléfono, mapa o web en 30 días", "clicks on WhatsApp, phone, map or website in 30 days")}</p>}
-              </Fila>
-            );
-          })}
           {agente?.estado === "activo" && (
             <Fila Icono={UserIcon} titulo={t("Perfil público de agente", "Public agent profile")} estado={t("Activo y gratis", "Active and free")}
               accion={<Link className="rc-btn rc-btn-2" to="/agentes/$id" params={{ id: agente.slug || agente.id }}>{t("Ver mi perfil", "View my profile")}</Link>}>
@@ -249,28 +290,7 @@ export function ResumenCuenta({ user }: { user: UrbiUser }) {
       </section>
 
       {inmuebles.total > 0 ? (
-        <section aria-labelledby="rc-result">
-          <h2 id="rc-result" className="rc-h2">{t("Tus últimos 30 días", "Your last 30 days")}</h2>
-          {cifras.length > 0 ? (
-            <dl className="rc-cifras">
-              {cifras.map((c) => <div key={c.l}><dt>{c.l}</dt><dd>{num(c.n)}</dd></div>)}
-            </dl>
-          ) : (
-            <p className="rc-nota">{t("Tus inmuebles todavía no registran actividad.", "Your listings have no activity yet.")}</p>
-          )}
-          {inmuebles.vistas_previas > 0 && cambio !== 0 && (
-            <p className="rc-nota">{cambio > 0
-              ? t(`${cambio} vistas más que en los 30 días anteriores.`, `${cambio} more views than the previous 30 days.`)
-              : t(`${-cambio} vistas menos que en los 30 días anteriores. Fotos nuevas o un precio actualizado ayudan.`, `${-cambio} fewer views than the previous 30 days. New photos or an updated price can help.`)}</p>
-          )}
-          {inmuebles.mejor && (
-            <p className="rc-nota">
-              {t("El más visto:", "Most viewed:")}{" "}
-              <a href={`/map?listing=${inmuebles.mejor.map_id}`}>{inmueble(inmuebles.mejor.tipo_inmueble)}{inmuebles.mejor.barrio ? ` ${t("en", "in")} ${inmuebles.mejor.barrio}` : ""}</a>
-              {t(`, con ${inmuebles.mejor.vistas_30d} vistas.`, `, with ${inmuebles.mejor.vistas_30d} views.`)}
-            </p>
-          )}
-        </section>
+        <Resultados inmuebles={inmuebles} />
       ) : agente?.estado === "activo" ? (
         <section aria-labelledby="rc-result">
           <h2 id="rc-result" className="rc-h2">{t("Tus resultados", "Your results")}</h2>

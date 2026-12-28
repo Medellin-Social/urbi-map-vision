@@ -8,15 +8,18 @@ import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import {
-  Aviso, Card, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PrimaryLink,
-  ReferidosList, SectionHead, Skeleton, StatGrid, useFmt, type Esquema, type Ganancias, type Mes, type Referido,
+  Aviso, Card, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PanelTabs, PrimaryLink,
+  ReferidosList, Skeleton, StatGrid, useFmt, usePanelTab, type Esquema, type Ganancias, type Mes, type Referido,
 } from "@/components/panel/PanelKit";
+import { PersonaSwitcher } from "@/components/perfil/PersonaSwitcher";
 import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
 
 export const Route = createFileRoute("/afiliado_/panel")({
   component: PanelAfiliado,
   head: () => seo({ title: "Mi panel de Afiliado · Medellín Social", description: "Tu enlace de referido y tus referidos.", path: "/afiliado/panel" }),
 });
+
+const TABS = ["enlace", "referidos", "ganancias", "perfil"] as const;
 
 type Panel = {
   codigo: string;
@@ -40,6 +43,7 @@ function PanelAfiliado() {
   const [estado, setEstado] = useState<"cargando" | "ok" | "no-afiliado" | "error">("cargando");
   // Motivo por el que no hay panel (la API distingue «en revisión», «no aprobada» y «nunca aplicó»).
   const [aviso, setAviso] = useState("");
+  const [tab, setTab] = usePanelTab(TABS);
 
   useEffect(() => {
     apiFetch<Panel>(`${API_BASE_URL}/afiliados/panel`)
@@ -73,6 +77,7 @@ function PanelAfiliado() {
         </PanelHeader>
 
         <PanelBody>
+          <PersonaSwitcher actual="afiliado" />
           {estado === "cargando" && <Skeleton />}
 
           {estado === "no-afiliado" && (
@@ -115,16 +120,19 @@ function PanelAfiliado() {
 
           {estado === "ok" && data && (
             <>
+              <PanelTabs label={t("Perfil de afiliado", "Affiliate profile")} value={tab} onChange={setTab} options={[
+                { v: "enlace", label: t("Mi enlace", "My link") },
+                { v: "referidos", label: t("Mis referidos", "My referrals"), n: data.total },
+                { v: "ganancias", label: t("Ganancias", "Earnings") },
+                { v: "perfil", label: t("Mis datos y pagos", "My details and payouts") },
+              ]} />
+
+              {tab === "enlace" && (
+                <>
               <LinkCard
                 label={t("Tu enlace de referido", "Your referral link")} link={refLink} codigo={data.codigo} esquema={data.esquema} activo={data.activo}
                 nota={t("Cualquier persona que se registre desde este enlace queda como tu referido. También puede escribir tu código al pagar.",
                         "Anyone who signs up from this link becomes your referral. They can also enter your code at checkout.")}
-              />
-
-              <GananciasCard
-                g={data.ganancias}
-                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes`,
-                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones`)}
               />
 
               <StatGrid stats={[
@@ -134,9 +142,12 @@ function PanelAfiliado() {
                 { label: t("Conversión", "Conversion"), value: `${conversion}%`, hint: t("de registrados a pagando", "from sign-up to paying"), color: K.rojo },
               ]} />
 
-              <div className="pn-cols">
-                <section>
-                  <SectionHead kicker={t("Detalle", "Detail")} title={t("Tus referidos", "Your referrals")} />
+                </>
+              )}
+
+              {tab === "referidos" && (
+                <div className="pn-cols">
+                  <section>
                   <ReferidosList
                     items={data.referidos}
                     vacio={
@@ -150,11 +161,22 @@ function PanelAfiliado() {
                       />
                     }
                   />
-                </section>
+                  </section>
+                  <aside className="pn-side" style={{ display: "grid", gap: 16 }}>
+                    <Funnel total={data.total} pagando={data.pagados} />
+                    <MonthBars data={data.por_mes ?? []} />
+                  </aside>
+                </div>
+              )}
 
-                <aside className="pn-side" style={{ display: "grid", gap: 16 }}>
-                  <Funnel total={data.total} pagando={data.pagados} />
-                  <MonthBars data={data.por_mes ?? []} />
+              {tab === "ganancias" && (
+                <>
+              <GananciasCard
+                g={data.ganancias}
+                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes`,
+                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones`)}
+              />
+
                   <Card accent={K.amarillo}>
                     <div style={{ padding: 20 }}>
                       <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.muted }}>{t("Cómo se cuenta", "How it's counted")}</p>
@@ -165,10 +187,13 @@ function PanelAfiliado() {
                       </ul>
                     </div>
                   </Card>
-                </aside>
-              </div>
+                </>
+              )}
 
-              <PerfilCard endpoint={API_ENDPOINTS.afiliadosPerfil} />
+              {/* Siempre montado: cambiar de pestaña no borra lo que se está escribiendo. */}
+              <div hidden={tab !== "perfil"}>
+                <PerfilCard endpoint={API_ENDPOINTS.afiliadosPerfil} />
+              </div>
             </>
           )}
         </PanelBody>

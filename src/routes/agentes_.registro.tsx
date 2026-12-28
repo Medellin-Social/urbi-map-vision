@@ -153,6 +153,7 @@ function AgenteRegistroPage() {
       });
       // El aviso de venta guarda en caché "no es agente": se refresca al registrarse.
       await qc.invalidateQueries({ queryKey: ["agent-program"] });
+      qc.removeQueries({ queryKey: ["cuenta-resumen"] });
       // Vino a comprar (certificación o zona): solo un agente ya aprobado puede pagar. Quien queda
       // en revisión va al panel, donde ve el estado de su solicitud; vuelve a comprar cuando lo aprueben.
       // Navegación interna (sin recargar): `volver` ya pasó por rutaInterna, es una ruta de este sitio.

@@ -26,8 +26,17 @@ export type PerfilAgente = {
   nombre: string;
   avatar?: string;
   bio?: string | null;
+  slug?: string | null;
+  titulo?: string | null;
+  anios_experiencia?: number | null;
+  idiomas?: string[];
+  especialidades?: string[];
   estado: EstadoAgent;
   zonas_patrocinadas: ZonaPatrocinada[];
+};
+
+export type PerfilAgenteEdit = {
+  bio: string; titulo: string; anios_experiencia: number | null; idiomas: string[]; especialidades: string[];
 };
 
 export type DueDiligence = {
@@ -491,8 +500,8 @@ export type FotoListing = { id: string; url: string; es_portada: boolean };
 export interface RealtorDashboardApi {
   /** GET /api/v1/realtor/me */
   getPerfil(): Promise<PerfilAgente>;
-  /** PATCH /api/v1/realtor/me — edita bio */
-  editarPerfil(bio: string): Promise<void>;
+  /** PATCH /api/v1/realtor/me — edita el perfil público */
+  editarPerfil(datos: PerfilAgenteEdit): Promise<void>;
   /** POST /api/v1/realtor/me/foto (multipart) — foto de perfil */
   subirFotoPerfil(file: File): Promise<void>;
   /** GET /api/v1/realtor/asignados */
@@ -902,7 +911,7 @@ const mockApi: RealtorDashboardApi = {
     _touch(listingId, patch);
   },
 
-  async editarPerfil(_bio) {
+  async editarPerfil(_datos) {
     await _d(300);
   },
 
@@ -1020,7 +1029,7 @@ const httpApi: RealtorDashboardApi = {
     const q = qs.toString();
     return apiFetch<ComparablesResponse>(`${API_BASE_URL}/realtor/comparables${q ? `?${q}` : ""}`);
   },
-  editarPerfil:         (bio)  => apiFetch<void>               (`${API_BASE_URL}/realtor/me`, { method: "PATCH", body: JSON.stringify({ bio }) }),
+  editarPerfil:         (datos) => apiFetch<void>               (`${API_BASE_URL}/realtor/me`, { method: "PATCH", body: JSON.stringify(datos) }),
   async subirFotoPerfil(file) {
     // multipart — no puede pasar por apiFetch (fuerza Content-Type JSON)
     const fd = new FormData();

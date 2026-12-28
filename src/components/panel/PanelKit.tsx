@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   ArrowUpRight, Building2, CalendarDays, Check, Copy, MapPin, Search, Share2, Store, UserRound, Users,
 } from "lucide-react";
@@ -177,6 +177,36 @@ export function SectionHead({ kicker, title, right }: { kicker?: string; title: 
       </div>
       {right}
     </div>
+  );
+}
+
+/** Pestaña guardada en el #hash: se puede enlazar, funciona «atrás» y el enlace «#perfil» de Ganancias la abre. */
+export function usePanelTab<T extends string>(ids: readonly T[]): [T, (t: T) => void] {
+  const [tab, setTab] = useState<T>(ids[0]);
+  useEffect(() => {
+    const leer = () => setTab(ids.find((x) => `#${x}` === window.location.hash) ?? ids[0]);
+    leer();
+    window.addEventListener("hashchange", leer);
+    return () => window.removeEventListener("hashchange", leer);
+  }, [ids]);
+  return [tab, (x) => { window.location.hash = x; setTab(x); }];
+}
+
+export function PanelTabs<T extends string>({ value, onChange, options, label }: {
+  value: T; onChange: (t: T) => void; options: { v: T; label: string; n?: number }[]; label: string;
+}) {
+  return (
+    <nav aria-label={label} style={{ display: "flex", gap: 28, borderBottom: `1px solid ${K.line}`, overflowX: "auto" }}>
+      {options.map((o) => {
+        const on = o.v === value;
+        return (
+          <button key={o.v} type="button" aria-current={on ? "page" : undefined} className="pn-tab" onClick={() => onChange(o.v)}
+            style={{ borderBottom: `3px solid ${on ? K.amarillo : "transparent"}`, color: on ? K.ink : K.muted, fontWeight: on ? 700 : 500, fontSize: 15 }}>
+            {o.label}{o.n != null && <span style={{ marginLeft: 6, color: K.muted, fontVariantNumeric: "tabular-nums" }}>{o.n}</span>}
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 

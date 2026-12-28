@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.routers.realtor import _VISTAS_JOIN, _agent_del_usuario
+from api.services.aplicaciones_service import estado_solicitud
 from api.services.listing_featured_service import _nombre_zona
 
 router = APIRouter()
@@ -21,16 +22,18 @@ router = APIRouter()
 # Portal donde GHL entrega el curso de certificación (el acceso llega por correo).
 CURSO_URL_DEFECTO = "https://nk32ttnzanbsrtiz0lws.app.clientclub.net"
 
-# Inmuebles del usuario: los que lleva como agente ($1, puede ser NULL) o publicó como dueño ($2).
-_MIOS = ("l.deleted_at IS NULL AND (l.agent_id = $1::uuid "
-         "OR l.owner_id IN (SELECT id FROM owner WHERE usuario_id = $2))")
+# Dos grupos que nunca se mezclan: con $3 = true, los que lleva como agente ($1, puede ser NULL); con
+# $3 = false, los que publicó como dueño ($2) y no lleva él mismo como agente.
+_MIOS = ("l.deleted_at IS NULL AND CASE WHEN $3::boolean THEN l.agent_id = $1::uuid "
+         "ELSE l.owner_id IN (SELECT id FROM owner WHERE usuario_id = $2) "
+         "AND ($1::uuid IS NULL OR l.agent_id IS DISTINCT FROM $1::uuid) END")
 
 _RESULTADOS_SQL = f"""
     WITH mios AS (SELECT l.id, l.slug, l.estado::text AS estado FROM listing l WHERE {_MIOS})
     SELECT
       (SELECT count(*) FROM mios) AS total,
       (SELECT count(*) FROM mios WHERE estado = 'publicado') AS publicados,
-      (SELECT count(*) FROM listing l WHERE l.deleted_at IS NULL AND l.agent_id = $1::uuid
+      (SELECT count(*) FROM listing l WHERE $3::boolean AND l.deleted_at IS NULL AND l.agent_id = $1::uuid
          AND l.estado::text = 'publicado') AS publicados_agente,
       (SELECT count(*) FROM mios l JOIN public.user_events e ON {_VISTAS_JOIN}
          WHERE e.created_at > NOW() - INTERVAL '30 days') AS vistas_30d,
@@ -42,7 +45,7 @@ _RESULTADOS_SQL = f"""
       (SELECT count(*) FROM mios l JOIN visita_solicitud v ON v.listing_url IN (l.id::text, l.slug)
          WHERE v.created_at > NOW() - INTERVAL '30 days') AS visitas_30d,
       (SELECT count(*) FROM agent_contact_click c
-         WHERE c.agent_id = $1::uuid AND c.created_at > NOW() - INTERVAL '30 days') AS contactos_30d
+         WHERE $3::boolean AND c.agent_id = $1::uuid AND c.created_at > NOW() - INTERVAL '30 days') AS contactos_30d
 """
 
 _MEJOR_SQL = f"""
@@ -122,6 +125,34 @@ async def _agente(conn, agent_id) -> dict:
     }
 
 
+async def _programa(conn, user: dict, tipo: str) -> dict | None:
+    """Embajador o afiliado: su perfil si lo tiene; si no, la solicitud que aún espera respuesta."""
+    if tipo == "embajador":
+        fila = await conn.fetchrow(
+            "SELECT e.activo, b.nombre AS barrio FROM public.embajadores e "
+            "LEFT JOIN raw.barrios b ON b.id = e.barrio_id WHERE e.usuario_id = $1", user["id"])
+    else:
+        fila = await conn.fetchrow(
+            "SELECT activo, NULL::text AS barrio FROM public.afiliados WHERE usuario_id = $1", user["id"])
+    if fila:
+        return {"estado": "activo" if fila["activo"] else "pausado", "barrio": fila["barrio"]}
+    sol = await estado_solicitud(conn, user["email"], tipo) if user.get("email") else None
+    return {"estado": "en_revision", "barrio": None} if sol and sol["estado"] in ("nuevo", "revisando") else None
+
+
+async def _inmuebles(conn, agent_id, user_id: int, como_agente: bool) -> tuple[dict, list[dict]]:
+    """Resultados y destacados de UN grupo (los que lleva como agente o los propios)."""
+    args = (agent_id, user_id, como_agente)
+    r = await conn.fetchrow(_RESULTADOS_SQL, *args)
+    mejor = await conn.fetchrow(_MEJOR_SQL, *args)
+    destacados = [
+        {"id": d["id"], "tipo_inmueble": d["tipo_inmueble"], "barrio": d["barrio"], "nivel": d["nivel"],
+         "zona": await _nombre_zona(conn, d["nivel"], d["zona"] or "") if d["nivel"] else None,
+         "tipo": d["tipo"], "fecha_fin": _iso(d["fecha_fin"]), "publicado": d["publicado"]}
+        for d in await conn.fetch(_DESTACADOS_SQL, *args)]
+    return {**dict(r), "mejor": dict(mejor) if mejor else None}, destacados
+
+
 @router.get("/resumen")
 async def resumen(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
     try:
@@ -132,14 +163,14 @@ async def resumen(user: dict = Depends(get_current_user), pool=Depends(get_pool)
         agent_id = None  # cuenta sin perfil de agente
     async with pool.acquire() as conn:
         agente = await _agente(conn, agent_id) if agent_id else None
-        r = await conn.fetchrow(_RESULTADOS_SQL, agent_id, user["id"])
-        mejor = await conn.fetchrow(_MEJOR_SQL, agent_id, user["id"])
-        destacados = [
-            {"id": d["id"], "tipo_inmueble": d["tipo_inmueble"], "barrio": d["barrio"], "nivel": d["nivel"],
-             "zona": await _nombre_zona(conn, d["nivel"], d["zona"] or "") if d["nivel"] else None,
-             "tipo": d["tipo"], "fecha_fin": _iso(d["fecha_fin"]), "publicado": d["publicado"]}
-            for d in await conn.fetch(_DESTACADOS_SQL, agent_id, user["id"])]
+        inmuebles, destacados = await _inmuebles(conn, agent_id, user["id"], True)
+        propios, propios_destacados = await _inmuebles(conn, agent_id, user["id"], False)
         negocios = [{**dict(n), "planes": json.loads(n["planes"]) if isinstance(n["planes"], str) else n["planes"]}
                     for n in await conn.fetch(_NEGOCIOS_SQL, user["id"])]
-    return {"agente": agente, "destacados": destacados, "negocios": negocios,
-            "inmuebles": {**dict(r), "mejor": dict(mejor) if mejor else None}}
+        embajador = await _programa(conn, user, "embajador")
+        afiliado = await _programa(conn, user, "afiliado")
+    return {"agente": agente, "embajador": embajador, "afiliado": afiliado,
+            "destacados": destacados, "negocios": negocios,
+            # `inmuebles` y `destacados`: los que lleva como agente. `propietario`: los propios.
+            "inmuebles": {**inmuebles, "como_dueno": propios["total"]},
+            "propietario": {"inmuebles": propios, "destacados": propios_destacados}}

@@ -9,16 +9,19 @@ import { useT } from "@/lib/i18n";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import {
-  Aviso, Card, Chip, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PrimaryLink,
-  ReferidosList, SectionHead, Skeleton, StatGrid, VentaCard, slugDeBarrio, titleCase,
+  Aviso, Card, Chip, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PanelTabs, PrimaryLink,
+  ReferidosList, SectionHead, Skeleton, StatGrid, VentaCard, slugDeBarrio, titleCase, usePanelTab,
   type Esquema, type Ganancias, type Mes, type Referido, type Venta,
 } from "@/components/panel/PanelKit";
+import { PersonaSwitcher } from "@/components/perfil/PersonaSwitcher";
 import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
 
 export const Route = createFileRoute("/embajador_/panel")({
   component: PanelEmbajador,
   head: () => seo({ title: "Mi panel de Embajador · Medellín Social", description: "Tu barrio, tu enlace y tus comisiones.", path: "/embajador/panel" }),
 });
+
+const TABS = ["barrio", "referidos", "ganancias", "perfil"] as const;
 
 type Requisito = { requisito: string; label: string; estado: string };
 type Assessment = {
@@ -49,7 +52,7 @@ function PanelEmbajador() {
   const [estado, setEstado] = useState<"cargando" | "ok" | "no-embajador" | "error">("cargando");
   // Motivo por el que no hay panel (la API distingue «en revisión», «no aprobada» y «nunca aplicó»).
   const [aviso, setAviso] = useState("");
-  const [tab, setTab] = useState<"referidos" | "ventas">("referidos");
+  const [tab, setTab] = usePanelTab(TABS);
 
   useEffect(() => {
     apiFetch<Panel>(`${API_BASE_URL}/embajadores/panel`)
@@ -88,6 +91,7 @@ function PanelEmbajador() {
         </PanelHeader>
 
         <PanelBody>
+          <PersonaSwitcher actual="embajador" />
           {estado === "cargando" && <Skeleton />}
 
           {estado === "no-embajador" && (
@@ -130,16 +134,19 @@ function PanelEmbajador() {
 
           {estado === "ok" && data && d && (
             <>
+              <PanelTabs label={t("Perfil de embajador", "Ambassador profile")} value={tab} onChange={setTab} options={[
+                { v: "barrio", label: t("Mi barrio", "My neighborhood"), n: data.override.total },
+                { v: "referidos", label: t("Mis referidos", "My referrals"), n: d.total },
+                { v: "ganancias", label: t("Ganancias", "Earnings") },
+                { v: "perfil", label: t("Mi perfil", "My profile") },
+              ]} />
+
+              {tab === "barrio" && (
+                <>
               <LinkCard
                 label={t("Tu enlace de embajador", "Your ambassador link")} link={refLink} codigo={data.codigo} esquema={data.esquema} activo={data.activo}
                 nota={t(`Quien se registre desde este enlace queda como tu referido directo. Además ganas ${data.esquema.override_pct ?? 5}% de lo que se venda en tu barrio, lo hayas traído tú o no.`,
                         `Anyone who signs up from this link becomes your direct referral. You also earn ${data.esquema.override_pct ?? 5}% of what is sold in your neighborhood, whether you brought it in or not.`)}
-              />
-
-              <GananciasCard
-                g={data.ganancias}
-                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes · ${data.esquema.override_pct ?? 5}% de las ventas de tu barrio`,
-                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones · ${data.esquema.override_pct ?? 5}% of sales in your area`)}
               />
 
               <StatGrid stats={[
@@ -149,18 +156,39 @@ function PanelEmbajador() {
                 { label: t("Conversión", "Conversion"), value: `${conversion}%`, hint: t("de registrados a pagando", "from sign-up to paying"), color: K.rojo },
               ]} />
 
-              <div className="pn-cols">
-                <section>
-                  <div role="tablist" aria-label={t("Detalle", "Detail")} style={{ display: "flex", gap: 28, borderBottom: `1px solid ${K.line}`, marginBottom: 18, overflowX: "auto" }}>
-                    {([["referidos", t("Mis referidos", "My referrals"), d.total], ["ventas", t("Ventas en mi barrio", "Sales in my area"), data.override.total]] as const).map(([k, l, n]) => (
-                      <button key={k} role="tab" aria-selected={tab === k} type="button" className="pn-tab" onClick={() => setTab(k)}
-                        style={{ borderBottom: `3px solid ${tab === k ? K.amarillo : "transparent"}`, color: tab === k ? K.ink : K.muted, fontWeight: tab === k ? 700 : 500, fontSize: 15 }}>
-                        {l} <span style={{ marginLeft: 4, color: K.muted, fontVariantNumeric: "tabular-nums" }}>{n}</span>
-                      </button>
-                    ))}
+                  <div className="pn-cols">
+                    <section>
+                      <SectionHead kicker={barrio || undefined} title={t("Ventas en mi barrio", "Sales in my area")} />
+                      {data.override.lista.length === 0 ? (
+                    <EmptyGuide
+                      titulo={t("Aún no hay ventas cerradas en tu barrio", "No sales closed in your area yet")}
+                      pasos={[
+                        t("Cada negocio, evento o agente preferido que se contrate en tu barrio te paga residual.", "Every business, event or preferred agent bought in your neighborhood pays you a residual."),
+                        t("Cuantos más vecinos conozcan la plataforma, más ventas se cierran.", "The more neighbors know the platform, the more sales close."),
+                      ]}
+                    />
+                      ) : (
+                    <div style={{ display: "grid", gap: 14 }}>
+                      <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>{t("Cada venta cerrada en tu barrio te paga residual, la hayas traído tú o no.", "Every sale closed in your neighborhood pays you a residual, whether you brought it in or not.")}</p>
+                      {data.override.lista.map((v, i) => <VentaCard key={`${v.ref}-${v.fecha}-${i}`} v={v} />)}
+                    </div>
+                      )}
+                    </section>
+                    <aside className="pn-side" style={{ display: "grid", gap: 16 }}>
+                  {(data.override.por_mes ?? []).some((m) => m.pagos) && (
+                    <MonthBars
+                      una titulo={t("Ventas en tu barrio", "Sales in your area")} leyendas={[t("Ventas", "Sales")]}
+                      data={(data.override.por_mes ?? []).map((m) => ({ ...m, registros: m.pagos, pagos: 0 }))}
+                    />
+                  )}
+                    </aside>
                   </div>
+                </>
+              )}
 
-                  {tab === "referidos" ? (
+              {tab === "referidos" && (
+                <div className="pn-cols">
+                  <section>
                     <ReferidosList
                       items={d.lista}
                       vacio={
@@ -174,36 +202,29 @@ function PanelEmbajador() {
                         />
                       }
                     />
-                  ) : data.override.lista.length === 0 ? (
-                    <EmptyGuide
-                      titulo={t("Aún no hay ventas cerradas en tu barrio", "No sales closed in your area yet")}
-                      pasos={[
-                        t("Cada negocio, evento o agente preferido que se contrate en tu barrio te paga residual.", "Every business, event or preferred agent bought in your neighborhood pays you a residual."),
-                        t("Cuantos más vecinos conozcan la plataforma, más ventas se cierran.", "The more neighbors know the platform, the more sales close."),
-                      ]}
-                    />
-                  ) : (
-                    <div style={{ display: "grid", gap: 14 }}>
-                      <p style={{ margin: 0, fontSize: 13.5, color: K.muted }}>{t("Cada venta cerrada en tu barrio te paga residual, la hayas traído tú o no.", "Every sale closed in your neighborhood pays you a residual, whether you brought it in or not.")}</p>
-                      {data.override.lista.map((v, i) => <VentaCard key={`${v.ref}-${v.fecha}-${i}`} v={v} />)}
-                    </div>
-                  )}
-                </section>
+                  </section>
+                  <aside className="pn-side" style={{ display: "grid", gap: 16 }}>
+                    <Funnel total={d.total} pagando={d.pagados} />
+                    <MonthBars data={d.por_mes ?? []} titulo={t("Referidos directos", "Direct referrals")} />
+                  </aside>
+                </div>
+              )}
 
-                <aside className="pn-side" style={{ display: "grid", gap: 16 }}>
-                  <Funnel total={d.total} pagando={d.pagados} />
-                  <MonthBars data={d.por_mes ?? []} titulo={t("Referidos directos", "Direct referrals")} />
-                  {(data.override.por_mes ?? []).some((m) => m.pagos) && (
-                    <MonthBars
-                      una titulo={t("Ventas en tu barrio", "Sales in your area")} leyendas={[t("Ventas", "Sales")]}
-                      data={(data.override.por_mes ?? []).map((m) => ({ ...m, registros: m.pagos, pagos: 0 }))}
-                    />
-                  )}
-                  {data.assessment && <Calificacion a={data.assessment} />}
-                </aside>
+              {tab === "ganancias" && (
+              <GananciasCard
+                g={data.ganancias}
+                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes · ${data.esquema.override_pct ?? 5}% de las ventas de tu barrio`,
+                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones · ${data.esquema.override_pct ?? 5}% of sales in your area`)}
+              />
+              )}
+
+              {/* Siempre montado: cambiar de pestaña no borra lo que se está escribiendo. */}
+              <div hidden={tab !== "perfil"}>
+                <div className={data.assessment ? "pn-cols" : undefined}>
+                  <PerfilCard endpoint={API_ENDPOINTS.embajadoresPerfil} embajador />
+                  {data.assessment && <aside className="pn-side"><Calificacion a={data.assessment} /></aside>}
+                </div>
               </div>
-
-              <PerfilCard endpoint={API_ENDPOINTS.embajadoresPerfil} embajador />
             </>
           )}
         </PanelBody>
@@ -222,8 +243,7 @@ function Calificacion({ a }: { a: NonNullable<Assessment> }) {
         <div>
           <p style={{ margin: "0 0 4px", fontSize: 11, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.muted }}>{t("Tu calificación", "Your rating")}</p>
           <p style={{ margin: 0, fontSize: 13, color: K.muted, lineHeight: 1.5 }}>
-            {t("Programa de aseguramiento de embajadores. Hoy en modo prueba: tu cuenta se activa sola; la evaluación formal llega después.",
-               "Ambassador assurance program. Currently in trial mode: your account activates automatically; the formal assessment comes later.")}
+            {t("Lo que el equipo revisa de cada embajador.", "What the team reviews for each ambassador.")}
           </p>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
