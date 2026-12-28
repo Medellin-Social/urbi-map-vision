@@ -174,9 +174,15 @@ function MapPageInner() {
   const [mapView, setMapView] = useState<"zonas" | "listings">("zonas");
   const [mlsBarrio, setMlsBarrio] = useState<Neighborhood | null>(null);
   const [highlightedListingId, setHighlightedListingId] = useState<number | null>(null);
+  // Cuenta cada selección (pin o card): la lista vuelve a ir a la card aunque se toque el mismo inmueble.
+  const [highlightSeq, setHighlightSeq] = useState(0);
+  const resaltarListing = (id: number | null) => {
+    setHighlightedListingId(id);
+    if (id != null) setHighlightSeq((s) => s + 1);
+  };
   const hoverPinRef = useRef<((p: { lat: number; lng: number } | null) => void) | null>(null);
   const [activeBarrioInComune, setActiveBarrioInComune] = useState<string | null>(null);
-  const flyToListingRef = useRef<((lat: number, lng: number, zoom?: number) => void) | null>(null);
+  const flyToListingRef = useRef<((lat: number, lng: number, zoom?: number) => { x: number; y: number } | null) | null>(null);
   // Deep-link ?listing= abre el drawer pero no tiene coords en el mount (solo el id).
   // Esto marca que el drawer, al cargar su listing, debe volar a sus coords una sola
   // vez — así al cerrar el drawer el pin queda centrado, no el mapa completo.
@@ -800,10 +806,10 @@ function MapPageInner() {
 
   // Card click in MLSPanel → flyTo + highlight + show mini popup
   function handleListingSelect(listing: ApiListing, screenX: number, screenY: number) {
-    setHighlightedListingId(listing.id ?? null);
-    if (listing.lat && listing.lon) {
-      flyToListingRef.current?.(listing.lat, listing.lon);
-    }
+    resaltarListing(listing.id ?? null);
+    // El vuelo devuelve dónde queda el pin: el popup se ancla ahí (no donde se hizo clic en la lista,
+    // que lo dejaba tapando el pin seleccionado).
+    const anchor = listing.lat && listing.lon ? flyToListingRef.current?.(listing.lat, listing.lon) ?? null : null;
     // Entrar a la zona del listing (barrio → comuna) para que aparezca el realtor
     // que paga por esa zona (RealtorsZonaCarousel). Antes el click solo volaba +
     // abría el popup, sin scopear la zona → el carrusel de realtor no salía.
@@ -820,12 +826,12 @@ function MapPageInner() {
     if (listing.fuente_display === "propio_pro" || listing.fuente_display === "agente_verificado") {
       track('destacado_click', { entity_type: 'listing', entity_id: favKey(listing) ?? undefined, barrio_id: listing.barrio_id ?? undefined });
     }
-    setMiniPopupData({ listing, x: screenX, y: screenY });
+    setMiniPopupData({ listing, x: anchor?.x ?? screenX, y: anchor?.y ?? screenY });
   }
 
   // Single click on map point → show mini popup
   function handleListingClickFromMap(id: number, screenX: number, screenY: number) {
-    setHighlightedListingId(id);
+    resaltarListing(id);
     const listing = viewportListings.find((l) => l.id === id) ?? mergedListings.find((l) => l.id === id);
     if (!listing) return;
     track('listing_preview', { entity_type: 'listing', entity_id: favKey(listing) ?? undefined, barrio_id: listing.barrio_id ?? undefined, metadata: listingInteresMeta(listing) });
@@ -834,7 +840,7 @@ function MapPageInner() {
 
   // Double click on map point → open drawer directly
   function handleListingDoubleClickFromMap(id: number) {
-    setHighlightedListingId(id);
+    resaltarListing(id);
     setMiniPopupData(null);
     openListingDetail(id);  // listing_detail lo emite el ListingDrawer al montar
   }
@@ -925,6 +931,7 @@ function MapPageInner() {
               onListingSelect={handleListingSelect}
               onListingHover={(l) => hoverPinRef.current?.(l?.lat && l?.lon ? { lat: l.lat, lng: l.lon } : null)}
               highlightedListingId={highlightedListingId}
+              highlightSeq={highlightSeq}
               activeBarrioName={activeBarrioInComune}
               onBarrioFilter={handleBarrioFilter}
               allBarrios={allBarrioOptions}
@@ -1082,6 +1089,7 @@ function MapPageInner() {
           onListingSelect={handleListingSelect}
           onListingHover={(l) => hoverPinRef.current?.(l?.lat && l?.lon ? { lat: l.lat, lng: l.lon } : null)}
           highlightedListingId={highlightedListingId}
+          highlightSeq={highlightSeq}
           activeBarrioName={activeBarrioInComune}
           onBarrioFilter={handleBarrioFilter}
           allBarrios={allBarrioOptions}

@@ -33,6 +33,8 @@ type Props = {
   /** Hover en una card → el mapa resalta dónde queda (Ken, 23-oct). */
   onListingHover?: (listing: ApiListing | null) => void;
   highlightedListingId?: number | null;
+  /** Cuenta cada selección (mapa o lista): permite volver a llevar la lista a la card aunque sea el mismo id. */
+  highlightSeq?: number;
   activeBarrioName?: string | null;
   onBarrioFilter?: (barrio: string | null) => void;
   allBarrios?: BarrioOption[];
@@ -445,6 +447,7 @@ export function MLSPanel({
   onBack,
   onListingSelect,
   highlightedListingId,
+  highlightSeq,
   onListingHover,
   activeBarrioName,
   radioUsadoMetros,
@@ -650,18 +653,38 @@ export function MLSPanel({
     return () => io.disconnect();
   }, [hayMas, visibles.length]);
 
-  // Selección en el mapa → mueve la lista a esa card (y la resalta). Si la card aún
-  // no está renderizada (render progresivo), primero crece el lote hasta incluirla;
-  // al re-render el efecto vuelve a correr y ya hace el scroll. `block: center` para
-  // que se note el movimiento aunque estuviera a medias visible.
+  // Selección (en el mapa o en la lista) → la lista lleva esa card a la vista. Es una «orden
+  // pendiente» y no un efecto atado solo al id, porque así fallaban tres casos:
+  //  · la card aún no está renderizada (render progresivo): primero crece el lote hasta incluirla;
+  //  · elegir una card cambia el alcance de la lista (barrio/viewport) y el contenido nuevo llega
+  //    después —y arranca arriba—: se vuelve a llevar a la vista cuando cambia el contenido;
+  //  · tocar de nuevo el MISMO pin (el id no cambia): `highlightSeq` cuenta cada selección.
+  // La orden caduca a los 5 s y se cancela si la persona mueve la lista (no pelear con su scroll).
+  // Si la card ya se ve completa no se mueve nada; si no, `block: center` para que se note.
+  const scrollPendienteRef = useRef<{ id: number; hasta: number; firma: string } | null>(null);
   useEffect(() => {
-    if (highlightedListingId == null) return;
-    const idx = entretejidos.findIndex((l) => l.id === highlightedListingId);
-    if (idx < 0) return; // no está en el set actual (otro barrio/filtro)
+    scrollPendienteRef.current = highlightedListingId == null
+      ? null
+      : { id: highlightedListingId, hasta: Date.now() + 5000, firma: "" };
+  }, [highlightedListingId, highlightSeq]);
+  // Sin lista de dependencias: corre tras cada render y sale al instante si no hay orden pendiente.
+  useEffect(() => {
+    const p = scrollPendienteRef.current;
+    if (!p) return;
+    if (Date.now() > p.hasta) { scrollPendienteRef.current = null; return; }
+    const idx = entretejidos.findIndex((l) => l.id === p.id);
+    if (idx < 0) return; // aún no está en este conjunto (carga en curso) o es de otro barrio/filtro
     if (idx >= visibleCount) { setVisibleCount(idx + RENDER_STEP); return; }
-    cardRefs.current[highlightedListingId]?.scrollIntoView({ behavior: "smooth", block: "center" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [highlightedListingId, visibleCount]);
+    const firma = `${entretejidos.length}:${entretejidos[0]?.id ?? ""}:${visibles.length}`;
+    if (p.firma === firma) return; // ya se llevó a la vista con este mismo contenido
+    const el = cardRefs.current[p.id];
+    if (!el) return;
+    p.firma = firma;
+    const a = el.getBoundingClientRect();
+    const b = listContainerRef.current?.getBoundingClientRect();
+    const yaSeVe = !!b && a.top >= b.top && a.bottom <= b.bottom;
+    if (!yaSeVe) el.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
 
   const renderCard = (l: ApiListing, i: number) => (
     <ListingCard
@@ -843,7 +866,7 @@ export function MLSPanel({
         )}
 
         {/* Lista */}
-        <div ref={listContainerRef} onScroll={onListScroll} data-tour="listing-panel" className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${embedded ? "grid grid-cols-2 content-start items-start auto-rows-min gap-2.5" : "space-y-2.5"} ${isMobile ? "pb-24" : ""}`}>
+        <div ref={listContainerRef} onScroll={onListScroll} onWheel={() => { scrollPendienteRef.current = null; }} onTouchMove={() => { scrollPendienteRef.current = null; }} data-tour="listing-panel" className={`flex-1 min-h-0 overflow-y-auto px-4 py-3 ${embedded ? "grid grid-cols-2 content-start items-start auto-rows-min gap-2.5" : "space-y-2.5"} ${isMobile ? "pb-24" : ""}`}>
           {isLoading && (
             <div className={`${spanAll} flex flex-col items-center justify-center gap-3 py-12 text-muted-foreground text-sm`}>
               <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#0F8A4F] border-t-transparent" />

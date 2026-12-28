@@ -82,7 +82,8 @@ type Props = {
   // (aunque el punto esté dentro de un cluster). Imperativo, como flyToListingRef:
   // pasar el cursor no re-renderiza la página.
   hoverPinRef?: React.MutableRefObject<((p: { lat: number; lng: number } | null) => void) | null>;
-  flyToListingRef?: React.MutableRefObject<((lat: number, lng: number, zoom?: number) => void) | null>;
+  /** Vuela al punto y devuelve dónde quedará en pantalla (coords de viewport) o null si el mapa aún no cargó. */
+  flyToListingRef?: React.MutableRefObject<((lat: number, lng: number, zoom?: number) => { x: number; y: number } | null) | null>;
   onListingClickFromMap?: (id: number, screenX: number, screenY: number) => void;
   onListingDoubleClickFromMap?: (id: number) => void;
   activeBarrioName?: string | null;
@@ -1799,13 +1800,22 @@ export function MapView({
       const map = mapRef.current;
       // Deep-link (botón "Listings" del home) dispara esto en el mount, antes de
       // que el mapa emita "load" → sin cola el flyTo se perdía y nunca hacía zoom.
-      if (!map || !mapLoadedRef.current) { pendingFlyRef.current = { lat, lng, zoom }; return; }
+      if (!map || !mapLoadedRef.current) { pendingFlyRef.current = { lat, lng, zoom }; return null; }
       // Flatten as part of the fly: navigating zonas→barrio sets mapView="listings"
       // in the same handler, and that effect's pitch easeTo would otherwise interrupt
       // this flyTo mid-flight → camera froze below POLYGON_TIER_ZOOM → autoSelect fell
       // back to the comuna (mlsBarrio cleared). flattenSkipRef tells it to stand down.
       flattenSkipRef.current = true;
       map.flyTo({ center: [lng, lat], zoom, pitch: 0, speed: 0.9 });
+      // Dónde va a quedar el pin al terminar el vuelo: el centro del mapa (descontado el padding), en
+      // coords de viewport. El popup del inmueble se ancla ahí y no donde hizo clic la persona en la
+      // lista, que tapaba el pin seleccionado.
+      const rect = map.getContainer().getBoundingClientRect();
+      const pad = map.getPadding();
+      return {
+        x: rect.left + (rect.width + (pad.left ?? 0) - (pad.right ?? 0)) / 2,
+        y: rect.top + (rect.height + (pad.top ?? 0) - (pad.bottom ?? 0)) / 2,
+      };
     };
   });
 
