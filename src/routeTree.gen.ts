@@ -19,6 +19,7 @@ import { Route as ComparadorRouteImport } from './routes/comparador'
 import { Route as ComunidadRouteImport } from './routes/comunidad'
 import { Route as ConectarAgenteRouteImport } from './routes/conectar-agente'
 import { Route as DemoHeroRouteImport } from './routes/demo-hero'
+import { Route as DescubreRouteImport } from './routes/descubre'
 import { Route as EmbajadorRouteImport } from './routes/embajador'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
@@ -26,6 +27,7 @@ import { Route as MapRouteImport } from './routes/map'
 import { Route as MasInformacionRouteImport } from './routes/mas-informacion'
 import { Route as MisPropiedadesRouteImport } from './routes/mis-propiedades'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as ParaRouteImport } from './routes/para'
 import { Route as PasantiasRouteImport } from './routes/pasantias'
 import { Route as PerfilRouteImport } from './routes/perfil'
 import { Route as PlanesRouteImport } from './routes/planes'
@@ -52,6 +54,7 @@ import { Route as AgentesRegistroRouteImport } from './routes/agentes_.registro'
 import { Route as BarrioSlugRouteImport } from './routes/barrio.$slug'
 import { Route as BlogSlugRouteImport } from './routes/blog_.$slug'
 import { Route as ConsolaIndexRouteImport } from './routes/consola/index'
+import { Route as CuponCodigoRouteImport } from './routes/cupon.$codigo'
 import { Route as DevFloorplanRouteImport } from './routes/dev.floorplan'
 import { Route as EmbajadorPanelRouteImport } from './routes/embajador_.panel'
 import { Route as EventosBarrio_slugRouteImport } from './routes/eventos/$barrio_slug'
@@ -60,10 +63,12 @@ import { Route as ListingIdRouteImport } from './routes/listing.$id'
 import { Route as LocalBusinessIndexRouteImport } from './routes/local-business/index'
 import { Route as LocalBusinessBarrio_slugRouteImport } from './routes/local-business/$barrio_slug'
 import { Route as LoginVerificarRouteImport } from './routes/login_.verificar'
+import { Route as NegocioIdRouteImport } from './routes/negocio.$id'
 import { Route as NegociosIndexRouteImport } from './routes/negocios/index'
 import { Route as NegociosCrearRouteImport } from './routes/negocios/crear'
 import { Route as NegociosUnirseRouteImport } from './routes/negocios/unirse'
 import { Route as PanelX9k2IndexRouteImport } from './routes/panel-x9k2/index'
+import { Route as ParaPersonaRouteImport } from './routes/para_.$persona'
 import { Route as PlanesDealRouteImport } from './routes/planes_.deal'
 import { Route as PlanesFeaturedRealtorRouteImport } from './routes/planes_.featured-realtor'
 import { Route as PlanesHotSpotRouteImport } from './routes/planes_.hot-spot'
@@ -124,6 +129,11 @@ const DemoHeroRoute = DemoHeroRouteImport.update({
   path: '/demo-hero',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DescubreRoute = DescubreRouteImport.update({
+  id: '/descubre',
+  path: '/descubre',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EmbajadorRoute = EmbajadorRouteImport.update({
   id: '/embajador',
   path: '/embajador',
@@ -157,6 +167,11 @@ const MisPropiedadesRoute = MisPropiedadesRouteImport.update({
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ParaRoute = ParaRouteImport.update({
+  id: '/para',
+  path: '/para',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PasantiasRoute = PasantiasRouteImport.update({
@@ -289,6 +304,11 @@ const ConsolaIndexRoute = ConsolaIndexRouteImport.update({
   path: '/consola/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CuponCodigoRoute = CuponCodigoRouteImport.update({
+  id: '/cupon/$codigo',
+  path: '/cupon/$codigo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevFloorplanRoute = DevFloorplanRouteImport.update({
   id: '/dev/floorplan',
   path: '/dev/floorplan',
@@ -330,6 +350,11 @@ const LoginVerificarRoute = LoginVerificarRouteImport.update({
   path: '/login/verificar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NegocioIdRoute = NegocioIdRouteImport.update({
+  id: '/negocio/$id',
+  path: '/negocio/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NegociosIndexRoute = NegociosIndexRouteImport.update({
   id: '/negocios/',
   path: '/negocios/',
@@ -348,6 +373,11 @@ const NegociosUnirseRoute = NegociosUnirseRouteImport.update({
 const PanelX9k2IndexRoute = PanelX9k2IndexRouteImport.update({
   id: '/panel-x9k2/',
   path: '/panel-x9k2/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ParaPersonaRoute = ParaPersonaRouteImport.update({
+  id: '/para_/$persona',
+  path: '/para/$persona',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlanesDealRoute = PlanesDealRouteImport.update({
@@ -407,6 +437,7 @@ export interface FileRoutesByFullPath {
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
   '/demo-hero': typeof DemoHeroRoute
+  '/descubre': typeof DescubreRoute
   '/embajador': typeof EmbajadorRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
@@ -414,6 +445,7 @@ export interface FileRoutesByFullPath {
   '/mas-informacion': typeof MasInformacionRoute
   '/mis-propiedades': typeof MisPropiedadesRoute
   '/onboarding': typeof OnboardingRoute
+  '/para': typeof ParaRoute
   '/pasantias': typeof PasantiasRoute
   '/perfil': typeof PerfilRoute
   '/planes': typeof PlanesRoute
@@ -439,6 +471,7 @@ export interface FileRoutesByFullPath {
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/cupon/$codigo': typeof CuponCodigoRoute
   '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
@@ -446,8 +479,10 @@ export interface FileRoutesByFullPath {
   '/listing/$id': typeof ListingIdRoute
   '/local-business/$barrio_slug': typeof LocalBusinessBarrio_slugRoute
   '/login/verificar': typeof LoginVerificarRoute
+  '/negocio/$id': typeof NegocioIdRoute
   '/negocios/crear': typeof NegociosCrearRoute
   '/negocios/unirse': typeof NegociosUnirseRoute
+  '/para/$persona': typeof ParaPersonaRoute
   '/planes/deal': typeof PlanesDealRoute
   '/planes/featured-realtor': typeof PlanesFeaturedRealtorRoute
   '/planes/hot-spot': typeof PlanesHotSpotRoute
@@ -473,6 +508,7 @@ export interface FileRoutesByTo {
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
   '/demo-hero': typeof DemoHeroRoute
+  '/descubre': typeof DescubreRoute
   '/embajador': typeof EmbajadorRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
@@ -480,6 +516,7 @@ export interface FileRoutesByTo {
   '/mas-informacion': typeof MasInformacionRoute
   '/mis-propiedades': typeof MisPropiedadesRoute
   '/onboarding': typeof OnboardingRoute
+  '/para': typeof ParaRoute
   '/pasantias': typeof PasantiasRoute
   '/perfil': typeof PerfilRoute
   '/planes': typeof PlanesRoute
@@ -505,6 +542,7 @@ export interface FileRoutesByTo {
   '/agentes/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
   '/blog/$slug': typeof BlogSlugRoute
+  '/cupon/$codigo': typeof CuponCodigoRoute
   '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
@@ -512,8 +550,10 @@ export interface FileRoutesByTo {
   '/listing/$id': typeof ListingIdRoute
   '/local-business/$barrio_slug': typeof LocalBusinessBarrio_slugRoute
   '/login/verificar': typeof LoginVerificarRoute
+  '/negocio/$id': typeof NegocioIdRoute
   '/negocios/crear': typeof NegociosCrearRoute
   '/negocios/unirse': typeof NegociosUnirseRoute
+  '/para/$persona': typeof ParaPersonaRoute
   '/planes/deal': typeof PlanesDealRoute
   '/planes/featured-realtor': typeof PlanesFeaturedRealtorRoute
   '/planes/hot-spot': typeof PlanesHotSpotRoute
@@ -540,6 +580,7 @@ export interface FileRoutesById {
   '/comunidad': typeof ComunidadRoute
   '/conectar-agente': typeof ConectarAgenteRoute
   '/demo-hero': typeof DemoHeroRoute
+  '/descubre': typeof DescubreRoute
   '/embajador': typeof EmbajadorRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
@@ -547,6 +588,7 @@ export interface FileRoutesById {
   '/mas-informacion': typeof MasInformacionRoute
   '/mis-propiedades': typeof MisPropiedadesRoute
   '/onboarding': typeof OnboardingRoute
+  '/para': typeof ParaRoute
   '/pasantias': typeof PasantiasRoute
   '/perfil': typeof PerfilRoute
   '/planes': typeof PlanesRoute
@@ -572,6 +614,7 @@ export interface FileRoutesById {
   '/agentes_/registro': typeof AgentesRegistroRoute
   '/barrio/$slug': typeof BarrioSlugRoute
   '/blog_/$slug': typeof BlogSlugRoute
+  '/cupon/$codigo': typeof CuponCodigoRoute
   '/dev/floorplan': typeof DevFloorplanRoute
   '/embajador_/panel': typeof EmbajadorPanelRoute
   '/eventos/$barrio_slug': typeof EventosBarrio_slugRoute
@@ -579,8 +622,10 @@ export interface FileRoutesById {
   '/listing/$id': typeof ListingIdRoute
   '/local-business/$barrio_slug': typeof LocalBusinessBarrio_slugRoute
   '/login_/verificar': typeof LoginVerificarRoute
+  '/negocio/$id': typeof NegocioIdRoute
   '/negocios/crear': typeof NegociosCrearRoute
   '/negocios/unirse': typeof NegociosUnirseRoute
+  '/para_/$persona': typeof ParaPersonaRoute
   '/planes_/deal': typeof PlanesDealRoute
   '/planes_/featured-realtor': typeof PlanesFeaturedRealtorRoute
   '/planes_/hot-spot': typeof PlanesHotSpotRoute
@@ -608,6 +653,7 @@ export interface FileRouteTypes {
     | '/comunidad'
     | '/conectar-agente'
     | '/demo-hero'
+    | '/descubre'
     | '/embajador'
     | '/forgot-password'
     | '/login'
@@ -615,6 +661,7 @@ export interface FileRouteTypes {
     | '/mas-informacion'
     | '/mis-propiedades'
     | '/onboarding'
+    | '/para'
     | '/pasantias'
     | '/perfil'
     | '/planes'
@@ -640,6 +687,7 @@ export interface FileRouteTypes {
     | '/agentes/registro'
     | '/barrio/$slug'
     | '/blog/$slug'
+    | '/cupon/$codigo'
     | '/dev/floorplan'
     | '/embajador/panel'
     | '/eventos/$barrio_slug'
@@ -647,8 +695,10 @@ export interface FileRouteTypes {
     | '/listing/$id'
     | '/local-business/$barrio_slug'
     | '/login/verificar'
+    | '/negocio/$id'
     | '/negocios/crear'
     | '/negocios/unirse'
+    | '/para/$persona'
     | '/planes/deal'
     | '/planes/featured-realtor'
     | '/planes/hot-spot'
@@ -674,6 +724,7 @@ export interface FileRouteTypes {
     | '/comunidad'
     | '/conectar-agente'
     | '/demo-hero'
+    | '/descubre'
     | '/embajador'
     | '/forgot-password'
     | '/login'
@@ -681,6 +732,7 @@ export interface FileRouteTypes {
     | '/mas-informacion'
     | '/mis-propiedades'
     | '/onboarding'
+    | '/para'
     | '/pasantias'
     | '/perfil'
     | '/planes'
@@ -706,6 +758,7 @@ export interface FileRouteTypes {
     | '/agentes/registro'
     | '/barrio/$slug'
     | '/blog/$slug'
+    | '/cupon/$codigo'
     | '/dev/floorplan'
     | '/embajador/panel'
     | '/eventos/$barrio_slug'
@@ -713,8 +766,10 @@ export interface FileRouteTypes {
     | '/listing/$id'
     | '/local-business/$barrio_slug'
     | '/login/verificar'
+    | '/negocio/$id'
     | '/negocios/crear'
     | '/negocios/unirse'
+    | '/para/$persona'
     | '/planes/deal'
     | '/planes/featured-realtor'
     | '/planes/hot-spot'
@@ -740,6 +795,7 @@ export interface FileRouteTypes {
     | '/comunidad'
     | '/conectar-agente'
     | '/demo-hero'
+    | '/descubre'
     | '/embajador'
     | '/forgot-password'
     | '/login'
@@ -747,6 +803,7 @@ export interface FileRouteTypes {
     | '/mas-informacion'
     | '/mis-propiedades'
     | '/onboarding'
+    | '/para'
     | '/pasantias'
     | '/perfil'
     | '/planes'
@@ -772,6 +829,7 @@ export interface FileRouteTypes {
     | '/agentes_/registro'
     | '/barrio/$slug'
     | '/blog_/$slug'
+    | '/cupon/$codigo'
     | '/dev/floorplan'
     | '/embajador_/panel'
     | '/eventos/$barrio_slug'
@@ -779,8 +837,10 @@ export interface FileRouteTypes {
     | '/listing/$id'
     | '/local-business/$barrio_slug'
     | '/login_/verificar'
+    | '/negocio/$id'
     | '/negocios/crear'
     | '/negocios/unirse'
+    | '/para_/$persona'
     | '/planes_/deal'
     | '/planes_/featured-realtor'
     | '/planes_/hot-spot'
@@ -807,6 +867,7 @@ export interface RootRouteChildren {
   ComunidadRoute: typeof ComunidadRoute
   ConectarAgenteRoute: typeof ConectarAgenteRoute
   DemoHeroRoute: typeof DemoHeroRoute
+  DescubreRoute: typeof DescubreRoute
   EmbajadorRoute: typeof EmbajadorRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
@@ -814,6 +875,7 @@ export interface RootRouteChildren {
   MasInformacionRoute: typeof MasInformacionRoute
   MisPropiedadesRoute: typeof MisPropiedadesRoute
   OnboardingRoute: typeof OnboardingRoute
+  ParaRoute: typeof ParaRoute
   PasantiasRoute: typeof PasantiasRoute
   PerfilRoute: typeof PerfilRoute
   PlanesRoute: typeof PlanesRoute
@@ -839,6 +901,7 @@ export interface RootRouteChildren {
   AgentesRegistroRoute: typeof AgentesRegistroRoute
   BarrioSlugRoute: typeof BarrioSlugRoute
   BlogSlugRoute: typeof BlogSlugRoute
+  CuponCodigoRoute: typeof CuponCodigoRoute
   DevFloorplanRoute: typeof DevFloorplanRoute
   EmbajadorPanelRoute: typeof EmbajadorPanelRoute
   EventosBarrio_slugRoute: typeof EventosBarrio_slugRoute
@@ -846,8 +909,10 @@ export interface RootRouteChildren {
   ListingIdRoute: typeof ListingIdRoute
   LocalBusinessBarrio_slugRoute: typeof LocalBusinessBarrio_slugRoute
   LoginVerificarRoute: typeof LoginVerificarRoute
+  NegocioIdRoute: typeof NegocioIdRoute
   NegociosCrearRoute: typeof NegociosCrearRoute
   NegociosUnirseRoute: typeof NegociosUnirseRoute
+  ParaPersonaRoute: typeof ParaPersonaRoute
   PlanesDealRoute: typeof PlanesDealRoute
   PlanesFeaturedRealtorRoute: typeof PlanesFeaturedRealtorRoute
   PlanesHotSpotRoute: typeof PlanesHotSpotRoute
@@ -935,6 +1000,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DemoHeroRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/descubre': {
+      id: '/descubre'
+      path: '/descubre'
+      fullPath: '/descubre'
+      preLoaderRoute: typeof DescubreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/embajador': {
       id: '/embajador'
       path: '/embajador'
@@ -982,6 +1054,13 @@ declare module '@tanstack/react-router' {
       path: '/onboarding'
       fullPath: '/onboarding'
       preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/para': {
+      id: '/para'
+      path: '/para'
+      fullPath: '/para'
+      preLoaderRoute: typeof ParaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pasantias': {
@@ -1166,6 +1245,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConsolaIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cupon/$codigo': {
+      id: '/cupon/$codigo'
+      path: '/cupon/$codigo'
+      fullPath: '/cupon/$codigo'
+      preLoaderRoute: typeof CuponCodigoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/floorplan': {
       id: '/dev/floorplan'
       path: '/dev/floorplan'
@@ -1222,6 +1308,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginVerificarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/negocio/$id': {
+      id: '/negocio/$id'
+      path: '/negocio/$id'
+      fullPath: '/negocio/$id'
+      preLoaderRoute: typeof NegocioIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/negocios/': {
       id: '/negocios/'
       path: '/negocios'
@@ -1248,6 +1341,13 @@ declare module '@tanstack/react-router' {
       path: '/panel-x9k2'
       fullPath: '/panel-x9k2/'
       preLoaderRoute: typeof PanelX9k2IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/para_/$persona': {
+      id: '/para_/$persona'
+      path: '/para/$persona'
+      fullPath: '/para/$persona'
+      preLoaderRoute: typeof ParaPersonaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/planes_/deal': {
@@ -1327,6 +1427,7 @@ const rootRouteChildren: RootRouteChildren = {
   ComunidadRoute: ComunidadRoute,
   ConectarAgenteRoute: ConectarAgenteRoute,
   DemoHeroRoute: DemoHeroRoute,
+  DescubreRoute: DescubreRoute,
   EmbajadorRoute: EmbajadorRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
@@ -1334,6 +1435,7 @@ const rootRouteChildren: RootRouteChildren = {
   MasInformacionRoute: MasInformacionRoute,
   MisPropiedadesRoute: MisPropiedadesRoute,
   OnboardingRoute: OnboardingRoute,
+  ParaRoute: ParaRoute,
   PasantiasRoute: PasantiasRoute,
   PerfilRoute: PerfilRoute,
   PlanesRoute: PlanesRoute,
@@ -1359,6 +1461,7 @@ const rootRouteChildren: RootRouteChildren = {
   AgentesRegistroRoute: AgentesRegistroRoute,
   BarrioSlugRoute: BarrioSlugRoute,
   BlogSlugRoute: BlogSlugRoute,
+  CuponCodigoRoute: CuponCodigoRoute,
   DevFloorplanRoute: DevFloorplanRoute,
   EmbajadorPanelRoute: EmbajadorPanelRoute,
   EventosBarrio_slugRoute: EventosBarrio_slugRoute,
@@ -1366,8 +1469,10 @@ const rootRouteChildren: RootRouteChildren = {
   ListingIdRoute: ListingIdRoute,
   LocalBusinessBarrio_slugRoute: LocalBusinessBarrio_slugRoute,
   LoginVerificarRoute: LoginVerificarRoute,
+  NegocioIdRoute: NegocioIdRoute,
   NegociosCrearRoute: NegociosCrearRoute,
   NegociosUnirseRoute: NegociosUnirseRoute,
+  ParaPersonaRoute: ParaPersonaRoute,
   PlanesDealRoute: PlanesDealRoute,
   PlanesFeaturedRealtorRoute: PlanesFeaturedRealtorRoute,
   PlanesHotSpotRoute: PlanesHotSpotRoute,

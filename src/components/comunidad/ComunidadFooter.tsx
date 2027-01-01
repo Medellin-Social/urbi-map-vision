@@ -15,6 +15,7 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
   const rol = useRolCuenta()
 
   const secciones = [
+    [t('Descubre Medellín', 'Discover Medellín'), '/descubre'],
     [t('Eventos', 'Events'), '/eventos/todos'],
     [t('Negocios', 'Businesses'), '/local-business/el-poblado'],
     ['Real Estate', '/map'],
@@ -23,6 +24,7 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
 
   const participa: [string, string][] = [
     ...(rol.verSuscripcion ? [[t('Suscribirte gratis', 'Subscribe free'), '/suscribirse'] as [string, string]] : []),
+    [t('¿Qué puedes hacer aquí?', 'What can you do here?'), '/para'],
     [t('Planes y precios', 'Plans & pricing'), '/planes'],
     [t('Lista tu negocio', 'List your business'), '/negocios/unirse'],
     [t('Ingresa tu evento', 'Submit your event'), '/eventos/crear'],
@@ -37,7 +39,7 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
 
   // Franja de venta en todo el sitio. No se repite donde ya hay un flujo de compra o un formulario.
   const ruta = useRouterState({ select: (s) => s.location.pathname })
-  const sinFranja = /^\/(planes|negocios|login|register|suscribirse|admin|realtor)(\/|$)|^\/agentes\/(registro|certificacion|mi-programa)/.test(ruta)
+  const sinFranja = /^\/(planes|para|negocios|login|register|suscribirse|admin|realtor)(\/|$)|^\/agentes\/(registro|certificacion|mi-programa)/.test(ruta)
   const mes = t('/mes', '/mo')
   const chip: CSSProperties = {
     display: 'inline-block', borderRadius: 999, padding: '9px 16px', fontWeight: 800, fontSize: '.86rem',

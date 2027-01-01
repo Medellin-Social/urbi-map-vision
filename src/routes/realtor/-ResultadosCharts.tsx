@@ -3,6 +3,7 @@
 // dashboard (_kit C: categórica validada CVD). Cada gráfica responde "¿y qué hago?".
 import type { ReactNode } from "react";
 import type { Resultados, ResultadosMes, ResultadosListing } from "@/hooks/useRealtorDashboard";
+import { useLang } from "@/lib/i18n";
 import { C, fmt, fmtCOP } from "./_kit";
 
 const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -212,7 +213,7 @@ export function PuntajePartes({ r }: { r: Resultados }) {
                 <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold" style={{ color: C.ink }}>
                   <i className="inline-block h-2.5 w-2.5 rounded-[3px]" style={{ background: C.cat[i] }} />{x.label}
                 </span>
-                <span className="text-[12px] tabular-nums" style={{ color: C.sub }}><strong style={{ color: C.ink }}>{Math.round(puntos)}</strong> de {max} pts</span>
+                <span className="text-[12px] tabular-nums" style={{ color: C.sub }}><strong style={{ color: C.ink }}>{Math.round(puntos)}</strong> / {max} pts</span>
               </div>
               <div className="mt-1 h-2 overflow-hidden rounded-[4px]" style={{ background: C.soft }}>
                 <div className="h-full rounded-[4px]" style={{ width: `${(puntos / max) * 100}%`, background: C.cat[i] }} />
@@ -239,7 +240,23 @@ function diagnostico(l: ResultadosListing): { txt: string; tono: "bien" | "mal" 
   return { txt: "Poca actividad aún", tono: "neutro" };
 }
 
+/** Mensaje para el dueño del inmueble: cifras reales del mes y el siguiente paso, listo para WhatsApp. */
+export function reporteDueno(l: ResultadosListing, lang: "es" | "en" = "es"): string {
+  const t = (es: string, en: string) => (lang === "en" ? en : es);
+  const n = (x: number, uno: string, varios: string) => `${x} ${x === 1 ? uno : varios}`;
+  const paso = l.visitas_30d > 0 ? t("Sigo coordinando las visitas y te cuento cómo van.", "I'm coordinating the viewings and will keep you posted.")
+    : l.vistas_30d >= 5 ? t("Hay interés pero nadie ha pedido visita. Te propongo revisar juntos fotos y precio.", "There's interest, but nobody has asked for a viewing. I suggest we review the photos and price together.")
+    : l.dias_publicado >= 14 ? t("Se está viendo poco. Te propongo mejorar título y fotos, y revisar el precio.", "It isn't getting many views. I suggest improving the title and photos, and reviewing the price.")
+    : t("Lleva poco tiempo publicado. En unos días tendremos una idea más clara.", "It hasn't been listed long. We'll have a clearer picture in a few days.");
+  return [`*${l.titulo}*`, t("Últimos 30 días en Medellín Social:", "Last 30 days on Medellín Social:"),
+    `• ${n(l.vistas_30d, t("vista del detalle", "listing view"), t("vistas del detalle", "listing views"))}`,
+    `• ${n(l.favoritos, t("persona lo tiene guardado en total", "person has it saved in total"), t("personas lo tienen guardado en total", "people have it saved in total"))}`,
+    `• ${n(l.visitas_30d, t("visita pedida", "viewing requested"), t("visitas pedidas", "viewings requested"))}`,
+    `• ${n(l.dias_publicado, t("día publicado", "day listed"), t("días publicado", "days listed"))}`, "", paso].join("\n");
+}
+
 export function TusInmuebles({ items }: { items: ResultadosListing[] }) {
+  const { lang } = useLang();
   if (items.length === 0) return null;
   const max = Math.max(1, ...items.map((l) => l.vistas_30d));
   const malos = items.filter((l) => diagnostico(l).tono === "mal").length;
@@ -258,7 +275,7 @@ export function TusInmuebles({ items }: { items: ResultadosListing[] }) {
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-[12.5px] font-semibold" style={{ color: C.ink }} title={l.titulo}>{l.titulo}</span>
-                  <span className="shrink-0 text-[11px] tabular-nums" style={{ color: C.muted }}>{l.precio ? fmtCOP(l.precio) : ""}</span>
+                  <span className="shrink-0 text-[11px] tabular-nums" style={{ color: C.muted }}>{l.precio ? `${fmtCOP(l.precio)} COP` : ""}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-2">
                   <div className="h-2.5 flex-1 overflow-hidden rounded-[4px]" style={{ background: C.soft }} title={`${l.vistas_30d} vistas en 30 días`}>
@@ -271,6 +288,7 @@ export function TusInmuebles({ items }: { items: ResultadosListing[] }) {
                 <div className="mt-0.5 text-[11px]" style={{ color: C.sub }}>
                   <span style={{ color: dg.tono === "bien" ? C.good : dg.tono === "mal" ? C.bad : C.muted }}>{dg.tono === "bien" ? "▲" : dg.tono === "mal" ? "●" : "○"}</span>{" "}
                   {dg.txt} · {l.dias_publicado} días publicado
+                  {" · "}<a href={`https://wa.me/?text=${encodeURIComponent(reporteDueno(l, lang))}`} target="_blank" rel="noopener noreferrer" className="inline-block py-1.5 font-semibold underline" style={{ color: C.brand }}>Enviar reporte al dueño</a>
                 </div>
               </div>
             </li>

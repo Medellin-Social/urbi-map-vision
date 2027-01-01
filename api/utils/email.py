@@ -350,8 +350,8 @@ async def notify_negocio_recibido(email: str, nombre_negocio: str) -> None:
 
 async def notify_tienda_aprobada(email: str, nombre_negocio: str, app_url: str) -> None:
     html = _wrap(f"""
-      <h3 style="color:#1D9E75">¡Tu negocio ya está en el mapa!</h3>
-      <p><strong>{esc(nombre_negocio)}</strong> fue aprobado y ya aparece en el directorio del barrio.</p>
+      <h3 style="color:#1D9E75">¡Tu negocio ya está publicado!</h3>
+      <p><strong>{esc(nombre_negocio)}</strong> fue aprobado y la gente ya puede encontrarlo en Medellín Social.</p>
       <p><a href="{safe_url(app_url)}" style="color:#085041;font-weight:600">Ver Medellín Social</a></p>
     """)
     await send_email(email, "Tu negocio fue aprobado · Medellín Social", html)

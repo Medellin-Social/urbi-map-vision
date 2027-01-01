@@ -57,17 +57,21 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
   const t = useT();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>("default");
+  const [tope, setTope] = useState(80);
   const aside = useRef<HTMLDivElement>(null);
 
   const all = (nivel === "barrio" ? data?.barrios : data?.comunas) ?? [];
   const cap = data?.capacidad?.[nivel] ?? (nivel === "barrio" ? 2 : 4);
-  const lista = useMemo(() => {
+  const filtradas = useMemo(() => {
     const f = q.trim().toLowerCase();
-    let rows = f ? all.filter((z) => z.nombre.toLowerCase().includes(f)) : all.slice();
+    const rows = f ? all.filter((z) => z.nombre.toLowerCase().includes(f)) : all.slice();
+    // Los asentamientos van al final del orden recomendado; el resto conserva el de la API.
+    if (sort === "default") rows.sort((a, b) => Number(/^asentamiento/i.test(a.nombre)) - Number(/^asentamiento/i.test(b.nombre)));
     if (sort === "name") rows.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
     if (sort === "spots") rows.sort((a, b) => b.cupos - a.cupos);
-    return rows.slice(0, 80);
+    return rows;
   }, [all, q, sort]);
+  const lista = filtradas.slice(0, tope);
   const zona = all.find((z) => z.zona_codigo === sel) ?? null;
   const libres = all.filter((z) => z.cupos > 0).length;
 
@@ -177,6 +181,11 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
                 </button>
               );
             })}
+            {filtradas.length > lista.length && (
+              <button type="button" onClick={() => setTope((n) => n + 80)} style={{ width: "100%", minHeight: 48, border: "none", background: "none", color: K.azul, fontFamily: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+                {t(`Ver más (${filtradas.length - lista.length})`, `Show more (${filtradas.length - lista.length})`)}
+              </button>
+            )}
           </div>
         </div>
 

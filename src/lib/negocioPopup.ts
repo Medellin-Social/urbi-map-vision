@@ -1,3 +1,4 @@
+import { llamarA, whatsappNegocio } from "@/lib/whatsapp";
 import { safeHttpUrl } from "@/lib/safeUrl";
 
 export interface NegocioPopupStyle {
@@ -64,8 +65,10 @@ export function buildNegocioPopupContent(
   const row = el("div", "display:flex;gap:5px;margin-top:6px;flex-wrap:wrap");
   const pillBase = "padding:3px 8px;border-radius:999px;text-decoration:none;font-size:.62rem;font-weight:700";
 
-  const wa = String(p.whatsapp || p.telefono || "").replace(/\D/g, "");
-  if (wa) row.appendChild(pill("💬 WA", `https://wa.me/${wa}`, `background:#25D366;color:#fff;${pillBase}`));
+  const wa = whatsappNegocio({ whatsapp: p.whatsapp ? String(p.whatsapp) : null, telefono: p.telefono ? String(p.telefono) : null });
+  if (wa) row.appendChild(pill("💬 WA", wa, `background:#25D366;color:#fff;${pillBase}`));
+  const tel = wa ? null : llamarA(String(p.telefono ?? p.whatsapp ?? ""));
+  if (tel) row.appendChild(pill("📞 Llamar", tel, `background:#0F8A4F;color:#fff;${pillBase}`));
 
   const lat = Number(p.lat);
   const lon = Number(p.lon);

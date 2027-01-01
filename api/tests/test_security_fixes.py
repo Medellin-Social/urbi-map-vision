@@ -244,7 +244,7 @@ def test_mi_negocio_pide_lo_que_muestra_la_pagina():
 
     base = {"nombre": "Plomería Test", "categoria": "plomeria", "barrio_id": 1, "whatsapp": "3001234567"}
     assert MiNegocioIn(**base).categoria == "plomeria"
-    for cambio in ({"categoria": "cafes"},                       # oculta hoy → nunca se mostraría
+    for cambio in ({"categoria": "agente_inmobiliario"},         # no es un negocio que se liste
                    {"barrio_id": None},                          # sin barrio no hay pin ni zona
                    {"whatsapp": None}, {"whatsapp": "   "}):      # sin teléfono ni WhatsApp
         with pytest.raises(ValidationError):

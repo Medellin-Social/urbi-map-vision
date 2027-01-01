@@ -1,5 +1,5 @@
 import logging
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -130,6 +130,57 @@ async def panel(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
         emb_id = await conn.fetchval("SELECT id FROM public.embajadores WHERE usuario_id = $1", user["id"])
         data["assessment"] = await embajador_assurance_service.panel_assessment(conn, emb_id) if emb_id else None
     return data
+
+
+# ── Prospectos: negocios del barrio que todavía no tienen dueño en la plataforma ──
+
+class ProspectoIn(BaseModel):
+    estado: Optional[Literal["contactado", "interesado", "no_quiere"]] = None   # None = volver a «por contactar»
+    nota: Optional[str] = Field(None, max_length=200)
+
+    _v_n = field_validator("nota")(require_plain_text(200))
+
+
+async def _barrio_embajador(pool, user_id: int) -> int:
+    b = await pool.fetchval("SELECT barrio_id FROM public.embajadores WHERE usuario_id = $1 AND activo AND barrio_id IS NOT NULL", user_id)
+    if not b:
+        raise HTTPException(status_code=404, detail="No tienes un barrio asignado")
+    return b
+
+
+@router.get("/panel/prospectos")
+async def prospectos(user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    """Negocios del barrio con teléfono y sin dueño registrado. El teléfono es el que publica el propio negocio."""
+    barrio_id = await _barrio_embajador(pool, user["id"])
+    filas = await pool.fetch(
+        # Hasta 500 por estado: los ya marcados nunca tapan a los que faltan por contactar.
+        """SELECT id, nombre, categoria, direccion, telefono, whatsapp, estado, nota, updated_at FROM (
+             SELECT t.id, t.nombre, t.categoria, t.direccion, t.telefono, t.whatsapp, p.estado, p.nota, p.updated_at::text AS updated_at,
+                    row_number() OVER (PARTITION BY p.estado ORDER BY t.nombre, t.id) AS n
+             FROM public.tiendas t LEFT JOIN public.prospectos p ON p.tienda_id = t.id AND p.usuario_id = $2
+             WHERE t.barrio_id = $1 AND t.activo AND t.subido_por IS NULL AND COALESCE(t.telefono, t.whatsapp) IS NOT NULL) x
+           WHERE n <= 500
+           ORDER BY (estado IS NULL), array_position(ARRAY['interesado', 'contactado', 'no_quiere']::text[], estado::text), nombre, id""",
+        barrio_id, user["id"])
+    return [dict(f) for f in filas]
+
+
+@router.put("/panel/prospectos/{tienda_id}")
+@limiter.limit("60/minute")
+async def marcar_prospecto(request: Request, tienda_id: int, body: ProspectoIn = Body(...),
+                           user: dict = Depends(get_current_user), pool=Depends(get_pool)):
+    barrio_id = await _barrio_embajador(pool, user["id"])
+    if not await pool.fetchval("SELECT 1 FROM public.tiendas WHERE id = $1 AND barrio_id = $2 AND activo AND subido_por IS NULL "
+                               "AND COALESCE(telefono, whatsapp) IS NOT NULL", tienda_id, barrio_id):
+        raise HTTPException(status_code=404, detail="Ese negocio ya no está en tu lista")
+    if body.estado is None:
+        await pool.execute("DELETE FROM public.prospectos WHERE usuario_id = $1 AND tienda_id = $2", user["id"], tienda_id)
+    else:
+        await pool.execute(
+            "INSERT INTO public.prospectos (usuario_id, tienda_id, estado, nota) VALUES ($1, $2, $3, $4) "
+            "ON CONFLICT (usuario_id, tienda_id) DO UPDATE SET estado = $3, nota = $4, updated_at = now()",
+            user["id"], tienda_id, body.estado, body.nota)
+    return {"id": tienda_id, "estado": body.estado, "nota": body.nota}
 
 
 @router.get("/panel/perfil")

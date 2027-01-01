@@ -1,3 +1,5 @@
+import { llamarA } from "@/lib/whatsapp";
+import { enlaceWhatsapp } from "@/lib/descubre";
 import { EscaleraAgente } from "@/components/agentes/EscaleraAgente";
 import { BusinessCta } from "@/components/ventas/ProductCta";
 import { AutoTranslate, Name, useT, useLang } from "@/lib/i18n";
@@ -194,6 +196,9 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
                 </a>
               </li>
             ))}
+            <li>
+              <a href="/para" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 36, padding: '0 6px', color: '#fff', fontSize: 14, fontWeight: 700, textDecoration: 'underline', textUnderlineOffset: 4 }}>{t('¿Qué puedes hacer aquí?', 'What can you do here?')}</a>
+            </li>
           </ul>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <a href="#explorar" data-tour="home-cta-explorar" style={{ background: K.rojo, color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none' }}>
@@ -369,6 +374,9 @@ function HomeContent() {
               <p style={{ opacity: .9, fontSize: '.95rem', margin: '4px 0 0' }}>
                 {t('Cada evento de tu barrio, en un solo lugar.', 'Every event in your barrio, in one place.')}
               </p>
+              <a href="/descubre" data-i18n-skip style={{ display: 'inline-block', marginTop: 10, color: '#fff', fontWeight: 700, fontSize: '.95rem', textUnderlineOffset: 3 }}>
+                {t('¿De visita? Descubre planes, lugares y ofertas', 'Visiting? Discover plans, places and deals')}
+              </a>
             </div>
             <a href={`/eventos/${barrio.slug}`} style={{
               background: '#fff', color: K.ink, padding: '11px 22px', borderRadius: 999,
@@ -437,7 +445,7 @@ function HomeContent() {
             ) : deals.map((deal, i) => (
               <div
                 key={deal.id ?? i}
-                ref={(el) => observeImpression(el, { entity_type: 'deal', entity_id: String(deal.id ?? i), categoria: deal.categoria })}
+                ref={(el) => observeImpression(el, { entity_type: 'oferta', entity_id: String(deal.id ?? i), categoria: deal.categoria })}
                 style={{
                 background: K.paper,
                 borderRadius: 14,
@@ -604,9 +612,9 @@ function HomeContent() {
                       📍 {t('Ver en Maps', 'View on Maps')}
                     </a>
                   )}
-                  {negocio.whatsapp && (
+                  {(enlaceWhatsapp(negocio) ?? llamarA(negocio.telefono || negocio.whatsapp)) && (
                     <a
-                      href={`https://wa.me/${negocio.whatsapp.replace(/\D/g, '')}`}
+                      href={enlaceWhatsapp(negocio) ?? llamarA(negocio.telefono || negocio.whatsapp) ?? undefined}
                       target="_blank" rel="noopener noreferrer"
                       style={{
                         flex: 1, textAlign: 'center', padding: '7px 0',
@@ -615,7 +623,7 @@ function HomeContent() {
                         textDecoration: 'none', fontWeight: 600,
                       }}
                     >
-                      💬 WhatsApp
+                      {enlaceWhatsapp(negocio) ? '💬 WhatsApp' : t('📞 Llamar', '📞 Call')}
                     </a>
                   )}
                 </div>

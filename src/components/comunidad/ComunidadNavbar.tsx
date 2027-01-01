@@ -181,6 +181,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
   const links: { href: string; label: string; activeSeg?: string; skip?: boolean }[] = [
     { href: '/',                              label: t('HOME', 'HOME') },
     { href: miBarrioHref,                     label: 'MI BARRIO', activeSeg: 'barrio', skip: true },
+    { href: '/descubre',                       label: t('DESCUBRE', 'DISCOVER') },
     { href: '/eventos/todos',                  label: t('EVENTOS', 'EVENTS') },
     { href: `/local-business/${barrio.slug}`,  label: t('NEGOCIOS', 'BUSINESSES') },
     { href: '/real-estate',                    label: 'REAL ESTATE' },
@@ -211,9 +212,10 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
           transition: background 0.15s, color 0.15s;
           white-space: nowrap;
         }
+        @media (max-width: 1365px) { .k-nav-link { padding: 8px 9px; } }
         .k-nav-link { position: relative; }
         .k-nav-link::after {
-          content: ''; position: absolute; left: 14px; right: 14px; bottom: 3px; height: 2px;
+          content: ''; position: absolute; left: 9px; right: 9px; bottom: 3px; height: 2px;
           background: ${K.amarillo}; border-radius: 2px;
           transform: scaleX(0); transform-origin: left; transition: transform .25s ease;
         }
@@ -380,7 +382,7 @@ export function ComunidadNavbar({ compact = false, hideTicker = false }: { compa
             ) : (
               <a
                 href={`/login${queryVolver}`}
-                style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 600, textDecoration: 'none', letterSpacing: '.3px' }}
+                style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13, fontWeight: 600, textDecoration: 'none', letterSpacing: '.3px', whiteSpace: 'nowrap' }}
               >
                 {t('Iniciar sesión', 'Log in')}
               </a>

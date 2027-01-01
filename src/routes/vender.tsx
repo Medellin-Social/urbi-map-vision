@@ -260,8 +260,8 @@ function HeroSection() {
           </div>
 
           <p style={{ fontSize: 12, color: K.muted, letterSpacing: "0.3px" }}>
-            Sin costo &nbsp;·&nbsp; Activo en &lt;24h &nbsp;·&nbsp; 3% comisión
-            solo si cerrás
+            Sin costo &nbsp;·&nbsp; Activo en &lt;24h &nbsp;·&nbsp; 3% de comisión
+            solo si cierras con un agente
           </p>
         </div>
 
@@ -387,7 +387,7 @@ function IntencionSection({
             marginBottom: 36,
           }}
         >
-          ¿Qué querés hacer con tu propiedad?
+          ¿Qué quieres hacer con tu propiedad?
         </h2>
 
         <div
@@ -402,7 +402,7 @@ function IntencionSection({
             onClick={() => setIntencion(intencion === "venta" ? null : "venta")}
             icon={<IconHome size={28} color={intencion === "venta" ? "#fff" : K.teal} />}
             titulo="Quiero vender"
-            desc="Encontrá el precio justo y el comprador correcto para tu propiedad"
+            desc="Encuentra el precio justo y el comprador correcto para tu propiedad"
           />
           <IntencionCard
             active={intencion === "arriendo"}
@@ -411,7 +411,7 @@ function IntencionSection({
             }
             icon={<IconKey size={28} color={intencion === "arriendo" ? "#fff" : K.teal} />}
             titulo="Quiero arrendar"
-            desc="Maximizá tu retorno mensual con el perfil de arrendatario ideal"
+            desc="Maximiza tu retorno mensual con el perfil de arrendatario ideal"
           />
         </div>
       </div>
@@ -784,7 +784,7 @@ function MetricCard({ label, value }: { label: string; value: string }) {
 
 function MetricsSkeleton() {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(180px, 40%)), 1fr))", gap: 12 }}>
       {[0, 1, 2, 3].map((i) => (
         <div
           key={i}
@@ -805,6 +805,8 @@ type MercadoData = ApiBarrio["mercado"] | null | undefined;
 type LiquidezData = ApiBarrio["liquidez"] | null | undefined;
 type AirbnbData = ApiBarrio["airbnb"] | null | undefined;
 
+const fmtCop = (n?: number | null) => (n ? `${fmtM(n)} COP` : fmtM(n));
+
 function VentaMetrics({
   mercado,
   liquidez,
@@ -813,9 +815,9 @@ function VentaMetrics({
   liquidez: LiquidezData;
 }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-      <MetricCard label="Precio/m²" value={fmtM(mercado?.precio_m2_cop)} />
-      <MetricCard label="Precio prom. venta" value={fmtM(mercado?.precio_venta_promedio)} />
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(180px, 40%)), 1fr))", gap: 12 }}>
+      <MetricCard label="Precio/m²" value={fmtCop(mercado?.precio_m2_cop)} />
+      <MetricCard label="Precio prom. venta" value={fmtCop(mercado?.precio_venta_promedio)} />
       <MetricCard label="Tiempo estimado venta" value={liquidez?.tiempo_estimado_venta ?? "—"} />
       <MetricCard label="Yield bruto" value={fmtPct(mercado?.yield_bruto_pct)} />
     </div>
@@ -830,8 +832,8 @@ function ArrriendoMetrics({
   airbnb: AirbnbData;
 }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-      <MetricCard label="Canon promedio (p50)" value={fmtM(mercado?.arriendo_p50_cop)} />
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(180px, 40%)), 1fr))", gap: 12 }}>
+      <MetricCard label="Canon promedio (p50)" value={fmtCop(mercado?.arriendo_p50_cop)} />
       <MetricCard label="Yield bruto estimado" value={fmtPct(mercado?.yield_bruto_pct)} />
       <MetricCard label="Yield Airbnb" value={fmtPct(airbnb?.yield_airbnb_pct)} />
       <MetricCard label="Ocupación Airbnb" value={airbnb?.ocupacion_pct ? `${Math.round(airbnb.ocupacion_pct)}%` : "—"} />
@@ -860,7 +862,7 @@ function ProCtaBlock({
           "Cómo posicionarla para inversores extranjeros que pagan en USD",
         ]
       : [
-          "Cuánto podés ganar en Airbnb vs renta larga vs nómadas digitales",
+          "Cuánto puedes ganar en Airbnb vs renta larga vs nómadas digitales",
           "Qué perfil de arrendatario maximiza tu retorno en este barrio específico",
           "El canon óptimo para no perder tiempo con el inmueble vacío",
         ];
@@ -1080,7 +1082,7 @@ const BENEFICIOS = [
   {
     icon: <IconLockOpen size={20} color="#fff" />,
     titulo: "Sin costo por publicar",
-    desc: "Solo pagás el 3% si cerrás la venta a través de la plataforma",
+    desc: "Solo pagas el 3% si cierras la venta con un agente",
   },
 ] as const;
 

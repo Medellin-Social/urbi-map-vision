@@ -571,7 +571,7 @@ function ServiciosPage() {
   const { data: mapData }      = useTiendas(qMapaDe(barrio), { mantenerAnterior: true })
   const { data: featuredData } = useTiendas(qDestacadoDe(barrio))
   // Ofertas especiales de la zona (mismo alcance que la página de la comuna).
-  const { data: deals = [] } = useDeals(1, null, barrio.cd_comuna == null ? barrio.municipio_nombre : undefined, barrio.cd_comuna ?? null)
+  const { data: deals = [] } = useDeals(1, null, barrio.cd_comuna == null ? barrio.municipio_nombre : undefined, barrio.cd_comuna ?? null, barrio.barrio_id)
 
   // ── Cambiar de zona sin recargar + precarga ──
   const queryClient = useQueryClient()
@@ -672,6 +672,7 @@ function ServiciosPage() {
     ...deals.slice(0, 6).map((d): FeaturedSlide => ({
       id: `d${d.id}`, image: d.foto_url, title: d.descripcion, label: t('Oferta especial', 'Special offer'),
       kicker: [d.tienda_nombre, d.barrio_nombre].filter(Boolean).join(' · '),
+      impresion: { entity_type: 'oferta', entity_id: String(d.id), categoria: d.categoria },
     })),
     ...featured.slice(0, 4).map((n): FeaturedSlide => ({
       id: `n${n.id}`, image: n.foto_url, title: n.nombre, meta: n.descripcion ?? undefined, label: t('Negocio destacado', 'Featured business'),

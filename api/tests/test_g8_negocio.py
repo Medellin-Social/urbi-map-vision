@@ -65,7 +65,7 @@ async def test_mi_negocio_422_409_y_mis_negocios(client):
     barrio = await _barrio(pool)
     body = {"nombre": NOMBRE, "categoria": "plomeria", "barrio_id": barrio, "telefono": "3001234567"}
     assert (await client.post("/api/v1/business/mi-negocio", json={**body, "categoria": "zzz"}, headers=h)).status_code == 422
-    assert (await client.post("/api/v1/business/mi-negocio", json={**body, "categoria": "cafes"}, headers=h)).status_code == 422
+    assert (await client.post("/api/v1/business/mi-negocio", json={**body, "categoria": "agente_inmobiliario"}, headers=h)).status_code == 422
     assert (await client.post("/api/v1/business/mi-negocio", json={**body, "telefono": None}, headers=h)).status_code == 422
     sin_barrio = {k: v for k, v in body.items() if k != "barrio_id"}
     assert (await client.post("/api/v1/business/mi-negocio", json=sin_barrio, headers=h)).status_code == 422

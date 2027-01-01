@@ -1,3 +1,4 @@
+import { llamarA, whatsappDe } from "@/lib/whatsapp";
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { apiFetch } from "@/lib/apiClient";
@@ -6,7 +7,7 @@ import { useLang } from "@/lib/i18n";
 import { track } from "@/lib/tracking";
 import { Stars, iniciales } from "@/components/agentes/agenteShared";
 import { K } from "@/design/tokens";
-import { ChevronDown, ChevronUp } from "@/lib/icons";
+import { ChevronDown, ChevronUp, Phone } from "@/lib/icons";
 
 export type RealtorZona = {
   id: string;
@@ -40,15 +41,12 @@ const ORO_BORDE = "#ECDCB4";
 const WA_VERDE = "#25D366"; // verde solo para WhatsApp (feedback agentes)
 const SOMBRA = "0 10px 28px rgba(20,32,29,0.16)";
 
-/** wa.me del realtor mostrado. CO: antepone 57 si vienen 10 dígitos. Null sin teléfono. */
+/** WhatsApp del realtor mostrado. Null sin un número que sirva. */
 function waHref(tel: string | null | undefined, nombre: string, zona: string | null | undefined, lang: string): string | null {
-  const d = (tel ?? "").replace(/\D/g, "").replace(/^0+/, "");
-  if (!d) return null;
-  const full = d.length <= 10 ? "57" + d : d;
   const msg = lang === "en"
     ? `Hi ${nombre}, I saw you as a preferred agent${zona ? " in " + zona : ""} on Medellín Social and I'd like your help.`
-    : `Hola ${nombre}, te vi como agente preferido${zona ? " de " + zona : ""} en Medellín Social y quiero que me ayudes.`;
-  return `https://wa.me/${full}?text=${encodeURIComponent(msg)}`;
+    : `Hola ${nombre}, te vi como agente preferente${zona ? " de " + zona : ""} en Medellín Social y quiero que me ayudes.`;
+  return whatsappDe(tel, msg);
 }
 
 function WhatsAppIcon() {
@@ -248,6 +246,8 @@ function RealtorFila({ fila, isMobile, expanded, onToggle }: { fila: Fila; isMob
   const { realtor: cur, nivel, zonaNombre } = fila;
   const premium = nivel === "comuna";
   const wa = waHref(cur.telefono, cur.nombre, zonaNombre, lang);
+  const tel = wa ? null : llamarA(cur.telefono);
+  const contacto = wa ?? tel;
   const meta = [cur.agencia_nombre, cur.anios_experiencia ? `${cur.anios_experiencia} ${lang === "en" ? "yrs" : "años"}` : null].filter(Boolean).join(" · ");
   const lics = parseLics(cur.licencias);
 
@@ -295,17 +295,17 @@ function RealtorFila({ fila, isMobile, expanded, onToggle }: { fila: Fila; isMob
           </span>
           <ChevronDown size={sec ? 13 : 15} style={{ flexShrink: 0, color: K.muted }} />
         </button>
-        {wa && (
+        {contacto && (
           <a
-            href={wa} target="_blank" rel="noopener noreferrer" data-testid="realtor-contactar"
-            onClick={() => clickTrack("whatsapp")}
-            aria-label="WhatsApp"
+            href={contacto} target={wa ? "_blank" : undefined} rel="noopener noreferrer" data-testid="realtor-contactar"
+            onClick={() => clickTrack(wa ? "whatsapp" : "llamar")}
+            aria-label={wa ? "WhatsApp" : lang === "en" ? "Call" : "Llamar"}
             // Secundaria: contorno en vez de verde sólido → no compite con la comuna.
             style={sec
               ? { flexShrink: 0, display: "grid", placeItems: "center", width: 30, height: 30, borderRadius: 9, background: "#fff", color: WA_VERDE, border: `1px solid ${K.line}`, textDecoration: "none" }
               : { flexShrink: 0, display: "grid", placeItems: "center", width: 36, height: 36, borderRadius: 10, background: WA_VERDE, color: "#fff", textDecoration: "none" }}
           >
-            <WhatsAppIcon />
+            {wa ? <WhatsAppIcon /> : <Phone size={15} />}
           </a>
         )}
       </div>
@@ -368,14 +368,14 @@ function RealtorFila({ fila, isMobile, expanded, onToggle }: { fila: Fila; isMob
 
       {/* 2 CTAs: WhatsApp directo + ver perfil (mensaje directo + todos sus listings). */}
       <div style={{ display: "flex", gap: 7, marginTop: 11 }}>
-        {wa && (
+        {contacto && (
           <a
-            href={wa} target="_blank" rel="noopener noreferrer"
+            href={contacto} target={wa ? "_blank" : undefined} rel="noopener noreferrer"
             data-testid="realtor-contactar"
-            onClick={() => clickTrack("whatsapp")}
+            onClick={() => clickTrack(wa ? "whatsapp" : "llamar")}
             style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, padding: "9px 10px", borderRadius: 10, textDecoration: "none", fontFamily: K.manrope, fontWeight: 800, fontSize: 12.5, background: WA_VERDE, color: "#fff" }}
           >
-            <WhatsAppIcon /> WhatsApp
+            {wa ? <><WhatsAppIcon /> WhatsApp</> : <><Phone size={15} /> {lang === "en" ? "Call" : "Llamar"}</>}
           </a>
         )}
         <a

@@ -7,7 +7,7 @@
 //   afiliado     → /afiliado/panel     (enlace, referidos, ganancias, datos de pago)
 //   negocio      → /perfil?como=negocio
 //   propietario  → /perfil?como=propietario
-//   miembro      → /perfil?como=miembro  (toda cuenta lo es: guardados, historial y datos)
+//   miembro      → /perfil?como=miembro  (toda cuenta lo es: su plan, su búsqueda de vivienda y sus eventos)
 export type Persona = "agente" | "embajador" | "afiliado" | "negocio" | "propietario" | "miembro";
 export type PersonaLocal = Extract<Persona, "negocio" | "propietario" | "miembro">;
 
@@ -44,13 +44,16 @@ export const RUTA_PERSONA: Record<Persona, string> = {
   miembro: "/perfil?como=miembro",
 };
 
-export type TabPerfil = "resumen" | "negocios" | "inmuebles" | "favoritos" | "historial" | "cuenta";
+export type TabPerfil =
+  | "resumen" | "plan" | "favoritos" | "vivienda" | "eventos" | "historial"
+  | "negocios" | "ofertas" | "ficha" | "inmuebles" | "visitas" | "cuenta";
 
-/** Pestañas de cada pantalla de /perfil. La primera es la que abre. */
+/** Pestañas de cada pantalla de /perfil. La primera es la que abre. Un id vive en UNA sola persona (salvo
+ *  "cuenta"): un ?tab= suelto abre la pantalla que lo tiene. */
 export const TABS_LOCALES: Record<PersonaLocal, TabPerfil[]> = {
-  negocio: ["negocios", "cuenta"],
-  propietario: ["inmuebles", "cuenta"],
-  miembro: ["resumen", "favoritos", "historial", "cuenta"],
+  negocio: ["negocios", "ofertas", "ficha", "cuenta"],
+  propietario: ["inmuebles", "visitas", "cuenta"],
+  miembro: ["resumen", "plan", "vivienda", "eventos", "favoritos", "historial", "cuenta"],
 };
 
 const esLocal = (p: Persona): p is PersonaLocal => p in TABS_LOCALES;

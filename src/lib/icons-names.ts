@@ -89,7 +89,7 @@ export const ICON_NAMES = [
   "Snowflake",
   "Couch",
   "Sparkle",
-  "Storefront",
+  "Storefront", "Tag",
   "Target",
   "Train",
   "Trash",

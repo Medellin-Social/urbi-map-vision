@@ -1,3 +1,5 @@
+import { Enlace } from "@/components/Enlace";
+import { llamarA, whatsappDe } from "@/lib/whatsapp";
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { rutaDeRetorno } from "@/hooks/useAuthSearch";
@@ -37,7 +39,7 @@ import { ResumenTab } from "./ResumenTab";
 import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { ComparadorTab } from "./ComparadorTab";
 import { SimuladorTab } from "./SimuladorTab";
-import { PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
+import { tituloInmueble, PoolAbiertoDetail, etapaAbierto } from "./-PoolAbierto";
 import { CalendarioVisitas, googleCalendarUrl } from "./-CalendarioVisitas";
 import { AccesoInfo, FichaInmueble, filasDeclaradas } from "@/components/FichaInmueble";
 import { C } from "./_kit";
@@ -601,6 +603,7 @@ function slaVencido(v: VisitaSolicitud): boolean {
 }
 
 function BandejaSection() {
+  const t = useT();
   const { data: asignados } = useRealtorAsignados();
   const { data: abiertos } = useAbiertos();
   const { data: agenda } = useAgenda();
@@ -627,9 +630,9 @@ function BandejaSection() {
   // Celular: lo urgente en UNA línea accionable (en vez de 4 tarjetas que repiten
   // los contadores de las pestañas). Lo más grave primero.
   const urgente: { txt: string; to: BandejaSub; tone: "bad" | "brand" } | null =
-    vencidas > 0 ? { txt: `${vencidas} ${vencidas === 1 ? "visita lleva" : "visitas llevan"} mucho sin respuesta`, to: "visitas", tone: "bad" }
-    : nuevos > 0 ? { txt: `${nuevos} ${nuevos === 1 ? "propietario busca" : "propietarios buscan"} un agente inmobiliario en tu zona`, to: "propietarios", tone: "brand" }
-    : pendientes.length > 0 ? { txt: `${pendientes.length} ${pendientes.length === 1 ? "visita por confirmar" : "visitas por confirmar"}`, to: "visitas", tone: "brand" }
+    vencidas > 0 ? { txt: t(`${vencidas} ${vencidas === 1 ? "visita lleva" : "visitas llevan"} mucho sin respuesta`, `${vencidas} ${vencidas === 1 ? "viewing has" : "viewings have"} waited too long for a reply`), to: "visitas", tone: "bad" }
+    : nuevos > 0 ? { txt: t(`${nuevos} ${nuevos === 1 ? "propietario busca" : "propietarios buscan"} un agente inmobiliario en tu zona`, `${nuevos} ${nuevos === 1 ? "owner in your zone wants" : "owners in your zone want"} an agent`), to: "propietarios", tone: "brand" }
+    : pendientes.length > 0 ? { txt: t(`${pendientes.length} ${pendientes.length === 1 ? "visita por confirmar" : "visitas por confirmar"}`, `${pendientes.length} ${pendientes.length === 1 ? "viewing" : "viewings"} to confirm`), to: "visitas", tone: "brand" }
     : null;
 
   const siguiente = proximas[0]?.fecha_visita
@@ -659,7 +662,7 @@ function BandejaSection() {
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full" style={{ background: TONE[urgente.tone].solid }} />
           </span>
           <span className="flex-1 text-[14px] font-semibold leading-snug">{urgente.txt}</span>
-          <span className="shrink-0 text-[13px] font-bold">Responder <ArrowRight className="inline h-4 w-4" /></span>
+          <span className="shrink-0 text-[13px] font-bold">{t("Responder", "Reply")} <ArrowRight className="inline h-4 w-4" /></span>
         </button>
       )}
 
@@ -803,6 +806,7 @@ function leadEtapa(lead: LeadItem): { step: number; tone: Tone; txt: string } {
 }
 
 function InboxTab() {
+  const t = useT();
   const { data: asignados, isLoading: loadA, isError: errA } = useRealtorAsignados();
   const { data: pool, isLoading: loadP } = useRealtorPool();
   const { data: abiertos, isLoading: loadAb, isError: errAb } = useAbiertos();
@@ -876,7 +880,7 @@ function InboxTab() {
               type="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Buscar por barrio o tipo"
+              placeholder={t("Buscar por barrio o tipo", "Search by neighborhood or type")}
               className={`${inputCls} rounded-xl pl-9`}
               aria-label="Buscar leads"
             />
@@ -964,10 +968,11 @@ function LeadListRow({
   first: boolean;
   onClick: () => void;
 }) {
+  const t = useT();
   const d = lead.data;
   const esNuevo = leadNuevo(lead);
   const titulo = lead.kind === "asignado" ? lead.data.owner_nombre
-    : lead.kind === "abierto" ? `${lead.data.tipo_inmueble} en ${lead.data.operacion}` : "Solicitud sin asignar";
+    : lead.kind === "abierto" ? tituloInmueble(t, lead.data) : "Solicitud sin asignar";
   const foto = lead.kind === "abierto" ? lead.data.fotos?.[0] : null;
   const et = leadEtapa(lead);
 
@@ -988,7 +993,7 @@ function LeadListRow({
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span className={`truncate text-[14px] first-letter:uppercase ${esNuevo ? "font-bold" : "font-semibold"}`} style={{ color: C.ink }}>{titulo}</span>
-          <span className="shrink-0 text-[11px]" style={{ color: C.muted }}>{relativeTime(d.created_at)}</span>
+          <span className="shrink-0 text-[11px]" style={{ color: C.muted }}>{t(relativeTime(d.created_at), relativeTime(d.created_at).replace("ahora", "now").replace(/^hace (.+)$/, "$1 ago"))}</span>
         </span>
         <span className="mt-0.5 block truncate text-[12.5px]" style={{ color: C.sub }}>
           {lead.kind === "abierto" ? d.barrio : <><span className="capitalize">{d.tipo_inmueble}</span> en {d.barrio}</>} · <span className="font-semibold tabular-nums" style={{ color: C.ink }}>{formatCOP(leadPrecio(lead))}</span>
@@ -1146,21 +1151,21 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
             <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: TONE.brand.fg }}>Contacta al propietario</div>
             <div className="mt-0.5 text-[14px] font-semibold" style={{ color: C.ink }}>{asignado.owner_nombre}</div>
             {/* Número VISIBLE (desktop/tablet no pueden click-to-call → hay que verlo); también es tel: para móvil. */}
-            <a href={`tel:${asignado.owner_telefono.replace(/[^\d+]/g, "")}`} className="mt-0.5 inline-flex select-text items-center gap-1.5 text-[15px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
+            <a href={llamarA(asignado.owner_telefono) ?? undefined} className="mt-0.5 inline-flex select-text items-center gap-1.5 text-[15px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
               <Phone className="h-4 w-4 shrink-0" />{asignado.owner_telefono}
             </a>
             <p className="mt-0.5 text-[12.5px]" style={{ color: C.sub }}>Llámalo y pídele permiso para representarlo antes de completar la ficha.</p>
           </div>
           <div className="flex shrink-0 gap-2">
-            <a href={`tel:${asignado.owner_telefono.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold" style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }}>
+            <Enlace href={llamarA(asignado.owner_telefono)} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold" style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }}>
               <Phone className="h-4 w-4" /> Llamar
-            </a>
-            <a
-              href={`https://wa.me/${(asignado.owner_telefono.replace(/\D/g, "").length === 10 ? "57" : "") + asignado.owner_telefono.replace(/\D/g, "")}?text=${encodeURIComponent(`Hola${asignado.owner_nombre ? ` ${asignado.owner_nombre.split(" ")[0]}` : ""}, soy agente inmobiliario y me interesa ayudarte a ${d.operacion === "arriendo" ? "arrendar" : "vender"} tu inmueble.`)}`}
+            </Enlace>
+            <Enlace
+              href={whatsappDe(asignado.owner_telefono, `Hola${asignado.owner_nombre ? ` ${asignado.owner_nombre.split(" ")[0]}` : ""}, soy agente inmobiliario y me interesa ayudarte a ${d.operacion === "arriendo" ? "arrendar" : "vender"} tu inmueble.`)}
               target="_blank" rel="noopener noreferrer"
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold text-white" style={{ background: C.brand }}>
               <Phone className="h-4 w-4" /> WhatsApp
-            </a>
+            </Enlace>
           </div>
         </div>
       )}
@@ -2519,7 +2524,7 @@ function SeguimientoRow({ v, first, pending, puedeCerrar, onOferta, onPerdido, o
           </div>
           {(v.telefono || v.email) && (
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px]">
-              {v.telefono && <a href={`tel:${v.telefono}`} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: TONE.brand.fg }}><Phone className="h-3.5 w-3.5" />{v.telefono}</a>}
+              {v.telefono && <a href={llamarA(v.telefono) ?? undefined} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: TONE.brand.fg }}><Phone className="h-3.5 w-3.5" />{v.telefono}</a>}
               {v.email && <a href={`mailto:${v.email}`} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: TONE.brand.fg }}><Mail className="h-3.5 w-3.5" />{v.email}</a>}
             </div>
           )}
@@ -2832,7 +2837,7 @@ function VisitaCard({
           {(v.telefono || v.email) && (
             <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px]">
               {v.telefono && (
-                <a href={`tel:${v.telefono}`} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: TONE.brand.fg }}>
+                <a href={llamarA(v.telefono) ?? undefined} className="inline-flex items-center gap-1 font-medium hover:underline" style={{ color: TONE.brand.fg }}>
                   <Phone className="h-3.5 w-3.5" />{v.telefono}
                 </a>
               )}
@@ -2925,12 +2930,6 @@ function VisitaCard({
 
 // ══ Interesados — agrupados por listing ═══════════════════════════════════════
 
-/** Número para wa.me: solo dígitos; con 10 dígitos (celular CO) antepone 57. */
-function waNumero(tel: string): string {
-  const d = tel.replace(/\D/g, "");
-  return d.length === 10 ? `57${d}` : d;
-}
-
 function InteresadosTab() {
   const { data, isLoading, isError } = useAgenda();
   const { data: misListings = [] } = useMisListings();
@@ -3008,7 +3007,7 @@ function InteresadosTab() {
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-semibold" style={{ color: C.ink }}>{p.nombre ?? "Usuario"}</div>
                     {p.telefono && (
-                      <a href={`tel:${p.telefono.replace(/[^\d+]/g, "")}`} className="inline-flex items-center gap-1 text-[12.5px] font-semibold hover:underline" style={{ color: TONE.brand.fg }}>
+                      <a href={llamarA(p.telefono) ?? undefined} className="inline-flex items-center gap-1 text-[12.5px] font-semibold hover:underline" style={{ color: TONE.brand.fg }}>
                         <Phone className="h-3.5 w-3.5" />{p.telefono}
                       </a>
                     )}
@@ -3016,14 +3015,14 @@ function InteresadosTab() {
                   </div>
                   <div className="flex shrink-0 flex-col gap-1.5 sm:flex-row">
                     {p.telefono && (
-                      <a
-                        href={`https://wa.me/${waNumero(p.telefono)}?text=${encodeURIComponent(`Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${l?.titulo || titulo}". ¿Te gustaría visitarlo?`)}`}
+                      <Enlace
+                        href={whatsappDe(p.telefono, `Hola${p.nombre ? ` ${p.nombre.split(" ")[0]}` : ""}, vi que guardaste "${l?.titulo || titulo}". ¿Te gustaría visitarlo?`)}
                         target="_blank" rel="noopener noreferrer"
                         className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-semibold text-white transition hover:opacity-90"
                         style={{ background: C.brand }}
                       >
                         <Phone className="h-3.5 w-3.5" /> WhatsApp
-                      </a>
+                      </Enlace>
                     )}
                     <a
                       href={`mailto:${p.email}?subject=${encodeURIComponent(l?.titulo || titulo)}`}

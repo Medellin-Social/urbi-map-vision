@@ -254,7 +254,7 @@ function RouteGuard() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (localStorage.getItem("medellin-social.user")) return;
-    if (_RUTAS_PROTEGIDAS.test(path)) navigate({ to: "/login", search: { redirect: path } as never });
+    if (_RUTAS_PROTEGIDAS.test(path)) navigate({ to: "/login", search: { redirect: path + window.location.search } as never });
   }, [path, navigate]);
   return null;
 }

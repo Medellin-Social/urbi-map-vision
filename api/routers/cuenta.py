@@ -68,7 +68,8 @@ _DESTACADOS_SQL = f"""
 """
 
 _NEGOCIOS_SQL = """
-    SELECT t.id, t.nombre, t.activo,
+    SELECT t.id, t.nombre, t.activo, t.categoria, t.en_descubre,
+           (t.rechazado_at IS NOT NULL) AS rechazado, t.motivo_rechazo,
            COALESCE((SELECT json_agg(json_build_object('tipo', x.tipo, 'cantidad', x.n, 'fecha_fin', x.fin)
                                      ORDER BY x.orden, x.fin NULLS LAST)
               FROM (SELECT p.tipo::text AS tipo, count(*) AS n, sn.fecha_fin AS fin,
@@ -76,7 +77,7 @@ _NEGOCIOS_SQL = """
                     FROM suscripciones_negocio sn JOIN planes_negocio p ON p.id = sn.plan_id
                     WHERE sn.tienda_id = t.id AND sn.estado = 'activo'
                       AND p.tipo::text IN ('featured', 'hotspot', 'deal')
-                      AND (sn.fecha_fin IS NULL OR sn.fecha_fin >= CURRENT_DATE)
+                      AND (sn.fecha_fin IS NULL OR sn.fecha_fin >= (now() AT TIME ZONE 'America/Bogota')::date)
                     GROUP BY p.tipo, sn.fecha_fin) x), '[]'::json) AS planes,
            (SELECT count(*) FROM public.user_events e WHERE e.entity_type = 'negocio'
               AND e.entity_id = t.id::text AND e.event_type = 'impression'
@@ -87,7 +88,7 @@ _NEGOCIOS_SQL = """
     FROM public.tiendas t
     WHERE t.subido_por = $1
     ORDER BY EXISTS (SELECT 1 FROM suscripciones_negocio sn WHERE sn.tienda_id = t.id AND sn.estado = 'activo'
-                       AND (sn.fecha_fin IS NULL OR sn.fecha_fin >= CURRENT_DATE)) DESC, t.created_at DESC LIMIT 20
+                       AND (sn.fecha_fin IS NULL OR sn.fecha_fin >= (now() AT TIME ZONE 'America/Bogota')::date)) DESC, t.created_at DESC LIMIT 20
 """
 
 

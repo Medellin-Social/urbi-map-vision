@@ -1,3 +1,4 @@
+import { llamarA } from "@/lib/whatsapp";
 // Ficha COMPLETA de un inmueble de propietario, para decidir con toda la información:
 // la usan el realtor (pool abierto) y el equipo (cola de revisión de la consola).
 import { useState } from "react";
@@ -139,7 +140,7 @@ export function AccesoInfo({ acceso: a, compacto = false }: { acceso: AccesoInmu
         {!a.llaves_porteria && (tel ? (
           <p className="flex flex-wrap items-center gap-x-2">
             <span>{a.contacto_nombre}</span>
-            <a href={`tel:${tel.replace(/[^\d+]/g, "")}`} className="inline-flex min-h-[32px] items-center gap-1 font-semibold underline-offset-2 hover:underline" style={{ color: K.tealDeep }}>
+            <a href={llamarA(tel) ?? undefined} className="inline-flex min-h-[32px] items-center gap-1 font-semibold underline-offset-2 hover:underline" style={{ color: K.tealDeep }}>
               <Phone className="h-3.5 w-3.5" />{tel}
             </a>
           </p>

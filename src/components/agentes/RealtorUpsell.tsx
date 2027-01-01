@@ -136,7 +136,7 @@ export function RealtorUpsell({ variante = "banda", publico = false, origen, cer
   const copia = {
     visitante: {
       ojo: t("Para agentes inmobiliarios", "For realtors"),
-      titulo: t("Certifícate y sé el agente preferido de tu zona", "Get certified and become your area's preferred agent"),
+      titulo: t("Certifícate y sé el agente preferente de tu zona", "Get certified and become your area's preferred agent"),
       texto: t(
         `La certificación pone la insignia de agente certificado en tu perfil (${precioCert}). Con una zona preferente rotas en los inmuebles sin agente de tu barrio o comuna.`,
         `Certification puts the certified-agent badge on your profile (${precioCert}). With a preferred area you rotate on the listings without an agent in your barrio or comuna.`),
@@ -157,7 +157,7 @@ export function RealtorUpsell({ variante = "banda", publico = false, origen, cer
     },
     zona: {
       ojo: t("Tu siguiente paso", "Your next step"),
-      titulo: t("Sé el agente preferido de tu barrio o comuna", "Become the preferred agent in your barrio or comuna"),
+      titulo: t("Sé el agente preferente de tu barrio o comuna", "Become the preferred agent in your barrio or comuna"),
       texto: t(
         "Solo 2 cupos por barrio y 4 por comuna. Rotas en los inmuebles sin agente de esa zona: tu tarjeta aparece junto al inmueble.",
         "Only 2 slots per barrio and 4 per comuna. You rotate on that area's listings without an agent: your card shows next to the listing."),

@@ -9,18 +9,18 @@ export function SumarPerfil({ data }: { data: ResumenData }) {
   const ya = personasDe(data);
   const revision = (p?: { estado: string } | null) => p?.estado === "en_revision";
   const opciones: { id: Persona; texto: string; href: string; espera?: boolean }[] = [
-    { id: "propietario", texto: t("Tengo un inmueble para vender o arrendar", "I have a property to sell or rent out"), href: "/publicar" },
-    { id: "negocio", texto: t("Tengo un negocio", "I own a business"), href: "/negocios/crear" },
-    { id: "agente", texto: t("Soy agente inmobiliario", "I'm a real estate agent"), href: "/agentes/registro" },
-    { id: "embajador", texto: t("Quiero representar a mi barrio", "I want to represent my neighborhood"), href: "/embajador", espera: revision(data.embajador) },
-    { id: "afiliado", texto: t("Quiero ganar por recomendar", "I want to earn by referring"), href: "/afiliado", espera: revision(data.afiliado) },
+    { id: "propietario", texto: t("Tengo un inmueble para vender o arrendar", "I have a property to sell or rent out"), href: "/para/propietarios" },
+    { id: "negocio", texto: t("Tengo un negocio", "I own a business"), href: "/para/negocios" },
+    { id: "agente", texto: t("Soy agente inmobiliario", "I'm a real estate agent"), href: "/para/agentes" },
+    { id: "embajador", texto: t("Quiero representar a mi barrio", "I want to represent my neighborhood"), href: "/para/embajadores", espera: revision(data.embajador) },
+    { id: "afiliado", texto: t("Quiero ganar por recomendar", "I want to earn by referring"), href: "/para/afiliados", espera: revision(data.afiliado) },
   ];
   const faltan = opciones.filter((o) => !ya.includes(o.id));
   if (!faltan.length) return null;
   return (
     <section className="rc" style={{ marginTop: 36, gap: 0 }} aria-labelledby="sumar-perfil" data-testid="sumar-perfil" data-i18n-skip>
       <h2 id="sumar-perfil" className="rc-h2">{t("¿Qué más haces?", "What else do you do?")}</h2>
-      <p className="rc-nota">{t("Cada opción abre un espacio con sus propias herramientas.", "Each option opens a space with its own tools.")}</p>
+      <p className="rc-nota">{t("Mira qué puedes hacer en cada caso y cuánto cuesta.", "See what you can do in each case and what it costs.")}</p>
       <ul>
         {faltan.map((o) => (
           <li key={o.id} style={{ borderTop: "1px solid #E5E0D5" }}>

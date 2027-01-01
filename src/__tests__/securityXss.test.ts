@@ -19,7 +19,7 @@ describe("local-business popup (H3)", () => {
   const props = {
     nombre: EVIL, direccion: EVIL, categoria: EVIL, rating_google: 4.5,
     website: "javascript:alert(document.cookie)", foto_url: "data:image/svg+xml,<svg onload=alert(1)>",
-    telefono: "300 123", lat: 6.2, lon: -75.5,
+    telefono: "300 123 4567", lat: 6.2, lon: -75.5,
   };
 
   it("renders hostile fields as text, never as markup", () => {

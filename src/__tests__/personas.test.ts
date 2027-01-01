@@ -49,4 +49,10 @@ describe("destinoPerfil: qué pantalla se abre", () => {
     expect(TABS_LOCALES.negocio).not.toContain("inmuebles");
     expect(TABS_LOCALES.propietario).not.toContain("negocios");
   });
+  it("cada pestaña vive en una sola persona, salvo «cuenta»", () => {
+    const ids = Object.values(TABS_LOCALES).flat().filter((x) => x !== "cuenta");
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it("quien compra cupos abre sus ofertas aunque su pantalla principal sea otra", () =>
+    expect(destinoPerfil(["agente", "negocio", "miembro"], null, "ofertas")).toEqual({ persona: "negocio", tab: "ofertas" }));
 });

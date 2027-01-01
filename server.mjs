@@ -3,7 +3,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, extname, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Readable } from 'node:stream';
+import { Readable, pipeline } from 'node:stream';
 import { createGzip, createBrotliCompress, brotliCompress, gzip, constants } from 'node:zlib';
 import { promisify } from 'node:util';
 
@@ -44,6 +44,7 @@ const MIME = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
   '.avif': 'image/avif',
   '.txt': 'text/plain; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
@@ -71,7 +72,8 @@ const SITEMAP_PATHS = [
   '/', '/map', '/planes', '/agentes', '/comunidad', '/vender', '/publicar', '/simulador',
   '/calculadora', '/comparador', '/real-estate', '/blog', '/stores', '/suscribirse',
   '/pasantias', '/afiliado', '/embajador', '/planes/listing-member', '/planes/featured-realtor',
-  '/planes/hot-spot', '/planes/deal',
+  '/planes/hot-spot', '/planes/deal', '/descubre', '/para', '/para/visitantes', '/para/vivienda', '/para/negocios',
+  '/para/propietarios', '/para/agentes', '/para/embajadores', '/para/afiliados',
 ];
 // Páginas de barrio/comuna/municipio (src/components/comunidad/BarrioContext.tsx BARRIOS,
 // sin 'todos'). Un test (api/tests o src/__tests__/seoSitemap.test.ts) falla si divergen.
@@ -185,6 +187,7 @@ const FRAME_SRC = [
   'https://my.matterport.com', 'https://matterport.com', 'https://kuula.co', 'https://cloudpano.com',
   'https://istaging.com', 'https://ricoh360.com', 'https://insta360.com', 'https://www.youtube.com',
   'https://www.youtube-nocookie.com', 'https://player.vimeo.com',
+  'https://www.tiktok.com', 'https://www.instagram.com', // reels de embajadores (urlReel en src/lib/descubre.ts)
 ].join(' ');
 
 // Full policy, ENFORCED (CSP_ENFORCE=0 falls back to report-only). Checked in a real browser
@@ -277,6 +280,16 @@ function cacheControlFor(pathname, ext) {
   return 'public, max-age=86400, stale-while-revalidate=604800';
 }
 
+/** `bytes=a-b`, `bytes=a-` o `bytes=-n`. null = sin rango (o varios): se manda completo. */
+function parseRange(h, size) {
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(h || '');
+  if (!m || (!m[1] && !m[2])) return null;
+  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (m[1] && m[2] && Number(m[2]) < start) return null;
+  return start >= size || (!m[1] && Number(m[2]) === 0) ? 'fuera' : { start, end };
+}
+
 async function tryServeStatic(pathname, req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   const filePath = resolveStatic(pathname);
@@ -306,9 +319,23 @@ async function tryServeStatic(pathname, req, res) {
     res.setHeader('Content-Length', buf.length);
     res.end(req.method === 'HEAD' ? undefined : buf);
   } else {
-    res.setHeader('Content-Length', st.size);
+    // Video por partes: Safari en iPhone no reproduce sin Range.
+    const video = ext === '.mp4';
+    if (video) res.setHeader('Accept-Ranges', 'bytes');
+    const r = video && req.method === 'GET' && !req.headers['if-range'] ? parseRange(req.headers.range, st.size) : null;
+    if (r === 'fuera') {
+      res.statusCode = 416;
+      res.setHeader('Content-Range', `bytes */${st.size}`);
+      res.end();
+      return true;
+    }
+    if (r) {
+      res.statusCode = 206;
+      res.setHeader('Content-Range', `bytes ${r.start}-${r.end}/${st.size}`);
+    }
+    res.setHeader('Content-Length', r ? r.end - r.start + 1 : st.size);
     if (req.method === 'HEAD') res.end();
-    else createReadStream(filePath).pipe(res);
+    else pipeline(createReadStream(filePath, r || undefined), res, () => {}); // cierra el archivo si la persona cierra el video
   }
   return true;
 }

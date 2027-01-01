@@ -1,3 +1,4 @@
+import { llamarA } from "@/lib/whatsapp";
 import { seo } from "@/lib/seo";
 import { createFileRoute, redirect, Link, useNavigate } from "@tanstack/react-router";
 import { rutaDeRetorno } from "@/hooks/useAuthSearch";
@@ -947,7 +948,7 @@ export function ComparisonTable({ listings, onRemove }: {
                 <span className="flex flex-col leading-tight">
                   <span className="font-semibold">{q.txt}</span>
                   {q.sub && <span className="text-[10px]" style={{ color: "#8A8F8B" }}>{q.sub}</span>}
-                  {tel && <a href={`tel:${tel}`} className="text-[10.5px] font-semibold" style={{ color: "#0F8A4F" }}>{tel}</a>}
+                  {tel && <a href={llamarA(tel) ?? undefined} className="text-[10.5px] font-semibold" style={{ color: "#0F8A4F" }}>{tel}</a>}
                 </span>
               ); }} />
 

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import {
   ArrowUpRight, Building2, CalendarDays, Check, Copy, MapPin, Search, Share2, Store, UserRound, Users,
 } from "lucide-react";
+import { Qr } from "@/components/Qr";
+import "@/components/perfil/resumen-cuenta.css";
 import { K } from "@/design/tokens";
 import { useLang, useT } from "@/lib/i18n";
 import { useTrm } from "@/hooks/useTrm";
@@ -95,7 +97,7 @@ function labelProducto(tipo: string | null | undefined, t: T): string | null {
     case "negocio_featured": return t("Negocio destacado", "Featured business");
     case "evento_destacado": return t("Evento destacado", "Featured event");
     case "suscripcion": return t("Suscripción", "Subscription");
-    case "realtor_slot": return t("Agente preferido de zona", "Preferred agent of a zone");
+    case "realtor_slot": return t("Agente preferente de zona", "Preferred agent of a zone");
     case "plan": return t("Contrató", "Bought");
     case "certificacion": return t("Certificación de agente", "Agent certification");
     case "inmueble_destacado": return t("Inmueble destacado", "Featured property");
@@ -254,13 +256,34 @@ export function LinkCard({ label, link, codigo, esquema, activo, nota }: {
           )}
         </div>
         <p style={{ margin: 0, fontSize: 13, color: K.muted, lineHeight: 1.5 }}>{nota}</p>
-        <p style={{ margin: 0, fontSize: 12.5, color: K.muted, lineHeight: 1.5 }}>
-          {t("Para saber qué canal te funciona mejor, agrega al final de tu enlace ", "To see which channel works best, add this to the end of your link: ")}
-          <code style={{ background: K.surface, padding: "1px 6px", borderRadius: 3, color: K.ink }}>?utm_source=instagram</code>
-          {t(" (o tiktok, facebook, correo…). Lo ves guardado con cada referido.", " (or tiktok, facebook, email…). It is saved with each referral.")}
-        </p>
+        <Canales link={link} />
       </div>
     </Card>
+  );
+}
+
+const CANALES = ["instagram", "tiktok", "facebook", "correo", "volante"] as const;
+
+/** Un enlace y un QR por canal: cada referido queda guardado con el canal que lo trajo. */
+function Canales({ link }: { link: string }) {
+  const t = useT();
+  const [c, setC] = useState<string>("instagram");
+  const [ok, setOk] = useState(false);
+  const url = `${link}?utm_source=${c}`;
+  const nombre = (x: string) => x === "correo" ? t("Correo", "Email") : x === "volante" ? t("Volante impreso", "Printed flyer") : x === "tiktok" ? "TikTok" : x[0].toUpperCase() + x.slice(1);
+  return (
+    <details className="pn-canales" data-testid="canales">
+      <summary>{t("Mi QR y un enlace por canal", "My QR and a link per channel")}</summary>
+      <div className="pn-canales-cuerpo">
+        <Qr texto={url} lado={168} etiqueta={t(`QR para ${nombre(c)}`, `QR for ${nombre(c)}`)} />
+        <div style={{ display: "grid", gap: 12, alignContent: "start", minWidth: 0 }}>
+          <div className="pf-chips" role="group" aria-label={t("Canal", "Channel")}>{CANALES.map((x) => <button key={x} type="button" aria-pressed={c === x} onClick={() => { setC(x); setOk(false); }}>{nombre(x)}</button>)}</div>
+          <p style={{ margin: 0, fontSize: 14, color: K.ink, overflowWrap: "anywhere" }}>{url}</p>
+          <button type="button" className="pf-link" onClick={() => navigator.clipboard?.writeText(url).then(() => setOk(true))}>{ok ? t("Copiado", "Copied") : t("Copiar este enlace", "Copy this link")}</button>
+          <p style={{ margin: 0, fontSize: 13, color: K.muted, lineHeight: 1.5 }}>{t("Usa uno distinto en cada sitio. En Mis referidos verás de dónde llegó cada persona.", "Use a different one in each place. My referrals shows where each person came from.")}</p>
+        </div>
+      </div>
+    </details>
   );
 }
 

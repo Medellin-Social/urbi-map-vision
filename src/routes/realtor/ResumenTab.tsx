@@ -3,6 +3,7 @@ import {
   useDesempeno, useEmbudo, useResultados, type Embudo,
 } from "@/hooks/useRealtorDashboard";
 import { C, fmt, fmtCOP, Card, Gauge, Stat } from "./_kit";
+import { ComoFunciona } from "@/components/ComoFunciona";
 import { MesBars, PuntajePartes, QueHacer, RespuestaMes, TusInmuebles, VsPromedio } from "./-ResultadosCharts";
 import { Info, ChevronDown } from "@/lib/icons";
 
@@ -195,6 +196,7 @@ export function ResumenTab() {
         </div>
       )}
 
+      <ComoFunciona video="agente" />
       {r && <div data-tour="res-inmuebles"><TusInmuebles items={r.listings} /></div>}
 
       {/* ② Resultados en tu zona pagada */}

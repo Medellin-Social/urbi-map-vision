@@ -1,5 +1,7 @@
 // Piezas compartidas entre el directorio (/agentes) y la página de perfil
 // (/agentes/$id). Tipos + helpers + estrellas — una sola fuente, sin duplicar.
+import { Enlace } from "@/components/Enlace";
+import { llamarA, whatsappDe } from "@/lib/whatsapp";
 import { useState, useEffect } from "react";
 import { z } from "zod";
 import { Star, MapPin, ShieldCheck, MessageCircle, Phone, Globe2 } from "@/lib/icons";
@@ -129,11 +131,8 @@ export function rangoPrecio(min: number | null, max: number | null): string {
   return min === max ? fmtPrecio(min) : `${fmtPrecio(min)} – ${fmtPrecio(max)}`;
 }
 
-function waFromTel(telefono: string, nombre: string): string {
-  const tel = telefono.replace(/\D/g, "");
-  const num = tel.startsWith("57") ? tel : `57${tel}`;
-  const text = encodeURIComponent(`Hola ${nombre}, quiero información sobre propiedades.`);
-  return `https://wa.me/+${num}?text=${text}`;
+function waFromTel(telefono: string, nombre: string): string | null {
+  return whatsappDe(telefono, `Hola ${nombre}, quiero información sobre propiedades.`);
 }
 export { waFromTel };
 
@@ -538,8 +537,8 @@ export function AgentCard({ a, compact }: { a: AgenteCard; compact?: boolean }) 
           <Link to="/agentes/$id" params={{ id: perfilHref(a) }} className="rounded-xl px-5 py-2.5 text-center text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.ink }}>Ver perfil</Link>
           {a.telefono && (
             <div className="grid grid-cols-2 gap-2">
-              <a href={waFromTel(a.telefono, a.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><MessageCircle className="h-3.5 w-3.5" style={{ color: K.green }} /> WA</a>
-              <a href={`tel:${a.telefono}`} className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-3.5 w-3.5" style={{ color: K.muted }} /> Llamar</a>
+              <Enlace href={waFromTel(a.telefono, a.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><MessageCircle className="h-3.5 w-3.5" style={{ color: K.green }} /> WA</Enlace>
+              <Enlace href={llamarA(a.telefono)} className="inline-flex items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-3.5 w-3.5" style={{ color: K.muted }} /> Llamar</Enlace>
             </div>
           )}
         </div>

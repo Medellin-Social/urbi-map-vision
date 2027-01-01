@@ -1,3 +1,4 @@
+import { whatsappNegocio } from "@/lib/whatsapp";
 import { seo } from "@/lib/seo";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
@@ -218,9 +219,9 @@ function ConectarAgentePage() {
                       {isSending ? "Enviando…" : "Solicitar gestión"}
                     </button>
                   )}
-                  {a.whatsapp && (
+                  {whatsappNegocio(a) && (
                     <a
-                      href={`https://wa.me/${a.whatsapp.replace(/\D/g, "")}`}
+                      href={whatsappNegocio(a, `Hola ${a.nombre_completo ?? ""}, te vi en Medellín Social y quiero que me ayudes con mi inmueble.`) ?? undefined}
                       target="_blank"
                       rel="noopener noreferrer"
                       style={{

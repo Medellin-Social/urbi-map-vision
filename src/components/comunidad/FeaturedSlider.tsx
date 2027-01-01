@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { K } from '@/design/tokens'
 import { useT } from '@/lib/i18n'
+import { useImpression, type ImpressionPayload } from '@/lib/impressions'
 
 // Franja destacada a todo el ancho (pedido de Ken, 15-dic-2026): "one thing across, a big
 // one, instead of a container", con los eventos / ofertas que los negocios promocionan.
@@ -18,6 +19,12 @@ export interface FeaturedSlide {
   href?: string | null
   cta?: string
   onOpen?: () => void
+  /** Qué se cuenta como visto mientras esta diapositiva está en pantalla. */
+  impresion?: ImpressionPayload
+}
+
+function Vista({ dato }: { dato: ImpressionPayload }) {
+  return <span ref={useImpression(dato)} aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />
 }
 
 export function FeaturedSlider({ slides, label, sponsored = true, intervalMs = 6500 }: {
@@ -59,6 +66,7 @@ export function FeaturedSlider({ slides, label, sponsored = true, intervalMs = 6
       onBlurCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFoco(false) }}
       style={{ position: 'relative', width: '100%', background: K.ink, overflow: 'hidden' }}>
       <div className="ms-fs-stage">
+        {slides[idx].impresion && <Vista key={slides[idx].id} dato={slides[idx].impresion} />}
         {slides.map((s, k) => {
           const activo = k === idx
           // Solo rutas internas o http(s) (sin window: también corre en el servidor).

@@ -1,9 +1,9 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute, Link, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { rutaDeRetorno } from "@/hooks/useAuthSearch";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
-import { Building2, Heart, History, Search, Star, Store, Trash2, User as UserIcon } from "@/lib/icons";
+import { Building2, Calendar, Clock, Heart, History, Home, MapPin, Search, Settings, Star, Store, Tag, Trash2, User as UserIcon } from "@/lib/icons";
 import type { UrbiUser } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { useFavoritos, useHistorial } from "@/hooks/useUser";
@@ -13,6 +13,9 @@ import { formatCOP } from "@/lib/format";
 import { getSearches, removeSearch, describeSearch, type SavedSearch } from "@/lib/searchHistory";
 import { ResumenCuenta } from "@/components/perfil/ResumenCuenta";
 import { NegocioPanel } from "@/components/perfil/NegocioPanel";
+import { FichaPanel, OfertasPanel } from "@/components/perfil/NegocioGestion";
+import { EventosPanel, HoyEnTuCuenta, PlanPanel, ViviendaPanel } from "@/components/perfil/MiembroPaneles";
+import { VisitasRecibidas } from "@/components/perfil/VisitasRecibidas";
 import { PropietarioPanel } from "@/components/perfil/PropietarioPanel";
 import { PersonaSwitcher, useSesion } from "@/components/perfil/PersonaSwitcher";
 import { SumarPerfil } from "@/components/perfil/SumarPerfil";
@@ -40,9 +43,15 @@ function PerfilRoute() {
 
 const TAB_INFO: Record<TabPerfil, { es: string; en: string; Icon: typeof UserIcon }> = {
   resumen: { es: "Resumen", en: "Overview", Icon: Star },
+  plan: { es: "Mi plan", en: "My plan", Icon: MapPin },
+  vivienda: { es: "Busco vivienda", en: "Home search", Icon: Home },
+  eventos: { es: "Mis eventos", en: "My events", Icon: Calendar },
   negocios: { es: "Mi negocio", en: "My business", Icon: Store },
+  ofertas: { es: "Ofertas", en: "Deals", Icon: Tag },
+  ficha: { es: "Editar ficha", en: "Edit listing", Icon: Settings },
   inmuebles: { es: "Mis inmuebles", en: "My properties", Icon: Building2 },
-  favoritos: { es: "Guardados", en: "Saved", Icon: Heart },
+  visitas: { es: "Visitas", en: "Viewings", Icon: Clock },
+  favoritos: { es: "Inmuebles guardados", en: "Saved homes", Icon: Heart },
   historial: { es: "Historial", en: "History", Icon: History },
   cuenta: { es: "Mis datos", en: "My details", Icon: UserIcon },
 };
@@ -52,6 +61,12 @@ const BANDA: Record<PersonaLocal, { fondo: string; texto: string; borde: string 
   negocio: { fondo: "#FCD116", texto: "#111418", borde: "#111418" },
   propietario: { fondo: "#111418", texto: "#FAF8F3", borde: "#FCD116" },
   miembro: { fondo: "#F3F0E8", texto: "#111418", borde: "#E5E0D5" },
+};
+
+// El negocio elegido viaja en la URL para no perderlo al cambiar de pestaña.
+const negocioEnUrl = (persona: PersonaLocal) => {
+  const id = Number(new URLSearchParams(window.location.search).get("negocio"));
+  return persona === "negocio" && id ? { negocio: id } : {};
 };
 
 // Cada persona tiene su pantalla (regla en @/lib/personas). Agente, embajador y afiliado no se ven
@@ -73,6 +88,14 @@ function PerfilPage() {
     if (ir) void navigate({ href: ir, replace: true });
   }, [ir, navigate]);
 
+  // En el celular las pestañas van en una fila que se desliza: la activa siempre queda a la vista.
+  const barra = useRef<HTMLElement>(null);
+  const activa = destino && "tab" in destino ? destino.tab : null;
+  useEffect(() => {
+    const nav = barra.current, el = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && el) nav.scrollLeft = el.offsetLeft - nav.offsetLeft - (nav.clientWidth - el.offsetWidth) / 2;
+  }, [activa]);
+
   if (!user) return null;
   if (!destino || "ir" in destino) {
     return <p role="status" className="mx-auto max-w-6xl px-4 py-24 text-center text-sm text-[#5B5F5C]">{t("Abriendo tu perfil…", "Opening your profile…")}</p>;
@@ -84,9 +107,9 @@ function PerfilPage() {
     miembro: t("Mi perfil", "My profile"),
   }[persona];
   const bajada = {
-    negocio: t("Si ya apareces en el directorio, qué plan tienes y cuánta gente te contacta.", "Whether you're in the directory, your plan and how many people contact you."),
-    propietario: t("Cómo va cada inmueble que publicaste y qué puedes hacer con él.", "How each property you listed is doing and what you can do with it."),
-    miembro: t("Lo que guardaste, lo que has visto y tus datos.", "What you saved, what you've viewed and your details."),
+    negocio: t("Tu ficha, tus ofertas y cuánta gente te ve y te contacta.", "Your listing, your deals and how many people see and contact you."),
+    propietario: t("Cómo va cada inmueble que publicaste y quién pidió visitarlo.", "How each property you listed is doing and its viewing requests."),
+    miembro: t("Tu plan en la ciudad, tu búsqueda de vivienda y tus eventos.", "Your city plan, your home search and your events."),
   }[persona];
   const banda = BANDA[persona];
 
@@ -104,7 +127,7 @@ function PerfilPage() {
       {persona === "miembro" && tab !== "resumen" && <ProfileHeader user={user} />}
 
       <div className="mt-6 grid gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
-        <nav aria-label={titulo} className="flex flex-row gap-2 overflow-x-auto md:flex-col md:overflow-visible" data-i18n-skip>
+        <nav ref={barra} aria-label={titulo} className="flex flex-row gap-2 overflow-x-auto md:flex-col md:overflow-visible" data-i18n-skip>
           {TABS_LOCALES[persona].map((id) => {
             const { es, en, Icon } = TAB_INFO[id];
             const active = tab === id;
@@ -113,7 +136,7 @@ function PerfilPage() {
                 key={id}
                 type="button"
                 aria-current={active ? "page" : undefined}
-                onClick={() => void navigate({ to: "/perfil", search: { como: persona, tab: id } as never, replace: true, resetScroll: false })}
+                onClick={() => void navigate({ to: "/perfil", search: { como: persona, tab: id, ...negocioEnUrl(persona) } as never, replace: true, resetScroll: false })}
                 className={`flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-xl px-3 text-sm transition ${
                   active ? "bg-[#E7F4EC] font-semibold text-[#0A5C36]" : "text-[#5B5F5C] hover:bg-[#F3F0E8] hover:text-[#111418]"
                 }`}
@@ -126,7 +149,13 @@ function PerfilPage() {
         </nav>
 
         <section className="min-w-0 rounded-2xl p-5 sm:p-6" style={{ background: "#FFFFFF", border: "1px solid #E5E0D5" }}>
-          {tab === "resumen" && <><ResumenCuenta user={user} vista="miembro" />{data && <SumarPerfil data={data} />}</>}
+          {tab === "resumen" && <><ResumenCuenta user={user} vista="miembro" /><HoyEnTuCuenta />{data && <SumarPerfil data={data} />}</>}
+          {tab === "plan" && <PlanPanel />}
+          {tab === "vivienda" && <ViviendaPanel busquedas={<SavedSearches />} />}
+          {tab === "eventos" && <EventosPanel />}
+          {tab === "ofertas" && <OfertasPanel user={user} />}
+          {tab === "ficha" && <FichaPanel user={user} />}
+          {tab === "visitas" && <VisitasRecibidas />}
           {tab === "negocios" && <NegocioPanel user={user} />}
           {tab === "inmuebles" && <PropietarioPanel user={user} />}
           {tab === "favoritos" && <FavoritosTab user={user} />}
@@ -292,7 +321,6 @@ function HistorialTab({ user: _user }: { user: UrbiUser }) {
 
   return (
     <div className="space-y-8">
-      <SavedSearches />
       <div className="space-y-5">
       <SectionTitle title="Actividad reciente" hint="Tus últimas simulaciones y vistas (últimas 20)." />
       {isLoading ? (

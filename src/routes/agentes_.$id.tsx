@@ -1,3 +1,5 @@
+import { Enlace } from "@/components/Enlace";
+import { llamarA } from "@/lib/whatsapp";
 import { RealtorUpsell } from "@/components/agentes/RealtorUpsell";
 import { Name } from "@/lib/i18n";
 import { seo, SITE_URL } from "@/lib/seo";
@@ -264,8 +266,8 @@ function AgentePerfilPage() {
                   {/* Acciones rápidas (desktop) */}
                   <div className="mt-4 hidden flex-wrap gap-2 sm:flex">
                     <button onClick={scrollToContacto} className="rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.ink }}>Contactar</button>
-                    {p.telefono && <a href={`tel:${p.telefono}`} className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" style={{ color: K.muted }} /> Llamar</a>}
-                    {p.telefono && <a href={waFromTel(p.telefono, p.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><MessageCircle className="h-4 w-4" style={{ color: K.green }} /> WhatsApp</a>}
+                    {p.telefono && <Enlace href={llamarA(p.telefono)} className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" style={{ color: K.muted }} /> Llamar</Enlace>}
+                    {p.telefono && <Enlace href={waFromTel(p.telefono, p.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><MessageCircle className="h-4 w-4" style={{ color: K.green }} /> WhatsApp</Enlace>}
                   </div>
                 </div>
               </div>
@@ -412,8 +414,8 @@ function AgentePerfilPage() {
                   <ContactoAgenteForm agentId={p.id} agentNombre={p.nombre} mensajeInicial={mensajeInicial} interesInicial={interesInicial} />
                   {p.telefono && (
                     <div className="mt-3 grid grid-cols-2 gap-2">
-                      <a href={`tel:${p.telefono}`} className="inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" style={{ color: K.muted }} /> Llamar</a>
-                      <a href={waFromTel(p.telefono, p.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.green }}><MessageCircle className="h-4 w-4" /> WhatsApp</a>
+                      <Enlace href={llamarA(p.telefono)} className="inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" style={{ color: K.muted }} /> Llamar</Enlace>
+                      <Enlace href={waFromTel(p.telefono, p.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.green }}><MessageCircle className="h-4 w-4" /> WhatsApp</Enlace>
                     </div>
                   )}
                 </div>
@@ -435,7 +437,7 @@ function AgentePerfilPage() {
       {/* Barra fija inferior (móvil) */}
       {p && (
         <div className="fixed inset-x-0 bottom-0 z-40 flex gap-2 border-t p-3 lg:hidden" style={{ background: "#FFFFFF", borderColor: K.line }}>
-          {p.telefono && <a href={`tel:${p.telefono}`} className="flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" style={{ color: K.muted }} /> Llamar</a>}
+          {p.telefono && <Enlace href={llamarA(p.telefono)} className="flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition hover:bg-black/[0.03]" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" style={{ color: K.muted }} /> Llamar</Enlace>}
           <button onClick={scrollToContacto} className="flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.ink }}><MessageCircle className="h-4 w-4" /> Contactar</button>
         </div>
       )}

@@ -1,6 +1,9 @@
+import { Enlace } from "@/components/Enlace";
 // Detalle de un inmueble de propietario que pidió realtor (pool).
 // Regla: api/services/pool_abierto.py. Les aparece a todos los realtors de la zona; el que
 // quiera contacta al propietario y, si le da permiso, lo marca como suyo. Queda UNO solo.
+import { llamarA, whatsappDe } from "@/lib/whatsapp";
+import { useT } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bath, Bed, Car, Check, CheckCircle, MapPin, MapPinned, Maximize2, Phone, Users, XCircle } from "@/lib/icons";
 import { FichaInmueble, filasDeclaradas } from "@/components/FichaInmueble";
@@ -11,6 +14,12 @@ import { C } from "./_kit";
 import { Pill, Steps, TONE, type Tone } from "./-ui";
 
 const PASOS = ["Contactar", "Permiso", "Es tuyo"];
+
+const TIPO_EN: Record<ItemAbierto["tipo_inmueble"], string> = { apartamento: "apartment", casa: "house", local: "shop", oficina: "office", lote: "lot", finca: "farm" };
+/** "apartamento en venta" / "apartment for sale". */
+export function tituloInmueble(t: (es: string, en: string) => string, d: Pick<ItemAbierto, "tipo_inmueble" | "operacion">): string {
+  return t(`${d.tipo_inmueble} en ${d.operacion}`, `${TIPO_EN[d.tipo_inmueble]} for ${d.operacion === "venta" ? "sale" : "rent"}`);
+}
 
 export function etapaAbierto(d: ItemAbierto): { step: number; tone: Tone; txt: string } {
   switch (d.mi_estado) {
@@ -34,6 +43,7 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
   /** Checklist de documentos; solo cuando el inmueble ya es suyo. */
   documentos: React.ReactNode;
 }) {
+  const t = useT();
   const responder = useResponderAbierto();
   const quedarme = useQuedarmeAbierto();
   const soltar = useSoltarAbierto();
@@ -74,7 +84,7 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
           </span>
           {d.comision_pct != null && (
             <span className="text-[13.5px] font-semibold" style={{ color: TONE.brand.fg }}>
-              {d.comision_pct}% de comisión {d.operacion === "venta" ? "del precio" : "del canon"}, si lo cierras
+              {t(`${d.comision_pct}% de comisión ${d.operacion === "venta" ? "del precio" : "del canon"}, si lo cierras`, `${d.comision_pct}% commission on the ${d.operacion === "venta" ? "price" : "rent"} if you close it`)}
             </span>
           )}
         </div>
@@ -95,12 +105,12 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
               <>
                 {/* Número VISIBLE: desde desktop/tablet no se puede click-to-call → hay que verlo. */}
                 <div className="mt-2 text-[12px] font-semibold uppercase tracking-wide" style={{ color: C.muted }}>{d.nombre_contacto || "Propietario"}</div>
-                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className="inline-flex select-text items-center gap-1.5 text-[16px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
+                <a href={llamarA(d.telefono) ?? undefined} className="inline-flex select-text items-center gap-1.5 text-[16px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
                   <Phone className="h-4 w-4 shrink-0" />{d.telefono}
                 </a>
-                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className={`${btn} mt-2 w-full sm:w-auto`} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-llamar">
+                <Enlace href={llamarA(d.telefono)} className={`${btn} mt-2 w-full sm:w-auto`} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-llamar">
                   <Phone className="h-4 w-4 shrink-0" /> Llamar
-                </a>
+                </Enlace>
               </>
             )}
             <div className="mt-3 grid gap-1">
@@ -134,19 +144,19 @@ export function PoolAbiertoDetail({ item: d, onBack, onEditar, onVendido, docume
             {d.telefono && (
               <div className="flex flex-col gap-2">
                 {/* Número VISIBLE (desktop/tablet no pueden click-to-call). */}
-                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className="inline-flex select-text items-center gap-1.5 text-[16px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
+                <a href={llamarA(d.telefono) ?? undefined} className="inline-flex select-text items-center gap-1.5 text-[16px] font-bold tabular-nums hover:underline" style={{ color: TONE.brand.fg }}>
                   <Phone className="h-4 w-4 shrink-0" />{d.telefono} <span className="text-[12px] font-normal" style={{ color: C.muted }}>· {d.nombre_contacto || "propietario"}</span>
                 </a>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                <a href={`tel:${d.telefono.replace(/[^\d+]/g, "")}`} className={btn} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-mio-llamar">
+                <Enlace href={llamarA(d.telefono)} className={btn} style={{ background: C.card, color: TONE.brand.fg, border: `1px solid ${TONE.brand.line}` }} data-testid="pool-mio-llamar">
                   <Phone className="h-4 w-4 shrink-0" /> Llamar
-                </a>
-                <a
-                  href={`https://wa.me/${(d.telefono.replace(/\D/g, "").length === 10 ? "57" : "") + d.telefono.replace(/\D/g, "")}?text=${encodeURIComponent(`Hola${d.nombre_contacto ? ` ${d.nombre_contacto.split(" ")[0]}` : ""}, soy tu agente inmobiliario para "${d.titulo || "tu inmueble"}".`)}`}
+                </Enlace>
+                <Enlace
+                  href={whatsappDe(d.telefono, `Hola${d.nombre_contacto ? ` ${d.nombre_contacto.split(" ")[0]}` : ""}, soy tu agente inmobiliario para "${d.titulo || "tu inmueble"}".`)}
                   target="_blank" rel="noopener noreferrer"
                   className={`${btn} text-white`} style={{ background: C.brand }}>
                   <Phone className="h-4 w-4 shrink-0" /> WhatsApp
-                </a>
+                </Enlace>
                 </div>
               </div>
             )}
@@ -235,6 +245,7 @@ const cardTitulo = "text-[11px] font-bold uppercase tracking-wide";
 
 // Tarjeta «Propiedad» de la versión anterior: lo esencial de un vistazo.
 function ResumenPropiedad({ d }: { d: ItemAbierto }) {
+  const t = useT();
   const specs = [
     d.area_m2 && { icon: Maximize2, txt: `${d.area_m2.toLocaleString("es-CO")} m²` },
     d.habitaciones != null && { icon: Bed, txt: `${d.habitaciones} hab` },
@@ -250,7 +261,7 @@ function ResumenPropiedad({ d }: { d: ItemAbierto }) {
     <section className="rounded-xl p-4" style={{ background: C.soft }}>
       <h3 className={cardTitulo} style={{ color: C.muted }}>Propiedad</h3>
       <p className="mt-1.5 text-[14px] font-semibold first-letter:uppercase" style={{ color: C.ink }}>
-        {d.tipo_inmueble} en {d.operacion}
+        {tituloInmueble(t, d)}
       </p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {specs.length === 0 && <span className="text-[12px]" style={{ color: C.muted }}>Sin medidas declaradas</span>}

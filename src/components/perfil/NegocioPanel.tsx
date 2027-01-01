@@ -2,6 +2,7 @@
 import type { UrbiUser } from "@/lib/auth";
 import { useLang, useT } from "@/lib/i18n";
 import { Store } from "@/lib/icons";
+import { esDeConsumo } from "@/lib/descubre";
 import { BuyLink } from "@/components/ventas/ProductCta";
 import { useCuentaResumen } from "@/hooks/useCuentaResumen";
 import { Fila, useFecha } from "./ResumenCuenta";
@@ -39,11 +40,18 @@ export function NegocioPanel({ user }: { user: UrbiUser }) {
             const planes = n.planes.map((p) => `${p.tipo === "featured" ? "Business Pro" : p.tipo === "hotspot" ? "Hot Spot" : p.cantidad > 1 ? t(`${p.cantidad} cupos de Deal`, `${p.cantidad} Deal slots`) : t("Cupo de Deal", "Deal slot")}${p.fecha_fin ? ` ${t("hasta el", "until")} ${fecha(p.fecha_fin)}` : ""}`).join(", ");
             return (
               <Fila key={n.id} Icono={Store} titulo={n.nombre} tono={n.activo ? "activo" : "espera"}
-                estado={[!n.activo && t("En revisión por el equipo", "Under review by the team"), planes || (n.activo && t("Publicado gratis en el directorio", "Listed free in the directory"))].filter(Boolean).join(". ")}
+                estado={[!n.activo && (n.rechazado ? t("No se publicó", "Not published") : t("En revisión por el equipo", "Under review by the team")), planes || (n.activo && (esDeConsumo(n.categoria) ? n.en_descubre ? t("Publicado gratis en Descubre", "Listed free in Discover") : t("Publicado gratis", "Listed free") : t("Publicado gratis en el directorio", "Listed free in the directory")))].filter(Boolean).join(". ")}
                 accion={n.activo && !pro && <BuyLink plan="business_pro" origen="perfil-negocio" tiendaId={n.id}>{t("Destacar mi negocio", "Feature my business")}</BuyLink>}>
-                <p>{!n.activo ? t("Se mostrará en el directorio cuando el equipo lo apruebe.", "It will show in the directory once the team approves it.")
+                <p>{n.rechazado ? <>{n.motivo_rechazo && <>{t("Motivo", "Reason")}: {n.motivo_rechazo} </>}{t("Corrige la ficha y el equipo la revisa otra vez.", "Fix your listing and the team will review it again.")}</>
+                  : !n.activo ? t("Se mostrará cuando el equipo lo apruebe.", "It will show once the team approves it.")
                   : pro ? t("Lleva el distintivo de destacado y sale en los servicios destacados.", "Carries the featured badge and appears in featured services.")
+                  : esDeConsumo(n.categoria) ? n.en_descubre ? t("Visitantes y vecinos lo encuentran en Descubre.", "Visitors and neighbors find it in Discover.") : t("El equipo todavía no lo muestra en Descubre.", "The team isn't showing it in Discover yet.")
                   : t("Los vecinos lo encuentran en el directorio.", "Neighbors find it in the directory.")}</p>
+                <div className="pf-acciones">
+                  {n.activo && (!esDeConsumo(n.categoria) || n.en_descubre) && <a className="pf-link" href={`/negocio/${n.id}`}>{t("Ver mi página", "See my page")}</a>}
+                  <a className="pf-link" href={`/perfil?como=negocio&tab=ficha&negocio=${n.id}`}>{t("Editar ficha", "Edit listing")}</a>
+                  {n.activo && <a className="pf-link" href={`/perfil?como=negocio&tab=ofertas&negocio=${n.id}`}>{t("Ofertas", "Deals")}</a>}
+                </div>
                 {n.impresiones_30d + n.clics_30d > 0 && <p><strong>{num(n.impresiones_30d)}</strong> {t("apariciones y", "appearances and")} <strong>{num(n.clics_30d)}</strong> {t("clics en 30 días", "clicks in 30 days")}</p>}
               </Fila>
             );

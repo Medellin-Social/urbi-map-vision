@@ -9,12 +9,13 @@ import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
 import { ReferralCodeField } from '@/components/ReferralCodeField'
 import { FotoUpload } from '@/components/FotoUpload'
 import { ComunaBarrioSelect } from '@/components/ComunaBarrioSelect'
-import { SERVICIOS_PROPIETARIO } from '@/lib/categorias_comunidad'
+import { SERVICIOS_PROPIETARIO, categoriaNegocioLabel } from '@/lib/categorias_comunidad'
+import { esDeConsumo, GRUPOS } from '@/lib/descubre'
 import { K as TOKENS } from '@/design/tokens'
 
 export const Route = createFileRoute('/negocios/crear')({
   component: CrearNegocioPage,
-  head: () => seo({ title: 'Registra tu servicio · Medellín Social', description: 'Aparece ante propietarios y agentes de tu zona que necesitan arreglos, mudanzas o cerrajería. Es gratis: lo revisamos y aparece en el mapa.', path: '/negocios/crear' }),
+  head: () => seo({ title: 'Registra tu negocio · Medellín Social', description: 'Aparece ante propietarios y agentes de tu zona que necesitan arreglos, mudanzas o cerrajería. Es gratis: lo revisamos y aparece en el mapa.', path: '/negocios/crear' }),
 })
 
 const K = TOKENS
@@ -25,6 +26,7 @@ function CrearNegocioPage() {
 
   const [nombre, setNombre] = useState('')
   const [categoria, setCategoria] = useState('')
+  const consumo = esDeConsumo(categoria) // sale en Descubre; los demás, en el directorio para propietarios
   const [servicioOtro, setServicioOtro] = useState('')
   const [barrioId, setBarrioId] = useState<number | null>(null)
   const [descripcion, setDescripcion] = useState('')
@@ -98,14 +100,14 @@ function CrearNegocioPage() {
       <section style={{ padding: 'clamp(32px, 8vw, 56px) clamp(14px, 4vw, 26px) 72px', background: K.paper, minHeight: '70vh' }}>
         <div style={{ maxWidth: 720, margin: '0 auto' }}>
           <p style={{ color: K.teal, fontWeight: 700, fontSize: '.78rem', textTransform: 'uppercase', letterSpacing: '1.5px', margin: '0 0 8px' }}>
-            Servicios para tu inmueble
+            Para negocios de Medellín
           </p>
           <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(1.8rem,4vw,2.6rem)', color: K.ink, margin: '0 0 10px' }}>
-            Registra tu servicio
+            Registra tu negocio
           </h1>
           <p style={{ color: K.muted, fontSize: '1.02rem', margin: '0 0 28px', lineHeight: 1.5 }}>
-            Aparece ante propietarios y agentes de tu zona que necesitan un plomero, un electricista, una mudanza…
-            Es gratis: lo revisamos y sale en el mapa en menos de 24 horas.
+            Restaurantes, cafés, bienestar y tiendas salen en Descubre, donde buscan visitantes y vecinos. Los servicios
+            para el hogar salen en el directorio para propietarios y agentes. Es gratis: lo revisamos antes de publicarlo.
             {' '}<a href="/negocios/unirse#planes" style={{ color: K.coral, fontWeight: 700, textDecoration: 'none' }}>¿Quieres salir destacado? Ver planes →</a>
           </p>
 
@@ -113,7 +115,7 @@ function CrearNegocioPage() {
             <div style={{ ...card, textAlign: 'center' }}>
               <div style={{ fontSize: 42, marginBottom: 14 }}>🔒</div>
               <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.4rem', color: K.ink, margin: '0 0 10px' }}>
-                Inicia sesión para registrar tu servicio
+                Inicia sesión para registrar tu negocio
               </h2>
               <p style={{ color: K.muted, marginBottom: 20 }}>Necesitas una cuenta para publicar y luego ver el estado de tu registro.</p>
               <a href="/register?redirect=/negocios/crear" style={{
@@ -130,10 +132,10 @@ function CrearNegocioPage() {
             <div style={{ ...card, textAlign: 'center' }}>
               <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
               <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.7rem', color: K.ink, margin: '0 0 12px' }}>
-                ¡Recibimos tu servicio!
+                ¡Recibimos tu negocio!
               </h2>
               <p style={{ color: K.muted, lineHeight: 1.6 }}>
-                Queda pendiente de aprobación. Cuando lo aprobemos te avisamos por correo y aparece en el mapa de tu zona.
+                Queda pendiente de aprobación. Cuando lo aprobemos te avisamos por correo y aparece en {consumo ? 'Descubre' : 'el mapa de tu zona'}.
               </p>
               {creado?.planes_aplicados?.length ? (
                 <p data-testid="pago-aplicado" style={{ color: K.ink, fontWeight: 700, margin: '20px 0 0', lineHeight: 1.5 }}>
@@ -170,13 +172,20 @@ function CrearNegocioPage() {
                   </div>
 
                   <div>
-                    <label style={labelStyle}>Servicio *</label>
+                    <label style={labelStyle}>Categoría *</label>
                     <select required value={categoria} onChange={e => setCategoria(e.target.value)} style={{ ...inputStyle, cursor: 'pointer' }}>
                       <option value="">¿Qué ofreces?</option>
-                      {SERVICIOS_PROPIETARIO.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-                      <option value="otro">Otro (especifica cuál)</option>
+                      {GRUPOS.filter(g => g.id !== 'hogar').map(g => (
+                        <optgroup key={g.id} label={g.es}>
+                          {g.categorias.map(c => <option key={c} value={c}>{categoriaNegocioLabel(c, 'es')}</option>)}
+                        </optgroup>
+                      ))}
+                      <optgroup label="Servicios del hogar">
+                        {SERVICIOS_PROPIETARIO.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
+                        <option value="otro">Otro servicio (especifica cuál)</option>
+                      </optgroup>
                     </select>
-                    {categoria && categoria !== 'otro' && <p style={hint}>{SERVICIOS_PROPIETARIO.find(s => s.key === categoria)?.desc}</p>}
+                    {categoria && categoria !== 'otro' && !consumo && <p style={hint}>{SERVICIOS_PROPIETARIO.find(s => s.key === categoria)?.desc}</p>}
                   </div>
                   {categoria === 'otro' && (
                     <div style={{ gridColumn: '1 / -1' }}>
@@ -235,10 +244,10 @@ function CrearNegocioPage() {
                       fontWeight: 800, padding: '16px 44px', borderRadius: 10,
                       cursor: loading ? 'not-allowed' : 'pointer', fontSize: '1.02rem', fontFamily: 'inherit',
                     }}>
-                      {loading ? 'Enviando…' : 'Registrar servicio →'}
+                      {loading ? 'Enviando…' : 'Registrar negocio →'}
                     </button>
                     <p style={{ fontSize: '.78rem', color: K.muted, margin: '12px 0 0' }}>
-                      Revisamos cada servicio antes de publicarlo.
+                      Revisamos cada negocio antes de publicarlo.
                     </p>
                   </div>
                 </div>

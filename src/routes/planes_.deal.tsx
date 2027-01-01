@@ -1,37 +1,41 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
-import { auth } from "@/lib/auth";
-import { PlanCta } from "@/components/PlanCta";
+import { BuyLink } from "@/components/ventas/ProductCta";
 import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { PLAN_PRICES } from "@/config/ghl";
-import { Callout, Faq, FeatureList, PlanHero, PlanLayout, PlanStyles, PricePanel } from "@/components/planes/PlanKit";
+import { buttonStyle, Callout, Faq, FeatureList, PlanHero, PlanLayout, PlanStyles, PricePanel, SectionTitle } from "@/components/planes/PlanKit";
+import { useT } from "@/lib/i18n";
+import "@/components/planes/persona.css";
+import { VideoPlan } from "@/components/planes/VideoPlan";
 
-const FEATURES = [
-  "Your deal published on the Medellín Social map",
-  "Visible to active buyers and investors in the area",
-  "Manage the deal from your business dashboard",
-  "Two-way GHL integration (automatic creation and updates)",
-  "Categories: discount, special service, professional partnership",
-  "Reach: neighborhood, commune or city",
-  "View and interaction stats for the deal",
+type T = (es: string, en: string) => string;
+
+// Solo lo que la app hace hoy: las ofertas salen en inicio, en el barrio y en Descubre (no en el mapa).
+const incluye = (t: T) => [
+  t("Tu oferta publicada en la página de tu negocio y, si hay muchas, por turnos diarios en Descubre y en tu barrio", "Your deal published on your business page and, when there are many, in daily turns in Discover and your neighborhood"),
+  t("La ven vecinos y visitantes que buscan qué hacer", "Seen by locals and visitors looking for things to do"),
+  t("Cupón con código y QR para cada cliente", "A coupon with a code and QR for each customer"),
+  t("Validas el cupón desde el celular, en tu local", "You check the coupon on your phone, at your place"),
+  t("Ves cuántas veces la vieron, la guardaron y la usaron", "See how many times it was viewed, saved and used"),
+  t("La creas y la retiras desde tu perfil de negocio", "Create it and withdraw it from your business profile"),
 ];
 
-const FAQ = [
+const preguntas = (t: T) => [
   {
-    q: "What is a Deal on Medellín Social?",
-    a: "A partnership or special benefit your business offers to the community of buyers, investors and MLS realtors. It can be a discount, a preferential service or a commercial alliance.",
+    q: t("¿Qué es un Deal?", "What is a Deal?"),
+    a: t("Una oferta de tu negocio para vecinos y visitantes: un descuento, un 2x1 o un servicio especial.", "An offer from your business for locals and visitors: a discount, a 2-for-1 or a special service."),
   },
   {
-    q: "Who can publish a Deal?",
-    a: "Any business or store registered on Medellín Social. An active business profile is required before publishing.",
+    q: t("¿Quién puede publicar uno?", "Who can publish one?"),
+    a: t("Cualquier negocio registrado en Medellín Social. Primero necesitas tu perfil de negocio aprobado.", "Any business registered on Medellín Social. You need an approved business profile first."),
   },
   {
-    q: "How long does an active Deal last?",
-    a: "You set the period when you create the deal. You can update or close it at any time from your dashboard.",
+    q: t("¿Cuánto dura la oferta?", "How long does the deal last?"),
+    a: t("Tú pones las fechas al crearla, si quieres. Puedes retirarla cuando quieras desde tu perfil.", "You set the dates when you create it, if you want. You can withdraw it at any time from your profile."),
   },
   {
-    q: "How does the deal reach users?",
-    a: "It appears on the map and in the community panel of the neighborhood or zone you select. Users searching for properties in that zone see it directly.",
+    q: t("¿Cómo llega a la gente?", "How do people find it?"),
+    a: t("Nuestro equipo la revisa y sale en la página de tu negocio. En Descubre y en la página de tu barrio, si hay muchas, se turna cada día con las demás. Quien sigue tu negocio recibe un aviso.", "Our team reviews it and it appears on your business page. In Discover and on your neighborhood page, when there are many deals, they take daily turns. People who follow your business get a notification."),
   },
 ];
 
@@ -41,39 +45,55 @@ export const Route = createFileRoute("/planes_/deal")({
 });
 
 function DealPage() {
-  const user = typeof window !== "undefined" ? auth.get() : null;
-  const email: Record<string, string> = user?.email ? { email: user.email } : {};
+  const t = useT();
 
   return (
     <ComunidadLayout>
-      {/* English source copy: keep the ES→EN dictionary pass out (it mangles words like "local") */}
+      {/* Los dos idiomas van con t(): el diccionario automático queda fuera. */}
       <div data-i18n-skip>
         <PlanStyles />
         <PlanHero
+        foto="/hero/rooftop-coctel.jpg"
           tone="blue"
-          eyebrow="For businesses and stores"
-          title="Deal"
-          lede="Publish a special benefit for the community of buyers and investors searching for properties in your area."
+          eyebrow={t("Deal · Para negocios y tiendas", "Deal · For businesses and stores")}
+          title={t("Trae más gente en tus horas más lentas", "Bring more people in during your slower periods")}
+          lede={t("Crea una oferta especial y la mostramos a quienes buscan a dónde ir. Así llegan a tu local.", "Create a special offer and we show it to people looking for where to go, so they come to your location.")}
         />
         <PlanLayout
           aside={
             <PricePanel
-              caption="Per active deal"
+              caption={t("Por oferta activa", "Per active deal")}
+              unit={t("USD al mes", "USD/mo")}
               special={PLAN_PRICES.deal?.special ?? "$149"}
-              rows={[{ label: "Setup fee", value: "None" }, { label: "Commitment", value: "None" }]}
+              rows={[{ label: t("Costo de inicio", "Setup fee"), value: t("Ninguno", "None") }, { label: t("Permanencia", "Commitment"), value: t("Ninguna", "None") }]}
             >
-              <PlanCta plan="deal" planLabel="Deal" label="Publish my Deal" params={email} tone="blue" />
+              {/* BuyLink pregunta para cuál negocio es cuando hay varios: el pago nunca se adivina. */}
+              <BuyLink plan="deal" origen="planes-deal" testId="plan-cta-deal" style={{ ...buttonStyle("primary", "blue"), textDecoration: "none" }}>{t("Publicar mi oferta", "Publish my deal")}</BuyLink>
             </PricePanel>
           }
         >
-          <FeatureList kicker="What's included" title="Everything included" items={FEATURES} columns={1} />
+          <section className="pp-intro">
+            <VideoPlan video="deal" />
+            <div>
+              <SectionTitle>{t("¿Hay momentos de la semana más lentos?", "Are some parts of your week slower?")}</SectionTitle>
+              <p className="pp-texto">{t("Un martes por la tarde, la hora después del almuerzo, un domingo. Tienes el local abierto y el equipo listo: ahí es cuando más te sirve que entre gente.", "A Tuesday afternoon, the hour after lunch, a Sunday. Your doors are open and your team is ready: that's when you could use the extra business.")}</p>
+              <p className="pp-texto">{t("Con un Deal creas una oferta para esos momentos. Sale en la sección de ofertas de Medellín Social, donde vecinos y visitantes miran qué hay cerca.", "With a Deal, you create an offer for those moments. It appears in Medellín Social's deals section, where locals and visitors check what's nearby.")}</p>
+              <h3 className="pp-h3">{t("Cómo funciona", "How it works")}</h3>
+              <ol className="pp-pasos">
+                <li>{t("Escribes la oferta, las fechas y las condiciones.", "Write the offer, dates and conditions.")}</li>
+                <li>{t("El equipo la revisa y la publica.", "The team reviews it and publishes it.")}</li>
+                <li>{t("La gente la guarda y va a tu local.", "People save it and come to your location.")}</li>
+              </ol>
+            </div>
+          </section>
+          <FeatureList kicker={t("Qué incluye", "What's included")} title={t("Todo esto viene incluido", "Everything included")} items={incluye(t)} columns={1} />
           <Callout
-            title="Are you an agent or agency?"
-            body="Realtor plans include marketing tools and a full CRM."
+            title={t("¿Eres agente o inmobiliaria?", "Are you an agent or agency?")}
+            body={t("Hay planes hechos para aparecer en tu zona.", "There are plans made to get you seen in your zone.")}
             href="/planes"
-            cta="View agent plans"
+            cta={t("Ver planes para agentes", "View agent plans")}
           />
-          <Faq items={FAQ} />
+          <Faq title={t("Preguntas frecuentes", "Frequently asked questions")} items={preguntas(t)} />
         </PlanLayout>
       </div>
     </ComunidadLayout>

@@ -69,7 +69,29 @@ function matchCase(matched: string, es: string, en: string): string {
 // Palabras sueltas que solo se traducen si son TODO el nodo (no dentro de una frase):
 // "Frío/Tibio/Caliente" del termómetro de mercado no deben tocar "aire frío", etc.
 const WHOLE_NODE_ONLY = new Set(["Local", "Hola", "Caliente", "Tibio", "Frío"]);
-let PHRASE_REGEXES: Array<{ re: RegExp; es: string; en: string }> = [];
+let PHRASE_LIST: Array<{ re: RegExp | null; es: string; en: string }> = [];
+// Primera palabra de cada frase -> posiciones en PHRASE_LIST (en orden). Por los límites de
+// palabra, una frase solo puede coincidir si su primera palabra está ENTERA en el texto: así se
+// prueban unas pocas expresiones y no las ~4.600 (en inglés congelaba la página varios segundos).
+let PHRASE_INDEX = new Map<string, number[]>();
+const NO_WORD = ""; // frases sin letras: se prueban siempre
+const WORDS_RE = /\p{L}+/gu;
+const wordsOf = (s: string): string[] => s.toLowerCase().replace(/ſ/g, "s").match(WORDS_RE) ?? []; // «ſ» = «s» para /iu
+
+function phraseRegex(es: string): RegExp {
+  return WHOLE_NODE_ONLY.has(es)
+    ? new RegExp(`^\\s*${escapeRegExp(es)}\\s*$`, "iu")
+    : new RegExp(`(?<!\\p{L})${escapeRegExp(es)}(?!\\p{L})`, isAllUpper(es) ? "gu" : "giu");
+}
+
+/** Posiciones, en orden y desde `from`, de las frases que podrían estar en `text`. */
+function candidates(text: string, from: number): number[] {
+  const out: number[] = [];
+  for (const w of new Set([NO_WORD, ...wordsOf(text)])) {
+    for (const i of PHRASE_INDEX.get(w) ?? []) if (i >= from) out.push(i);
+  }
+  return out.sort((a, b) => a - b);
+}
 let dictReady = false;
 let dictPromise: Promise<void> | null = null;
 const dictListeners = new Set<() => void>();
@@ -80,16 +102,17 @@ export function loadDictionary(): Promise<void> {
   if (!dictPromise) {
     dictPromise = import("./i18n-phrases").then(({ PHRASES }) => {
       // Sort once, longest phrases first so substrings don't pre-empt phrases.
-      PHRASE_REGEXES = [...PHRASES]
+      PHRASE_LIST = [...PHRASES]
         .sort((a, b) => b[0].length - a[0].length)
         .filter(([es]) => !PROTECT.has(es))
-        .map(([es, en]) => ({
-          re: WHOLE_NODE_ONLY.has(es)
-            ? new RegExp(`^\\s*${escapeRegExp(es)}\\s*$`, "iu")
-            : new RegExp(`(?<!\\p{L})${escapeRegExp(es)}(?!\\p{L})`, isAllUpper(es) ? "gu" : "giu"),
-          es,
-          en,
-        }));
+        .map(([es, en]) => ({ re: null, es, en }));
+      PHRASE_INDEX = new Map();
+      PHRASE_LIST.forEach(({ es }, i) => {
+        const w = wordsOf(es)[0] ?? NO_WORD;
+        const l = PHRASE_INDEX.get(w);
+        if (l) l.push(i);
+        else PHRASE_INDEX.set(w, [i]);
+      });
       _tsCache.clear();
       dictReady = true;
       dictListeners.forEach((cb) => cb());
@@ -125,9 +148,17 @@ export function translateString(input: string): string {
   const hit = _tsCache.get(input);
   if (hit !== undefined) return hit;
   let out = input.replace(REL_TIME_RE, relTime);
-  for (const { re, es, en } of PHRASE_REGEXES) {
-    re.lastIndex = 0;
-    out = out.replace(re, (m) => matchCase(m, es, en));
+  let todo = candidates(out, 0);
+  for (let k = 0; k < todo.length; k++) {
+    const p = PHRASE_LIST[todo[k]];
+    p.re ??= phraseRegex(p.es);
+    p.re.lastIndex = 0;
+    const next = out.replace(p.re, (m) => matchCase(m, p.es, p.en));
+    if (next === out) continue;
+    // El texto cambió: pueden aparecer palabras nuevas para las frases que siguen.
+    out = next;
+    todo = candidates(out, todo[k] + 1);
+    k = -1;
   }
   if (dictReady) {
     if (_tsCache.size > 8000) _tsCache.clear();

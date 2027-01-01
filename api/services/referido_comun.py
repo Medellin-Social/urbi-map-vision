@@ -76,10 +76,11 @@ def limpiar_meta(meta: Optional[dict]) -> Optional[dict]:
 # El enlace corto es medellinsocial.com/<codigo>: un código no puede tapar una página del sitio.
 # tests/test_referidos_comisiones.py compara esta lista contra src/routes para que no quede vieja.
 RUTAS_SITIO = frozenset({
+    "para",
     "afiliado", "agentes", "barrio", "blog", "calculadora", "comparador", "comunidad",
-    "conectar-agente", "consola", "demo-hero", "dev", "embajador", "eventos", "forgot-password",
-    "listing", "local-business", "login", "map", "mas-informacion", "mis-propiedades",
-    "negocios", "onboarding", "panel-x9k2", "pasantias", "perfil", "planes", "politica-cookies",
+    "conectar-agente", "descubre", "consola", "demo-hero", "dev", "embajador", "eventos", "forgot-password",
+    "cupon", "listing", "local-business", "login", "map", "mas-informacion", "mis-propiedades",
+    "negocio", "negocios", "onboarding", "panel-x9k2", "pasantias", "perfil", "planes", "politica-cookies",
     "politica-privacidad", "publicar", "real-estate", "realtor", "register", "reset-password",
     "simulador", "solicitudes", "stores", "suscribirse", "suscripcion", "terminos", "vender",
     "verify-email",

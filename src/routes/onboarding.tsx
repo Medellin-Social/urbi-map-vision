@@ -213,6 +213,9 @@ function OnboardingPage() {
                     </div>
                   </motion.button>
                 </div>
+                <a href="/para" className="mx-auto mt-6 flex min-h-[44px] w-fit items-center text-sm font-semibold text-primary underline underline-offset-4">
+                  ¿Tienes un negocio, un inmueble o eres agente? Mira qué puedes hacer
+                </a>
               </Step>
             )}
 

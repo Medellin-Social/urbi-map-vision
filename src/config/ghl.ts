@@ -1,3 +1,4 @@
+import { whatsappEquipo } from "@/lib/whatsapp";
 /**
  * GoHighLevel checkout links and displayed plan prices.
  * URLs come from VITE_GHL_* env vars. They are validated (https + hostname
@@ -73,14 +74,7 @@ export function getGhlUrl(plan: GhlPlan): string | null {
 export const GHL_CONTACT_EMAIL = "hola@medellin.social";
 
 /** Sales WhatsApp (same number the Preferred Realtor page uses). */
-export const SALES_WHATSAPP = "573122502394";
-export function salesWhatsapp(text: string): string {
-  return `https://wa.me/${SALES_WHATSAPP}?text=${encodeURIComponent(text)}`;
-}
-
-export function contactMailto(planLabel: string): string {
-  return `mailto:${GHL_CONTACT_EMAIL}?subject=${encodeURIComponent(`Plan ${planLabel}`)}`;
-}
+export const salesWhatsapp = whatsappEquipo;
 
 /**
  * Single source of truth for displayed prices. Only existing prices are listed.

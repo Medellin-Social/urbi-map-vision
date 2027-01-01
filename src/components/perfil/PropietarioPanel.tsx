@@ -1,4 +1,5 @@
 // Pantalla del propietario: qué puede hacer con cada inmueble, qué tiene destacado y cómo le va.
+import { ComoFunciona } from "@/components/ComoFunciona";
 import type { UrbiUser } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { useCuentaResumen } from "@/hooks/useCuentaResumen";
@@ -12,6 +13,7 @@ export function PropietarioPanel({ user }: { user: UrbiUser }) {
   const propio = data?.propietario;
   return (
     <>
+      <ComoFunciona video="propietario" />
       {/* Los que lleva como agente se manejan en su panel de agente, no aquí. */}
       <PropiedadesPanel nivel="h2" sinAgente={data?.agente?.id} />
       {propio && propio.inmuebles.total > 0 && (

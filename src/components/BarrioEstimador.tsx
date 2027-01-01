@@ -107,7 +107,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
       >
         <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
           <span style={{ fontFamily: K.serif, fontWeight: 900, fontSize: "1.05rem", color: K.ink }}>
-            📊 Revisá en cuánto está por tu barrio
+            📊 Revisa en cuánto está por tu barrio
           </span>
           <span style={{ fontSize: 12.5, color: K.muted }}>
             Precio real de la zona según habitaciones y tamaño — con avisos del mercado.
@@ -147,7 +147,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
           </div>
 
           {!barrioId ? (
-            <p style={{ color: K.muted, fontSize: 13, margin: 0 }}>Elegí comuna y barrio para ver los datos de la zona.</p>
+            <p style={{ color: K.muted, fontSize: 13, margin: 0 }}>Elige comuna y barrio para ver los datos de la zona.</p>
           ) : isFetching ? (
             <p style={{ color: K.muted, fontSize: 13, margin: 0 }}>Cargando datos del barrio…</p>
           ) : (
@@ -224,7 +224,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
                 ) : m2Num >= 10 || habs !== null ? (
                   <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Pocos avisos para esta combinación — probá otro nº de habitaciones o quitá los m².</p>
                 ) : (
-                  <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Ingresá los m² y/o las habitaciones para el estimado.</p>
+                  <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Ingresa los m² y/o las habitaciones para el estimado.</p>
                 )}
               </div>
             </>

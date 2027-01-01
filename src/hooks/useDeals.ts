@@ -6,6 +6,7 @@ export interface DealData {
   tipo_deal: string
   descripcion: string
   categoria: string | null
+  tienda_id?: number | null
   tienda_nombre: string
   foto_url: string | null
   lat: number | null
@@ -13,14 +14,15 @@ export interface DealData {
   barrio_nombre: string | null
 }
 
-export function useDeals(ciudad_id = 1, barrio_id?: number | null, municipio?: string, cd_comuna?: number | null) {
+export function useDeals(ciudad_id = 1, barrio_id?: number | null, municipio?: string, cd_comuna?: number | null, primero?: number | null) {
   return useQuery<DealData[]>({
-    queryKey: ['deals', ciudad_id, cd_comuna ?? null, barrio_id ?? null, municipio ?? null],
+    queryKey: ['deals', ciudad_id, cd_comuna ?? null, barrio_id ?? null, municipio ?? null, primero ?? null],
     queryFn: async () => {
       const sp = new URLSearchParams({ ciudad_id: String(ciudad_id) })
       if (cd_comuna) sp.set('cd_comuna', String(cd_comuna))
       else if (barrio_id) sp.set('barrio_id', String(barrio_id))
       else if (municipio) sp.set('municipio', municipio)
+      if (primero) sp.set('primero', String(primero))
       const res = await fetch(`${API_BASE_URL}/business/deals?${sp}`)
       if (!res.ok) return []
       const data = await res.json()

@@ -95,6 +95,8 @@ html, body {
 }
 
 body {
+  /* El body es quien se desplaza: contiene lo absoluto (p. ej. .sr-only) y evita una zona vacía al final. */
+  position: relative;
   background-color: var(--color-background);
   color: var(--color-foreground);
   font-family: var(--font-sans);

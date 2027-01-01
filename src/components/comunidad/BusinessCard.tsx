@@ -1,4 +1,6 @@
+import { enlaceWhatsapp } from "@/lib/descubre";
 export type { TiendaData } from '@/hooks/useTiendas'
+import { llamarA } from "@/lib/whatsapp";
 import { Name, useLang } from "@/lib/i18n";
 import type { TiendaData } from '@/hooks/useTiendas'
 import { CATEGORIA_LABELS, CATEGORIA_COLORS, CATEGORIA_EMOJI, SERVICIOS_PROPIETARIO_MAP } from '@/lib/categorias_comunidad'
@@ -60,6 +62,7 @@ function Stars({ rating }: { rating: number | null | undefined }) {
 }
 
 function ActionButtons({ tienda, compact }: { tienda: TiendaData; compact?: boolean }) {
+  const { lang } = useLang()
   const btnBase: React.CSSProperties = {
     display: 'inline-flex', alignItems: 'center', gap: 4,
     fontWeight: 700, fontSize: '.72rem',
@@ -67,19 +70,16 @@ function ActionButtons({ tienda, compact }: { tienda: TiendaData; compact?: bool
     borderRadius: 999, textDecoration: 'none', border: 'none',
     cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
   }
-  const wa = tienda.whatsapp
-    ? `https://wa.me/${tienda.whatsapp.replace(/\D/g, '')}`
-    : tienda.telefono
-      ? `https://wa.me/57${tienda.telefono.replace(/\D/g, '')}`
-      : null
+  const wa = enlaceWhatsapp({ whatsapp: tienda.whatsapp ?? null, telefono: tienda.telefono })
   const mapsUrl = tienda.google_place_id
     ? `https://www.google.com/maps/place/?q=place_id:${tienda.google_place_id}`
     : tienda.lat && tienda.lon
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(tienda.nombre + ' ' + (tienda.barrio_nombre ?? 'Medellín'))}`
       : null
   const webHref = safeHref(tienda.website)
+  const tel = wa ? null : llamarA(tienda.telefono || tienda.whatsapp)
 
-  if (!wa && !mapsUrl && !webHref) return null
+  if (!wa && !tel && !mapsUrl && !webHref) return null
 
   return (
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
@@ -88,6 +88,12 @@ function ActionButtons({ tienda, compact }: { tienda: TiendaData; compact?: bool
           onClick={() => trackNegocioAction(tienda, 'wa')}
           style={{ ...btnBase, background: K.green, color: '#fff' }}>
           💬 WA
+        </a>
+      )}
+      {tel && (
+        <a href={tel} onClick={() => trackNegocioAction(tienda, 'tel')}
+          style={{ ...btnBase, background: K.green, color: '#fff' }}>
+          📞 {lang === 'en' ? 'Call' : 'Llamar'}
         </a>
       )}
       {mapsUrl && (
@@ -109,21 +115,22 @@ function ActionButtons({ tienda, compact }: { tienda: TiendaData; compact?: bool
 }
 
 export function BusinessCardDirectory({ tienda }: { tienda: TiendaData }) {
+  const { lang } = useLang()
   const catLabel = tienda.categoria ? (CATEGORIA_LABELS[tienda.categoria] ?? tienda.categoria) : null
   const catColor = tienda.categoria ? (CATEGORIA_COLORS[tienda.categoria] ?? '#F3F0E8') : '#F3F0E8'
   const catEmoji = tienda.categoria ? (CATEGORIA_EMOJI[tienda.categoria] ?? '⭐') : '⭐'
 
-  const wa = tienda.whatsapp
-    ? `https://wa.me/${tienda.whatsapp.replace(/\D/g, '')}`
-    : tienda.telefono ? `https://wa.me/57${tienda.telefono.replace(/\D/g, '')}` : null
+  const wa = enlaceWhatsapp({ whatsapp: tienda.whatsapp ?? null, telefono: tienda.telefono })
   const mapsUrl = tienda.google_place_id
     ? `https://www.google.com/maps/place/?q=place_id:${tienda.google_place_id}`
     : (tienda.lat && tienda.lon)
       ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(tienda.nombre + ' ' + (tienda.barrio_nombre ?? 'Medellín'))}`
       : null
 
-  const primaryBtn = wa || mapsUrl
-  const secondaryBtn = wa ? mapsUrl : null
+  const tel = wa ? null : llamarA(tienda.telefono || tienda.whatsapp)
+  const contacto = wa || tel
+  const primaryBtn = contacto || mapsUrl
+  const secondaryBtn = contacto ? mapsUrl : null
   const impRef = useImpression(negocioImpression(tienda))
 
   return (
@@ -225,14 +232,14 @@ export function BusinessCardDirectory({ tienda }: { tienda: TiendaData }) {
         <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
           {primaryBtn && (
             <a href={primaryBtn} target="_blank" rel="noopener noreferrer"
-              onClick={() => trackNegocioAction(tienda, wa ? 'wa' : 'maps')} style={{
+              onClick={() => trackNegocioAction(tienda, wa ? 'wa' : tel ? 'tel' : 'maps')} style={{
               flex: 1, textAlign: 'center', padding: '7px 0',
-              background: wa ? '#25D366' : '#4285F4',
+              background: wa ? '#25D366' : tel ? K.green : '#4285F4',
               borderRadius: 7, fontSize: 11, color: '#fff',
               textDecoration: 'none', fontWeight: 700,
               whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
             }}>
-              {wa ? '💬 WhatsApp' : '📍 Maps'}
+              {wa ? '💬 WhatsApp' : tel ? `📞 ${lang === 'en' ? 'Call' : 'Llamar'}` : '📍 Maps'}
             </a>
           )}
           {secondaryBtn && (
@@ -272,11 +279,8 @@ export const SELECTED_COLOR = '#E0218A'
 // nombre, íconos Phosphor (sin emojis) y la acción principal a un tap (WhatsApp).
 
 function contactLinks(tienda: TiendaData) {
-  const digits = (s: string) => s.replace(/\D/g, '')
-  const wa = tienda.whatsapp
-    ? `https://wa.me/${digits(tienda.whatsapp)}`
-    : tienda.telefono ? `https://wa.me/57${digits(tienda.telefono)}` : null
-  const tel = tienda.telefono ? `tel:${digits(tienda.telefono)}` : null
+  const wa = enlaceWhatsapp({ whatsapp: tienda.whatsapp ?? null, telefono: tienda.telefono })
+  const tel = llamarA(tienda.telefono)
   const maps = tienda.google_place_id
     ? `https://www.google.com/maps/place/?q=place_id:${tienda.google_place_id}`
     : tienda.lat && tienda.lon

@@ -5,13 +5,16 @@
 import { useState, type ReactNode } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
-  ShieldCheck, Building2, Store, Star, Check, ArrowRight, BookOpen, Inbox, Trophy, Info,
+  ShieldCheck, Building2, Store, Star, Check, ArrowRight, BookOpen, Inbox, Trophy, Info, Tag,
 } from "@/lib/icons";
 import { apiFetch } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { K } from "@/design/tokens";
 import { AgentePendiente, AvisoCorreo, Nota, useAgenteAcciones, type Agente } from "./-fichas";
-import { EventoPendiente, NegocioPendiente, PostPendiente, type EventoPend, type NegocioPend, type PostPend } from "./-pendientes";
+import {
+  EventoPendiente, FichaPendiente, HotspotPendiente, NegocioPendiente, OfertaPendiente, PostPendiente, ReelPendiente,
+  type EventoPend, type FichaPend, type HotspotPend, type NegocioPend, type OfertaPend, type PostPend, type ReelPend,
+} from "./-pendientes";
 import { ListingRevisionCard, type ListingRevision } from "./-sections";
 import { CertCard, RepCard, ReclamoCard, type Cert, type Rep, type Reclamo } from "./-ProgramaTab";
 
@@ -29,6 +32,10 @@ export function usePendientes() {
   const posts = useQuery<PostPend[]>({ queryKey: ["pend", "posts"], queryFn: () => apiFetch(API_ENDPOINTS.adminPostsPendientes) });
   const eventos = useQuery<EventoPend[]>({ queryKey: ["pend", "eventos"], queryFn: () => apiFetch(API_ENDPOINTS.adminEventosPendientes) });
   const negocios = useQuery<NegocioPend[]>({ queryKey: ["pend", "negocios"], queryFn: () => apiFetch(API_ENDPOINTS.adminTiendasPendientes) });
+  const ofertas = useQuery<OfertaPend[]>({ queryKey: ["pend", "ofertas"], queryFn: () => apiFetch(`${API_ENDPOINTS.adminOfertas}/pendientes`) });
+  const hotspots = useQuery<HotspotPend[]>({ queryKey: ["pend", "hotspots"], queryFn: () => apiFetch(`${API_ENDPOINTS.adminHotspots}/pendientes`) });
+  const reels = useQuery<ReelPend[]>({ queryKey: ["pend", "reels"], queryFn: () => apiFetch(`${API_ENDPOINTS.adminReels}/pendientes`) });
+  const fichas = useQuery<FichaPend[]>({ queryKey: ["pend", "fichas"], queryFn: () => apiFetch(`${API_ENDPOINTS.adminFichas}/pendientes`) });
   // Mismas consultas (y caché) que las pestañas del Programa.
   const certs = useQuery<Cert[]>({ queryKey: ["admin", "prog-cert", "abiertas"], queryFn: () => apiFetch(API_ENDPOINTS.adminCertificaciones("abiertas")) });
   const reps = useQuery<Rep[]>({ queryKey: ["admin", "prog-rep", "solicitado"], queryFn: () => apiFetch(API_ENDPOINTS.adminRepresentaciones("solicitado")) });
@@ -40,12 +47,12 @@ export function usePendientes() {
   const n = (q: UseQueryResult<unknown[]>) => q.data?.length ?? 0;
   const counts = {
     realtors: n(realtors), listings: n(listings), posts: n(posts), eventos: n(eventos), negocios: n(negocios),
-    certs: n(certs), reps: n(reps), reclamos: n(reclamos),
+    certs: n(certs), reps: n(reps), reclamos: n(reclamos), ofertas: n(ofertas), fichas: n(fichas), reels: n(reels), hotspots: n(hotspots),
   };
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   // Para los números del menú: cada sección suma sus colas.
-  const menu = { ...counts, programa: counts.certs + counts.reps + counts.reclamos, contenido: counts.eventos + counts.negocios };
-  return { realtors, listings, posts, eventos, negocios, certs, reps, reclamos, extra, counts: menu, total };
+  const menu = { ...counts, programa: counts.certs + counts.reps + counts.reclamos, contenido: counts.eventos + counts.negocios + counts.ofertas + counts.fichas + counts.reels + counts.hotspots };
+  return { realtors, listings, posts, eventos, negocios, ofertas, fichas, reels, hotspots, certs, reps, reclamos, extra, counts: menu, total };
 }
 
 // ── Átomos de UI ──────────────────────────────────────────────────────────────
@@ -148,7 +155,7 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
   const p = usePendientes();
   const acciones = useAgenteAcciones();
 
-  const queries = [p.realtors, p.listings, p.posts, p.eventos, p.negocios, p.certs, p.reps, p.reclamos];
+  const queries = [p.realtors, p.listings, p.posts, p.eventos, p.negocios, p.ofertas, p.fichas, p.hotspots, p.certs, p.reps, p.reclamos];
   const anyLoading = queries.some((q) => q.isLoading);
   const anyError = queries.find((q) => q.error) as UseQueryResult | undefined;
 
@@ -235,6 +242,26 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
         ayuda="Negocios que su dueño subió. No salen en el mapa hasta que los publiques."
         query={p.negocios} vacio="Sin negocios propuestos."
         render={(n) => <NegocioPendiente n={n} />} />
+
+      <Cola icon={<Tag className="h-4 w-4" />} label="Ofertas de negocios" onOpen={() => onGoto("contenido")}
+        ayuda="Ofertas que un negocio con cupo pagado quiere mostrar en Descubre. No se ven hasta que las publiques."
+        query={p.ofertas} vacio="Sin ofertas por revisar."
+        render={(o) => <OfertaPendiente o={o} />} />
+
+      <Cola icon={<Star className="h-4 w-4" />} label="Hot Spots: lo mejor del barrio" onOpen={() => onGoto("contenido")}
+        ayuda="Un negocio con plan Hot Spot pide salir en una categoría de Descubre. No se ve hasta que lo publiques."
+        query={p.hotspots} vacio="Sin Hot Spots por revisar."
+        render={(h) => <HotspotPendiente h={h} />} />
+
+      <Cola icon={<Store className="h-4 w-4" />} label="Cambios en la ficha de un negocio" onOpen={() => onGoto("contenido")}
+        ayuda="Un dueño cambió lo que se ve en su ficha. El sitio sigue mostrando lo anterior hasta que lo apruebes."
+        query={p.fichas} vacio="Sin cambios de ficha por revisar."
+        render={(f) => <FichaPendiente f={f} />} />
+
+      <Cola icon={<Star className="h-4 w-4" />} label="Videos de creadores" onOpen={() => onGoto("contenido")}
+        ayuda="Videos que embajadores y negocios quieren mostrar en Descubre y en su barrio. No se ven hasta que los publiques."
+        query={p.reels} vacio="Sin videos por revisar."
+        render={(r) => <ReelPendiente r={r} />} />
 
       <Cola icon={<BookOpen className="h-4 w-4" />} label="Publicaciones de la comunidad"
         ayuda="Textos de vecinos para la comunidad. Léelos antes de publicar."

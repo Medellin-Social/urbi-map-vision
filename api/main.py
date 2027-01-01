@@ -24,7 +24,7 @@ from api.utils.anti_scrape import AntiScrapeMiddleware
 from api.utils.global_limit import GlobalRateLimitMiddleware
 from api.utils.session_cookie import SessionCookieMiddleware
 from api.dependencies import auth_cookie_mode
-from api.routers import admin, admin_agentes, admin_aplicaciones, admin_comisiones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, blog_ghl, business, calculadora, cuenta, comparador, comunidad, comunidad_posts, comunas, embajadores, favoritos, ghl_leads, ghl_webhook, historial, intake, link_review, listing_featured, listings, listings_propios, media, moderacion, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, realtor_resultados, stats, suscripciones, tracking, trm, usuario, visitas, zonas, tour3d
+from api.routers import admin, admin_agentes, admin_aplicaciones, admin_comisiones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, blog_ghl, business, calculadora, cuenta, comparador, comunidad, comunidad_posts, comunas, consumidor, descubre, embajadores, favoritos, ghl_leads, ghl_webhook, historial, hotspots, intake, link_review, listing_featured, listings, listings_propios, media, moderacion, negocio_dueno, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, realtor_resultados, reels, stats, suscripciones, tracking, trm, usuario, visitas, zonas, tour3d
 import logging
 
 log = logging.getLogger(__name__)
@@ -271,6 +271,16 @@ app.include_router(visitas.router,          prefix="/api/v1/visitas",           
 app.include_router(realtor_preferido.router, prefix="/api/v1/realtor-preferido", tags=["realtor-preferido"])
 app.include_router(agent_program.router,   prefix="/api/v1/agent-program",       tags=["agent-program"])
 app.include_router(cuenta.router,          prefix="/api/v1/cuenta",              tags=["cuenta"])
+app.include_router(consumidor.router,      prefix="/api/v1/cuenta",              tags=["cuenta"])
+app.include_router(descubre.router,        prefix="/api/v1/descubre",            tags=["descubre"])
+app.include_router(reels.router,           prefix="/api/v1/cuenta",              tags=["cuenta"])
+app.include_router(reels.publico_router,   prefix="/api/v1/descubre",            tags=["descubre"])
+app.include_router(reels.admin_router,     prefix="/api/v1/admin",               tags=["admin"])
+app.include_router(negocio_dueno.router,   prefix="/api/v1/business",            tags=["business"])
+app.include_router(negocio_dueno.admin_router, prefix="/api/v1/admin",            tags=["admin"])
+app.include_router(hotspots.router,        prefix="/api/v1/business",            tags=["business"])
+app.include_router(hotspots.admin_router,  prefix="/api/v1/admin",               tags=["admin"])
+app.include_router(hotspots.publico,       prefix="/api/v1/descubre",            tags=["descubre"])
 app.include_router(agent_program.leads_router, prefix="/api/v1/leads",         tags=["leads-servicio"])
 app.include_router(zonas.router,            prefix="/api/v1/zonas",                tags=["zonas"])
 app.include_router(listing_featured.router, prefix="/api/v1/listing-featured",     tags=["listing-featured"])

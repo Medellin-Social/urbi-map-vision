@@ -8,8 +8,10 @@ from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import limiter
 from api.utils import ghl_client
+from api.utils.telefono import telefono_valido, whatsapp_valido
 from api.utils.negocios import (
-    CATEGORIAS_VISIBLES, MAX_PENDIENTES_POR_USUARIO, PLANES_NEGOCIO, validar_barrio,
+    HOY, SQL_HOTSPOT_PAGADO, SQL_NEGOCIO_PUBLICO, SQL_OFERTA_VIGENTE,
+    CATEGORIAS_REGISTRABLES, CATEGORIAS_VISIBLES, MAX_PENDIENTES_POR_USUARIO, PLANES_NEGOCIO, validar_barrio,
 )
 from api.utils.storage import read_upload_bounded, upload_file
 from api.utils.urls import require_plain_text, require_safe_url
@@ -142,6 +144,7 @@ class DealOut(BaseModel):
     tipo_deal: str
     descripcion: str
     categoria: Optional[str]
+    tienda_id: Optional[int] = None
     tienda_nombre: str
     foto_url: Optional[str]
     lat: Optional[float]
@@ -161,6 +164,8 @@ SELECT
     d.tipo_deal,
     d.descripcion,
     d.categoria,
+    -- Solo si el negocio tiene página pública: así el enlace nunca lleva a un error.
+    CASE WHEN t.en_descubre OR t.categoria = ANY(ARRAY[""" + ", ".join(f"'{c}'" for c in CATEGORIAS_VISIBLES) + """]) THEN t.id END AS tienda_id,
     t.nombre   AS tienda_nombre,
     COALESCE(d.foto_url, t.foto_url) AS foto_url,
     t.lat,
@@ -171,7 +176,8 @@ JOIN public.tiendas t ON d.tienda_id = t.id
 LEFT JOIN raw.barrios b ON COALESCE(d.barrio_id, t.barrio_id) = b.id
 WHERE d.activo    = TRUE
   AND d.destacado = TRUE
-  AND (d.fecha_fin IS NULL OR d.fecha_fin >= CURRENT_DATE)
+  AND t.activo    = TRUE
+  AND """ + SQL_OFERTA_VIGENTE + """
   AND (
     -- Comuna de Medellín: todos sus barrios (analytics.barrios_cd). Gana al barrio_id
     -- del representante (el home manda el rep de la comuna, que es 1 solo barrio).
@@ -191,7 +197,8 @@ WHERE d.activo    = TRUE
     ))
     OR ($4::int IS NULL AND $2::int IS NULL AND $3::text IS NULL AND d.ciudad_id = $1)
   )
-ORDER BY d.created_at DESC
+-- Primero las del propio barrio; el resto se turna cada día para que ninguna quede siempre por fuera.
+ORDER BY (COALESCE(d.barrio_id, t.barrio_id) = COALESCE($5::int, $2::int)) DESC NULLS LAST, md5(d.id::text || CURRENT_DATE::text)
 LIMIT 4
 """
 
@@ -202,17 +209,18 @@ async def get_deals(
     barrio_id: Optional[int] = Query(None),
     municipio: Optional[str] = Query(None),
     cd_comuna: Optional[int] = Query(None),
+    primero: Optional[int] = Query(None, description="barrio_id cuyas ofertas van primero; no filtra"),
     pool=Depends(get_pool),
 ):
     try:
-        rows = await pool.fetch(_DEALS_QUERY, ciudad_id, barrio_id, municipio, cd_comuna)
+        rows = await pool.fetch(_DEALS_QUERY, ciudad_id, barrio_id, municipio, cd_comuna, primero)
     except Exception:
         logger.exception("Error inesperado")
         raise HTTPException(status_code=500, detail="Error interno del servidor")
     deals = [
         DealOut(
             id=r["id"], tipo_deal=r["tipo_deal"], descripcion=r["descripcion"],
-            categoria=r["categoria"], tienda_nombre=r["tienda_nombre"],
+            categoria=r["categoria"], tienda_id=r["tienda_id"], tienda_nombre=r["tienda_nombre"],
             foto_url=_sanitize_foto(r["foto_url"]), lat=r["lat"], lon=r["lon"],
             barrio_nombre=r["barrio_nombre"],
         )
@@ -240,7 +248,7 @@ class HotspotsResponse(BaseModel):
     hotspots: list[HotspotOut]
 
 
-_HOTSPOTS_QUERY = """
+_HOTSPOTS_QUERY = f"""
 SELECT
     h.id,
     h.categoria_experiencia,
@@ -255,7 +263,10 @@ JOIN public.tiendas t ON h.tienda_id = t.id
 LEFT JOIN raw.barrios b ON COALESCE(h.barrio_id, t.barrio_id) = b.id
 WHERE h.activo    = TRUE
   AND h.destacado = TRUE
-  AND (h.fecha_fin IS NULL OR h.fecha_fin >= CURRENT_DATE)
+  AND (h.fecha_fin IS NULL OR h.fecha_fin >= {HOY})
+  AND h.retirado_at IS NULL AND t.activo
+  -- Los que pide un dueño (el equipo los aprueba) duran lo que dure su plan; los que cargó el equipo usan fecha_fin.
+  AND (h.aprobado_at IS NULL OR ({SQL_HOTSPOT_PAGADO} AND {SQL_NEGOCIO_PUBLICO}))
   AND (
     ($4::int IS NOT NULL AND COALESCE(h.barrio_id, t.barrio_id) IN (
         SELECT barrio_id FROM analytics.barrios_cd WHERE cd_comuna = $4
@@ -314,6 +325,7 @@ class DirectorioOut(BaseModel):
     foto_url: Optional[str]
     direccion: Optional[str]
     whatsapp: Optional[str]
+    telefono: Optional[str] = None
     website: Optional[str]
     lat: Optional[float]
     lon: Optional[float]
@@ -333,7 +345,7 @@ WITH ranked AS (
     SELECT
         t.id, t.nombre, t.categoria, t.rating_google,
         t.google_place_id,
-        t.foto_url, t.direccion, t.whatsapp, t.website,
+        t.foto_url, t.direccion, t.whatsapp, t.telefono, t.website,
         t.lat, t.lon,
         b.nombre AS barrio_nombre,
         (t.subido_por IS NOT NULL) AS registrado,
@@ -388,7 +400,7 @@ async def get_directorio(
             id=r["id"], nombre=r["nombre"], categoria=r["categoria"],
             rating_google=r["rating_google"], google_place_id=r["google_place_id"],
             foto_url=_sanitize_foto(r["foto_url"]), direccion=r["direccion"],
-            whatsapp=r["whatsapp"], website=r["website"],
+            whatsapp=r["whatsapp"], telefono=r["telefono"], website=r["website"],
             lat=r["lat"], lon=r["lon"], barrio_nombre=r["barrio_nombre"],
         )
         for r in rows
@@ -423,17 +435,17 @@ class MiNegocioIn(BaseModel):
     _v_servicio_otro = field_validator("servicio_otro")(require_plain_text(80))
     _v_descripcion = field_validator("descripcion")(require_plain_text(2000))
     _v_direccion = field_validator("direccion")(require_plain_text(200))
-    _v_telefono = field_validator("telefono")(require_plain_text(30))
-    _v_whatsapp = field_validator("whatsapp")(require_plain_text(30))
+    _v_telefono = field_validator("telefono")(telefono_valido)
+    _v_whatsapp = field_validator("whatsapp")(whatsapp_valido)
     _v_instagram = field_validator("instagram")(require_plain_text(100))
 
     @field_validator("categoria")
     @classmethod
     def _categoria_valida(cls, v):
-        # Solo las categorías que hoy se muestran al público: una oculta se aprobaría
+        # Solo las que tienen dónde verse (/local-business o /descubre): una oculta se aprobaría
         # y nunca aparecería (el admin sí puede crear cualquiera desde un lead).
         v = (v or "").strip().lower()
-        if v not in CATEGORIAS_VISIBLES:
+        if v not in CATEGORIAS_REGISTRABLES:
             raise ValueError("categoría no válida")
         return v
 

@@ -1,3 +1,5 @@
+import { Enlace } from "@/components/Enlace";
+import { llamarA } from "@/lib/whatsapp";
 // Tarjeta de agente horizontal — compartida por el directorio /agentes y la
 // sección "otros agentes en la zona" del perfil. Campos enriquecidos opcionales:
 // oculta la métrica que no tengamos (nunca un valor falso).
@@ -106,8 +108,8 @@ export function AgentCard({ a }: { a: AgenteCardData }) {
         {/* Acciones */}
         <div className="flex shrink-0 flex-col gap-2 sm:w-40 sm:justify-center">
           <Link to="/agentes/$id" params={{ id: perfilHref(a) }} className="rounded-xl px-5 py-2.5 text-center text-sm font-semibold text-white transition hover:opacity-90" style={{ background: K.tealDeep }}>Ver perfil</Link>
-          {tel && <a href={waFromTel(tel, a.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition hover:opacity-80" style={{ border: `1px solid ${K.line}`, color: K.ink }}><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
-          {tel && <a href={`tel:${tel}`} className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition hover:opacity-80" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" /> Llamar</a>}
+          {tel && <Enlace href={waFromTel(tel, a.nombre)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition hover:opacity-80" style={{ border: `1px solid ${K.line}`, color: K.ink }}><MessageCircle className="h-4 w-4" /> WhatsApp</Enlace>}
+          {tel && <Enlace href={llamarA(tel)} className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition hover:opacity-80" style={{ border: `1px solid ${K.line}`, color: K.ink }}><Phone className="h-4 w-4" /> Llamar</Enlace>}
         </div>
       </div>
     </article>

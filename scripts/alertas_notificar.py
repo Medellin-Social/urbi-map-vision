@@ -121,6 +121,9 @@ async def run(dry_run: bool = False) -> int:
                 await send_email(m["email"], subject, html)
                 await conn.execute("UPDATE public.alertas_precio SET ultima_notificacion = now() WHERE id = $1", alerta_id)
                 enviados += 1
+        if not dry_run:  # ofertas programadas que empiezan hoy, a quien sigue el negocio o el barrio
+            from api.services.seguidores_service import anunciar_programadas
+            await anunciar_programadas(conn)
         return enviados if not dry_run else len(por_alerta)
     finally:
         await conn.close()

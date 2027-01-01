@@ -52,7 +52,7 @@ export function useDatosBarrio(b: Barrio | undefined, desde = '') {
   return {
     page: useBarrioPage(b),
     eventos: useEventosZona(b?.barrio_id ?? null, muni, { desde }),
-    deals: useDeals(1, null, muni, cd),
+    deals: useDeals(1, null, muni, cd, b?.barrio_id),
     negocios: useDirectorio(1, null, muni, cd),
     noticias: useNoticias(8, null, muni, cd),
   }

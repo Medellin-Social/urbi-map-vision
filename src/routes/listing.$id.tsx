@@ -1,3 +1,4 @@
+import { WHATSAPP_EQUIPO } from "@/lib/whatsapp";
 import { AgenteOnly } from "@/components/LockedField";
 import { Name } from "@/lib/i18n";
 import { seo, listingLd } from "@/lib/seo";
@@ -236,7 +237,7 @@ export function ListingDetailContent({
   const waText = encodeURIComponent(
     `Hola, me interesa este inmueble en ${listing.barrio_nombre ?? ""} de ${formatPrice(listing.precio_cop)}. ID: ${listing.id}`,
   );
-  const waUrl = `https://wa.me/+573122502394?text=${waText}`;
+  const waUrl = `https://wa.me/${WHATSAPP_EQUIPO}?text=${waText}`;
 
   const similarList = similares.filter((l) => l.id !== listing.id).slice(0, 4);
 

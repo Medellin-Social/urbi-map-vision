@@ -137,6 +137,7 @@ export const Snowflake       = fill("Snowflake");
 export const Sofa            = fill("Couch");
 export const Sparkles        = fill("Sparkle");
 export const Store           = fill("Storefront");
+export const Tag             = fill("Tag");
 export const Target          = fill("Target");
 export const Train           = fill("Train");
 export const TrainFront      = fill("Train");

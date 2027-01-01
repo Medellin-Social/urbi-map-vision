@@ -1,6 +1,8 @@
+import { Enlace } from "@/components/Enlace";
 // "Inmuebles que cumplen": ventas reales del barrio (o comuna) dentro del presupuesto,
 // evaluadas con la MISMA simulación (ingreso/m² de la modalidad × área, mismos costos
 // y supuestos) y con quién las tiene — para que los realtors se pasen clientes.
+import { llamarA, whatsappDe } from "@/lib/whatsapp";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useInmueblesCumplen, type InmuebleCumple, type SimulacionResponse } from "@/hooks/useCalculadora";
@@ -25,7 +27,6 @@ function netoMes(l: InmuebleCumple, factorModalidad: number, c: Costos): number 
   return post - fee - ret - fijos;
 }
 
-const waNum = (t: string) => { const d = t.replace(/\D/g, ""); return d.length === 10 ? `57${d}` : d; };
 
 export type CostosSim = Costos;
 
@@ -83,7 +84,7 @@ export function InmueblesCumplen({ r, sup, costos, tirBase, modalidadLabel, barr
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {visibles.map(({ l, mdl, vsBarrio, cumple }, i) => {
           const deRealtor = !!l.agente_nombre;
-          const msg = encodeURIComponent(`Hola ${l.agente_nombre ?? ""}, soy realtor en Medellín Social. Tengo un cliente para tu inmueble en ${l.barrio_nombre} de ${fmtCOP(l.precio)}. ¿Lo trabajamos juntos?`);
+          const msg = (`Hola ${l.agente_nombre ?? ""}, soy realtor en Medellín Social. Tengo un cliente para tu inmueble en ${l.barrio_nombre} de ${fmtCOP(l.precio)}. ¿Lo trabajamos juntos?`);
           // Plegado: en celular 3 tarjetas, en escritorio 6; el resto con «Ver los N».
           const ocultoMovil = !verTodos && i >= MOVIL_N;
           return (
@@ -160,10 +161,10 @@ export function InmueblesCumplen({ r, sup, costos, tirBase, modalidadLabel, barr
                 <div className="flex w-full gap-1.5 sm:w-auto sm:shrink-0">
                   {deRealtor && l.agente_telefono && (
                     <>
-                      <a href={`https://wa.me/${waNum(l.agente_telefono)}?text=${msg}`} target="_blank" rel="noopener noreferrer"
-                        className={`${BTN} font-bold text-white`} style={{ background: C.brand }}>WhatsApp</a>
-                      <a href={`tel:${l.agente_telefono}`} className={`${BTN} font-semibold`}
-                        style={{ border: `1px solid ${C.line}`, color: C.ink }}>Llamar</a>
+                      <Enlace href={whatsappDe(l.agente_telefono, msg)} target="_blank" rel="noopener noreferrer"
+                        className={`${BTN} font-bold text-white`} style={{ background: C.brand }}>WhatsApp</Enlace>
+                      <Enlace href={llamarA(l.agente_telefono)} className={`${BTN} font-semibold`}
+                        style={{ border: `1px solid ${C.line}`, color: C.ink }}>Llamar</Enlace>
                     </>
                   )}
                   {!deRealtor && l.url && (

@@ -1,3 +1,4 @@
+import { whatsappEquipo } from "@/lib/whatsapp";
 import { seo } from "@/lib/seo";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
@@ -11,6 +12,7 @@ import { ReferralCodeField } from "@/components/ReferralCodeField";
 import { K } from "@/design/tokens";
 import { ArrowRight } from "lucide-react";
 import { CheckIcon, PK_MAX, PlanHero, PlanStyles, TriBar } from "@/components/planes/PlanKit";
+import { VideoPlan } from "@/components/planes/VideoPlan";
 import { ZonaPicker, money, type Nivel, type ZonasOut } from "@/components/planes/ZonaPicker";
 
 type CheckoutOut = { modo: "ghl_stripe" | "simulado"; checkout_url?: string; mensaje?: string; total: number };
@@ -25,8 +27,8 @@ export const Route = createFileRoute("/planes_/featured-realtor")({
       ? String(s.zona_codigo).slice(0, 40) : undefined,
   }),
   head: () => seo({
-    title: "Agente Inmobiliario Preferido · Medellín Social",
-    description: "Sé el agente inmobiliario preferido de tu barrio o comuna: los compradores y vendedores de tu zona te ven primero.",
+    title: "Agente Inmobiliario Preferente · Medellín Social",
+    description: "Sé el agente inmobiliario preferente de tu barrio o comuna: los compradores y vendedores de tu zona te ven primero.",
     path: "/planes/featured-realtor",
   }),
   component: RealtorPreferidoPage,
@@ -66,7 +68,7 @@ function RealtorPreferidoPage() {
       });
       if (r.modo === "ghl_stripe") {
         const url = validateGhlUrl(r.checkout_url);
-        if (!url) throw new Error(t("Link de pago inválido. Escríbenos a hola@medellin.social.", "Invalid payment link. Email hola@medellin.social."));
+        if (!url) throw new Error(t("El enlace de pago no funciona. Escríbenos por WhatsApp al +57 312 250 2394.", "The payment link is not working. Message us on WhatsApp at +57 312 250 2394."));
         window.location.href = url;
         return;
       }
@@ -87,7 +89,7 @@ function RealtorPreferidoPage() {
 
   const BULLETS = [
     t("Apareces en la página de tu barrio y comuna, arriba de todo", "You appear on your neighborhood and commune page, at the very top"),
-    t("Rotación justa y fija: todos los preferidos de la zona rotan por igual", "Fair, fixed rotation: every preferred realtor in the zone rotates equally"),
+    t("Rotación justa y fija: todos los preferentes de la zona rotan por igual", "Fair, fixed rotation: every preferred realtor in the zone rotates equally"),
     t("Los contactos de compradores y vendedores de tu zona llegan a ti", "Buyer and seller contacts from your zone come to you"),
     t("Distinción «Agente preferente» con tu zona en tu perfil y en el directorio", "“Preferred agent” distinction with your zone on your profile and in the directory"),
     t("Cupos limitados: 2 por barrio y 4 por comuna", "Limited spots: 2 per neighborhood and 4 per commune"),
@@ -122,13 +124,13 @@ function RealtorPreferidoPage() {
     [t("Competencia en tu zona", "Competition in your zone"), t("Ilimitada", "Unlimited"), t("Máximo 2 por barrio / 4 por comuna", "At most 2 per neighborhood / 4 per commune")],
     [t("Exposición", "Exposure"), t("Sin posicionamiento destacado", "No featured placement"), t("Rotación fija y equitativa", "Fixed, equal rotation")],
   ];
-  const WA = `https://wa.me/573122502394?text=${encodeURIComponent(t("Hola, quiero ser Agente Inmobiliario Preferido de mi zona.", "Hi, I want to be the Preferred Realtor of my zone."))}`;
+  const WA = whatsappEquipo(t("Hola, quiero ser Agente Inmobiliario Preferente de mi zona.", "Hi, I want to be the Preferred Realtor of my zone."));
 
   const FAQ = [
-    [t("¿Cómo funciona la rotación?", "How does the rotation work?"), t("Los preferidos de tu zona se muestran en orden fijo y repetitivo. Nadie tiene prioridad sobre otro.", "Preferred realtors in your zone are shown in a fixed, repeating order. Nobody gets priority over another.")],
+    [t("¿Cómo funciona la rotación?", "How does the rotation work?"), t("Los preferentes de tu zona se muestran en orden fijo y repetitivo. Nadie tiene prioridad sobre otro.", "Preferred realtors in your zone are shown in a fixed, repeating order. Nobody gets priority over another.")],
     [t("¿Por qué el precio cambia según la zona?", "Why does the price depend on the zone?"), t("Cada comuna tiene una categoría (A, B o C) y sus barrios usan la misma. Además del pago mensual hay una activación única, igual a un mes. Ves el total antes de pagar.", "Each comuna has a category (A, B or C) and its barrios share it. On top of the monthly fee there is a one-time activation fee equal to one month. You see the total before paying.")],
-    [t("¿Qué pasa si la zona se llena?", "What if the zone is full?"), t("Verás 0 cupos y no se cobra. Escríbenos y te avisamos cuando se libere uno.", "You'll see 0 spots and nothing is charged. Email us and we'll tell you when one opens.")],
-    [t("¿Cobran si el dueño vende sin agente?", "Do you charge if an owner sells without an agent?"), t("No. Solo se paga el lugar preferido, nunca comisión por ventas sin agente.", "No. You only pay for the preferred spot, never a commission on agent-free sales.")],
+    [t("¿Qué pasa si la zona se llena?", "What if the zone is full?"), t("Verás 0 cupos y no se cobra. Escríbenos por WhatsApp y te avisamos cuando se libere uno.", "You'll see 0 spots and nothing is charged. Message us on WhatsApp and we'll tell you when one opens.")],
+    [t("¿Cobran si el dueño vende sin agente?", "Do you charge if an owner sells without an agent?"), t("No. Solo se paga el lugar preferente, nunca comisión por ventas sin agente.", "No. You only pay for the preferred spot, never a commission on agent-free sales.")],
     [t("¿Cómo pago?", "How do I pay?"), t("Con tarjeta, de forma segura, a través de Stripe. Recibes confirmación por correo.", "By card, securely, via Stripe. You get an email confirmation.")],
   ];
 
@@ -136,10 +138,11 @@ function RealtorPreferidoPage() {
     <ComunidadLayout>
       <PlanStyles />
       <PlanHero
+        foto="/hero/centro-coltejer.jpg"
         tone="ink"
-        eyebrow={t("Para agentes inmobiliarios", "For real estate agents")}
-        title={t("Sé el Agente Inmobiliario Preferido de tu zona", "Be your zone's Preferred Realtor")}
-        lede={t("Quien busca vivir, comprar o vender en tu barrio te ve primero. Pocos cupos por zona.", "People looking to live, buy or sell in your neighborhood see you first. Few spots per zone.")}
+        eyebrow={t("Agente Preferente · Para agentes inmobiliarios", "Preferred Realtor · For real estate agents")}
+        title={t("¿Qué te hace destacar entre los agentes?", "What makes you stand out from other agents?")}
+        lede={t("Sé el Agente Preferente de tu zona: quien busca vivir, comprar o vender en tu barrio te ve primero.", "Be your zone's Preferred Realtor: people looking to live, buy or sell in your neighborhood see you first.")}
       >
         <a href="#zona" className="pk-btn" style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 28, background: K.amarillo, color: K.ink, fontWeight: 700, padding: "0 24px", minHeight: 46, borderRadius: 6, textDecoration: "none", fontSize: 15 }}>
           {t("Elegir mi zona", "Choose my zone")} <ArrowRight size={16} aria-hidden />
@@ -189,15 +192,12 @@ function RealtorPreferidoPage() {
           .rp-wrap{max-width:${PK_MAX}px;margin:0 auto;padding:40px 16px 72px;display:grid;grid-template-columns:minmax(0,1fr);gap:48px}
           .rp-intro{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;align-items:start}
           @media(min-width:640px){.rp-wrap{padding:48px 24px 88px;gap:64px}}
-          @media(min-width:900px){.rp-intro{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:40px}}
+          @media(min-width:700px){.rp-intro{grid-template-columns:300px minmax(0,1fr);gap:40px}}
         `}</style>
         <div className="rp-wrap">
 
           <div className="rp-intro">
-            {/* Video */}
-            <div style={{ ...card, padding: 0, overflow: "hidden", aspectRatio: "16/9", background: K.ink, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", textAlign: "center" }} role="img" aria-label={t("Video explicativo próximamente", "Explainer video coming soon")}>
-              <span style={{ fontSize: 14, opacity: 0.85, padding: 12 }}>▶ {t("Video: cómo funciona (próximamente)", "Video: how it works (coming soon)")}</span>
-            </div>
+            <VideoPlan video="realtor" />
 
             <section>
               <h2 style={h2}>{t("Qué recibes", "What you get")}</h2>
@@ -211,6 +211,19 @@ function RealtorPreferidoPage() {
               </div>
             </section>
           </div>
+
+          <section data-testid="confianza">
+            <h2 style={h2}>{t("Demuestra que eres un profesional", "Show that you're a professional")}</h2>
+            <p style={{ margin: "0 0 12px", maxWidth: "64ch", fontSize: 16, lineHeight: 1.6, color: K.ink }}>
+              {t("Cualquiera puede decir que es agente, y quien compra o vende no tiene cómo saberlo. La certificación de Medellín Social responde esa duda: un examen y una revisión de tu trayectoria hecha por nuestro equipo.",
+                 "Anyone can say they're an agent, and buyers and sellers have no way to know. Medellín Social certification answers that doubt: an exam and a review of your track record by our team.")}
+            </p>
+            <p style={{ margin: 0, maxWidth: "64ch", fontSize: 16, lineHeight: 1.6, color: K.ink }}>
+              {t("Es aparte del lugar preferente y no es obligatoria. Juntas dicen dos cosas: quién eres y dónde trabajas.",
+                 "It's separate from the preferred spot and isn't required. Together they say two things: who you are and where you work.")}{" "}
+              <a href="/agentes/certificacion" style={{ color: K.azul, fontWeight: 600 }}>{t("Ver la certificación", "See the certification")}</a>
+            </p>
+          </section>
 
           <section>
             <h2 style={h2}>{t("Frente a un portal de avisos", "Versus a listings portal")}</h2>
@@ -289,7 +302,7 @@ function RealtorPreferidoPage() {
               </details>
             ))}
             <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: K.muted }}>
-              {t("¿Más preguntas?", "More questions?")} <a href="mailto:hola@medellin.social" style={{ color: K.teal }}>hola@medellin.social</a>
+              {t("¿Más preguntas?", "More questions?")} <a href={whatsappEquipo(t("Hola, tengo una pregunta sobre los planes de Medellín Social.", "Hi, I have a question about the Medellín Social plans."))} target="_blank" rel="noopener noreferrer" style={{ color: K.teal }}>{t("Escríbenos por WhatsApp", "Message us on WhatsApp")}</a>
             </p>
           </section>
         </div>

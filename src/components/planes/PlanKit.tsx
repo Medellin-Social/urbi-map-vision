@@ -1,3 +1,5 @@
+import { useT } from "@/lib/i18n";
+import { whatsappEquipo } from "@/lib/whatsapp";
 import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, Check, Plus } from "lucide-react";
 import { K } from "@/design/tokens";
@@ -46,12 +48,12 @@ export function TriBar({ height = 3 }: { height?: number }) {
 // verde = agentes inmobiliarios · azul = negocios · negro = general (como el menú)
 const HERO_BG = { green: K.tealDeep, blue: K.azul, ink: K.ink } as const;
 
-export function PlanHero({ eyebrow, title, lede, children, tone = "green" }: {
-  eyebrow: string; title: string; lede: string; children?: ReactNode; tone?: keyof typeof HERO_BG;
+export function PlanHero({ eyebrow, title, lede, children, tone = "green", foto }: {
+  eyebrow: string; title: string; lede: string; children?: ReactNode; tone?: keyof typeof HERO_BG; foto?: string;
 }) {
   return (
     <header>
-      <div style={{ background: HERO_BG[tone] }}>
+      <div style={{ background: foto ? `linear-gradient(90deg, rgba(17,20,24,.94) 0%, rgba(17,20,24,.82) 48%, rgba(17,20,24,.38) 100%), url("${foto}") center 58% / cover, ${HERO_BG[tone]}` : HERO_BG[tone] }}>
         <div style={{ maxWidth: PK_MAX, margin: "0 auto", padding: "56px 24px 48px" }}>
           <p style={{ margin: "0 0 14px", fontSize: 12, fontWeight: 600, letterSpacing: "0.14em", textTransform: "uppercase", color: K.amarillo }}>
             {eyebrow}
@@ -94,8 +96,9 @@ export function PricePanel({ special, regular, unit = "/mo", caption, rows, chil
   children: ReactNode; // the CTA
 }) {
   return (
-    <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: R, overflow: "hidden" }}>
-     <TriBar />
+    <div style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: R }}>
+     {/* Solo la franja recorta: el menú «¿Para cuál negocio?» del botón debe poder salirse del panel. */}
+     <div style={{ borderRadius: `${R}px ${R}px 0 0`, overflow: "hidden" }}><TriBar /></div>
      <div style={{ padding: 24 }}>
       {caption && (
         <p style={{ margin: "0 0 10px", fontSize: 11, fontWeight: 600, letterSpacing: "0.12em", textTransform: "uppercase", color: K.muted }}>
@@ -203,6 +206,7 @@ export function LinkButton({ href, children, kind = "primary", tone = "green" }:
 
 /* ── FAQ ────────────────────────────────────────────────── */
 export function Faq({ items, title = "Frequently asked questions" }: { items: { q: string; a: string }[]; title?: string }) {
+  const t = useT();
   const [open, setOpen] = useState<number | null>(null);
   const uid = useId();
   return (
@@ -232,8 +236,8 @@ export function Faq({ items, title = "Frequently asked questions" }: { items: { 
         })}
       </div>
       <p style={{ marginTop: 20, fontSize: 13.5, color: K.muted }}>
-        More questions?{" "}
-        <a href="mailto:hola@medellin.social" style={{ color: K.azul, fontWeight: 600 }}>hola@medellin.social</a>
+        {t("¿Más preguntas?", "More questions?")}{" "}
+        <a href={whatsappEquipo(t("Hola, tengo una pregunta sobre los planes de Medellín Social.", "Hi, I have a question about the Medellín Social plans."))} target="_blank" rel="noopener noreferrer" style={{ color: K.azul, fontWeight: 600 }}>{t("Escríbenos por WhatsApp", "Message us on WhatsApp")}</a>
       </p>
     </section>
   );

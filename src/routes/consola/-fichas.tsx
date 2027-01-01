@@ -2,6 +2,7 @@
 // llamar o escribir, ficha con lo que la persona declaró, recorrido, qué verificar y rechazo
 // con motivo. Todas las secciones (Bandeja, Agentes, Listings, Programa, Contenido) las usan
 // para mostrar lo mismo y no dar nada por sentado.
+import { whatsappDe } from "@/lib/whatsapp";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -40,12 +41,7 @@ export function hace(s: string | null | undefined, ahora: number = Date.now()): 
 /** Número de WhatsApp: 10 dígitos que empiezan por 3 son celular colombiano (+57). Un fijo (604…) o un
  *  número sin indicativo que no sea celular no tiene WhatsApp que valga: sin enlace antes que uno falso. */
 export function waUrl(tel: string | null | undefined): string | null {
-  let d = (tel ?? "").replace(/\D/g, "");
-  if (d.length === 10) {
-    if (!d.startsWith("3")) return null;
-    d = `57${d}`;
-  }
-  return d.length >= 11 && d.length <= 15 ? `https://wa.me/${d}` : null;
+  return whatsappDe(tel);
 }
 
 export function telUrl(tel: string | null | undefined): string | null {

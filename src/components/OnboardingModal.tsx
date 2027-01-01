@@ -102,6 +102,13 @@ export function OnboardingModal() {
             {origen === "mls" ? (
               <MLSContent
                 onSelect={async (perfil) => {
+                  // Quien viene a conocer la ciudad no busca inmueble: se cierra la bienvenida
+                  // sin guardarle un perfil de búsqueda y entra a Descubre.
+                  if (perfil === "consumidor") {
+                    void dismiss();
+                    navigate({ to: "/descubre" });
+                    return;
+                  }
                   setShow(false);
                   localStorage.setItem(LS_COMPLETE, "true");
                   localStorage.removeItem(LS_ORIGEN);
@@ -126,7 +133,6 @@ export function OnboardingModal() {
                     navigate({ to: "/planes", search: { audiencia: "agente" } });
                   }
                 }}
-                onClose={dismiss}
               />
             ) : (
               <ComunidadContent onClose={dismiss} />
@@ -140,9 +146,10 @@ export function OnboardingModal() {
 
 // ── MLS variant ───────────────────────────────────────────────────────────────
 
-type MLSPerfil = "comprador" | "inversor" | "vendedor" | "agente";
+type MLSPerfil = "consumidor" | "comprador" | "inversor" | "vendedor" | "agente";
 
 const MLS_OPTIONS: { value: MLSPerfil; icon: string; title: string; hint: string }[] = [
+  { value: "consumidor", icon: "🌄", title: "Descubrir la ciudad", hint: "Planes, lugares y ofertas, vivas aquí o estés de visita" },
   { value: "comprador", icon: "🏠", title: "Comprar o arrendar", hint: "Encuentra tu próxima propiedad para vivir en el Valle de Aburrá" },
   { value: "inversor", icon: "📈", title: "Invertir en finca raíz", hint: "Analiza rentabilidad, yields y oportunidades de inversión" },
   { value: "vendedor", icon: "🏡", title: "Vender mi propiedad", hint: "Publica y conecta con compradores e inversores" },
@@ -151,10 +158,8 @@ const MLS_OPTIONS: { value: MLSPerfil; icon: string; title: string; hint: string
 
 function MLSContent({
   onSelect,
-  onClose,
 }: {
   onSelect: (p: MLSPerfil) => void;
-  onClose: () => void;
 }) {
   const [selected, setSelected] = useState<MLSPerfil | null>(null);
 
@@ -202,21 +207,6 @@ function MLSContent({
       >
         Continuar →
       </button>
-
-      <div className="my-4 flex items-center gap-3">
-        <div className="h-px flex-1 bg-[#E5E0D5]" />
-        <span className="text-[11px] text-[#5B5F5C]">También en Medellín Social</span>
-        <div className="h-px flex-1 bg-[#E5E0D5]" />
-      </div>
-
-      <div className="rounded-xl p-3.5" style={{ background: "#F3F0E8", border: "1px solid #E5E0D5" }}>
-        <p className="text-xs text-[#5B5F5C]">
-          Descubre eventos, negocios y la cultura del Valle de Aburrá en nuestra comunidad
-        </p>
-        <button onClick={onClose} className="mt-2 text-xs font-semibold text-[#0F8A4F] hover:underline">
-          Ver comunidad →
-        </button>
-      </div>
     </>
   );
 }
@@ -253,7 +243,7 @@ function ComunidadContent({ onClose }: { onClose: () => void }) {
       </div>
 
       <button
-        onClick={onClose}
+        onClick={() => { onClose(); navigate({ to: "/descubre" }); }}
         className="mt-5 w-full rounded-xl py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
         style={{ background: "#0F8A4F" }}
       >

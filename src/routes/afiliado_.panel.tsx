@@ -1,3 +1,4 @@
+import { ComoFunciona } from "@/components/ComoFunciona";
 import { seo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -13,13 +14,14 @@ import {
 } from "@/components/panel/PanelKit";
 import { PersonaSwitcher } from "@/components/perfil/PersonaSwitcher";
 import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
+import { Materiales } from "@/components/panel/ContenidoKit";
 
 export const Route = createFileRoute("/afiliado_/panel")({
   component: PanelAfiliado,
   head: () => seo({ title: "Mi panel de Afiliado · Medellín Social", description: "Tu enlace de referido y tus referidos.", path: "/afiliado/panel" }),
 });
 
-const TABS = ["enlace", "referidos", "ganancias", "perfil"] as const;
+const TABS = ["enlace", "materiales", "referidos", "ganancias", "perfil"] as const;
 
 type Panel = {
   codigo: string;
@@ -122,6 +124,7 @@ function PanelAfiliado() {
             <>
               <PanelTabs label={t("Perfil de afiliado", "Affiliate profile")} value={tab} onChange={setTab} options={[
                 { v: "enlace", label: t("Mi enlace", "My link") },
+                { v: "materiales", label: t("Materiales", "Materials") },
                 { v: "referidos", label: t("Mis referidos", "My referrals"), n: data.total },
                 { v: "ganancias", label: t("Ganancias", "Earnings") },
                 { v: "perfil", label: t("Mis datos y pagos", "My details and payouts") },
@@ -129,6 +132,7 @@ function PanelAfiliado() {
 
               {tab === "enlace" && (
                 <>
+              <ComoFunciona video="afiliado" />
               <LinkCard
                 label={t("Tu enlace de referido", "Your referral link")} link={refLink} codigo={data.codigo} esquema={data.esquema} activo={data.activo}
                 nota={t("Cualquier persona que se registre desde este enlace queda como tu referido. También puede escribir tu código al pagar.",
@@ -145,6 +149,7 @@ function PanelAfiliado() {
                 </>
               )}
 
+              {tab === "materiales" && <Materiales link={refLink} />}
               {tab === "referidos" && (
                 <div className="pn-cols">
                   <section>

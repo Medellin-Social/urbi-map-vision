@@ -26,7 +26,7 @@ export type ResumenData = {
   afiliado?: EstadoPrograma;
   destacados: { id: string; tipo_inmueble: string | null; barrio: string | null; nivel: Nivel | null; zona: string | null; tipo: string | null; fecha_fin: string | null; publicado: boolean }[];
   propietario?: { inmuebles: ResumenData["inmuebles"]; destacados: ResumenData["destacados"] };
-  negocios: { id: number; nombre: string; activo: boolean; planes: { tipo: "featured" | "hotspot" | "deal"; cantidad: number; fecha_fin: string | null }[]; impresiones_30d: number; clics_30d: number }[];
+  negocios: { id: number; nombre: string; activo: boolean; categoria?: string | null; en_descubre?: boolean; rechazado?: boolean; motivo_rechazo?: string | null; planes: { tipo: "featured" | "hotspot" | "deal"; cantidad: number; fecha_fin: string | null }[]; impresiones_30d: number; clics_30d: number }[];
   inmuebles: {
     total: number; como_dueno?: number; publicados: number; vistas_30d: number; vistas_previas: number; guardados_30d: number; visitas_30d: number; contactos_30d: number;
     mejor: null | { id: string; tipo_inmueble: string | null; barrio: string | null; map_id: number; vistas_30d: number };
@@ -245,7 +245,8 @@ export function ResumenCuenta({ user, vista }: { user: UrbiUser; vista: "agente"
         )}
       </section>
 
-      <section aria-labelledby="rc-tienes">
+      {/* La cuenta personal no tiene nada contratado que listar: lo suyo está en "Para ti". */}
+      {vista === "agente" && <section aria-labelledby="rc-tienes">
         <h2 id="rc-tienes" className="rc-h2">{t("Lo que tienes", "What you have")}</h2>
         <ul className="rc-lista">
           {cert?.inscrito_at && (
@@ -287,7 +288,7 @@ export function ResumenCuenta({ user, vista }: { user: UrbiUser; vista: "agente"
             </Fila>
           )}
         </ul>
-      </section>
+      </section>}
 
       {inmuebles.total > 0 ? (
         <Resultados inmuebles={inmuebles} />

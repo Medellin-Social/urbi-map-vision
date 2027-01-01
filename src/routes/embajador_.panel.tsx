@@ -1,3 +1,4 @@
+import { ComoFunciona } from "@/components/ComoFunciona";
 import { seo } from "@/lib/seo";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -15,13 +16,15 @@ import {
 } from "@/components/panel/PanelKit";
 import { PersonaSwitcher } from "@/components/perfil/PersonaSwitcher";
 import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
+import { Materiales, PublicarArticulo } from "@/components/panel/ContenidoKit";
+import { MisVideos, Prospectos } from "@/components/panel/Crecer";
 
 export const Route = createFileRoute("/embajador_/panel")({
   component: PanelEmbajador,
   head: () => seo({ title: "Mi panel de Embajador · Medellín Social", description: "Tu barrio, tu enlace y tus comisiones.", path: "/embajador/panel" }),
 });
 
-const TABS = ["barrio", "referidos", "ganancias", "perfil"] as const;
+const TABS = ["barrio", "invitar", "publicar", "materiales", "referidos", "ganancias", "perfil"] as const;
 
 type Requisito = { requisito: string; label: string; estado: string };
 type Assessment = {
@@ -136,6 +139,9 @@ function PanelEmbajador() {
             <>
               <PanelTabs label={t("Perfil de embajador", "Ambassador profile")} value={tab} onChange={setTab} options={[
                 { v: "barrio", label: t("Mi barrio", "My neighborhood"), n: data.override.total },
+                { v: "invitar", label: t("Invitar", "Invite") },
+                { v: "publicar", label: t("Publicar", "Publish") },
+                { v: "materiales", label: t("Materiales", "Materials") },
                 { v: "referidos", label: t("Mis referidos", "My referrals"), n: d.total },
                 { v: "ganancias", label: t("Ganancias", "Earnings") },
                 { v: "perfil", label: t("Mi perfil", "My profile") },
@@ -163,7 +169,7 @@ function PanelEmbajador() {
                     <EmptyGuide
                       titulo={t("Aún no hay ventas cerradas en tu barrio", "No sales closed in your area yet")}
                       pasos={[
-                        t("Cada negocio, evento o agente preferido que se contrate en tu barrio te paga residual.", "Every business, event or preferred agent bought in your neighborhood pays you a residual."),
+                        t("Cada negocio, evento o agente preferente que se contrate en tu barrio te paga residual.", "Every business, event or preferred agent bought in your neighborhood pays you a residual."),
                         t("Cuantos más vecinos conozcan la plataforma, más ventas se cierran.", "The more neighbors know the platform, the more sales close."),
                       ]}
                     />
@@ -186,6 +192,14 @@ function PanelEmbajador() {
                 </>
               )}
 
+              {tab === "invitar" && <div><ComoFunciona video="embajador" /><Prospectos link={refLink} barrio={data.barrio_nombre} /></div>}
+              {tab === "publicar" && (
+                <div style={{ display: "grid", gap: 40 }}>
+                  <section><SectionHead title={t("Muestra tu barrio en video", "Show your neighborhood on video")} /><MisVideos barrioId={data.barrio_id} elegirBarrio /></section>
+                  <PublicarArticulo barrioId={data.barrio_id} barrio={data.barrio_nombre} />
+                </div>
+              )}
+              {tab === "materiales" && <Materiales link={refLink} />}
               {tab === "referidos" && (
                 <div className="pn-cols">
                   <section>

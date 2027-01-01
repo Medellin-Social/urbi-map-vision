@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from api.db import get_pool
 from api.dependencies import get_current_user
 from api.limiter import client_ip, limiter
+from api.services import seguidores_service
 from api.utils import ghl_client
 import logging
 
@@ -1061,7 +1062,7 @@ async def list_eventos_admin(
     """«activos» = los que el público ve (próximos); «apagados» = los que el equipo bajó y puede volver a encender."""
     pool = get_pool()
     filtro = ("e.activo = true AND e.fecha_inicio > NOW()" if estado == "activos"
-              else "e.activo = false AND e.apagado_at IS NOT NULL")
+              else "e.activo = false AND e.apagado_at IS NOT NULL AND e.cancelado_at IS NULL")
     rows = await pool.fetch(
         f"""
         SELECT e.id, e.titulo, e.categoria, e.fecha_inicio, e.destacado, e.gratuito,
@@ -1104,10 +1105,12 @@ async def list_eventos_admin(
 
 async def _apagar_o_encender(request, admin, pool, tabla: str, etiqueta: str, item_id: int, encender: bool) -> dict:
     """Apagar = sale del sitio sin borrarse ni volver a la cola de aprobación; encender solo revierte lo
-    que el equipo apagó (un pendiente se aprueba, un rechazado no vuelve por aquí)."""
+    que el equipo apagó (un pendiente se aprueba, un rechazado no vuelve por aquí, y lo que canceló su
+    organizador se queda cancelado)."""
     if encender:
+        propio = "AND cancelado_at IS NULL " if tabla == "eventos" else ""
         sql = (f"UPDATE {tabla} SET activo = true, apagado_at = NULL, updated_at = NOW() "
-               "WHERE id = $1 AND activo = false AND apagado_at IS NOT NULL AND rechazado_at IS NULL RETURNING id")
+               f"WHERE id = $1 AND activo = false AND apagado_at IS NOT NULL AND rechazado_at IS NULL {propio}RETURNING id")
     else:
         sql = (f"UPDATE {tabla} SET activo = false, apagado_at = NOW(), updated_at = NOW() "
                "WHERE id = $1 AND activo = true RETURNING id")
@@ -1341,6 +1344,19 @@ async def embajadores_comisiones(admin: dict = Depends(require_admin)):
 
 # ── Eventos subidos por usuario, pendientes de aprobación ──────────────────────
 
+class RevisionIn(BaseModel):
+    version: Optional[str] = Field(None, max_length=40)   # updated_at de lo que el equipo tenía en pantalla
+
+
+async def _version_revisada(pool, tabla: str, item_id: int, body: Optional[RevisionIn]):
+    """updated_at actual, para aprobar solo si sigue igual. 409 si quien lo envió lo cambió después de que
+    el equipo lo abriera: no se publica algo que nadie revisó."""
+    actual = await pool.fetchval(f"SELECT updated_at FROM {tabla} WHERE id = $1", item_id)
+    if body and body.version and (actual.isoformat() if actual else None) != body.version:
+        raise HTTPException(status_code=409, detail="Lo cambiaron mientras lo revisabas. Mira la versión nueva y decide.")
+    return actual
+
+
 @router.get("/eventos/pendientes")
 async def list_eventos_pendientes(admin: dict = Depends(require_admin)):
     pool = get_pool()
@@ -1351,7 +1367,7 @@ async def list_eventos_pendientes(admin: dict = Depends(require_admin)):
                e.url_externo, e.foto_url, e.gratuito, e.precio, e.max_asistentes,
                u.email AS subido_por_email, u.telefono AS subido_por_telefono,
                NULLIF(btrim(concat_ws(' ', u.nombre, u.apellido)), '') AS subido_por_nombre,
-               u.created_at AS subido_por_desde, e.created_at
+               u.created_at AS subido_por_desde, e.created_at, e.updated_at
         FROM eventos e
         LEFT JOIN raw.barrios b ON e.barrio_id = b.id
         LEFT JOIN usuarios u ON u.id = e.subido_por
@@ -1373,6 +1389,7 @@ async def list_eventos_pendientes(admin: dict = Depends(require_admin)):
             "subido_por_nombre": r["subido_por_nombre"],
             "subido_por_desde": r["subido_por_desde"].isoformat() if r["subido_por_desde"] else None,
             "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+            "version": r["updated_at"].isoformat() if r["updated_at"] else None,
         }
         for r in rows
     ]
@@ -1380,16 +1397,22 @@ async def list_eventos_pendientes(admin: dict = Depends(require_admin)):
 
 @router.post("/eventos/{evento_id}/aprobar")
 @limiter.limit("30/minute")
-async def aprobar_evento(request: Request, evento_id: int, admin: dict = Depends(require_admin)):
+async def aprobar_evento(request: Request, evento_id: int, body: Optional[RevisionIn] = Body(None),
+                         admin: dict = Depends(require_admin)):
     pool = get_pool()
+    revisado = await _version_revisada(pool, "eventos", evento_id, body)
     row = await pool.fetchrow(
         "UPDATE eventos SET activo = true, updated_at = NOW() WHERE id = $1 AND activo = false "
-        "AND rechazado_at IS NULL AND apagado_at IS NULL RETURNING id",
-        evento_id,
+        "AND rechazado_at IS NULL AND apagado_at IS NULL AND updated_at IS NOT DISTINCT FROM $2 "
+        "RETURNING titulo, barrio_id, subido_por",  # el aviso sale con lo que se aprobó, no con una edición posterior
+        evento_id, revisado,
     )
     if not row:
         raise HTTPException(status_code=404, detail="Evento no encontrado o ya activo")
     await _audit(pool, admin, "aprobar_evento", "evento", str(evento_id), None, request)
+    if row["barrio_id"]:
+        await seguidores_service.avisar(pool, titulo=row["titulo"], cuerpo="Nuevo evento en un barrio que sigues.", url="/descubre",
+                                        clave=f"seg-evento:{evento_id}", barrio_id=row["barrio_id"], excepto=row["subido_por"])
     ghl_client.spawn(ghl_client.sync_evento(evento_id))  # bidireccional, best-effort
     return {"id": evento_id, "activo": True}
 
@@ -1523,7 +1546,7 @@ async def list_tiendas_admin(
         SELECT t.id, t.nombre, t.categoria, t.destacado, t.destacado_nivel, t.destacado_zona_codigo,
                t.barrio_id, b.nombre AS barrio_nombre, b.municipio,
                t.direccion, t.telefono, t.whatsapp, t.instagram, t.website, t.foto_url, t.apagado_at,
-               (t.subido_por IS NOT NULL) AS subido_por_usuario, u.email AS subido_por_email
+               t.en_descubre, (t.subido_por IS NOT NULL) AS subido_por_usuario, u.email AS subido_por_email
         FROM tiendas t
         LEFT JOIN raw.barrios b ON t.barrio_id = b.id
         LEFT JOIN usuarios u ON u.id = t.subido_por
@@ -1546,7 +1569,7 @@ async def list_tiendas_admin(
                 "barrio_id": r["barrio_id"], "barrio": r["barrio_nombre"], "municipio": r["municipio"],
                 "direccion": r["direccion"], "telefono": r["telefono"], "whatsapp": r["whatsapp"],
                 "instagram": r["instagram"], "website": r["website"], "foto_url": r["foto_url"],
-                "activo": estado == "activos",
+                "activo": estado == "activos", "en_descubre": r["en_descubre"],
                 "apagado_at": r["apagado_at"].isoformat() if r["apagado_at"] else None,
                 "subido_por_usuario": r["subido_por_usuario"], "subido_por_email": r["subido_por_email"],
             }
@@ -1633,7 +1656,7 @@ async def list_tiendas_pendientes(admin: dict = Depends(require_admin)):
                t.barrio_id, b.nombre AS barrio_nombre, b.municipio,
                u.email AS subido_por_email, u.telefono AS subido_por_telefono,
                NULLIF(btrim(concat_ws(' ', u.nombre, u.apellido)), '') AS subido_por_nombre,
-               u.created_at AS subido_por_desde, t.created_at
+               u.created_at AS subido_por_desde, t.created_at, t.updated_at
         FROM tiendas t
         LEFT JOIN raw.barrios b ON t.barrio_id = b.id
         LEFT JOIN usuarios u ON u.id = t.subido_por
@@ -1652,6 +1675,7 @@ async def list_tiendas_pendientes(admin: dict = Depends(require_admin)):
             "subido_por_nombre": r["subido_por_nombre"],
             "subido_por_desde": r["subido_por_desde"].isoformat() if r["subido_por_desde"] else None,
             "created_at": r["created_at"].isoformat() if r["created_at"] else None,
+            "version": r["updated_at"].isoformat() if r["updated_at"] else None,
         }
         for r in rows
     ]
@@ -1659,16 +1683,20 @@ async def list_tiendas_pendientes(admin: dict = Depends(require_admin)):
 
 @router.post("/tiendas/{tienda_id}/aprobar")
 @limiter.limit("30/minute")
-async def aprobar_tienda(request: Request, tienda_id: int, admin: dict = Depends(require_admin)):
+async def aprobar_tienda(request: Request, tienda_id: int, body: Optional[RevisionIn] = Body(None),
+                         admin: dict = Depends(require_admin)):
+    from api.utils.negocios import CATEGORIAS_DESCUBRE, geocodificar_tienda
     pool = get_pool()
+    revisado = await _version_revisada(pool, "tiendas", tienda_id, body)
     row = await pool.fetchrow(
-        "UPDATE tiendas SET activo = true, updated_at = NOW() WHERE id = $1 AND activo = false "
-        "AND rechazado_at IS NULL AND apagado_at IS NULL RETURNING id",
-        tienda_id,
+        # Un negocio de consumo que ya revisó el equipo sale en /descubre desde que se aprueba.
+        "UPDATE tiendas SET activo = true, en_descubre = en_descubre OR COALESCE(categoria = ANY($2::text[]), FALSE), "
+        "updated_at = NOW() WHERE id = $1 AND activo = false "
+        "AND rechazado_at IS NULL AND apagado_at IS NULL AND updated_at IS NOT DISTINCT FROM $3 RETURNING id",
+        tienda_id, list(CATEGORIAS_DESCUBRE), revisado,
     )
     if not row:
         raise HTTPException(status_code=404, detail="Negocio no encontrado o ya activo")
-    from api.utils.negocios import geocodificar_tienda
     geo = await geocodificar_tienda(pool, tienda_id)  # sin pin no hay mapa: punto dentro del barrio
     await _audit(pool, admin, "aprobar_tienda", "tienda", str(tienda_id), {"geocodificada": geo}, request)
     ghl_client.spawn(ghl_client.sync_tienda(tienda_id))

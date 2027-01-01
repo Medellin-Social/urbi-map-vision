@@ -146,6 +146,11 @@ export const API_ENDPOINTS = {
   adminEventosPendientes: `${API_BASE_URL}/admin/eventos/pendientes`,
   adminEventoAprobar: (id: number) => `${API_BASE_URL}/admin/eventos/${id}/aprobar`,
   adminTiendasPendientes: `${API_BASE_URL}/admin/tiendas/pendientes`,
+  adminOfertas: `${API_BASE_URL}/admin/ofertas`,
+  adminReels: `${API_BASE_URL}/admin/reels`,
+  adminHotspots: `${API_BASE_URL}/admin/hotspots`,
+  adminFichas: `${API_BASE_URL}/admin/fichas`,
+  adminDescubreNegocios: `${API_BASE_URL}/admin/descubre/negocios`,
   adminTiendaAprobar: (id: number) => `${API_BASE_URL}/admin/tiendas/${id}/aprobar`,
   adminLinkHealthSummary: `${API_BASE_URL}/admin/link-health/summary`,
 

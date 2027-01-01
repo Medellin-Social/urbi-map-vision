@@ -1,6 +1,7 @@
 // Secciones de la consola admin, extraídas para que el shell (/consola) las componga
 // junto con la Bandeja, el candado de entrada y Embajadores. Un solo cambio de look:
 // el contenido de cada sección es el del panel anterior, verificado y sin tocar su API.
+import { esDeConsumo } from "@/lib/descubre";
 import { FichaInmueble, type FichaInmuebleData } from "@/components/FichaInmueble";
 import { Name } from "@/lib/i18n";
 import { formatMoney } from "@/lib/format";
@@ -887,6 +888,7 @@ type TiendaRow = {
   barrio_id: number | null; barrio: string | null; municipio: string | null;
   direccion?: string | null; telefono?: string | null; whatsapp?: string | null; instagram?: string | null; website?: string | null;
   foto_url?: string | null; activo?: boolean; apagado_at?: string | null; subido_por_usuario?: boolean; subido_por_email?: string | null;
+  en_descubre?: boolean;
 };
 type TiendasAdminResp = { total: number; page: number; pages: number; tiendas: TiendaRow[] };
 
@@ -907,6 +909,12 @@ function NegociosTab() {
     mutationFn: ({ id, body }: { id: number; body: DestacadoBody }) =>
       apiFetch<void>(API_ENDPOINTS.adminTiendaEditar(id), { method: "PATCH", body: JSON.stringify(body) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["admin", "tiendas"] }); toast.success("Negocio actualizado"); },
+    onError: (e) => toast.error((e as Error).message || "No se pudo actualizar"),
+  });
+  const descubre = useMutation({
+    mutationFn: ({ id, mostrar }: { id: number; mostrar: boolean }) =>
+      apiFetch<{ cambiados: number }>(API_ENDPOINTS.adminDescubreNegocios, { method: "POST", body: JSON.stringify({ ids: [id], mostrar }) }),
+    onSuccess: (_d, v) => { qc.invalidateQueries({ queryKey: ["admin", "tiendas"] }); toast.success(v.mostrar ? "Ya se muestra en Descubre" : "Ya no se muestra en Descubre"); },
     onError: (e) => toast.error((e as Error).message || "No se pudo actualizar"),
   });
   const encendido = useEncendido("tiendas");
@@ -962,6 +970,12 @@ function NegociosTab() {
                 {estado === "activos" && (
                   <DestacadoScope destacado={t.destacado} nivel={t.destacado_nivel} zonaCodigo={t.destacado_zona_codigo}
                     disabled={editar.isPending || !t.barrio_id} onSave={(body) => editar.mutate({ id: t.id, body })} />
+                )}
+                {estado === "activos" && esDeConsumo(t.categoria) && (
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs" style={{ color: K.ink }}>
+                    <input type="checkbox" checked={!!t.en_descubre} disabled={descubre.isPending} onChange={(e) => descubre.mutate({ id: t.id, mostrar: e.target.checked })} />
+                    Mostrar en Descubre
+                  </label>
                 )}
               </div>
             </div>

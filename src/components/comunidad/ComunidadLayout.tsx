@@ -9,6 +9,7 @@ import { LoadingVeil } from '../LoadingVeil'
 
 // Etiqueta del veil según la sección → "Cargando eventos", "Cargando negocios"…
 function loadingLabel(path: string): string | undefined {
+  if (path.startsWith('/descubre')) return 'Descubre'
   if (path.startsWith('/eventos')) return 'eventos'
   if (path.startsWith('/local-business') || path.startsWith('/negocios')) return 'negocios'
   if (path.startsWith('/real-estate')) return 'propiedades'

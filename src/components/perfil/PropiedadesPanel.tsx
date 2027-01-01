@@ -9,6 +9,7 @@ import { API_ENDPOINTS } from "@/config/api";
 import { auth } from "@/lib/auth";
 import { formatCOP } from "@/lib/format";
 import { K as TOKENS } from "@/design/tokens";
+import { PrecioZona } from "./PrecioZona";
 
 // Listing del owner con métricas de desempeño (backend: /listings-propios/mis-listings).
 type MiPropiedad = {
@@ -210,6 +211,7 @@ export function PropiedadesPanel({ nivel: H = "h1", sinAgente }: { nivel?: "h1" 
                 <Metric icon={<Heart className="h-4 w-4" />} value={p.favoritos} label="guardados" />
                 <Metric icon={<CalendarClock className="h-4 w-4" />} value={p.visitas_pendientes} label={`visitas pend. · ${p.visitas_total} total`} />
               </div>
+              {p.precio_cop != null && <PrecioZona id={p.id} />}
               {p.estado === "publicado" && p.map_id != null && (
                 <a href={`/map?listing=${p.map_id}`} className="block border-t px-3 py-2.5 text-xs font-semibold hover:bg-[#F3FAF6]" style={{ borderColor: K.line, color: K.tealDeep }}>
                   Ver en el mapa →

@@ -37,6 +37,8 @@ export function useCheckoutParams() {
     queryKey: ["mis-negocios", email ?? ""],
     queryFn: async () => {
       const res = await fetch(`${API_BASE_URL}/business/mis-negocios`, { headers: authHeaders(), credentials: authCredentials });
+      // Sesión vencida: se compra como visitante y el pago se aplica por el correo.
+      if (res.status === 401 || res.status === 403) return [];
       if (!res.ok) throw new Error(String(res.status));
       const lista: unknown = await res.json();
       return Array.isArray(lista) ? (lista as MiNegocio[]) : [];
@@ -48,11 +50,14 @@ export function useCheckoutParams() {
   return {
     email,
     negocios: logueado ? q.data ?? [] : [],
-    /** Con sesión y la lista aún sin llegar: todavía no se sabe a qué negocio va el pago. */
-    sinSaber: logueado && !q.isSuccess && !q.isError,
-    cargar: () => q.refetch().then((r) => r.data ?? []),
+    /** Con sesión y la lista sin llegar (o falló): al hacer clic se vuelve a pedir antes de ir al pago. */
+    sinSaber: logueado && !q.isSuccess,
+    cargar: () => q.refetch().then((r) => { if (r.isError || !r.data) throw r.error ?? new Error("sin lista"); return r.data; }),
   };
 }
+
+/** El menú abre debajo del botón: si queda fuera de la pantalla, se baja hasta él. */
+const aLaVista = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
 
 /**
  * Enlace directo al pago de un plan de negocio (o a su página de detalle si no hay checkout).
@@ -66,6 +71,7 @@ export function BuyLink({ plan, origen, style, children, testId, tiendaId }: {
   const { email, negocios, sinSaber, cargar } = useCheckoutParams();
   const [abierto, setAbierto] = useState(false);
   const [lista, setLista] = useState<MiNegocio[] | null>(null);
+  const [fallo, setFallo] = useState(false);
   const mios = lista ?? negocios;
   const elegir = tiendaId == null && mios.length > 1;
   const unico = tiendaId ?? (mios.length === 1 ? mios[0].id : undefined);
@@ -78,23 +84,36 @@ export function BuyLink({ plan, origen, style, children, testId, tiendaId }: {
       // (o se pregunta a cuál, si hay varios).
       ? (ev: MouseEvent) => {
           ev.preventDefault();
-          void cargar().catch(() => [] as MiNegocio[]).then((ns) => {
+          setFallo(false);
+          // Si la lista vuelve a fallar no se cobra a ciegas: se avisa y se puede tocar otra vez.
+          void cargar().then((ns) => {
             setLista(ns);
             if (ns.length > 1) setAbierto(true);
             else window.location.assign(destino(ns[0]?.id));
-          });
+          }, () => setFallo(true));
         }
       : undefined;
   // Caso normal (sin negocio, o uno solo): un enlace simple, sin envoltorio que altere el diseño.
   if (!elegir) {
-    return <a href={destino(unico)} data-testid={testId ?? `buy-${plan}`} data-origen={origen} style={style} onClick={alClic}>{children}</a>;
+    return (
+      <>
+        {/* Sin saber el negocio, «abrir en otra pestaña» va al detalle del plan y no al pago. */}
+        <a href={esperar ? DETALLE[plan] : destino(unico)} data-testid={testId ?? `buy-${plan}`} data-origen={origen} style={style} onClick={alClic}>{children}</a>
+        {fallo && (
+          <span role="alert" style={{ display: "block", marginTop: 8, fontSize: 13, fontWeight: 600 }}>
+            {t("No pudimos cargar tus negocios. Toca el botón otra vez.", "We couldn't load your businesses. Tap the button again.")}
+          </span>
+        )}
+      </>
+    );
   }
   return (
     <span style={{ position: "relative", display: style?.display === "block" ? "block" : "inline-block" }}>
-      <a href={destino(unico)} data-testid={testId ?? `buy-${plan}`} data-origen={origen} style={style}
+      {/* Sin elegir negocio, «abrir en otra pestaña» va al detalle del plan y no al pago. */}
+      <a href={DETALLE[plan]} data-testid={testId ?? `buy-${plan}`} data-origen={origen} style={style}
         aria-haspopup="menu" aria-expanded={abierto} onClick={alClic}>{children}</a>
       {abierto && (
-        <span role="menu" data-testid="buy-elegir-negocio" style={{
+        <span role="menu" data-testid="buy-elegir-negocio" ref={aLaVista} style={{
           position: "absolute", zIndex: 30, left: 0, top: "calc(100% + 6px)", minWidth: 240, background: "#fff",
           border: `1px solid ${K.line}`, borderRadius: 10, boxShadow: "0 12px 30px rgba(0,0,0,.18)", padding: 8, textAlign: "left",
         }}>

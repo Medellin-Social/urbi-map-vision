@@ -17,6 +17,7 @@ import { API_BASE_URL } from '@/config/api'
 import { formatDate } from '@/lib/format'
 import { seo, placeLd } from '@/lib/seo'
 import { safeHref } from '@/lib/utils'
+import { BotonSeguir, Reels } from "@/components/descubre/Piezas";
 import { K } from "@/design/tokens";
 import { categoriaNegocioLabel } from "@/lib/categorias_comunidad";
 import { useBlogFeatures } from '@/hooks/useBlogFeatures'
@@ -414,6 +415,13 @@ function BarrioPage({ slug }: { slug: string }) {
         ) : null}
       </Section>
 
+      {b.barrio_id != null && (
+        <div className="ds" style={{ paddingBottom: 36 }}>
+          <div className="ds-ancho" style={{ paddingTop: 28 }} data-i18n-skip><BotonSeguir tipo="barrio" id={b.barrio_id} nombre={b.nombre} /></div>
+          <Reels barrio={b.barrio_id} titulo={t(`${b.nombre} en video`, `${b.nombre} on video`)} />
+        </div>
+      )}
+
       {/* ── 4. Ofertas del barrio ── */}
       <Section id="ofertas" tone="surface" kicker={t('Para los que viven aquí', 'For the people who live here')}
         title={t('Ofertas del barrio', 'Neighborhood deals')}
@@ -430,13 +438,13 @@ function BarrioPage({ slug }: { slug: string }) {
             {deals.map((d) => (
               <Slide key={`d-${d.id}`} width={230}>
                 <div
-                  ref={(el) => observeImpression(el, { entity_type: 'deal', entity_id: String(d.id), categoria: d.categoria })}
+                  ref={(el) => observeImpression(el, { entity_type: 'oferta', entity_id: String(d.id), categoria: d.categoria })}
                   style={{ background: K.paper, borderRadius: 14, border: `2px solid ${K.rojo}`, overflow: 'hidden' }}
                 >
                   <ImgBox src={d.foto_url} alt={d.tienda_nombre} height={120} fallback="🏷️" />
                   <div style={cardBody}>
                     <span style={{ fontSize: 10, fontWeight: 800, color: '#fff', background: K.rojo, padding: '3px 8px', borderRadius: 999 }}>{d.tipo_deal}</span>
-                    <div style={{ fontWeight: 800, margin: '6px 0 2px' }}><Name>{d.tienda_nombre}</Name></div>
+                    <div style={{ fontWeight: 800, margin: '6px 0 2px' }}>{d.tienda_id ? <a href={`/negocio/${d.tienda_id}`} style={{ color: 'inherit' }}><Name>{d.tienda_nombre}</Name></a> : <Name>{d.tienda_nombre}</Name>}</div>
                     <div style={{ fontSize: '.84rem', color: K.muted }}>{d.descripcion}</div>
                   </div>
                 </div>

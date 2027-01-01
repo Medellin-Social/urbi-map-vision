@@ -10,6 +10,7 @@ export interface DirectorioItem {
   foto_url: string | null
   direccion: string | null
   whatsapp: string | null
+  telefono?: string | null
   website: string | null
   lat: number | null
   lon: number | null

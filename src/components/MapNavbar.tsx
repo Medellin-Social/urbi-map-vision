@@ -27,6 +27,7 @@ const BASE_TABS: { id: MapTab; label: string; route?: string }[] = [
 // no <Link> tipado (evita fricción con rutas dinámicas $barrio_slug).
 const SITE_LINKS: { label: string; href: string }[] = [
   { label: "HOME",        href: "/" },
+  { label: "DESCUBRE",    href: "/descubre" },
   { label: "EVENTOS",     href: "/eventos/todos" },
   { label: "NEGOCIOS",    href: "/local-business/todos" },
   { label: "REAL ESTATE", href: "/real-estate" },
