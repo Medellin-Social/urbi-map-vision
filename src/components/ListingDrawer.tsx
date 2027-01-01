@@ -24,7 +24,7 @@ import { apiFetch, getToken } from "@/lib/apiClient";
 import { API_ENDPOINTS } from "@/config/api";
 import { MAPBOX_TOKEN } from "@/lib/mapboxToken";
 import { formatCOP } from "@/lib/format";
-import { zonePriceTrend, calcValorizStats } from "@/lib/valoriz";
+import { zonePriceTrend } from "@/lib/valoriz";
 import { scaleRatio } from "@/lib/entornoScale";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { favKey, useFavoritosListings } from "@/hooks/useFavoritosListings";
@@ -441,7 +441,7 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
           {showHero ? (
             <div className="mt-1 text-[28px] font-bold leading-none tabular-nums" style={{ color: "#0F8A4F" }}>{formatCOP(valor!)}</div>
           ) : (
-            <div className="mt-1 text-[20px] font-bold leading-none tabular-nums" style={{ color: "#0F8A4F" }}>{formatCOP(rangoMin!)} – {formatCOP(rangoMax!)}</div>
+            <div className="mt-1 text-[20px] font-bold leading-none tabular-nums" style={{ color: "#0F8A4F" }}>{formatCOP(rangoMin!)}-{formatCOP(rangoMax!)}</div>
           )}
           {conComps && (
             <div className="mt-1 text-[11px]" style={{ color: "#5B7A6A" }}>
@@ -477,7 +477,7 @@ function ValorEstimado({ listing }: { listing: ApiListingDetail }) {
           )}
           {avaluo != null && (
             <Chip icon="🏛️" label="Avalúo catastral" value={formatCOP(avaluo)}
-              tip={`Estimado con el catastro de Medellín: ${listing.avaluo_n_predios ?? "cientos de"} ${tipologia} de la comuna con tamaño parecido, ajustado por la ubicación del barrio${listing.avaluo_catastral_p25 && listing.avaluo_catastral_p75 ? ` (rango típico ${formatCOP(listing.avaluo_catastral_p25)} – ${formatCOP(listing.avaluo_catastral_p75)})` : ""}. Es la base del predial y suele ser menor al precio de mercado${valor ? ` — aquí cerca del ${Math.round((avaluo / valor) * 100)}% del valor estimado` : ""}. El oficial sale en la factura del predial.`} />
+              tip={`Estimado con el catastro de Medellín: ${listing.avaluo_n_predios ?? "cientos de"} ${tipologia} de la comuna con tamaño parecido, ajustado por la ubicación del barrio${listing.avaluo_catastral_p25 && listing.avaluo_catastral_p75 ? ` (rango típico ${formatCOP(listing.avaluo_catastral_p25)}-${formatCOP(listing.avaluo_catastral_p75)})` : ""}. Es la base del predial y suele ser menor al precio de mercado${valor ? `, aquí cerca del ${Math.round((avaluo / valor) * 100)}% del valor estimado` : ""}. El oficial sale en la factura del predial.`} />
           )}
           {predial != null && (
             <Chip icon="📄" label="Predial" value={formatCOP(predial)} sub="/año"
@@ -1133,7 +1133,7 @@ export function ScheduleVisitModal({
     setEnviando(true);
     try {
       // Sin id routeable NO se puede registrar → error (antes se mostraba
-      // "¡Visita solicitada!" sin enviar nada y el lead se perdía en silencio).
+      // "¡Listo, visita solicitada!" sin enviar nada y el lead se perdía en silencio).
       if (!listingUrl) throw new Error("Este inmueble no tiene identificador para agendar.");
       await apiFetch(API_ENDPOINTS.visitas, {
         method: "POST",
@@ -1189,11 +1189,11 @@ export function ScheduleVisitModal({
               <Check className="h-7 w-7" style={{ color: "#0F8A4F" }} />
             </div>
             <h3 className="text-lg font-bold" style={{ fontFamily: "'Fraunces', Georgia, serif", color: "#111418" }}>
-              ¡Visita solicitada!
+              ¡Listo, visita solicitada!
             </h3>
             <p className="text-sm font-medium capitalize" style={{ color: "#111418" }}>{enviado}</p>
             {nombreAgente && <p className="text-[13px]" style={{ color: "#5B5F5C" }}>{lang === "en" ? "With" : "Con"} <Name>{nombreAgente}</Name></p>}
-            <p className="mt-1 text-[13px]" style={{ color: "#5B5F5C" }}>Te contactaremos pronto para confirmar.</p>
+            <p className="mt-1 text-[13px]" style={{ color: "#5B5F5C" }}>Pronto te contactamos para confirmar.</p>
             <button
               onClick={onClose}
               className="mt-4 rounded-xl px-6 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
@@ -1339,7 +1339,7 @@ export function ScheduleVisitModal({
                 <CampoSelect label="¿Para qué?" value={intencion} onChange={setIntencion}
                   opciones={[["vivir", "Para vivir"], ["invertir", "Para invertir"]]} />
                 <CampoSelect label="Presupuesto" value={presupuesto} onChange={setPresupuesto}
-                  opciones={[["<200M", "Menos de $200M"], ["200-500M", "$200M – $500M"], ["500-1000M", "$500M – $1.000M"], [">1000M", "Más de $1.000M"]]} />
+                  opciones={[["<200M", "Menos de $200M"], ["200-500M", "$200M-$500M"], ["500-1000M", "$500M-$1.000M"], [">1000M", "Más de $1.000M"]]} />
                 <CampoSelect label="¿Cuándo?" value={plazo} onChange={setPlazo}
                   opciones={[["ya", "Lo antes posible"], ["1-3m", "1 a 3 meses"], ["3-6m", "3 a 6 meses"], ["explorando", "Solo explorando"]]} />
                 <CampoSelect label="Crédito" value={credito} onChange={setCredito}
@@ -1780,7 +1780,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
     const en = lang === "en";
     const tipoT = en ? translateString(cap(tipo)) : cap(tipo);
-    document.title = `${tipoT} ${en ? "in" : "en"} ${barrio} | ${price} — Medellín Social`;
+    document.title = `${tipoT} ${en ? "in" : "en"} ${barrio} | ${price} | Medellín Social`;
     const metaEl = document.querySelector('meta[name="description"]');
     const prevDesc = metaEl?.getAttribute("content") ?? null;
     metaEl?.setAttribute("content", (en
@@ -2168,7 +2168,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
     <div className="space-y-2.5">
       <p className="text-[10px] leading-relaxed" style={{ color: "#9A8B76" }}>
         Información publicada por fuentes externas y propietarios. Medellín Social no
-        garantiza la exactitud de precios, disponibilidad ni detalles — verifica con el
+        garantiza la exactitud de precios, disponibilidad ni detalles. Verifica con el
         agente antes de decidir.
       </p>
       {/* ponytail: notificador de alertas no existe (ningún cron lee alertas_precio);
@@ -2222,10 +2222,19 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           // Tendencia DANE = valorización de VENTA: no aplica a arriendo (el canon
           // no "valoriza" igual). Solo venta con estrato válido (1-6) y precio real.
           const esVenta = normalizeTipoOp(listing.tipo_operacion) === "venta";
-          const zona = esVenta && estrato != null && estrato >= 1 && estrato <= 6 && precioActual > 0
-            ? zonePriceTrend(precioActual, estrato).map((p) => ({ label: String(p.year), precio: p.precio }))
+          const puntosZona = esVenta && estrato != null && estrato >= 1 && estrato <= 6 && precioActual > 0
+            ? zonePriceTrend(precioActual, estrato)
             : null;
-          const stats = estrato != null ? calcValorizStats(estrato) : null;
+          const zona = puntosZona ? puntosZona.map((p) => ({ label: String(p.year), precio: p.precio })) : null;
+          // El resumen sale de la misma serie que se dibuja: primer y último año de la gráfica.
+          const stats = puntosZona && puntosZona.length > 1
+            ? {
+                acumulado: Math.round((puntosZona[puntosZona.length - 1].precio / puntosZona[0].precio - 1) * 100),
+                desde: puntosZona[0].year,
+                hasta: puntosZona[puntosZona.length - 1].year,
+                estimados: puntosZona.filter((p) => p.estimado).map((p) => p.year),
+              }
+            : null;
           return (
             <div className="space-y-3">
               <h3 className="text-[13px] font-semibold tracking-tight" style={{ color: "#111418" }}>Historial de precio</h3>
@@ -2241,7 +2250,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
               <p className="text-[11px] leading-relaxed" style={{ color: "#6E726E" }}>
                 {historia.length === 0
                   ? "Aún no hay cambios de precio registrados para este inmueble."
-                  : "Pocos cambios registrados aún — mostramos la tendencia de la zona."}
+                  : "Pocos cambios registrados aún, así que te mostramos la tendencia de la zona."}
               </p>
               {zona && (
                 <div className="space-y-1.5 pt-0.5">
@@ -2249,13 +2258,16 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
                     <h4 className="text-[12px] font-semibold tracking-tight" style={{ color: "#111418" }} data-i18n-skip="true">📈 Tendencia de la zona</h4>
                     {stats && (
                       <span className="text-[11px] font-semibold tabular-nums" style={{ color: "#B4462F" }}>
-                        ▲ {stats.acumulado}% <span className="font-normal" style={{ color: "#8A8E8A" }}>2015–2025</span>
+                        ▲ {stats.acumulado}% <span className="font-normal" style={{ color: "#8A8E8A" }}>{stats.desde}-{stats.hasta}</span>
                       </span>
                     )}
                   </div>
                   <PriceAreaChart data={zona} highlightLabel={zona[zona.length - 1].label} lang={lang} gradId="zonaFill" />
                   <p className="text-[10px] leading-relaxed" style={{ color: "#8A8E8A" }}>
                     Cómo ha valorizado la zona (DANE, estrato {estrato}), anclada al precio de hoy. No es el historial de ventas de este inmueble.
+                    {stats && stats.estimados.length > 0 && (
+                      <> {stats.estimados.length === 1 ? `El dato de ${stats.estimados[0]}` : `Los datos de ${stats.estimados[0]}-${stats.estimados[stats.estimados.length - 1]}`} es una estimación: DANE aún no publica esa variación y se usa el promedio de los últimos 5 años.</>
+                    )}
                   </p>
                 </div>
               )}
@@ -2314,8 +2326,8 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           </div>
           <div className="mt-1 text-[12px] leading-snug" style={{ color: "#0A5C36" }}>
             {lang === "en"
-              ? "Sign up free to unlock neighborhood detail (safety, services, commute times) and investment returns."
-              : "Regístrate gratis y desbloquea el detalle del entorno (servicios, obras, tiempos de viaje) y la rentabilidad."}
+              ? "Sign up free to see neighborhood detail (safety, services, commute times) and investment returns."
+              : "Regístrate gratis y mira el detalle del entorno (servicios, obras, tiempos de viaje) y la rentabilidad."}
           </div>
           <span className="mt-3 inline-flex items-center justify-center gap-1 rounded-lg px-5 py-2 text-[13px] font-bold text-white" style={{ background: "#0F8A4F" }}>
             {lang === "en" ? "Sign up free" : "Regístrate gratis"} <ChevronRight className="h-4 w-4" />
@@ -2340,7 +2352,7 @@ export function ListingDrawer({ listingId, onClose, onLocate }: Props) {
           className="flex w-full items-center justify-center rounded-xl py-3 text-[13px] font-semibold transition hover:opacity-90"
           style={{ background: "#111418", color: "#FFFFFF" }}
         >
-          Desbloquea el análisis completo con MLS Pro
+          Mira el análisis completo con MLS Pro
         </a>
       )}
 
