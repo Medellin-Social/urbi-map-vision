@@ -37,12 +37,12 @@ const K = TOKENS;
 // ── Formatters ────────────────────────────────────────────────────────────────
 
 function fmtM(n: number | null | undefined): string {
-  if (!n) return "—";
+  if (!n) return "N/D";
   return formatMoney(n, "COP", undefined, { suffix: false });
 }
 
 function fmtPct(n: number | null | undefined): string {
-  if (!n) return "—";
+  if (!n) return "N/D";
   return `${n.toFixed(1)}%`;
 }
 
@@ -411,7 +411,7 @@ function IntencionSection({
             }
             icon={<IconKey size={28} color={intencion === "arriendo" ? "#fff" : K.teal} />}
             titulo="Quiero arrendar"
-            desc="Maximiza tu retorno mensual con el perfil de arrendatario ideal"
+            desc="Saca el mejor provecho a tu arriendo con el arrendatario ideal"
           />
         </div>
       </div>
@@ -582,7 +582,7 @@ function BarrioAnalysisSection({ intencion }: { intencion: "venta" | "arriendo" 
             <option value="">Comuna / Municipio ▾</option>
             {comunas.map((c: ComunaItem) => (
               <option key={c.key} value={c.key}>
-                {c.label} — {c.municipio}
+                {c.label}, {c.municipio}
               </option>
             ))}
           </select>
@@ -705,8 +705,8 @@ function BarrioAnalysisSection({ intencion }: { intencion: "venta" | "arriendo" 
                         }}
                       >
                         {intencion === "venta"
-                          ? `$${simLow}M – $${simHigh}M COP`
-                          : `$${simLow}M – $${simHigh}M COP/mes`}
+                          ? `$${simLow}M-$${simHigh}M COP`
+                          : `$${simLow}M-$${simHigh}M COP/mes`}
                       </p>
                       <p style={{ fontSize: 11, color: K.muted, marginTop: 4 }}>
                         Estimación basada en datos del mercado en este barrio. No es tasación oficial.
@@ -818,7 +818,7 @@ function VentaMetrics({
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, max(180px, 40%)), 1fr))", gap: 12 }}>
       <MetricCard label="Precio/m²" value={fmtCop(mercado?.precio_m2_cop)} />
       <MetricCard label="Precio prom. venta" value={fmtCop(mercado?.precio_venta_promedio)} />
-      <MetricCard label="Tiempo estimado venta" value={liquidez?.tiempo_estimado_venta ?? "—"} />
+      <MetricCard label="Tiempo estimado venta" value={liquidez?.tiempo_estimado_venta ?? "N/D"} />
       <MetricCard label="Yield bruto" value={fmtPct(mercado?.yield_bruto_pct)} />
     </div>
   );
@@ -836,7 +836,7 @@ function ArrriendoMetrics({
       <MetricCard label="Canon promedio (p50)" value={fmtCop(mercado?.arriendo_p50_cop)} />
       <MetricCard label="Yield bruto estimado" value={fmtPct(mercado?.yield_bruto_pct)} />
       <MetricCard label="Yield Airbnb" value={fmtPct(airbnb?.yield_airbnb_pct)} />
-      <MetricCard label="Ocupación Airbnb" value={airbnb?.ocupacion_pct ? `${Math.round(airbnb.ocupacion_pct)}%` : "—"} />
+      <MetricCard label="Ocupación Airbnb" value={airbnb?.ocupacion_pct ? `${Math.round(airbnb.ocupacion_pct)}%` : "N/D"} />
     </div>
   );
 }
@@ -863,8 +863,8 @@ function ProCtaBlock({
         ]
       : [
           "Cuánto puedes ganar en Airbnb vs renta larga vs nómadas digitales",
-          "Qué perfil de arrendatario maximiza tu retorno en este barrio específico",
-          "El canon óptimo para no perder tiempo con el inmueble vacío",
+          "Qué arrendatario te deja el mejor retorno en este barrio",
+          "El canon ideal para que el inmueble no se quede vacío",
         ];
 
   return (
@@ -961,13 +961,13 @@ function ProAnalysisBlock({ intencion }: { intencion: "venta" | "arriendo" }) {
             margin: 0,
           }}
         >
-          Análisis Pro — incluido en tu plan
+          Análisis Pro: incluido en tu plan
         </p>
       </div>
       <p style={{ fontSize: 13, color: K.muted, margin: 0, lineHeight: 1.6 }}>
         {intencion === "venta"
           ? "Ves en qué rango de precios cae tu propiedad dentro del barrio, cuánto tardan en venderse propiedades similares y cómo posicionarla para compradores internacionales."
-          : "Tenés acceso al comparador Airbnb vs renta larga vs renta media, el canon óptimo calculado con ocupación real del barrio y el perfil de arrendatario de mayor retorno."}
+          : "Tienes acceso al comparador Airbnb vs renta larga vs renta media, al canon óptimo calculado con la ocupación real del barrio y al perfil de arrendatario de mayor retorno."}
       </p>
     </div>
   );
@@ -1018,7 +1018,7 @@ function ProTeaserInline({
         >
           {intencion === "venta"
             ? "Tu Listing Destacado te dice cuánto vale y cuánto tarda"
-            : "Tu Listing Destacado maximiza tu retorno mensual"}
+            : "Tu Listing Destacado te ayuda a sacarle más a tu arriendo cada mes"}
         </p>
       </div>
       <ul style={{ listStyle: "none", padding: 0, margin: "0 0 16px 26px" }}>

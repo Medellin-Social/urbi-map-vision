@@ -250,7 +250,7 @@ export function ListingPopup({ listing, onClose, onViewMore, splitLayout = false
         ref={containerRef}
         role="dialog"
         aria-modal="true"
-        aria-label={lang === "en" ? `Listing details in ${ubicacion || "the map"}` : `Detalle de listing en ${ubicacion || "el mapa"}`}
+        aria-label={lang === "en" ? `Listing details in ${ubicacion || "the map"}` : `Detalle del inmueble en ${ubicacion || "el mapa"}`}
         tabIndex={-1}
         data-tour="listing-popup"
         className="fixed z-50 flex cursor-pointer flex-col overflow-hidden outline-none rounded-2xl"

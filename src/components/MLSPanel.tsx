@@ -220,7 +220,7 @@ function ListingCard({
   // canon mensual/m² (escala de miles) — dividir por 1M ahí da basura ($0.0M/m²).
   const _pm2 = listing.tipo_operacion === "venta" ? listing.precio_m2 : null;
   const m2 = _pm2 && _pm2 > 0 && _pm2 < 50_000_000 ? formatPricePerArea(_pm2) : null;
-  const tipo = listing.tipo_operacion?.toUpperCase() ?? "—";
+  const tipo = listing.tipo_operacion?.toUpperCase() ?? "N/D";
   const tipoInmueble = listing.tipo_inmueble ?? "";
   const specs = [
     listing.habitaciones != null ? (listing.habitaciones === 0 ? "Studio" : `${listing.habitaciones} hab`) : null,
@@ -859,7 +859,7 @@ export function MLSPanel({
           )}
           {!isLoading && !premiumIsLoading && premiumFilterActive && premiumInCurrent === 0 && effectiveRadio != null && effectiveRadio > 0 && (
             <p className="mt-0.5 text-[10px] text-muted-foreground/70">
-              {`✦ Premium más cercano — ${effectiveBarrios?.slice(0,3).join(", ")}`}
+              {`✦ Premium más cercano: ${effectiveBarrios?.slice(0,3).join(", ")}`}
             </p>
           )}
         </div>
@@ -918,8 +918,8 @@ export function MLSPanel({
           {!isLoading && !hayMas && filtered.length > 0 && (
             <p className={`${spanAll} px-3 py-4 text-center text-[10px] leading-relaxed text-muted-foreground`}>
               {lang === "en"
-                ? "Listings come from third-party sources and owners. Medellín Social does not guarantee the accuracy of prices, availability or details — verify with the agent before deciding."
-                : "Los inmuebles provienen de fuentes externas y propietarios. Medellín Social no garantiza la exactitud de precios, disponibilidad ni detalles — verifica con el agente antes de decidir."}
+                ? "Listings come from third-party sources and owners. Medellín Social does not guarantee the accuracy of prices, availability or details. Verify with the agent before deciding."
+                : "Los inmuebles provienen de fuentes externas y propietarios. Medellín Social no garantiza la exactitud de precios, disponibilidad ni detalles. Verifica con el agente antes de decidir."}
             </p>
           )}
         </div>

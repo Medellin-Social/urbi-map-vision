@@ -695,7 +695,7 @@ export function MapView({
     map.on("error", (e) => {
       const status = (e as unknown as { error?: { status?: number } }).error?.status;
       if (!mapLoadedRef.current && (status === 401 || status === 403)) {
-        console.error("[mapbox] token rejected (", status, ") — check VITE_MAPBOX_TOKEN and its URL restrictions");
+        console.error("[mapbox] token rejected (", status, "): check VITE_MAPBOX_TOKEN and its URL restrictions");
         setMapFailed(true);
       }
     });
@@ -1619,7 +1619,7 @@ export function MapView({
           if (!cancelled) toast.error(
             document.documentElement.lang === "en"
               ? "Could not load listings. Move the map or change a filter to retry."
-              : "No se pudieron cargar los inmuebles. Mueve el mapa o cambia un filtro para reintentar.",
+              : "No pudimos cargar los inmuebles. Mueve el mapa o cambia un filtro y vuelve a intentar.",
           );
         }
       } finally {
@@ -1890,7 +1890,7 @@ export function MapView({
       {mapFailed && !mapLoaded && (
         <div role="alert" className="absolute inset-0 z-[2] grid place-items-center bg-background px-6 text-center">
           <div className="max-w-sm rounded-xl border border-border bg-surface p-6">
-            <h2 className="font-display text-lg font-semibold">No pudimos cargar el mapa</h2>
+            <h2 className="font-display text-lg font-semibold">Paila, no pudimos cargar el mapa</h2>
             <p className="mt-2 text-sm text-muted-foreground">Revisa tu conexión e intenta de nuevo.</p>
             <button
               onClick={() => window.location.reload()}

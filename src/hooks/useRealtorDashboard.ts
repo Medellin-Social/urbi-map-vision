@@ -151,7 +151,7 @@ export function usePublicarAsignado() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["realtor", "asignados"] });
       qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
-      toast.success("Listing publicado — ya está en el mapa y en Mis listings");
+      toast.success("Listing publicado: ya está en el mapa y en Mis listings");
     },
     onError: () => toast.error("No se pudo publicar el listing"),
   });
@@ -380,7 +380,7 @@ export function useCerrarListing() {
       qc.invalidateQueries({ queryKey: ["realtor", "listings"] });
       qc.invalidateQueries({ queryKey: ["realtor", "desempeno"] });
       qc.invalidateQueries({ queryKey: ["realtor", "comparables"] });
-      toast.success("Cierre reportado. Desbloqueaste los comparables de cierre.");
+      toast.success("¡Cierre reportado! Ya puedes ver los comparables de cierre.");
     },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "No se pudo reportar el cierre"),
   });

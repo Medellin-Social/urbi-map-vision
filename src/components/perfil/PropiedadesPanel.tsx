@@ -100,7 +100,7 @@ export function PropiedadesPanel({ nivel: H = "h1", sinAgente }: { nivel?: "h1" 
           <H className="text-2xl font-bold" style={{ fontFamily: K.serif, color: K.ink }}>
             Mis propiedades
           </H>
-          <p className="text-sm" style={{ color: K.muted }}>Desempeño y estado de tus publicaciones</p>
+          <p className="text-sm" style={{ color: K.muted }}>Cómo van tus publicaciones y en qué estado están</p>
         </div>
         <Link
           to="/publicar"
@@ -117,7 +117,7 @@ export function PropiedadesPanel({ nivel: H = "h1", sinAgente }: { nivel?: "h1" 
       {!isLoading && !error && props.length === 0 && (
         <div className="rounded-2xl border p-8 text-center" style={{ borderColor: K.line, background: "#FFFFFF" }}>
           <div className="mb-2 text-3xl">🏡</div>
-          <p className="text-sm font-medium" style={{ color: K.ink }}>Aún no has publicado ninguna propiedad</p>
+          <p className="text-sm font-medium" style={{ color: K.ink }}>Aún no has publicado ninguna propiedad. ¡Anímate con la primera!</p>
           <Link to="/publicar" className="mt-3 inline-block text-sm font-semibold" style={{ color: K.teal }}>
             Publica la primera →
           </Link>
@@ -164,7 +164,7 @@ export function PropiedadesPanel({ nivel: H = "h1", sinAgente }: { nivel?: "h1" 
                     </span>
                   </div>
                   <div className="mt-1.5 text-lg font-bold leading-tight" style={{ color: K.ink }}>
-                    {p.precio_cop ? formatCOP(p.precio_cop) : "—"}
+                    {p.precio_cop ? formatCOP(p.precio_cop) : "Sin precio"}
                   </div>
                   <div className="mt-0.5 flex items-center gap-1 text-xs" style={{ color: K.muted }}>
                     <MapPin className="h-3 w-3 shrink-0" />

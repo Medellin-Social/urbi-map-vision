@@ -83,7 +83,7 @@ function Horas({ h }: { h: NonNullable<Horario> }) {
           const p = h.periods!.filter((x) => x.open.day === d || (h.periods!.length === 1 && !x.close));
           return (
             <div key={d}><dt>{new Date(2000, 0, 2 + d).toLocaleDateString(loc, { weekday: "long" })}</dt>
-              <dd>{p.length ? p.map((x) => (x.close ? `${hora(x.open)} – ${hora(x.close)}` : t("24 horas", "24 hours"))).join(", ") : t("Cerrado", "Closed")}</dd></div>
+              <dd>{p.length ? p.map((x) => (x.close ? `${t("de", "from")} ${hora(x.open)} ${t("a", "to")} ${hora(x.close)}` : t("24 horas", "24 hours"))).join(", ") : t("Cerrado", "Closed")}</dd></div>
           );
         })}
       </dl>

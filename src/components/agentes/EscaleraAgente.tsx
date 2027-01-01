@@ -130,7 +130,7 @@ export function EscaleraAgente({ origen, titulo, nivel: H = "h2", className = ""
       <header className="esc-cabeza">
         <H className="esc-titulo">{titulo ?? t("Crece como agente en Medellín Social", "Grow as an agent on Medellín Social")}</H>
         <p className="esc-intro">
-          {aviso ?? (todo ? t("Ya tienes todos los niveles.", "You already have every level.")
+          {aviso ?? (todo ? t("¡Listo! Ya tienes todos los niveles.", "You already have every level.")
             : sig ? `${t("Tu siguiente paso:", "Your next step:")} ${copiaPaso(sig, t, escalera).nombre}. ${copiaPaso(sig, t, escalera).como}`
             : t("Empieza gratis y sube cuando quieras.", "Start free and move up whenever you want."))}
         </p>

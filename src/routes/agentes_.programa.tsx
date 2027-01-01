@@ -32,10 +32,10 @@ function ProgramaAgentesPage() {
   const rol = useRolCuenta();
   const ctas = ctasAgente(rol, t);
   const BENEFICIOS = [
-    t("Preséntate con un perfil que incluya tu información profesional y la agencia a la que perteneces, si corresponde.", "Introduce yourself with a profile that includes your professional information and your agency, if any."),
-    t("Vincula tu perfil con los inmuebles que inscribas para figurar como su agente representante.", "Link your profile to the properties you enroll so you appear as their representing agent."),
-    t("Muestra tu estado de Agente certificado después de aprobar el examen y la evaluación de tu trayectoria profesional.", "Show your Certified agent status after passing the exam and the review of your professional track record."),
-    t("Explora el posicionamiento preferente en un barrio específico o en una comuna.", "Explore preferred placement in a specific neighborhood or commune."),
+    t("Ten un perfil con tu información profesional y la agencia a la que perteneces, si es el caso.", "Introduce yourself with a profile that includes your professional information and your agency, if any."),
+    t("Vincula tu perfil a los inmuebles que inscribas y aparece como su agente representante.", "Link your profile to the properties you enroll so you appear as their representing agent."),
+    t("Muestra tu estado de Agente certificado cuando apruebes el examen y la evaluación de tu trayectoria profesional.", "Show your Certified agent status after passing the exam and the review of your professional track record."),
+    t("Conoce el posicionamiento preferente en un barrio específico o en una comuna.", "Explore preferred placement in a specific neighborhood or commune."),
   ];
   // Quiénes caben aquí (Ken, 15-dic-2026): no solo agentes; también avalúos, crédito,
   // inspección, home staging y administración de propiedades.
@@ -120,7 +120,7 @@ function ProgramaAgentesPage() {
             <details style={{ borderBottom: `1px solid ${K.line}`, padding: "12px 0" }} open>
               <summary style={{ fontWeight: 700, fontSize: 14, cursor: "pointer", color: K.ink }}>{t("¿Debo pertenecer a una agencia?", "Do I need to belong to an agency?")}</summary>
               <p style={{ fontSize: 13, color: K.muted, lineHeight: 1.7, margin: "8px 0 0" }}>
-                {t("Proporciona los datos de tu agencia si perteneces a una. Los agentes independientes pueden presentar su propia información profesional.", "Provide your agency's details if you belong to one. Independent agents can submit their own professional information.")}
+                {t("Si perteneces a una agencia, incluye sus datos. Los agentes independientes pueden presentar su propia información profesional.", "Provide your agency's details if you belong to one. Independent agents can submit their own professional information.")}
               </p>
             </details>
           </section>
@@ -132,7 +132,7 @@ function ProgramaAgentesPage() {
             <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
               {rol.verRegistroAgente && <>
                 <Link to="/agentes/registro" style={{ ...cta(), background: K.amarillo, color: K.ink, border: "none" }}>{t("Registrarme como agente", "Register as an agent")}</Link>
-                <Link to="/planes/featured-realtor" style={{ ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.7)" }}>{t("Consultar sobre posicionamiento preferente", "Ask about preferred placement")}</Link>
+                <Link to="/planes/featured-realtor" style={{ ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.7)" }}>{t("Preguntar por el posicionamiento preferente", "Ask about preferred placement")}</Link>
               </>}
               {ctas.map((c, k) => (
                 <a key={c.id} href={c.href} style={k === 0 ? { ...cta(), background: K.amarillo, color: K.ink, border: "none" } : { ...cta(false), background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.7)" }}>{c.texto}</a>

@@ -31,7 +31,7 @@ function VerifyEmailPage() {
       .then(async (r) => {
         if (!r.ok) {
           const body = await r.json().catch(() => ({}));
-          throw new Error(body.detail || "Error al verificar");
+          throw new Error(body.detail || "No pudimos verificar tu correo");
         }
         setStep("done");
       })
@@ -62,7 +62,7 @@ function VerifyEmailPage() {
               ¡Correo verificado!
             </h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Tu cuenta está activa. Ya puedes usar todas las funciones de Medellín Social.
+              Tu cuenta quedó activa. Ya puedes usar todo en Medellín Social.
             </p>
             <Link
               to="/map"

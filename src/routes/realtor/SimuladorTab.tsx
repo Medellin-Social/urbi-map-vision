@@ -54,7 +54,7 @@ function useDebounced<T>(v: T, ms = 450): T {
   return d;
 }
 
-const pct = (v: number | null | undefined, d = 1) => (v == null || !isFinite(v) ? "—" : `${v.toFixed(d)}%`);
+const pct = (v: number | null | undefined, d = 1) => (v == null || !isFinite(v) ? "Sin dato" : `${v.toFixed(d)}%`);
 // Plata con signo: "−$740.000", no "$-740.000".
 const cop = (v: number) => (v < 0 ? `−${fmtCOPd(-v)}` : fmtCOPd(v));
 const copC = (v: number) => (v < 0 ? `−${fmtCOP(-v)}` : fmtCOP(v));
@@ -305,7 +305,7 @@ export function SimuladorTab() {
             /* Inmueble elegido: el barrio y el precio salen de él. */
             <div className="flex items-center justify-between gap-3 rounded-xl px-3 py-3" style={{ background: C.soft, border: `1px solid ${C.line}` }}>
               <div className="min-w-0">
-                <div className="truncate text-[14px] font-bold capitalize" style={{ color: C.ink }}>{(lData.tipo_inmueble ?? "inmueble")} en {lData.barrio_nombre ?? "—"}</div>
+                <div className="truncate text-[14px] font-bold capitalize" style={{ color: C.ink }}>{(lData.tipo_inmueble ?? "inmueble")} en {lData.barrio_nombre ?? "un barrio sin nombre"}</div>
                 <div className="mt-0.5 text-[13px]" style={{ color: C.sub }}>
                   <span className="font-bold tabular-nums" style={{ color: C.ink }}>{fmtCOP(lData.precio)}</span>
                   {lData.area_m2 ? ` · ${Math.round(lData.area_m2)} m²` : ""}{lData.municipio ? ` · ${lData.municipio}` : ""}
@@ -448,7 +448,7 @@ export function SimuladorTab() {
               info="La plata que te queda en el bolsillo cada mes. Del arriendo estimado se restan administración, predial, seguro, mantenimiento y los meses vacíos (y comisión/retención si aplica). Si compras con crédito, se resta también la cuota del banco. Si sale negativo, te toca poner de tu bolsillo cada mes (la ganancia vendría de la valorización)." />
             <Kpi label="Plata que necesitas" value={fmtCOP(m.capitalPropio)}
               sub={s.conCredito ? `inicial ${fmtCOP(r.presupuesto_cop - m.montoCredito)} + gastos ${fmtCOP(m.gastosCompra)}` : `precio + gastos de compra ${fmtCOP(m.gastosCompra)}`}
-              info="El efectivo que pones de entrada. Sin crédito = el precio del inmueble + gastos de compra (escritura, registro, beneficencia ≈ 2–3%). Con crédito = solo la cuota inicial + esos gastos (el resto lo presta el banco)." />
+              info="El efectivo que pones de entrada. Sin crédito = el precio del inmueble + gastos de compra (escritura, registro, beneficencia ≈ 2 a 3%). Con crédito = solo la cuota inicial + esos gastos (el resto lo presta el banco)." />
             <Kpi label={`Ganancia en ${horizonte} años`} value={copC(m.gananciaTotal)} tone={m.gananciaTotal >= 0 ? "good" : "bad"}
               sub={m.multiplo != null ? `tu plata × ${m.multiplo.toFixed(2)}, ya vendido` : undefined}
               info={`Lo que ganas en total si vendes al año ${horizonte}: el valor del inmueble ese año, menos la comisión de venta y lo que debas al banco, MÁS todo el arriendo que acumulaste, MENOS la plata que pusiste. Junta renta + valorización + lo que abonaste a la deuda.`} />
@@ -626,10 +626,10 @@ export function SimuladorTab() {
             <Card title={`La zona: ${r.barrio}`} tour="sim-zona">
               <div className="grid grid-cols-2 gap-3 text-[12px]">
                 {([
-                  ["Rentabilidad del barrio", r.rating_oportunidad ? r.rating_oportunidad.toLowerCase() : "—"],
-                  ["Precio en el barrio", r.estado_precio ? (ESTADO_PRECIO[r.estado_precio] ?? r.estado_precio.toLowerCase()) : "—"],
-                  ["Seguridad", r.seguridad_score != null ? `${Math.round(r.seguridad_score)}/100` : "—"],
-                  ["Qué tan fácil se vende", r.liquidez_score != null ? `${Math.round(r.liquidez_score)}/100` : "—"],
+                  ["Rentabilidad del barrio", r.rating_oportunidad ? r.rating_oportunidad.toLowerCase() : "Sin dato"],
+                  ["Precio en el barrio", r.estado_precio ? (ESTADO_PRECIO[r.estado_precio] ?? r.estado_precio.toLowerCase()) : "Sin dato"],
+                  ["Seguridad", r.seguridad_score != null ? `${Math.round(r.seguridad_score)}/100` : "Sin dato"],
+                  ["Qué tan fácil se vende", r.liquidez_score != null ? `${Math.round(r.liquidez_score)}/100` : "Sin dato"],
                   ["Precio/m² usado", fmtCOPd(r.presupuesto_cop / Math.max(1, r.area_comprable_m2))],
                   ["Valor en 5 años", fmtCOP(r.valorizacion.valor_5anos_cop)],
                 ] as const).map(([k, v]) => (

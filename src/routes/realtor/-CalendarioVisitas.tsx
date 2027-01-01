@@ -73,7 +73,7 @@ export function CalendarioVisitas({ visitas, isMobile, detalle }: {
     setSel(null);
   };
   const irHoy = () => { const s = inicioSemana(hoy); setSemana(s); const d = new Date(); d.setHours(0, 0, 0, 0); setDia(d); setSel(null); };
-  const rango = `${dias[0].toLocaleDateString("es-CO", { day: "numeric", month: "short" })} – ${dias[6].toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}`;
+  const rango = `${dias[0].toLocaleDateString("es-CO", { day: "numeric", month: "short" })} → ${dias[6].toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}`;
   const sinFecha = visitas.filter((v) => v.estado === "pendiente" && !v.fecha_visita).length;
 
   const navBtn = "grid h-10 w-10 place-items-center rounded-xl transition hover:bg-black/[0.04]";

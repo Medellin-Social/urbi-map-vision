@@ -37,7 +37,7 @@ function ScoreInfo() {
       {open && (
         <div className="mt-2 rounded-xl border p-4" style={{ borderColor: C.line, background: C.card, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}>
           <p className="mb-3 text-[12.5px] leading-snug" style={{ color: C.sub }}>
-            Tu puntaje (0–100) premia lo que controlas. Se arma con cuatro partes:
+            Tu puntaje (de 0 a 100) premia lo que tú controlas. Se arma con cuatro partes:
           </p>
           <ul className="flex flex-col gap-3">
             {SCORE_DRIVERS.map((d) => (
@@ -54,14 +54,14 @@ function ScoreInfo() {
             ))}
           </ul>
           <p className="mt-3 border-t pt-3 text-[11.5px] leading-snug" style={{ borderColor: C.line, color: C.muted }}>
-            La asistencia a visitas se muestra como referencia pero <strong>no baja tu puntaje</strong> — un plantón es del comprador, no tuyo. Necesitas un mínimo de actividad reciente para tener puntaje. Cierres: últimos 12 meses · velocidad y aceptación: últimos 90 días.
+            La asistencia a visitas se muestra como referencia pero <strong>no baja tu puntaje</strong>: un plantón es del comprador, no tuyo. Necesitas un mínimo de actividad reciente para tener puntaje. Cierres: últimos 12 meses · velocidad y aceptación: últimos 90 días.
           </p>
         </div>
       )}
     </div>
   );
 }
-const fmtMes = (n: number | null | undefined) => (n == null ? "—" : `$${(n / 1e6).toFixed(n >= 1e6 ? 1 : 0)}M/mes`);
+const fmtMes = (n: number | null | undefined) => (n == null ? "Sin dato" : `$${(n / 1e6).toFixed(n >= 1e6 ? 1 : 0)}M/mes`);
 
 // Embudo horizontal (ancho ∝ conteo, rampa ordinal + % de conversión).
 function Funnel({ stages, title, nota, compact }: { stages: { label: string; value: number }[]; title?: string; nota?: string; compact?: boolean }) {
@@ -155,9 +155,9 @@ export function ResumenTab() {
           <ScoreInfo />
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" data-tour="res-indicadores">
-          <Gauge value={st?.puntaje ?? null} label="Standing" sub={st?.ranking ? `#${st.ranking.posicion} de ${st.ranking.total}` : "Puntaje 0–100"} />
+          <Gauge value={st?.puntaje ?? null} label="Standing" sub={st?.ranking ? `#${st.ranking.posicion} de ${st.ranking.total}` : "Puntaje de 0 a 100"} />
           <Gauge value={pctN(d.tasa_aceptacion)} label="Aceptación" suffix="%" sub={`llegaron ${d.asignados_90d}, aceptaste ${d.aceptados_90d}`} />
-          <Stat label="Respuesta" value={d.mediana_horas_aceptar != null ? `${d.mediana_horas_aceptar.toFixed(1)}h` : "—"}
+          <Stat label="Respuesta" value={d.mediana_horas_aceptar != null ? `${d.mediana_horas_aceptar.toFixed(1)}h` : "Sin dato"}
             sub={cs?.grado && cs.grado !== "—" ? `grado ${cs.grado}` : "hasta aceptar el cliente"} accent={C.brand} />
           <Gauge value={pctN(d.show_rate)} label="Asistencia" suffix="%" sub={`${d.visitas_realizadas_90d} sí, ${d.visitas_no_show_90d} no`} />
           <Stat label="Oferta / interés" value={fmt(d.ofertas_90d + d.interesados_90d)} sub={`${d.ofertas_90d} ofertas · ${d.interesados_90d} interesados`} />
@@ -237,7 +237,7 @@ export function ResumenTab() {
         </Card>
       ) : (
         <div className="rounded-2xl p-5 text-[12px]" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.muted }} data-tour="res-interes">
-          📈 <strong style={{ color: C.ink }}>Interés real</strong> — aún sin actividad en tus zonas (30 días). Se llena con el tráfico del mapa.
+          📈 <strong style={{ color: C.ink }}>Interés real</strong>: aún no hay actividad en tus zonas (30 días). Se llena con el tráfico del mapa.
         </div>
       )}
     </div>

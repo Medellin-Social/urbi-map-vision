@@ -314,7 +314,7 @@ export function validarFicha(c: Partial<ListingPatch>): Record<string, string> {
   if (n(c.area_m2) && (c.area_m2 <= 0 || c.area_m2 > L.areaMax)) e.area_m2 = "El área debe ser mayor a 0 (déjala vacía si no aplica).";
   if (n(c.area_lote_m2) && (c.area_lote_m2 <= 0 || c.area_lote_m2 > L.areaMax)) e.area_lote_m2 = "El área de lote debe ser mayor a 0 (déjala vacía si no aplica).";
   if (n(c.administracion) && (c.administracion < 0 || c.administracion > L.adminMax)) e.administracion = "Administración fuera de rango.";
-  if (n(c.antiguedad_anios) && (c.antiguedad_anios < 0 || c.antiguedad_anios > L.antiguedadMax)) e.antiguedad_anios = "Antigüedad fuera de rango (0–300).";
+  if (n(c.antiguedad_anios) && (c.antiguedad_anios < 0 || c.antiguedad_anios > L.antiguedadMax)) e.antiguedad_anios = "Antigüedad fuera de rango (de 0 a 300).";
   if (n(c.habitaciones) && (c.habitaciones < 0 || c.habitaciones > 100)) e.habitaciones = "Habitaciones fuera de rango.";
   if (n(c.banos) && (c.banos < 0 || c.banos > 100)) e.banos = "Baños fuera de rango.";
   if (n(c.parqueaderos) && (c.parqueaderos < 0 || c.parqueaderos > 100)) e.parqueaderos = "Parqueaderos fuera de rango.";
@@ -635,7 +635,7 @@ const _mockFicha = {
 };
 let _mockListings: MiListing[] = [
   { id: "l-1", titulo: "Apartamento moderno en El Poblado",   tipo_inmueble: "apartamento", operacion: "venta",    precio: 620_000_000, barrio: "El Poblado",  estado: "publicado",   updated_at: "2026-07-01T08:00:00Z", vistas_total: 1240, vistas_30d: 312, favoritos: 48, ...{ ..._mockFicha, descripcion: "Apartamento remodelado con balcón y vista a la ciudad.", area_m2: 95, habitaciones: 3, banos: 2, parqueaderos: 1, estrato: 6, antiguedad_anios: 8, direccion_aprox: "Cra. 34 # 7 Sur", nombre_edificio: "Torre Alción", administracion: 650_000, amenidades: ["Piscina", "Gimnasio", "Portería 24h", "Balcón/terraza"] } },
-  { id: "l-2", titulo: "Casa esquinera Laureles — 4 hab",      tipo_inmueble: "casa",        operacion: "venta",    precio: 890_000_000, barrio: "Laureles",    estado: "en_revision", updated_at: "2026-07-04T10:00:00Z", vistas_total: 0,    vistas_30d: 0,   favoritos: 0, ...{ ..._mockFicha, es_propio: false, area_m2: 180, habitaciones: 4, banos: 3, parqueaderos: 2, estrato: 5 } },
+  { id: "l-2", titulo: "Casa esquinera Laureles, 4 hab",      tipo_inmueble: "casa",        operacion: "venta",    precio: 890_000_000, barrio: "Laureles",    estado: "en_revision", updated_at: "2026-07-04T10:00:00Z", vistas_total: 0,    vistas_30d: 0,   favoritos: 0, ...{ ..._mockFicha, es_propio: false, area_m2: 180, habitaciones: 4, banos: 3, parqueaderos: 2, estrato: 5 } },
   { id: "l-3", titulo: "Apartamento arriendo El Estadio",       tipo_inmueble: "apartamento", operacion: "arriendo", precio:   2_800_000, barrio: "El Estadio",  estado: "borrador",    updated_at: "2026-07-08T09:00:00Z", vistas_total: 0,    vistas_30d: 0,   favoritos: 0, ..._mockFicha },
   { id: "l-4", titulo: "Local comercial Belén",                 tipo_inmueble: "local",       operacion: "arriendo", precio:   3_500_000, barrio: "Belén",       estado: "rechazado",   updated_at: "2026-06-28T14:00:00Z", vistas_total: 85,   vistas_30d: 4,   favoritos: 3, ...{ ..._mockFicha, es_propio: false, area_m2: 120 } },
   { id: "l-5", titulo: "Oficina zona financiera El Poblado",    tipo_inmueble: "oficina",     operacion: "venta",    precio: 320_000_000, barrio: "El Poblado",  estado: "cerrado",     updated_at: "2026-06-15T11:00:00Z", vistas_total: 2100, vistas_30d: 12,  favoritos: 71, ..._mockFicha },
@@ -728,7 +728,7 @@ const mockApi: RealtorDashboardApi = {
           barrio: "Laureles",
           geom_set: true,
           area_m2: 140,
-          titulo: "Casa esquinera en Laureles — 4 hab",
+          titulo: "Casa esquinera en Laureles, 4 hab",
           habitaciones: 4,
           banos: 3,
           fotos_portada: 0,   // ← sin foto de portada
@@ -850,7 +850,7 @@ const mockApi: RealtorDashboardApi = {
       visitas: _rawVisitas.map((v) => ({ ...(_ficha[v.listing_url] ?? _fichaDefault), ...v } as VisitaSolicitud)),
       interesados: [
         { nombre: "Laura Martínez", email: "laura@example.com",  listing_titulo: "Apartamento moderno en El Poblado", created_at: "2026-07-14T18:00:00Z" },
-        { nombre: null,             email: "pedro@example.com",  listing_titulo: "Casa esquinera Laureles — 4 hab",   created_at: "2026-07-13T10:00:00Z" },
+        { nombre: null,             email: "pedro@example.com",  listing_titulo: "Casa esquinera Laureles, 4 hab",   created_at: "2026-07-13T10:00:00Z" },
       ],
     } satisfies Agenda;
   },

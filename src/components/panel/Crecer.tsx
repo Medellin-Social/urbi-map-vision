@@ -75,7 +75,7 @@ export function Prospectos({ link, barrio }: { link: string; barrio: string | nu
   });
   const zona = barrio ? titleCase(barrio) : t("el barrio", "the neighborhood");
   const mensaje = (p: Prospecto) => t(
-    `Hola, soy embajador de ${zona} en Medellín Social. Quiero que ${p.nombre} aparezca para vecinos y visitantes. Registrarlo es gratis: ${link}?utm_source=whatsapp`,
+    `Hola, ¿qué más? Soy embajador de ${zona} en Medellín Social. Quiero que ${p.nombre} aparezca para vecinos y visitantes. Registrarlo es gratis: ${link}?utm_source=whatsapp`,
     `Hi, I'm the ${zona} ambassador at Medellín Social. I'd like ${p.nombre} to show up for neighbors and visitors. Listing it is free: ${link}?utm_source=whatsapp`);
   const FILTROS: [typeof filtro, string][] = [["nuevo", t("Por contactar", "To contact")], ["contactado", t("Contactados", "Contacted")], ["interesado", t("Interesados", "Interested")], ["no_quiere", t("No quieren", "Not interested")]];
   if (!q.data) return <p role="status" className="rc-nota">{q.isError ? (q.error as Error).message : t("Cargando…", "Loading…")}</p>;

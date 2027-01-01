@@ -74,7 +74,7 @@ function PoliticaCookiesPage() {
             Complementa la <a href="/politica-privacidad" style={{ color: "#085041" }}>Política de Tratamiento de Datos</a>.
           </p>
           <p style={{ background: "#FFF4D6", border: "0.5px solid #E7D9A8", color: "#8A6D1D", fontSize: 12.5, lineHeight: 1.55, borderRadius: 8, padding: "10px 14px", margin: "0 0 28px" }}>
-            Borrador — ajustar el inventario real de cookies y validar antes de publicar.
+            Borrador: ajustar el inventario real de cookies y validar antes de publicar.
           </p>
 
           {SECCIONES.map((s) => (

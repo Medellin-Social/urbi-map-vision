@@ -394,7 +394,7 @@ function TabBarrios({
       )}
       {isError && (
         <div className="mt-12 rounded-xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger">
-          Error al cargar datos del backend.
+          No pudimos cargar los datos.
         </div>
       )}
 
@@ -439,23 +439,23 @@ function TabBarrios({
                     items={items}
                     render={(b) => (
                       <span style={{ color: yieldColor(b.mercado.yield_bruto_pct ?? 0) }}>
-                        {b.mercado.yield_bruto_pct != null ? formatPct(b.mercado.yield_bruto_pct) : "—"}
+                        {b.mercado.yield_bruto_pct != null ? formatPct(b.mercado.yield_bruto_pct) : "N/D"}
                       </span>
                     )}
                   />
-                  <Row label="Precio m²" items={items} render={(b) => b.mercado.precio_m2_cop != null ? formatCOP(b.mercado.precio_m2_cop) : "—"} />
-                  <Row label="Arriendo prom." items={items} render={(b) => b.mercado.arriendo_p50_cop != null ? `${formatCOP(b.mercado.arriendo_p50_cop)}/mes` : "—"} />
-                  <Row label="Años recupero" items={items} render={(b) => b.mercado.anos_recupero != null ? `${b.mercado.anos_recupero.toFixed(1)} años` : "—"} />
+                  <Row label="Precio m²" items={items} render={(b) => b.mercado.precio_m2_cop != null ? formatCOP(b.mercado.precio_m2_cop) : "N/D"} />
+                  <Row label="Arriendo prom." items={items} render={(b) => b.mercado.arriendo_p50_cop != null ? `${formatCOP(b.mercado.arriendo_p50_cop)}/mes` : "N/D"} />
+                  <Row label="Años recupero" items={items} render={(b) => b.mercado.anos_recupero != null ? `${b.mercado.anos_recupero.toFixed(1)} años` : "N/D"} />
                   <SectionLabel label="SEGURIDAD" colSpan={items.length + 1} />
                   <Row label="Score seguridad" items={items} render={(b) => fmtScore(b.seguridad.score, b.seguridad.categoria)} />
-                  <Row label="Zona turística" items={items} render={(b) => b.seguridad.zona_turistica == null ? "—" : b.seguridad.zona_turistica ? "Sí" : "No"} />
+                  <Row label="Zona turística" items={items} render={(b) => b.seguridad.zona_turistica == null ? "N/D" : b.seguridad.zona_turistica ? "Sí" : "No"} />
                   <SectionLabel label="CONECTIVIDAD" colSpan={items.length + 1} />
-                  <Row label="Dist. metro" items={items} render={(b) => b.conectividad.dist_metro_km != null ? `${b.conectividad.dist_metro_km.toFixed(1)} km` : "—"} />
-                  <Row label="Demanda de zona" items={items} render={(b) => b.conectividad.indice_nomada != null ? b.conectividad.indice_nomada.toFixed(1) : "—"} />
-                  <Row label="Cafés (500m)" items={items} render={(b) => b.conectividad.n_cafes_500m != null ? String(b.conectividad.n_cafes_500m) : "—"} />
+                  <Row label="Dist. metro" items={items} render={(b) => b.conectividad.dist_metro_km != null ? `${b.conectividad.dist_metro_km.toFixed(1)} km` : "N/D"} />
+                  <Row label="Demanda de zona" items={items} render={(b) => b.conectividad.indice_nomada != null ? b.conectividad.indice_nomada.toFixed(1) : "N/D"} />
+                  <Row label="Cafés (500m)" items={items} render={(b) => b.conectividad.n_cafes_500m != null ? String(b.conectividad.n_cafes_500m) : "N/D"} />
                   <SectionLabel label="LIQUIDEZ" colSpan={items.length + 1} />
                   <Row label="Score liquidez" items={items} render={(b) => fmtScore(b.liquidez.score, b.liquidez.categoria)} />
-                  <Row label="Tiempo venta est." items={items} render={(b) => b.liquidez.tiempo_estimado_venta ?? "—"} />
+                  <Row label="Tiempo venta est." items={items} render={(b) => b.liquidez.tiempo_estimado_venta ?? "N/D"} />
                 </tbody>
               </table>
             </div>
@@ -656,7 +656,7 @@ export function TableRow({
       </td>
       {(vals ?? []).map((v, i) => {
         const isBest = hasWinner && v != null && v === bestVal;
-        const content = render ? render(v, i) : (v != null && fmt ? fmt(v) : "—");
+        const content = render ? render(v, i) : (v != null && fmt ? fmt(v) : "N/D");
         return (
           <td key={i} className="px-2 py-2.5 text-[12px] tabular-nums sm:px-3 sm:text-[12.5px]" style={{ color: isBest ? "#0A5C36" : "#111418" }}>
             <span
@@ -772,7 +772,7 @@ export function TabInmuebles({
       >
         <BarChart2 className="h-8 w-8 text-[#6E726E]" />
         <p className="text-sm text-[#5B5F5C]">
-          Navega por el mapa y usa el botón + para seleccionar inmuebles a comparar.
+          Date una vuelta por el mapa y usa el botón + para escoger los inmuebles que quieres comparar.
         </p>
         <Link
           to="/map"
@@ -792,7 +792,7 @@ export function TabInmuebles({
   if (listings.length === 0) {
     return (
       <div className="mt-8 text-center text-sm text-[#6E726E]">
-        No se pudieron cargar los listings. <button onClick={() => setIds([])} className="text-[#0F8A4F] underline">Limpiar selección</button>
+        No pudimos cargar los inmuebles. <button onClick={() => setIds([])} className="text-[#0F8A4F] underline">Limpiar selección</button>
       </div>
     );
   }
@@ -886,14 +886,14 @@ export function ComparisonTable({ listings, onRemove }: {
                       }
                     </div>
                     <div className="mt-2 text-[13px] font-bold tabular-nums" style={{ color: "#111418" }}>
-                      {l.precio_cop ? formatCOP(l.precio_cop) : "—"}
+                      {l.precio_cop ? formatCOP(l.precio_cop) : "N/D"}
                     </div>
                     <div className="truncate text-[10px] uppercase tracking-wide" style={{ color: "#8A8F8B" }}>
                       {(l.tipo_operacion ?? "")} · {(l.tipo_inmueble ?? "")}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1 text-[10px]" style={{ color: "#6E726E" }}>
                       <MapPin className="h-2.5 w-2.5 shrink-0" />
-                      <span className="truncate">{l.barrio_nombre ?? "—"}</span>
+                      <span className="truncate">{l.barrio_nombre ?? "N/D"}</span>
                     </div>
                     {onRemove && (
                       <div className="mt-2 flex items-center gap-1.5">
@@ -921,7 +921,7 @@ export function ComparisonTable({ listings, onRemove }: {
             </tr>
           </thead>
           <tbody>
-            {/* Filas sin dato en NINGUNO de los comparados se ocultan (no muros de "—").
+            {/* Filas sin dato en NINGUNO de los comparados se ocultan (no muros de "N/D").
                 Lenguaje del realtor: lo que le diría al cliente, no jerga de analista. */}
             {puntos.some((p) => p.length > 0) && (
               <TableRow
@@ -954,10 +954,10 @@ export function ComparisonTable({ listings, onRemove }: {
 
             <SectionHeader label="El inmueble" colSpan={n + 1} />
             <TableRow label="Precio" vals={listings.map((l) => (mismaOp ? l.precio_cop : null))}
-              dir="↓" render={(_v, i) => { const l = listings[i]; return l.precio_cop ? `${formatCOP(l.precio_cop)}${l.tipo_operacion === "arriendo" ? "/mes" : ""}` : "—"; }} />
+              dir="↓" render={(_v, i) => { const l = listings[i]; return l.precio_cop ? `${formatCOP(l.precio_cop)}${l.tipo_operacion === "arriendo" ? "/mes" : ""}` : "N/D"; }} />
             {has((l) => l.precio_m2) && (
               <TableRow label="Precio por m²" vals={listings.map((l) => (mismaOp ? l.precio_m2 : null))} dir="↓"
-                render={(_v, i) => (listings[i].precio_m2 ? formatCOP(listings[i].precio_m2!) : "—")} />
+                render={(_v, i) => (listings[i].precio_m2 ? formatCOP(listings[i].precio_m2!) : "N/D")} />
             )}
             <TableRow label="Área" vals={listings.map((l) => l.area_m2)} dir="↑" fmt={(v) => `${Math.round(v)} m²`} />
             <TableRow label="Habitaciones" vals={listings.map((l) => l.habitaciones)} dir="↑" fmt={(v) => String(v)} />
@@ -970,14 +970,14 @@ export function ComparisonTable({ listings, onRemove }: {
             )}
             {has((l) => fmtAntiguedad(l.antiguedad)) && (
               <TableRow label="Antigüedad" vals={listings.map(() => null)}
-                render={(_v, i) => fmtAntiguedad(listings[i].antiguedad) ?? "—"} />
+                render={(_v, i) => fmtAntiguedad(listings[i].antiguedad) ?? "N/D"} />
             )}
             {has((l) => l.estrato_real) && (
               <TableRow label="Estrato" vals={listings.map((l) => l.estrato_real)} fmt={(v) => `Estrato ${v}`} />
             )}
             {listings.some((l) => l.tipo_operacion === "arriendo") && has((l) => l.amoblado) && (
               <TableRow label="Amoblado" vals={listings.map(() => null)}
-                render={(_v, i) => { const a = listings[i].amoblado; return a == null ? "—" : a ? "Sí" : "No"; }} />
+                render={(_v, i) => { const a = listings[i].amoblado; return a == null ? "N/D" : a ? "Sí" : "No"; }} />
             )}
             {has((l) => l.administracion) && (
               <TableRow label="Administración" vals={listings.map((l) => l.administracion)} dir="↓"
@@ -993,7 +993,7 @@ export function ComparisonTable({ listings, onRemove }: {
                 label="Frente al barrio"
                 vals={listings.map((l) => l.pct_bajo_mediana)}
                 dir="↑"
-                render={(v) => v == null ? "—" : (
+                render={(v) => v == null ? "N/D" : (
                   <span style={{ color: priceBadgeColor(v) }}>
                     {Math.abs(v) < 3 ? "En el promedio" : `${Math.abs(v).toFixed(0)}% ${v > 0 ? "más barato" : "más caro"}`}
                   </span>
@@ -1009,7 +1009,7 @@ export function ComparisonTable({ listings, onRemove }: {
                   const mes = l.tipo_operacion === "arriendo" ? "/mes" : "";
                   if (l.valor_comps_p25 && l.valor_comps_p75) return (
                     <span className="flex flex-col leading-tight">
-                      <span>{formatCOP(l.valor_comps_p25)} – {formatCOP(l.valor_comps_p75)}{mes}</span>
+                      <span>{formatCOP(l.valor_comps_p25)}-{formatCOP(l.valor_comps_p75)}{mes}</span>
                       <span className="text-[10px]" style={{ color: "#8A8F8B" }}>{l.n_comps} parecidos en {l.comps_nivel === "comuna" ? "la comuna" : "el barrio"}</span>
                     </span>
                   );
@@ -1019,18 +1019,18 @@ export function ComparisonTable({ listings, onRemove }: {
                       <span>≈ {formatCOP(vt)}</span>
                       <span className="text-[10px]" style={{ color: "#8A8F8B" }}>promedio del barrio</span>
                     </span>
-                  ) : "—";
+                  ) : "N/D";
                 }} />
             )}
             {has((l) => (l.tipo_operacion === "venta" && l.avaluo_catastral ? 1 : null)) && (
               <TableRow label="Avalúo catastral (aprox.)" vals={listings.map(() => null)}
                 render={(_v, i) => { const l = listings[i]; return l.tipo_operacion === "venta" && l.avaluo_catastral
-                  ? `≈ ${formatCOP(l.avaluo_catastral)}` : "—"; }} />
+                  ? `≈ ${formatCOP(l.avaluo_catastral)}` : "N/D"; }} />
             )}
             {has((l) => (l.tipo_operacion === "venta" && l.predial_anual ? 1 : null)) && (
               <TableRow label="Predial (aprox./año)" vals={listings.map(() => null)}
                 render={(_v, i) => { const l = listings[i]; return l.tipo_operacion === "venta" && l.predial_anual
-                  ? `≈ ${formatCOP(l.predial_anual)}` : "—"; }} />
+                  ? `≈ ${formatCOP(l.predial_anual)}` : "N/D"; }} />
             )}
             {has(rebajaPct) && (
               <TableRow
@@ -1064,7 +1064,7 @@ export function ComparisonTable({ listings, onRemove }: {
             <TableRow
               label="Días publicado"
               vals={listings.map((l) => l.dias_en_mercado)}
-              render={(v) => v == null ? "—" : (
+              render={(v) => v == null ? "N/D" : (
                 <span className="flex flex-col leading-tight">
                   <span>{v} días</span>
                   {v > 90 && <span className="text-[10px] font-semibold" style={{ color: "#8A6A00" }}>Hay margen para negociar</span>}
@@ -1162,7 +1162,7 @@ export function ComparisonTable({ listings, onRemove }: {
             <TableRow
               label="Barrio"
               vals={listings.map(() => null)}
-              render={(_v, i) => listings[i]?.barrio_nombre ?? "—"}
+              render={(_v, i) => listings[i]?.barrio_nombre ?? "N/D"}
             />
             {has((l) => l.seguridad_score) && (
               <TableRow
@@ -1171,7 +1171,7 @@ export function ComparisonTable({ listings, onRemove }: {
                 dir="↑"
                 render={(v) => (
                   <span style={{ color: v == null ? "#6E726E" : v >= 60 ? "#0F8A4F" : v >= 40 ? "#8A6A00" : "#CE1126" }}>
-                    {v == null ? "—" : v >= 60 ? "Segura" : v >= 40 ? "Moderada" : "Baja"}
+                    {v == null ? "N/D" : v >= 60 ? "Segura" : v >= 40 ? "Moderada" : "Baja"}
                   </span>
                 )}
               />
@@ -1181,7 +1181,7 @@ export function ComparisonTable({ listings, onRemove }: {
             )}
             {hayVenta && has((l) => (l.tipo_operacion === "venta" ? l.tiempo_estimado_venta : null)) && (
               <TableRow label="Se vende en el barrio en" vals={listings.map(() => null)}
-                render={(_v, i) => (listings[i].tipo_operacion === "venta" ? listings[i].tiempo_estimado_venta : null) ?? "—"} />
+                render={(_v, i) => (listings[i].tipo_operacion === "venta" ? listings[i].tiempo_estimado_venta : null) ?? "N/D"} />
             )}
             {([
               ["Colegio más cercano", "dist_colegio_km"],
@@ -1194,11 +1194,11 @@ export function ComparisonTable({ listings, onRemove }: {
             {has((l) => l.nivel_trafico) && (
               <TableRow label="Tráfico en hora pico" vals={listings.map(() => null)}
                 render={(_v, i) => { const t = listings[i].nivel_trafico; return t
-                  ? <span style={{ color: t === "bajo" ? "#0A5C36" : t === "alto" ? "#CE1126" : "#8A6A00" }}>{cap(t)}</span> : "—"; }} />
+                  ? <span style={{ color: t === "bajo" ? "#0A5C36" : t === "alto" ? "#CE1126" : "#8A6A00" }}>{cap(t)}</span> : "N/D"; }} />
             )}
             {has((l) => l.categoria_verde) && (
               <TableRow label="Zonas verdes" vals={listings.map(() => null)}
-                render={(_v, i) => { const c = listings[i].categoria_verde; return c ? cap(c.toLowerCase()) : "—"; }} />
+                render={(_v, i) => { const c = listings[i].categoria_verde; return c ? cap(c.toLowerCase()) : "N/D"; }} />
             )}
 
             {listings.some((l) => (l.favoritos_count ?? 0) > 0 || (l.vistas ?? 0) > 0) && (
@@ -1410,7 +1410,7 @@ function fmtCorto(b: ApiBarrio): React.ReactNode {
 }
 
 function fmtScore(score: number | null, _cat?: string | null): React.ReactNode {
-  if (score == null) return "—";
+  if (score == null) return "N/D";
   const color = getPaperScoreColor(score);
   const label = scoreToCategory(score);
   return (
@@ -1453,7 +1453,7 @@ function BarComparison({ items }: { items: ApiBarrio[] }) {
                   if (val == null) return (
                     <div key={b.barrio_id} className="flex items-center gap-2 text-[11px] text-muted-foreground">
                       <span className="w-20 truncate">{titleCase(b.nombre ?? "")}</span>
-                      <span>—</span>
+                      <span>N/D</span>
                     </div>
                   );
                   const rawPct = max === min ? 60 : ((val - min) / (max - min)) * 100;

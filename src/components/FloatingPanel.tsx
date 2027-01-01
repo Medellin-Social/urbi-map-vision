@@ -484,7 +484,7 @@ function CityOverview({ goal, onSelect }: { goal?: Goal; onSelect?: (n: Neighbor
 
   const bestName = stats?.top5[0]?.nombre
     ? stats.top5[0].nombre.split(" ").map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(" ")
-    : "—";
+    : "N/D";
 
   return (
     <div className="space-y-4">
@@ -493,7 +493,7 @@ function CityOverview({ goal, onSelect }: { goal?: Goal; onSelect?: (n: Neighbor
         <h2 className="mt-1 font-display text-xl font-semibold">Medellín · Valle de Aburrá</h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Tu perfil:{" "}
-          <span className="text-foreground">{goal ? GOAL_LABEL[goal] : "—"}</span>
+          <span className="text-foreground">{goal ? GOAL_LABEL[goal] : "N/D"}</span>
         </p>
       </div>
 
@@ -533,7 +533,7 @@ function CityOverview({ goal, onSelect }: { goal?: Goal; onSelect?: (n: Neighbor
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <Metric label="Yield promedio" value={stats ? `${stats.yield_promedio ?? "—"}%` : "…"} accent="cyan" />
+        <Metric label="Yield promedio" value={stats ? `${stats.yield_promedio ?? "N/D"}%` : "…"} accent="cyan" />
         <Metric label="Barrios analizados" value={stats ? String(stats.barrios_analizados) : "…"} />
         <Metric label="Precio m² mediana" value={stats?.precio_m2_mediana ? formatCOP(stats.precio_m2_mediana) : "…"} />
         <Metric label="Mejor zona perfil" value={bestName} accent="green" />
@@ -582,7 +582,7 @@ function CityOverview({ goal, onSelect }: { goal?: Goal; onSelect?: (n: Neighbor
         );
       })()}
       <p className="pt-1 text-center text-[11px] text-muted-foreground">
-        Haz clic en un barrio del mapa para ver su análisis →
+        Toca un barrio del mapa y mira su análisis →
       </p>
     </div>
   );
@@ -793,13 +793,13 @@ function BarrioDetail({ n, onBack, goal, onGoToMLS }: { n: Neighborhood; onBack:
       {target === 'buyer' && (
         <div className="grid grid-cols-2 gap-2">
           <Metric label="Precio m²" value={formatCOP(n.precio_m2)} />
-          <Metric label="Años recupero" value={n.anos_recupero != null ? `${n.anos_recupero.toFixed(1)} años` : "—"} />
+          <Metric label="Años recupero" value={n.anos_recupero != null ? `${n.anos_recupero.toFixed(1)} años` : "N/D"} />
         </div>
       )}
       {target === 'seller' && (
         <div className="grid grid-cols-2 gap-2">
-          <Metric label="Liquidez zona" value={n.liquidez_api?.score != null ? `${n.liquidez_api.score}/100` : "—"} accent="cyan" />
-          <Metric label="Tiempo estimado venta" value={n.liquidez_api?.tiempo_estimado_venta ?? "—"} />
+          <Metric label="Liquidez zona" value={n.liquidez_api?.score != null ? `${n.liquidez_api.score}/100` : "N/D"} accent="cyan" />
+          <Metric label="Tiempo estimado venta" value={n.liquidez_api?.tiempo_estimado_venta ?? "N/D"} />
         </div>
       )}
       {target === 'landlord' && (
@@ -819,7 +819,7 @@ function BarrioDetail({ n, onBack, goal, onGoToMLS }: { n: Neighborhood; onBack:
           <Metric label="Precio m² (venta)" value={formatCOP(n.precio_m2)} />
           <Metric label="Arriendo prom." value={`${formatCOP(n.arriendo)}/mes`} />
           <Metric label="Yield bruto" value={formatPct(n.yield)} accent="cyan" />
-          <Metric label="Años recupero" value={n.anos_recupero != null ? `${n.anos_recupero.toFixed(1)} años` : "—"} />
+          <Metric label="Años recupero" value={n.anos_recupero != null ? `${n.anos_recupero.toFixed(1)} años` : "N/D"} />
         </div>
       )}
 
@@ -849,7 +849,7 @@ function BarrioDetail({ n, onBack, goal, onGoToMLS }: { n: Neighborhood; onBack:
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ color: '#5B5F5C' }}>Yield real est.:</span>
-            <span style={{ color: '#0F8A4F', fontWeight: 600 }}>{n.yield != null ? formatPct(Math.round(n.yield * (0.90 / 0.97) * 10) / 10) : "—"}</span>
+            <span style={{ color: '#0F8A4F', fontWeight: 600 }}>{n.yield != null ? formatPct(Math.round(n.yield * (0.90 / 0.97) * 10) / 10) : "N/D"}</span>
           </div>
         </div>
         <p style={{ marginTop: 6, fontSize: 10, lineHeight: 1.5, color: '#6E726E' }}>
@@ -1060,7 +1060,7 @@ function NomadaSection({ n }: { n: Neighborhood }) {
         </div>
         {rentaEstimada && (
           <p className="mt-1 text-[10px] text-muted-foreground">
-            * Estimado. Sin datos directos de renta media — proyectado como arriendo × 1.4.
+            * Estimado. Sin datos directos de renta media, proyectado como arriendo × 1.4.
           </p>
         )}
       </Section>
@@ -1129,7 +1129,7 @@ function ScoreRow({ label, pts, max, highlight }: { label: string; pts: number |
           />
         </div>
         <span className={`w-10 text-right ${highlight ? "font-semibold text-primary" : ""}`}>
-          {pts != null ? `${pts}/${max}` : `—/${max}`}
+          {pts != null ? `${pts}/${max}` : `N/D`}
         </span>
       </div>
     </div>
@@ -1178,7 +1178,7 @@ function AirbnbSection({ n }: { n: Neighborhood }) {
           <div className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Ocupación</div>
           {ab.ocupacion_p25_pct != null && ab.ocupacion_p75_pct != null ? (
             <div className="text-center font-semibold text-primary text-sm">
-              {ab.ocupacion_p25_pct.toFixed(0)}% — {ab.ocupacion_pct != null ? `${ab.ocupacion_pct.toFixed(0)}%` : "—"} — {ab.ocupacion_p75_pct.toFixed(0)}%
+              {ab.ocupacion_p25_pct.toFixed(0)}% · {ab.ocupacion_pct != null ? `${ab.ocupacion_pct.toFixed(0)}%` : "N/D"} · {ab.ocupacion_p75_pct.toFixed(0)}%
               <div className="text-[10px] font-normal text-muted-foreground mt-0.5">p25 · mediana · p75</div>
             </div>
           ) : ab.ocupacion_pct != null ? (
@@ -1423,7 +1423,7 @@ function TraficoSection({ n }: { n: Neighborhood }) {
         </div>
         {picos.length > 0 && (
           <div className="mt-2 text-[11px] text-muted-foreground">
-            Hora pico: {picos.map((p) => `${fmtHora(p[0])}–${fmtHora(p[1])}`).join(" y ")}
+            Hora pico: {picos.map((p) => `${fmtHora(p[0])}-${fmtHora(p[1])}`).join(" y ")}
           </div>
         )}
       </motion.div>
@@ -1464,7 +1464,7 @@ function UsoSueloSection({ n }: { n: Neighborhood }) {
           <motion.div initial={{ width: 0 }} animate={{ width: barWidth }} transition={{ duration: 0.8, ease: "easeOut" }} className="h-full rounded-full" style={{ background: color }} />
         </div>
         <div className="mt-1.5 text-[10px] text-muted-foreground">
-          Plan de Ordenamiento Territorial de Medellín — solo disponible dentro del municipio
+          Plan de Ordenamiento Territorial de Medellín: solo disponible dentro del municipio
         </div>
       </motion.div>
     </div>
@@ -1531,18 +1531,18 @@ function CatastroSection({ n }: { n: Neighborhood }) {
           <div>
             <div className="text-[10px] uppercase tracking-wider text-muted-foreground">% Apartamentos</div>
             <div className="mt-0.5 font-semibold">
-              {cat.pct_apartamento != null ? `${cat.pct_apartamento}%` : "—"}
+              {cat.pct_apartamento != null ? `${cat.pct_apartamento}%` : "N/D"}
             </div>
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Área mediana apto</div>
             <div className="mt-0.5 font-semibold">
-              {cat.area_mediana_apto_m2 != null ? `${cat.area_mediana_apto_m2} m²` : "—"}
+              {cat.area_mediana_apto_m2 != null ? `${cat.area_mediana_apto_m2} m²` : "N/D"}
             </div>
           </div>
           <div>
             <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Ratio mercado/catastro</div>
-            <div className="mt-0.5 font-semibold">{ratio != null ? `${ratio}x` : "—"}</div>
+            <div className="mt-0.5 font-semibold">{ratio != null ? `${ratio}x` : "N/D"}</div>
           </div>
         </div>
         {badge && rvc != null && (
@@ -1606,7 +1606,7 @@ function MercadoRealSection({ n }: { n: Neighborhood }) {
           <div className="border-t border-border pt-2">
             <div className="flex items-center justify-between">
               <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Precios {serie[0].anio}–{serie[serie.length - 1].anio}
+                Precios {serie[0].anio}-{serie[serie.length - 1].anio}
               </span>
               {cagr != null && (
                 <span
@@ -1635,7 +1635,7 @@ function MercadoRealSection({ n }: { n: Neighborhood }) {
         )}
       </div>
       <p className="mt-1.5 text-[10px] text-muted-foreground">
-        Fuente: registro notarial SNR/ORIPS, nivel municipio (no barrio) — {mr.n_transacciones_anual != null ? formatNumber(mr.n_transacciones_anual) : "—"} transacciones reales de {n.municipio} en {mr.anio_dato}.
+        Fuente: registro notarial SNR/ORIPS, nivel municipio (no barrio). {mr.n_transacciones_anual != null ? formatNumber(mr.n_transacciones_anual) : "N/D"} transacciones reales de {n.municipio} en {mr.anio_dato}.
         {mr.ipvn_dane_pct != null && ` Índice DANE nacional del mismo año: ${mr.ipvn_dane_pct > 0 ? "+" : ""}${mr.ipvn_dane_pct}% (referencia, no aplicado como ajuste).`}
         {" "}Valor absoluto, no controla mezcla de tipo/tamaño de inmueble.
         {" "}Basado en valores de escritura: puede estar por debajo del precio real de venta.
@@ -1720,7 +1720,7 @@ function ValorizacionSection({ n }: { n: Neighborhood }) {
       <p className="mt-1.5 text-[10px] text-muted-foreground">
         {isReal
           ? "Fuente: datos reales del barrio"
-          : `Estimación (no tasación) — proyección basada en DANE IPVN, ajustada por estrato ${n.estrato}`}
+          : `Estimación (no tasación): proyección basada en DANE IPVN, ajustada por estrato ${n.estrato}`}
       </p>
     </Section>
   );
@@ -1739,14 +1739,14 @@ function ListingCard({ l }: { l: ApiListing }) {
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#0A5C36', fontWeight: 700 }}>
-            {l.tipo_inmueble ?? "—"} · {l.tipo_operacion ?? "—"}
+            {l.tipo_inmueble ?? "N/D"} · {l.tipo_operacion ?? "N/D"}
           </div>
           <div data-i18n-skip="true" style={{ marginTop: 4, fontWeight: 800, fontSize: '1rem', color: '#111418' }}>
             {primary}
           </div>
           {secondary && <div data-i18n-skip="true" style={{ fontSize: 11, color: '#5B5F5C' }}>{secondary}</div>}
           <div style={{ marginTop: 2, fontSize: 12, color: '#33473D' }}>
-            {l.area_m2 != null ? `${l.area_m2} m²` : "—"}
+            {l.area_m2 != null ? `${l.area_m2} m²` : "N/D"}
             {l.habitaciones != null ? ` · ${l.habitaciones === 0 ? "Studio" : `${l.habitaciones} hab`}` : ""}
             {l.banos != null ? ` · ${l.banos} baños` : ""}
           </div>
@@ -1932,7 +1932,7 @@ function ListingsView({
         {filtered.map((l) => <ListingCard key={l.id} l={l} />)}
         {!isLoading && filtered.length === 0 && listings.length > 0 && (
           <div style={{ borderRadius: 8, border: '1px dashed rgb(184 164 138 / 70%)', padding: '24px', textAlign: 'center', fontSize: 12, color: '#33473D' }}>
-            No hay listings con estos filtros.
+            No hay inmuebles con estos filtros.
           </div>
         )}
         {!isLoading && listings.length === 0 && (
@@ -2035,7 +2035,7 @@ function LiquiditySection({ n }: { n: Neighborhood }) {
   const cat = (apiLiq?.categoria ?? "MEDIA") as import("@/data/marketActivity").LiquidityCat;
   const colors = LIQUIDITY_COLORS[cat] ?? LIQUIDITY_COLORS["MEDIA"];
   const score = apiLiq?.score ?? 50;
-  const tiempoEstimado = apiLiq?.tiempo_estimado_venta ?? "—";
+  const tiempoEstimado = apiLiq?.tiempo_estimado_venta ?? "N/D";
   const [showInfo, setShowInfo] = useState(false);
 
   return (

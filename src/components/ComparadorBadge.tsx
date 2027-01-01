@@ -50,8 +50,8 @@ export function ComparadorOnboarding({ onClose }: { onClose: () => void }) {
 
         <div className="space-y-3">
           {[
-            { emoji: "🗺️", text: "Navega por el mapa y encuentra inmuebles que te interesen" },
-            { emoji: "➕", text: 'Haz click en "+" en los que quieras comparar' },
+            { emoji: "🗺️", text: "Date una vuelta por el mapa y encuentra los inmuebles que te interesen" },
+            { emoji: "➕", text: 'Toca el "+" en los que quieras comparar' },
             { emoji: "📊", text: "Selecciona entre 2 y 5 inmuebles" },
             { emoji: "✓", text: 'Presiona "Comparar" para ver el análisis lado a lado' },
           ].map(({ emoji, text }, i) => (

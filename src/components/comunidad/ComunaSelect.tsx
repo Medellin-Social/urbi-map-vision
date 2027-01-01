@@ -55,12 +55,12 @@ export function ComunaSelect({ section, onAbrir }: {
         WebkitAppearance: 'none', appearance: 'none',
       }}
     >
-      <optgroup label="── Medellín ──">
+      <optgroup label="Medellín">
         {medellin.map(b => (
           <option key={b.slug} value={b.slug} data-i18n-skip>📍 {b.nombre}</option>
         ))}
       </optgroup>
-      <optgroup label="── Valle de Aburrá ──">
+      <optgroup label="Valle de Aburrá">
         {valleAbura.map(b => (
           <option key={b.slug} value={b.slug} data-i18n-skip>📍 {b.nombre}</option>
         ))}

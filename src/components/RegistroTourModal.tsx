@@ -11,7 +11,7 @@ const STEPS: TourStep[] = [
     title: { es: "Registrarte es gratis", en: "Registering is free" },
     body: {
       es: "Te muestro rápido cómo inscribirte como agente inmobiliario. Al terminar, nuestro equipo revisa tus datos y te avisa por correo cuando tu cuenta esté aprobada; después vinculas tus anuncios, sin límite ni costo. En los pasos con 👆 tocas tú la parte iluminada.",
-      en: "A quick look at how to sign up as a realtor. When you finish, our team reviews your details and emails you once your account is approved; then you link your listings — no limit, no cost. On steps with 👆 you tap the highlighted part.",
+      en: "A quick look at how to sign up as a realtor. When you finish, our team reviews your details and emails you once your account is approved; then you link your listings with no limit and no cost. On steps with 👆 you tap the highlighted part.",
     },
     icon: "🧑‍💼",
   },

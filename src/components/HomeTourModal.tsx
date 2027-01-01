@@ -15,8 +15,8 @@ const ALL_STEPS: HomeStep[] = [
   {
     title: { es: "Bienvenido a Medellín Social", en: "Welcome to Medellín Social" },
     body: {
-      es: "Te muestro rápido cómo moverte por el sitio: el menú, el mapa de barrios y lo que pasa en tu zona. En los pasos con 👆 tocas tú la parte iluminada.",
-      en: "A quick look at how to get around: the menu, the barrio map and what's happening in your area. On steps with 👆 you tap the highlighted part.",
+      es: "Te muestro en un dos por tres cómo moverte por el sitio: el menú, el mapa de barrios y lo que pasa en tu zona. En los pasos con 👆 tocas tú la parte iluminada.",
+      en: "A quick look at how to get around in no time: the menu, the barrio map and what's happening in your area. On steps with 👆 you tap the highlighted part.",
     },
     icon: "🏠",
   },

@@ -126,7 +126,7 @@ function BlogPage() {
       if (!res.ok) throw new Error()
       setSuccess(true)
     } catch {
-      setError('Error al enviar. Revisa los enlaces (deben empezar con http/https) e intenta de nuevo.')
+      setError('Uy, no se pudo enviar. Revisa que los enlaces empiecen con http o https e intenta de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -180,7 +180,7 @@ function BlogPage() {
             La voz de tu <span style={{ color: K.teal }}>comunidad</span>
           </h1>
           <p style={{ fontSize: '1.05rem', color: K.muted, margin: '0 auto', lineHeight: 1.6, maxWidth: 560 }}>
-            Noticias, historias y contenido de embajadores y vecinos de Medellín. ¿Tienes algo que contar? Publícalo abajo.
+            Noticias, historias y contenido de embajadores y vecinos de Medellín. ¿Tienes algo que contar? Publícalo acá abajo.
           </p>
         </div>
       </section>

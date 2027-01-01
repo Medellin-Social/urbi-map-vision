@@ -43,45 +43,45 @@ function EstadosAgentePage() {
     {
       id: "no-registrado", tipo: "none", titulo: t("Agente no registrado", "Unregistered agent"),
       parrafos: [
-        t("Este agente aún no se ha registrado en Medellín Social. Un inmueble asociado con él puede aparecer en nuestra base de datos con un enlace al anuncio original, pero el agente no tiene un perfil registrado en nuestra plataforma.",
+        t("Este agente todavía no se ha registrado en Medellín Social. Puede que veas un inmueble suyo en nuestra base de datos con un enlace al anuncio original, pero no tiene perfil registrado en la plataforma.",
           "This agent hasn't registered on Medellín Social yet. A property associated with them may appear in our database with a link to the original listing, but the agent has no registered profile on our platform."),
-        t("Puedes visitar el anuncio original para contactar directamente al agente o usar nuestro directorio para encontrar agentes certificados y preferentes en la zona que te interesa.",
+        t("Puedes entrar al anuncio original para hablar directo con el agente, o usar nuestro directorio para encontrar agentes certificados y preferentes en la zona que te interesa.",
           "You can visit the original listing to contact the agent directly, or use our directory to find certified and preferred agents in the area you're interested in."),
       ],
     },
     {
       id: "registrado", tipo: "member", titulo: t("Agente registrado", "Registered agent"),
       parrafos: [
-        t("Un Agente registrado se ha inscrito en Medellín Social y ha proporcionado información sobre sí mismo y la agencia a la que pertenece, si corresponde. Su perfil puede aparecer en los inmuebles que haya inscrito para figurar como agente representante.",
+        t("Un Agente registrado se inscribió en Medellín Social y nos dio sus datos y los de su agencia, si tiene una. Su perfil puede aparecer en los inmuebles que inscribió para figurar como agente que los representa.",
           "A Registered agent has signed up on Medellín Social and provided information about themselves and their agency, if any. Their profile may appear on the properties they've enrolled to be shown as the representing agent."),
-        t("El registro te permite conocer mejor a la persona detrás de un anuncio. No significa que haya completado la certificación de Medellín Social.",
+        t("El registro te ayuda a conocer a la persona detrás de un anuncio. Eso sí, no quiere decir que haya completado la certificación de Medellín Social.",
           "Registration helps you get to know the person behind a listing. It doesn't mean they've completed Medellín Social certification."),
       ],
     },
     {
       id: "certificado", tipo: "certified", titulo: t("Agente certificado", "Certified agent"),
       parrafos: [
-        t("Un Agente certificado ha completado el registro, aprobado el examen de certificación en la plataforma EASE y superado la revisión de su trayectoria profesional por parte de nuestro equipo. La solicitud incluye su experiencia inmobiliaria y el número de transacciones que ha realizado.",
+        t("Un Agente certificado completó el registro, aprobó el examen de certificación en la plataforma EASE y pasó la revisión de su trayectoria profesional por parte de nuestro equipo. La solicitud incluye su experiencia inmobiliaria y el número de transacciones que ha realizado.",
           "A Certified agent has completed registration, passed the certification exam on the EASE platform and cleared our team's review of their professional track record. The application includes their real estate experience and the number of transactions they've closed."),
-        t("Este estado identifica a los agentes que han cumplido los requisitos adicionales del programa. Cuando un inmueble se anuncia como publicado por un agente certificado, la certificación corresponde al agente; no es una inspección ni una certificación del inmueble.",
+        t("Este estado identifica a los agentes que cumplieron los requisitos adicionales del programa. Cuando un inmueble aparece publicado por un agente certificado, la certificación es del agente: no es una inspección ni una certificación del inmueble.",
           "This status identifies agents who have met the program's additional requirements. When a property is shown as listed by a certified agent, the certification belongs to the agent; it is not an inspection or certification of the property."),
       ],
     },
     {
       id: "preferente-barrio", tipo: "preferred", nivel: "barrio", titulo: t("Agente preferente de barrio", "Neighborhood preferred agent"),
       parrafos: [
-        t("Un Agente preferente de barrio participa en nuestro programa de agentes preferentes para un barrio específico. Consulta el nombre del barrio junto a la distinción para conocer la zona que cubre.",
+        t("Un Agente preferente de barrio hace parte de nuestro programa de agentes preferentes en un barrio específico. Mira el nombre del barrio junto a la distinción y sabrás qué zona cubre.",
           "A Neighborhood preferred agent takes part in our preferred agent program for a specific neighborhood. Check the neighborhood name next to the distinction to see the area it covers."),
-        t("Esta distinción permite identificar agentes con posicionamiento preferente en el barrio que estás explorando. Es un programa de pago; consulta por separado la etiqueta de certificación para saber si el agente ha completado nuestro proceso de certificación.",
+        t("Esta distinción te muestra qué agentes tienen posicionamiento preferente en el barrio que estás mirando. Es un programa de pago, así que revisa aparte la etiqueta de certificación para saber si el agente completó nuestro proceso de certificación.",
           "This distinction identifies agents with preferred placement in the neighborhood you're exploring. It's a paid program; check the certification label separately to know whether the agent has completed our certification process."),
       ],
     },
     {
       id: "preferente-comuna", tipo: "preferred", nivel: "comuna", titulo: t("Agente preferente de comuna", "Commune preferred agent"),
       parrafos: [
-        t("Un Agente preferente de comuna participa en nuestro programa para una comuna específica, un área más amplia que comprende varios barrios. La distinción identifica la comuna cubierta por su posicionamiento preferente.",
+        t("Un Agente preferente de comuna hace parte de nuestro programa en una comuna específica, un área más amplia que reúne varios barrios. La distinción muestra la comuna que cubre su posicionamiento preferente.",
           "A Commune preferred agent takes part in our program for a specific commune, a wider area made up of several neighborhoods. The distinction identifies the commune covered by their preferred placement."),
-        t("Esta opción te ayuda a explorar agentes vinculados a un área más amplia cuando buscas inmuebles en varios barrios. El posicionamiento preferente es un programa de pago; la certificación se identifica por separado.",
+        t("Esta opción te sirve para encontrar agentes de un área más grande cuando buscas inmuebles en varios barrios. El posicionamiento preferente es un programa de pago; la certificación se identifica por separado.",
           "This helps you explore agents tied to a wider area when you're looking at properties across several neighborhoods. Preferred placement is a paid program; certification is identified separately."),
       ],
     },
@@ -89,22 +89,22 @@ function EstadosAgentePage() {
 
   const PASOS = [
     [t("¿Vas a comprar una vivienda?", "Buying a home?"),
-     t("Explora agentes en las zonas que estás considerando y consulta sus perfiles e inmuebles disponibles.", "Explore agents in the areas you're considering and review their profiles and available properties.")],
+     t("Mira los agentes de las zonas que te interesan y revisa sus perfiles y los inmuebles que tienen disponibles.", "Explore agents in the areas you're considering and review their profiles and available properties.")],
     [t("¿Buscas una vivienda en arriendo?", "Looking to rent?"),
-     t("Encuentra un agente en el barrio o la comuna que prefieras y pregunta por inmuebles que se ajusten a tus necesidades.", "Find an agent in your preferred neighborhood or commune and ask about properties that fit your needs.")],
+     t("Encuentra un agente en el barrio o la comuna que prefieras y pregúntale por inmuebles que se ajusten a lo que necesitas.", "Find an agent in your preferred neighborhood or commune and ask about properties that fit your needs.")],
     [t("¿Quieres vender o arrendar tu inmueble?", "Want to sell or rent out your property?"),
-     t("Compara los perfiles y estados de los agentes y contacta a uno para conversar sobre la representación de tu propiedad.", "Compare agents' profiles and statuses and contact one to discuss representing your property.")],
+     t("Compara los perfiles y estados de los agentes y contacta a uno para hablar de la representación de tu propiedad.", "Compare agents' profiles and statuses and contact one to discuss representing your property.")],
   ];
 
   const FAQ = [
     [t("¿No estar registrado significa que un agente no está calificado?", "Does being unregistered mean an agent isn't qualified?"),
-     t("No. Significa que no se ha registrado en Medellín Social. No es una evaluación de su capacidad o experiencia.", "No. It means they haven't registered on Medellín Social. It's not an assessment of their ability or experience.")],
+     t("No. Solo significa que no se ha registrado en Medellín Social. No es una evaluación de su capacidad ni de su experiencia.", "No. It means they haven't registered on Medellín Social. It's not an assessment of their ability or experience.")],
     [t("¿La distinción de preferente significa que el agente está certificado?", "Does the preferred distinction mean the agent is certified?"),
-     t("Busca la etiqueta Agente certificado para confirmar su certificación. Las distinciones de preferente identifican el posicionamiento geográfico dentro del programa.", "Look for the Certified agent label to confirm certification. Preferred distinctions identify geographic placement within the program.")],
+     t("Busca la etiqueta Agente certificado para confirmar su certificación. Las distinciones de preferente solo muestran en qué zona tiene posicionamiento dentro del programa.", "Look for the Certified agent label to confirm certification. Preferred distinctions identify geographic placement within the program.")],
     [t("¿La certificación garantiza el inmueble o la transacción?", "Does certification guarantee the property or the transaction?"),
      t("No. La certificación de Medellín Social indica que el agente ha completado nuestro programa. No certifica el estado físico ni la titularidad del inmueble, ni el resultado de una compra, un arriendo o una venta.", "No. Medellín Social certification means the agent has completed our program. It doesn't certify the property's physical condition or title, nor the outcome of a purchase, rental or sale.")],
     [t("¿Cómo comparo agentes?", "How do I compare agents?"),
-     t("Usa el directorio para filtrar por ubicación o estado, revisar perfiles y contactar agentes para conversar sobre tus necesidades.", "Use the directory to filter by location or status, review profiles and contact agents to discuss your needs.")],
+     t("Usa el directorio para filtrar por ubicación o estado, revisar perfiles y escribirles a los agentes para contarles lo que necesitas.", "Use the directory to filter by location or status, review profiles and contact agents to discuss your needs.")],
   ];
 
   return (
@@ -117,11 +117,11 @@ function EstadosAgentePage() {
           {t("Conoce al agente detrás del anuncio", "Meet the agent behind the listing")}
         </h1>
         <p style={{ color: "rgba(255,255,255,0.85)", fontSize: 15, maxWidth: 620, margin: "0 auto 14px", lineHeight: 1.65 }}>
-          {t("¿Quieres comprar, arrendar o publicar una vivienda en Medellín? Medellín Social te ayuda a explorar inmuebles y contactar agentes. Las etiquetas de estado explican cómo participa cada agente en la plataforma y si ha completado nuestro proceso de certificación.",
+          {t("¿Quieres comprar, arrendar o publicar una vivienda en Medellín? En Medellín Social puedes mirar inmuebles y contactar agentes. Las etiquetas de estado te cuentan cómo participa cada agente en la plataforma y si completó nuestro proceso de certificación.",
             "Want to buy, rent or list a home in Medellín? Medellín Social helps you explore properties and contact agents. Status labels explain how each agent takes part in the platform and whether they've completed our certification process.")}
         </p>
         <p style={{ color: "rgba(255,255,255,0.85)", fontSize: 15, maxWidth: 620, margin: "0 auto 26px" }}>
-          {t("Busca un agente por ubicación o estado para conversar sobre tus necesidades inmobiliarias.", "Search for an agent by location or status to discuss your real estate needs.")}
+          {t("Busca un agente por ubicación o estado y cuéntale lo que necesitas.", "Search for an agent by location or status to discuss your real estate needs.")}
         </p>
         <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
           <Link to="/agentes" style={btn(true)}>{t("Buscar un agente", "Find an agent")}</Link>

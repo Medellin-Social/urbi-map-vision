@@ -277,9 +277,9 @@ function RentaCortaPotCard({ sel, comp }: {
   const verdict = (apto?: boolean | null) =>
     apto === true ? { txt: "✓ Permitido", col: C.brand }
     : apto === false ? { txt: "✗ No permitido", col: C.bad }
-    : { txt: "— Sin dato POT", col: C.muted };
+    : { txt: "Sin dato del POT", col: C.muted };
   return (
-    <Card title="⚖️ Renta corta / Airbnb — nuevo POT" tour="comp-pot">
+    <Card title="⚖️ Renta corta / Airbnb: nuevo POT" tour="comp-pot">
       <div className="flex flex-col gap-1.5">
         {sel.map((s, i) => {
           const n = comp.find((x) => x.id === s.id);

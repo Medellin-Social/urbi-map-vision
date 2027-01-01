@@ -103,8 +103,8 @@ export function ComunidadFooter({ lang }: { lang: 'es' | 'en' }) {
           </div>
           <p style={{ marginTop: 12, fontSize: '.9rem', lineHeight: 1.55, maxWidth: 300 }}>
             {t(
-              'Tu ciudad, tu barrio, tu historia — la plaza digital de Medellín.',
-              'Your city, your barrio, your story — the digital town square for Medellín.',
+              'Tu ciudad, tu barrio, tu historia: la plaza digital de Medellín.',
+              'Your city, your barrio, your story: the digital town square for Medellín.',
             )}
           </p>
         </div>

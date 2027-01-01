@@ -43,7 +43,7 @@ function ResetPasswordPage() {
       setDone(true);
       setTimeout(() => navigate({ to: "/login" }), 2500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error. Token inválido o expirado.");
+      setError(err instanceof Error ? err.message : "El token no es válido o ya venció. Pide uno nuevo.");
     } finally {
       setLoading(false);
     }
@@ -51,9 +51,9 @@ function ResetPasswordPage() {
 
   if (done) {
     return (
-      <AuthShell title="¡Contraseña actualizada!" subtitle="Redirigiendo al login…">
+      <AuthShell title="¡Contraseña actualizada!" subtitle="Te llevamos al login…">
         <div style={{ borderRadius: 10, border: "1px solid #0F8A4F", background: "#E7F4EC", padding: 16, textAlign: "center", fontSize: 14, color: "#0A5C36", fontFamily: "'Inter', system-ui, sans-serif" }}>
-          Contraseña actualizada correctamente. Serás redirigido en segundos.
+          Listo, tu contraseña quedó actualizada. En un momento te llevamos al login.
         </div>
       </AuthShell>
     );

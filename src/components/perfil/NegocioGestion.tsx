@@ -131,7 +131,7 @@ function NuevaOferta({ id, listo, libres, base }: { id: number; listo: () => voi
   const hoy = hoyBogota();
   const m = useMutation({
     mutationFn: () => apiFetch<void>(`${URL_NEG(id)}/ofertas`, { method: "POST", body: JSON.stringify(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim() || null]))) }),
-    onSuccess: () => { setF(vacia); listo(); toast.success(t("Oferta enviada. La publicamos cuando el equipo la revise.", "Deal sent. It goes live once the team reviews it.")); },
+    onSuccess: () => { setF(vacia); listo(); toast.success(t("¡Listo! Oferta enviada. La publicamos cuando el equipo la revise.", "Done! Deal sent. It goes live once the team reviews it.")); },
   });
   return (
     <form className="pf-form" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>

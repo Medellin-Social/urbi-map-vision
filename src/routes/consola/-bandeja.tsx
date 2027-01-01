@@ -180,7 +180,7 @@ export function Bandeja({ onGoto }: { onGoto: (section: string) => void }) {
             <div className="flex items-baseline gap-2">
               <span className="text-3xl font-bold leading-none" style={{ color: K.ink, fontFamily: K.serif }}>{anyLoading ? "…" : p.total}</span>
               <span className="text-sm" style={{ color: K.muted }}>
-                {anyLoading ? "revisando colas…" : p.total === 0 ? "nada pendiente — todo al día" : p.total === 1 ? "cosa espera tu decisión" : "cosas esperan tu decisión"}
+                {anyLoading ? "revisando colas…" : p.total === 0 ? "nada pendiente, todo al día" : p.total === 1 ? "cosa espera tu decisión" : "cosas esperan tu decisión"}
               </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed" style={{ color: K.muted }}>

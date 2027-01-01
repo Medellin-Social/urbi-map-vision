@@ -178,7 +178,7 @@ function CrearEventoPage() {
                     {importing ? 'Leyendo…' : 'Traer datos'}
                   </button>
                 </div>
-                {importMsg === 'ok' && <p style={{ color: K.teal, fontSize: '.84rem', margin: '8px 0 0' }}>✓ Datos traídos — revísalos abajo.</p>}
+                {importMsg === 'ok' && <p style={{ color: K.teal, fontSize: '.84rem', margin: '8px 0 0' }}>✓ Listo, ya trajimos los datos. Revísalos abajo.</p>}
                 {importMsg && importMsg !== 'ok' && <p style={{ color: K.coral, fontSize: '.84rem', margin: '8px 0 0' }}>{importMsg}</p>}
               </div>
 

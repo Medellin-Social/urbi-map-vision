@@ -125,7 +125,7 @@ export function NotificacionesBell({ enabled }: { enabled: boolean }) {
                 <Bell size={28} style={{ color: K.muted }} />
                 <p style={{ margin: "8px 0 0", fontSize: 14, fontWeight: 600 }}>{t("Todo al día", "All caught up")}</p>
                 <p style={{ margin: "4px 0 0", fontSize: 13, color: K.muted }}>
-                  {t("Aquí te contamos cuando pase algo nuevo.", "We'll let you know here when something new happens.")}
+                  {t("Aquí te avisamos apenas pase algo nuevo.", "We'll let you know here when something new happens.")}
                 </p>
               </div>
             )}

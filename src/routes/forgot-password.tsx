@@ -30,7 +30,7 @@ function ForgotPasswordPage() {
       );
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Error. Intenta de nuevo.");
+      setError(err instanceof Error ? err.message : "No pudimos enviar el correo. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }
@@ -38,7 +38,7 @@ function ForgotPasswordPage() {
 
   if (sent) {
     return (
-      <AuthShell title="Revisa tu correo" subtitle="Te enviamos instrucciones para recuperar tu contraseña">
+      <AuthShell title="Revisa tu correo" subtitle="Te mandamos las instrucciones para recuperar tu contraseña">
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <div style={{ borderRadius: 10, border: "1px solid #0F8A4F", background: "#E7F4EC", padding: 16, fontSize: 14, color: "#0A5C36", fontFamily: "'Inter', system-ui, sans-serif", lineHeight: 1.6 }}>
             {t(
@@ -58,7 +58,7 @@ function ForgotPasswordPage() {
   }
 
   return (
-    <AuthShell title="¿Olvidaste tu contraseña?" subtitle="Te enviaremos instrucciones para recuperarla">
+    <AuthShell title="¿Olvidaste tu contraseña?" subtitle="Te mandamos las instrucciones para recuperarla">
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <Field label="Correo registrado">
           <input

@@ -12,15 +12,15 @@ export const C = {
 };
 
 export const fmt = (n: number | null | undefined) =>
-  n == null ? "—" : Math.abs(n) >= 1000 ? Math.round(n).toLocaleString("es-CO") : String(n);
+  n == null ? "Sin dato" : Math.abs(n) >= 1000 ? Math.round(n).toLocaleString("es-CO") : String(n);
 export const fmtCOP = (n: number | null | undefined) =>
-  n == null ? "—" : n >= 1e9 ? `$${(n / 1e9).toFixed(2)}MM` : n >= 1e6 ? `$${(n / 1e6).toFixed(0)}M` : `$${Math.round(n).toLocaleString("es-CO")}`;
+  n == null ? "Sin dato" : n >= 1e9 ? `$${(n / 1e9).toFixed(2)}MM` : n >= 1e6 ? `$${(n / 1e6).toFixed(0)}M` : `$${Math.round(n).toLocaleString("es-CO")}`;
 // Un decimal en el tramo de millones — para métricas densas (precio/m², arriendo) donde
 // valores cercanos (4.1M vs 4.8M) colapsarían a "$4M / $5M" con fmtCOP y se verían iguales.
 export const fmtCOPd = (n: number | null | undefined) =>
-  n == null ? "—" : n >= 1e9 ? `$${(n / 1e9).toFixed(2)}MM` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n).toLocaleString("es-CO")}`;
+  n == null ? "Sin dato" : n >= 1e9 ? `$${(n / 1e9).toFixed(2)}MM` : n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n).toLocaleString("es-CO")}`;
 export const pct1 = (v: number | null | undefined, mult = 1) =>
-  v == null ? "—" : `${(v * mult).toFixed(1)}%`;
+  v == null ? "Sin dato" : `${(v * mult).toFixed(1)}%`;
 
 // ⓘ con explicación en lenguaje llano (burbuja al tocar). Reusa el patrón del popup
 // del mapa. Se cierra al tocar fuera. Pensado para explicar KPIs/gráficas al realtor.
@@ -84,8 +84,8 @@ export function Gauge({ value, label, sub, suffix = "" }: { value: number | null
           )}
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-[19px] font-bold leading-none tabular-nums" style={{ color: C.ink }}>
-            {v == null ? "—" : `${Math.round(v)}${suffix}`}
+          <span className={`${v == null ? "text-[13px]" : "text-[19px]"} font-bold leading-none tabular-nums`} style={{ color: C.ink }}>
+            {v == null ? "Sin dato" : `${Math.round(v)}${suffix}`}
           </span>
         </div>
       </div>

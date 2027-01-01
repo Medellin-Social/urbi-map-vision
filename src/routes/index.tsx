@@ -54,12 +54,12 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 
 // Slider del hero (Ken): fotos a pantalla completa, sin marco. 14-dic v3: fotos reales con gente, mezcla elegante (rooftop, Provenza, atardecer) y calle (Comuna 13, conciertos, estadio, festival), para locales y turistas. Licencias libres (Pexels / Wikimedia Commons); créditos en el pie del hero.
 const HERO_SLIDES = [
-  { src: '/hero/comuna13-breakdance.jpg',  pos: 'center 55%', kb: 'heroKbB', credit: 'Breakdance en la Comuna 13 — © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024_(4).jpg' },
-  { src: '/hero/atardecer-valle.jpg',      pos: 'center 55%', kb: 'heroKbC', credit: 'Atardecer sobre Medellín — César Gaviria / Pexels', href: 'https://www.pexels.com/photo/clouds-over-medellin-at-sunset-16637471/' },
-  { src: '/hero/concierto-noche.jpg',      pos: 'center 40%', kb: 'heroKbA', credit: 'Concierto en Medellín — Adrian Camilo / Pexels', href: 'https://www.pexels.com/photo/friends-during-concert-15130393/' },
-  { src: '/hero/provenza-noche.jpg',       pos: 'center 60%', kb: 'heroKbB', credit: 'Provenza de noche — © Xemenendura, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Provenza,_Medell%C3%ADn.jpg' },
-  { src: '/hero/estadio-humo.jpg',         pos: 'center 50%', kb: 'heroKbC', credit: 'Estadio en Medellín — Jose David Cortes / Pexels', href: 'https://www.pexels.com/photo/aerial-view-of-stadium-with-blue-and-red-smoke-13830794/' },
-  { src: '/hero/metrocable.jpg',           pos: 'center 42%', kb: 'heroKbB', credit: 'Metrocable — Pexels', href: 'https://www.pexels.com/photo/cable-car-in-medellin-19480422/' },
+  { src: '/hero/comuna13-breakdance.jpg',  pos: 'center 55%', kb: 'heroKbB', credit: 'Breakdance en la Comuna 13 · © José Luiz, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Dancing_crew_near_the_ball_court_-_Comuna_13_-_Medell%C3%ADn_-_Colombia_2024_(4).jpg' },
+  { src: '/hero/atardecer-valle.jpg',      pos: 'center 55%', kb: 'heroKbC', credit: 'Atardecer sobre Medellín · César Gaviria / Pexels', href: 'https://www.pexels.com/photo/clouds-over-medellin-at-sunset-16637471/' },
+  { src: '/hero/concierto-noche.jpg',      pos: 'center 40%', kb: 'heroKbA', credit: 'Concierto en Medellín · Adrian Camilo / Pexels', href: 'https://www.pexels.com/photo/friends-during-concert-15130393/' },
+  { src: '/hero/provenza-noche.jpg',       pos: 'center 60%', kb: 'heroKbB', credit: 'Provenza de noche · © Xemenendura, CC BY-SA 4.0', href: 'https://commons.wikimedia.org/wiki/File:Provenza,_Medell%C3%ADn.jpg' },
+  { src: '/hero/estadio-humo.jpg',         pos: 'center 50%', kb: 'heroKbC', credit: 'Estadio en Medellín · Jose David Cortes / Pexels', href: 'https://www.pexels.com/photo/aerial-view-of-stadium-with-blue-and-red-smoke-13830794/' },
+  { src: '/hero/metrocable.jpg',           pos: 'center 42%', kb: 'heroKbB', credit: 'Metrocable · Pexels', href: 'https://www.pexels.com/photo/cable-car-in-medellin-19480422/' },
 ]
 // soloVisitante: invita a suscribirse, así que no se le muestra a quien ya tiene cuenta.
 const BENEFITS: { es: string; en: string; soloVisitante?: boolean }[] = [
@@ -208,7 +208,7 @@ function HomeHero({ isMobile }: { isMobile: boolean }) {
                 no ve «Soy agente», sino lo que aún puede comprar (certificarse, ser preferente). */}
             {rol.verSuscripcion && (
               <Link to="/register" data-testid="hero-suscribirse" style={{ background: 'rgba(255,255,255,.14)', border: '1px solid rgba(255,255,255,.4)', color: '#fff', fontWeight: 800, padding: '14px 26px', borderRadius: 999, textDecoration: 'none', backdropFilter: 'blur(6px)' }}>
-                {t('Suscribite gratis', 'Subscribe free')}
+                {t('Suscríbete gratis', 'Subscribe free')}
               </Link>
             )}
             {rol.verRegistroAgente && (
@@ -511,8 +511,8 @@ function HomeContent() {
           </SecTitle>
           <p style={{ color: K.muted, marginBottom: 22, maxWidth: 700, fontSize: '1rem', marginTop: 0 }}>
             {t(
-              'Un nombre de confianza por categoría — los negocios que tus vecinos ya aman.',
-              'One trusted name per category — the businesses your neighbors already love.',
+              'Un nombre de confianza por categoría: los negocios que tus vecinos ya quieren.',
+              'One trusted name per category: the businesses your neighbors already love.',
             )}
           </p>
 
@@ -639,7 +639,7 @@ function HomeContent() {
           <div data-tour="home-realestate" className="real-estate-grid" style={{ display: 'grid', gridTemplateColumns: '1.1fr 1fr', background: K.paper, borderRadius: 20, overflow: 'hidden', boxShadow: '0 8px 40px rgba(20,32,29,.12)' }}>
             {/* 14-dic: café con plantas en Medellín en vez del edificio gris. */}
             <div style={{ position: 'relative', minHeight: 340, backgroundImage: `url('/hero/cafe-plantas.jpg'), linear-gradient(145deg, #0D1F1A 0%, #1A2B22 100%)`, backgroundSize: 'cover', backgroundPosition: 'center' }}>
-              <a href="https://www.pexels.com/photo/cozy-indoor-cafe-with-plants-and-socializing-31956081/" target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', left: 10, bottom: 8, fontSize: 10, color: 'rgba(255,255,255,.85)', textShadow: '0 1px 2px rgba(0,0,0,.6)', textDecoration: 'none' }}>Medellín — Pexels</a>
+              <a href="https://www.pexels.com/photo/cozy-indoor-cafe-with-plants-and-socializing-31956081/" target="_blank" rel="noopener noreferrer" style={{ position: 'absolute', left: 10, bottom: 8, fontSize: 10, color: 'rgba(255,255,255,.85)', textShadow: '0 1px 2px rgba(0,0,0,.6)', textDecoration: 'none' }}>Medellín · Pexels</a>
             </div>
             <div style={{ padding: 'clamp(24px, 5vw, 48px)', display: 'flex', flexDirection: 'column', justifyContent: 'center', background: K.paper }}>
               <span style={{ display: 'inline-block', fontFamily: K.manrope, background: K.coralLight, color: K.coral, fontWeight: 800, fontSize: '.68rem', letterSpacing: '1.4px', textTransform: 'uppercase', padding: '6px 13px', borderRadius: 999, alignSelf: 'flex-start', marginBottom: 16 }}>
@@ -650,8 +650,8 @@ function HomeContent() {
               </h2>
               <p style={{ fontFamily: K.manrope, color: K.muted, marginBottom: 28, lineHeight: 1.6, fontSize: '.98rem' }}>
                 {t(
-                  'Yields, precios justos y oportunidades por barrio. El primer motor de decisión inmobiliaria del Valle de Aburrá.',
-                  'Yields, fair prices and opportunities by neighborhood. The first real estate decision engine in the Aburrá Valley.',
+                  'Yields, precios justos y oportunidades por barrio. La primera herramienta del Valle de Aburrá para decidir bien en finca raíz.',
+                  'Yields, fair prices and opportunities by neighborhood. The first tool in the Aburrá Valley built to help you decide well in real estate.',
                 )}
               </p>
 

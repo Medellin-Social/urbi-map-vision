@@ -95,14 +95,14 @@ export function describeSearch(f: SharedFilters): string {
   if (f.precioMin != null || f.precioMax != null) {
     const a = f.precioMin != null ? formatCOP(f.precioMin) : null;
     const b = f.precioMax != null ? formatCOP(f.precioMax) : null;
-    parts.push(a && b ? `${a}–${b}` : a ? `desde ${a}` : `hasta ${b}`);
+    parts.push(a && b ? `${a}-${b}` : a ? `desde ${a}` : `hasta ${b}`);
   }
   if (f.habitaciones != null) parts.push(`${f.habitaciones}+ hab`);
   if (f.banos != null) parts.push(`${f.banos}+ baños`);
   if (f.areaMin != null || f.areaMax != null) {
     const a = f.areaMin != null ? `${f.areaMin}` : null;
     const b = f.areaMax != null ? `${f.areaMax}` : null;
-    parts.push((a && b ? `${a}–${b}` : a ? `desde ${a}` : `hasta ${b}`) + " m²");
+    parts.push((a && b ? `${a}-${b}` : a ? `desde ${a}` : `hasta ${b}`) + " m²");
   }
   if (f.estrato?.length) parts.push(`estrato ${f.estrato.join(",")}`);
   if (f.busqueda) parts.push(`"${f.busqueda}"`);

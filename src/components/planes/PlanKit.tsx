@@ -236,7 +236,7 @@ export function Faq({ items, title = "Frequently asked questions" }: { items: { 
         })}
       </div>
       <p style={{ marginTop: 20, fontSize: 13.5, color: K.muted }}>
-        {t("¿Más preguntas?", "More questions?")}{" "}
+        {t("¿Te quedó alguna duda?", "Still have questions?")}{" "}
         <a href={whatsappEquipo(t("Hola, tengo una pregunta sobre los planes de Medellín Social.", "Hi, I have a question about the Medellín Social plans."))} target="_blank" rel="noopener noreferrer" style={{ color: K.azul, fontWeight: 600 }}>{t("Escríbenos por WhatsApp", "Message us on WhatsApp")}</a>
       </p>
     </section>

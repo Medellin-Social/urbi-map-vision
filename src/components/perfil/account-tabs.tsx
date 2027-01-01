@@ -253,7 +253,7 @@ export function FavoritosTab({ user: _user }: { user: UrbiUser }) {
                     {f.precio_cop != null ? formatCOP(f.precio_cop) : "Precio no disponible"}
                   </div>
                   <div className="mt-0.5 text-[12px] text-[#5B5F5C]">
-                    {[f.habitaciones != null && `${f.habitaciones} hab`, f.banos != null && `${Math.round(f.banos)} baños`, f.area_m2 != null && `${Math.round(f.area_m2)} m²`].filter(Boolean).join(" · ") || "—"}
+                    {[f.habitaciones != null && `${f.habitaciones} hab`, f.banos != null && `${Math.round(f.banos)} baños`, f.area_m2 != null && `${Math.round(f.area_m2)} m²`].filter(Boolean).join(" · ") || "Sin datos"}
                   </div>
                   {(f.barrio_nombre || f.municipio) && (
                     <div className="mt-1 truncate text-[11px] text-[#6E726E]">
@@ -292,7 +292,7 @@ export function FavoritosTab({ user: _user }: { user: UrbiUser }) {
                   </div>
                   <div className="mt-3 flex items-center justify-between rounded-lg bg-[#F3F0E8] px-3 py-2">
                     <span className="text-[11px] font-medium text-[#5B5F5C]">Yield bruto</span>
-                    <span className="font-display text-sm font-bold text-[#0F8A4F]">{f.yield_bruto != null ? `${f.yield_bruto.toFixed(1)}%` : "—"}</span>
+                    <span className="font-display text-sm font-bold text-[#0F8A4F]">{f.yield_bruto != null ? `${f.yield_bruto.toFixed(1)}%` : "Sin dato"}</span>
                   </div>
                 </div>
                 <Link to="/map" className="block border-t border-[#E5E0D5] px-4 py-2.5 text-center text-[11px] font-semibold text-[#0F8A4F] transition hover:bg-[#E7F4EC]">

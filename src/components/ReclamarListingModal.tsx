@@ -64,7 +64,7 @@ export function ReclamarListingModal({
         {estado === "ok" ? (
           <div className="text-center">
             <div className="mb-3 text-4xl">✅</div>
-            <h3 className="mb-2 text-lg font-bold text-[#111418]">Reclamo enviado</h3>
+            <h3 className="mb-2 text-lg font-bold text-[#111418]">¡Listo, reclamo enviado!</h3>
             <p className="mb-5 text-sm leading-relaxed text-[#5B5F5C]">
               Un agente de tu zona te contactará para verificar que el inmueble es tuyo y
               ayudarte a gestionarlo.

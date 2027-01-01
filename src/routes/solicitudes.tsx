@@ -83,7 +83,7 @@ function SolicitudesPage() {
         prev.map((s) => s.id === solId ? { ...s, estado: accion === "aceptar" ? "aceptada" : "rechazada" } : s)
       );
     } catch {
-      setError("Error procesando la solicitud. Intenta de nuevo.");
+      setError("No pudimos procesar la solicitud. Intenta de nuevo.");
     } finally {
       setProcessing(null);
     }
@@ -141,7 +141,7 @@ function SolicitudesPage() {
             color: K.muted,
           }}>
             <p style={{ fontSize: 18, marginBottom: 8 }}>Sin solicitudes pendientes</p>
-            <p style={{ fontSize: 13 }}>Cuando un propietario te solicite, aparecerá aquí.</p>
+            <p style={{ fontSize: 13 }}>Cuando un propietario te haga una solicitud, te aparece aquí.</p>
           </div>
         )}
 

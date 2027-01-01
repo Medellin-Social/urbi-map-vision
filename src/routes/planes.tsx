@@ -74,7 +74,7 @@ function PlanesPage() {
           tone="ink"
           eyebrow={t("Medellín Social · Planes", "Medellín Social · Plans")}
           title={t("Planes y precios", "Plans & pricing")}
-          lede={t("Para agentes inmobiliarios y negocios del Valle de Aburrá. Elige el que te sirve y cámbialo cuando quieras.", "Products for real estate agents and local businesses in the Aburrá Valley. Pick the one that fits, upgrade any time.")}
+          lede={t("Para agentes inmobiliarios y negocios del Valle de Aburrá. Escoge el que más te sirva y cámbialo cuando quieras.", "Products for real estate agents and local businesses in the Aburrá Valley. Pick the one that fits, upgrade any time.")}
         />
 
         {/* Audience filter */}
@@ -116,7 +116,7 @@ function PlanesPage() {
                 <ProductCard
                   name="Featured Realtor"
                   tagline={t("Que te encuentren primero.", "Be the agent people find first.")}
-                  description={t("Sé el agente de referencia en tu zona. Página web manejada por nosotros, agentes de IA que responden a toda hora y herramientas de marketing.", "Become the go-to agent in your area. Managed website, AI agents that answer leads 24/7 and a full digital marketing suite.")}
+                  description={t("Sé el agente de referencia en tu zona. Nosotros manejamos tu página web, los agentes de IA responden a toda hora y tienes herramientas de marketing.", "Become the go-to agent in your area. Managed website, AI agents that answer leads 24/7 and a full digital marketing suite.")}
                   highlights={[t("Página web manejada", "Managed website"), t("Agentes de IA por voz, chat y texto", "AI voice, chat and text agents"), t("Campañas por correo y texto", "Email and text marketing"), t("Embudos y automatizaciones", "Funnels and automations")]}
                   regularPrice={PP.featured_realtor!.regular!}
                   specialPrice={PP.featured_realtor!.special}

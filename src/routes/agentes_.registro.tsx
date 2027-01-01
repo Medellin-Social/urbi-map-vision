@@ -160,7 +160,7 @@ function AgenteRegistroPage() {
       if (volver && out.estado === "activo") { void navigate({ href: volver }); return; }
       navigate({ to: "/agentes/mi-programa", search: { nuevo: 1 } as never });
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t("Error. Intenta de nuevo.", "Error. Please try again."));
+      setError(err instanceof Error && err.message ? err.message : t("Algo salió mal. Intenta de nuevo.", "Something went wrong. Please try again."));
     } finally { setLoading(false); }
   }
 
@@ -176,8 +176,8 @@ function AgenteRegistroPage() {
             {t("Regístrate como agente", "Register as an agent")}
           </h1>
           <p style={{ fontSize: 14, color: K.muted, margin: "0 0 20px" }}>
-            {t("Registrarte es gratis. Nuestro equipo revisa tus datos y te avisa por correo cuando tu cuenta de agente esté aprobada; después vinculas tus anuncios, sin límite ni costo.",
-               "Registering is free. Our team reviews your details and emails you once your agent account is approved; then you link your listings — no limit, no cost.")}
+            {t("Registrarte es gratis. Nuestro equipo revisa tus datos y te avisa por correo cuando tu cuenta de agente esté aprobada. Después vinculas tus anuncios sin límite y sin costo.",
+               "Registering is free. Our team reviews your details and emails you once your agent account is approved; then you link your listings with no limit and no cost.")}
           </p>
 
           <ol data-tour="registro-pasos" aria-label={t("Pasos", "Steps")} style={{ display: "flex", gap: 8, listStyle: "none", padding: 0, margin: "0 0 20px" }}>
@@ -199,7 +199,7 @@ function AgenteRegistroPage() {
                     <p style={{ fontSize: 12, color: K.muted, margin: 0 }}>
                       {loggedIn
                         ? t("Tu perfil de agente quedará vinculado a esta cuenta.", "Your agent profile will be linked to this account.")
-                        : <>{t("No necesitas registrarte antes — tu cuenta se crea aquí.", "No need to sign up first — your account is created here.")}{" "}
+                        : <>{t("No necesitas registrarte antes: tu cuenta se crea aquí mismo.", "No need to sign up first: your account is created right here.")}{" "}
                             <Link to="/login" search={{ redirect: volver || "/agentes/registro" } as never} style={{ color: K.teal, fontWeight: 700 }}>{t("¿Ya tienes cuenta? Inicia sesión", "Already have an account? Sign in")}</Link></>}
                     </p>
                   </div>
@@ -284,7 +284,7 @@ function AgenteRegistroPage() {
               <fieldset style={{ border: "none", padding: 0, margin: 0, display: "grid", gap: 10 }}>
                 <legend style={{ fontWeight: 800, color: K.ink, fontSize: 14, marginBottom: 6 }}>{t("¿Debo pertenecer a una agencia?", "Do I need to belong to an agency?")}</legend>
                 <p style={{ fontSize: 13, color: K.muted, margin: 0 }}>
-                  {t("Proporciona los datos de tu agencia si perteneces a una. Los agentes independientes pueden presentar su propia información profesional.",
+                  {t("Cuéntanos los datos de tu agencia si perteneces a una. Si eres independiente, puedes presentar tu propia información profesional.",
                      "Provide your agency's details if you belong to one. Independent agents can submit their own professional information.")}
                 </p>
                 {(["independiente", "agencia"] as const).map((v) => (
@@ -319,7 +319,7 @@ function AgenteRegistroPage() {
                 <div style={{ background: K.tealLight, borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.6 }}>
                   <strong>{t("Tu registro es gratis", "Your registration is free")}</strong><br />
                   {t("Al enviar este perfil, nuestro equipo verifica tus datos (licencias, experiencia y agencia) y te avisa por correo cuando esté aprobado. Después vinculas tus anuncios sin límite ni costo.",
-                     "When you submit this profile our team verifies your details (licenses, experience and agency) and emails you once it's approved. Then you link your listings — no limit, no cost.")}<br />
+                     "When you submit this profile our team verifies your details (licenses, experience and agency) and emails you once it's approved. Then you link your listings with no limit and no cost.")}<br />
                   <span style={{ color: K.muted }}>{t("La certificación (opcional) es el único cobro del programa.", "Certification (optional) is the program's only fee.")}</span>
                 </div>
                 <ReferralCodeField />

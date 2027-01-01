@@ -80,7 +80,7 @@ function LoginPage() {
     return (
       <AuthShell
         title="Ingresa con un link a tu correo"
-        subtitle="Te mandamos un link a tu correo — un clic y entras"
+        subtitle="Te mandamos un link a tu correo y entras con un solo clic"
         editorial={"Tu ciudad, tus datos,\ntus decisiones."}
       >
         {magicSent ? (
@@ -133,8 +133,8 @@ function LoginPage() {
 
   return (
     <AuthShell
-      title="Bienvenido de nuevo"
-      subtitle="Ingresa a tu cuenta para continuar"
+      title="¡Qué bueno verte de nuevo!"
+      subtitle="Ingresa a tu cuenta y sigue donde ibas"
       editorial={"Tu ciudad, tus datos,\ntus decisiones."}
     >
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>

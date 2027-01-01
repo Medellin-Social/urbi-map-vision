@@ -331,7 +331,7 @@ function HistorialTab({ user: _user }: { user: UrbiUser }) {
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          Sin actividad reciente.
+          Todavía no hay actividad. Cuando simules o veas un barrio, aparece aquí.
         </div>
       ) : (
         <div className="space-y-2">

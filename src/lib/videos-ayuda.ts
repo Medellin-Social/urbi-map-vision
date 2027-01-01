@@ -14,10 +14,10 @@ export const VIDEOS_AYUDA: Record<VideoAyuda, { titulo: Texto<string>; seg: Text
     "pasos": {
       "es": [
         "Pon las fechas de tu viaje y mira los eventos de esos días.",
-        "Toca aquí, y aparece la oferta más cercana.",
+        "Toca aquí y te sale la oferta más cercana.",
         "Abre el lugar y guarda su oferta.",
-        "En el local, muestra este código y lo validan.",
-        "Entra a Descubre y arma tu plan."
+        "En el local muestra este código y ahí mismo lo validan.",
+        "Entra pues a Descubre y arma tu plan."
       ],
       "en": [
         "Add your travel dates and see what's on.",
@@ -40,9 +40,9 @@ export const VIDEOS_AYUDA: Record<VideoAyuda, { titulo: Texto<string>; seg: Text
     "pasos": {
       "es": [
         "Marca las dudas que tienes sobre el contrato y los papeles.",
-        "Con un toque, quedan escritas para enviarlas al agente.",
+        "Con un toque quedan escritas, listas para mandárselas al agente.",
         "Guarda una alerta con tu barrio y tu precio.",
-        "Abre tu perfil, y entra a Busco vivienda."
+        "Abre tu perfil y entra a Busco vivienda."
       ],
       "en": [
         "Select your questions about the lease and paperwork.",
@@ -65,8 +65,8 @@ export const VIDEOS_AYUDA: Record<VideoAyuda, { titulo: Texto<string>; seg: Text
       "es": [
         "Con un cupo pago y activo, escribe tu oferta y envíala.",
         "Si el equipo la aprueba, aparece en Descubre.",
-        "Llega un cliente, y tú revisas su código.",
-        "Lo marcas como usado, y no sirve dos veces.",
+        "Llega un cliente y tú revisas su código.",
+        "Lo marcas como usado y no sirve dos veces.",
         "Aquí ves cuántos la guardaron y cuántos la usaron.",
         "Entra a Ofertas y envía la primera."
       ],
@@ -140,8 +140,8 @@ export const VIDEOS_AYUDA: Record<VideoAyuda, { titulo: Texto<string>; seg: Text
     "pasos": {
       "es": [
         "En Invitar ves los negocios del directorio que aún no tienen cuenta.",
-        "Escríbeles, y marca qué te respondieron.",
-        "Pega el enlace de un video de tu barrio, y el equipo lo revisa.",
+        "Escríbeles y marca qué te respondieron.",
+        "Pega el enlace de un video de tu barrio y el equipo lo revisa.",
         "Y tienes un código y un enlace para cada canal.",
         "Entra a Invitar y escríbele al primero."
       ],
@@ -168,7 +168,7 @@ export const VIDEOS_AYUDA: Record<VideoAyuda, { titulo: Texto<string>; seg: Text
         "Copia tu enlace desde tu panel.",
         "Cada canal tiene su enlace y su código, listo para imprimir.",
         "En Mis referidos ves quién se registró y qué pagó.",
-        "Copia tu enlace y compártelo hoy."
+        "Copia tu enlace y compártelo hoy mismo."
       ],
       "en": [
         "Copy your link from your dashboard.",

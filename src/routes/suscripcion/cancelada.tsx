@@ -25,7 +25,7 @@ function CanceladaPage() {
         </h1>
         <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 32 }}>
           Cancelaste el proceso de pago. Tu plan actual no cambió.
-          Puedes intentarlo de nuevo cuando quieras.
+          Cuando quieras lo intentas de nuevo, sin afán.
         </p>
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <Link

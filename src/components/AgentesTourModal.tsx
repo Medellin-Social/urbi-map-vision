@@ -71,8 +71,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Contactar es gratis", en: "Contacting is free" },
     body: {
-      es: "Escríbele por WhatsApp, llámalo o abre su perfil para ver sus inmuebles y reseñas. Sin compromiso: compara dos o tres agentes antes de decidir.",
-      en: "Message them on WhatsApp, call, or open their profile to see their listings and reviews. No commitment: compare two or three agents before deciding.",
+      es: "Escríbele por WhatsApp, llámalo o abre su perfil para ver sus inmuebles y reseñas. Sin compromiso y sin afán: compara dos o tres agentes antes de decidir.",
+      en: "Message them on WhatsApp, call, or open their profile to see their listings and reviews. No commitment, no rush: compare two or three agents before deciding.",
     },
     selector: '[data-tour="agente-contacto"]',
   },

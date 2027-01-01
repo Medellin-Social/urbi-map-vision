@@ -9,7 +9,7 @@ import { paraQuien, PERSONAS_PARA } from "@/lib/paraQuien";
 import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/para")({
-  head: () => seo({ title: "¿Qué puedes hacer en Medellín Social?", description: "Visitantes, vivienda, negocios, propietarios, agentes, embajadores y afiliados: qué puede hacer cada uno en Medellín Social.", path: "/para" }),
+  head: () => seo({ title: "¿Qué puedes hacer en Medellín Social?", description: "Si visitas, buscas vivienda, tienes un negocio o un inmueble, eres agente, embajador o afiliado: mira qué puedes hacer en Medellín Social.", path: "/para" }),
   component: Hub,
 });
 
@@ -21,7 +21,7 @@ function Hub() {
       <div data-i18n-skip data-testid="para-hub">
         <PlanStyles />
         <PlanHero foto="/hero/metrocable.jpg" tone="ink" eyebrow="Medellín Social" title={t("¿Qué quieres hacer en Medellín?", "What do you want to do in Medellín?")}
-          lede={t("Elige lo que más se parece a ti. Te mostramos qué puedes hacer, cuánto cuesta y cómo empezar.", "Pick what fits you best. We'll show you what you can do, what it costs and how to start.")} />
+          lede={t("Escoge lo que más se parezca a ti. Te contamos qué puedes hacer, cuánto cuesta y cómo arrancar.", "Pick what fits you best. We'll show you what you can do, what it costs and how to start.")} />
         <ul className="pp-hub">
           {PERSONAS_PARA.map((x, i) => (
             <li key={x}><a href={`/para/${x}`}>

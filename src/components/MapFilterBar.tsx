@@ -396,7 +396,7 @@ function precioLabel(f: SharedFilters, isRent: boolean, lang: string, fmtPrice: 
   // el diccionario DOM no lo toca — hay que devolver EN aquí mismo.
   const en = lang === "en";
   if (f.precioMin !== null && f.precioMax !== null)
-    return `${fmtPrice(f.precioMin)} – ${fmtPrice(f.precioMax)}`;
+    return `${fmtPrice(f.precioMin)}-${fmtPrice(f.precioMax)}`;
   if (f.precioMax !== null) return `${en ? "Up to" : "Hasta"} ${fmtPrice(f.precioMax)}`;
   if (f.precioMin !== null) return `${en ? "From" : "Desde"} ${fmtPrice(f.precioMin)}`;
   return en ? (isRent ? "Price/mo" : "Price") : (isRent ? "Precio/mes" : "Precio");
@@ -1212,7 +1212,7 @@ export function MapFilterBar({
         <option value="">Selecciona un barrio...</option>
         {allBarrios?.map((b) => (
           <option key={b.id} value={b.id}>
-            <Name>{b.nombre}</Name> – {b.municipio}
+            <Name>{b.nombre}</Name>, {b.municipio}
           </option>
         ))}
       </select>

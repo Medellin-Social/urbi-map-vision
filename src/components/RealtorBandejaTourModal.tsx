@@ -11,7 +11,7 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Cómo funciona tu Bandeja", en: "How your Inbox works" },
     body: {
-      es: "Aquí respondes a quien te busca. En los pasos con 👆 tocas tú la parte iluminada para seguir. ¡Vamos!",
+      es: "Aquí respondes a quien te busca. En los pasos con 👆 tocas tú la parte iluminada para seguir. ¡Vamos pues!",
       en: "This is where you reply to whoever is looking for you. On steps with 👆 you tap the highlighted part to continue. Let's go!",
     },
     icon: "👋",
@@ -104,7 +104,7 @@ const STEPS: TourStep[] = [
   {
     title: { es: "La campanita te avisa", en: "The bell keeps you posted" },
     body: {
-      es: "Cuando llega un lead, te piden una visita o pasa algo con tus inmuebles, te avisa aquí. No tienes que estar revisando todo.",
+      es: "Cuando llega un lead, te piden una visita o pasa algo con tus inmuebles, te avisa aquí. No tienes que andar revisando todo.",
       en: "When a lead arrives, someone requests a visit or something happens with your properties, you get notified here. No need to keep checking everything.",
     },
     selector: '[data-tour="campanita"]',

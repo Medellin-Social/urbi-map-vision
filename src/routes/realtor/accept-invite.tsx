@@ -131,7 +131,7 @@ function AcceptInvitePage() {
             <p className="mt-2 text-sm text-muted-foreground">
               {yaMiembro
                 ? `Ya formas parte de ${invite?.agency_nombre}.`
-                : `Te uniste exitosamente a ${invite?.agency_nombre}.`}
+                : `Listo, ya eres parte de ${invite?.agency_nombre}.`}
             </p>
             <button
               onClick={() => navigate({ to: "/realtor/dashboard" })}

@@ -77,7 +77,7 @@ function RealtorPreferidoPage() {
       const m = e instanceof Error ? e.message : "";
       if (/No eres agente/i.test(m)) {
         setSinPerfil(true);
-        setMsg({ ok: false, text: t("Te falta el perfil de agente (gratis, un formulario). Créalo y vuelves a esta zona para pagar.", "You still need an agent profile (free, one form). Create it and you come back to this zone to pay.") });
+        setMsg({ ok: false, text: t("Te falta el perfil de agente (es gratis y es un solo formulario). Créalo y vuelves a esta zona para pagar.", "You still need an agent profile (free, one form). Create it and you come back to this zone to pay.") });
       } else {
         setMsg({ ok: false, text: m || t("No pudimos iniciar el pago.", "We couldn't start the payment.") });
       }
@@ -302,7 +302,7 @@ function RealtorPreferidoPage() {
               </details>
             ))}
             <p style={{ textAlign: "center", marginTop: 20, fontSize: 13, color: K.muted }}>
-              {t("¿Más preguntas?", "More questions?")} <a href={whatsappEquipo(t("Hola, tengo una pregunta sobre los planes de Medellín Social.", "Hi, I have a question about the Medellín Social plans."))} target="_blank" rel="noopener noreferrer" style={{ color: K.teal }}>{t("Escríbenos por WhatsApp", "Message us on WhatsApp")}</a>
+              {t("¿Te quedó alguna duda?", "Still have questions?")} <a href={whatsappEquipo(t("Hola, tengo una pregunta sobre los planes de Medellín Social.", "Hi, I have a question about the Medellín Social plans."))} target="_blank" rel="noopener noreferrer" style={{ color: K.teal }}>{t("Escríbenos por WhatsApp", "Message us on WhatsApp")}</a>
             </p>
           </section>
         </div>

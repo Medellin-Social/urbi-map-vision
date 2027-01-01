@@ -57,9 +57,9 @@ function SecTitle({ children, link, linkLabel }: { children: string; link?: stri
 
 const STATS = [
   { value: '+378%',        label: 'IED Medellín 2025',          note: 'Inversión extranjera directa' },
-  { value: '$1.5k–$2.5k', label: 'USD precio/m² El Poblado',   note: 'Rango promedio 2025' },
+  { value: '$1.5k-$2.5k', label: 'USD precio/m² El Poblado',   note: 'Rango promedio 2025' },
   { value: '+1.27M',        label: 'Visitantes internacionales',  note: 'Llegadas aéreas 2025' },
-  { value: '15–20%',       label: 'Compradores extranjeros',     note: 'Del mercado nacional' },
+  { value: '15-20%',       label: 'Compradores extranjeros',     note: 'Del mercado nacional' },
 ]
 
 // ── Hero: el MAPA es el héroe (Ken). Backdrop vivo no-interactivo + overlay editorial;
@@ -132,8 +132,8 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
   // al agente se le ofrece certificarse y ser preferente (o ver su solicitud si aún no la aprueban).
   const tarjetaAgente = rol.verRegistroAgente
     ? {
-        n: '03', h: t('¿Sos agente inmobiliario?', 'Are you a realtor?'),
-        p: t('Registrate, mostrá tu perfil junto a tus inmuebles y recibí tus leads directo. Certificate para destacar tu trayectoria.', 'Register, show your profile next to your listings and get your leads directly. Get certified to highlight your track record.'),
+        n: '03', h: t('¿Eres agente inmobiliario?', 'Are you a realtor?'),
+        p: t('Regístrate, muestra tu perfil junto a tus inmuebles y recibe tus leads directo. Certifícate para destacar tu trayectoria.', 'Register, show your profile next to your listings and get your leads directly. Get certified to highlight your track record.'),
         cta: t('Registrarme como agente', 'Become a registered agent'), href: '/agentes/registro',
         extra: { label: t('Ver todos los pasos →', 'See all the steps →'), href: '/agentes/programa' },
       }
@@ -143,7 +143,7 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
           h: ctas[0].id === 'solicitud' ? t('Tu solicitud de agente', 'Your agent application') : t('Hacé crecer tu perfil de agente', 'Grow your agent profile'),
           p: ctas[0].id === 'solicitud'
             ? t('Mirá en qué va tu solicitud para ser agente en Medellín Social.', 'Check where your application to be an agent on Medellín Social stands.')
-            : t('Certificate para mostrar tu trayectoria y quedá de agente preferente en tu zona para salir primero.', 'Get certified to show your track record and become the preferred agent in your area to show up first.'),
+            : t('Certifícate para mostrar tu trayectoria y queda de agente preferente en tu zona para salir primero.', 'Get certified to show your track record and become the preferred agent in your area to show up first.'),
           cta: ctas[0].texto, href: ctas[0].href,
           extra: ctas[1] ? { label: `${ctas[1].texto} →`, href: ctas[1].href } : undefined,
         }
@@ -155,7 +155,7 @@ function AccionesSection({ isMobile }: { isMobile: boolean }) {
   const cards: { n: string; h: string; p: string; cta: string; href: string; extra?: { label: string; href: string } }[] = [
     {
       n: '01', h: t('Vendé o arrendá tu inmueble', 'Sell or rent your property'),
-      p: t('Publicalo en minutos y que lo vean todos los que buscan en tu zona. ¿Preferís que te acompañe un profesional? Elegí un agente que te ayude.', 'List it in minutes and reach everyone searching your area. Prefer a pro to guide you? Pick an agent to help.'),
+      p: t('Publícalo rapidito y que lo vean todos los que buscan en tu zona. ¿Prefieres que te acompañe alguien que sepa? Escoge un agente que te eche una mano.', 'List it in no time and reach everyone searching your area. Prefer a pro to guide you? Pick an agent to give you a hand.'),
       cta: t('Publicar inmueble', 'List property'), href: '/publicar',
       extra: { label: t('o elegí un agente que te ayude →', 'or pick an agent to help →'), href: '/agentes' },
     },
@@ -200,7 +200,7 @@ function RealtorsSection() {
 
 function ListingCard({ listing }: { listing: ApiListing }) {
   const precio = listing.precio_cop
-  const barrio = listing.barrio_nombre ?? '—'
+  const barrio = listing.barrio_nombre ?? 'Valle de Aburrá'
   const area   = listing.area_m2
   const hab    = listing.habitaciones
   const op     = listing.tipo_operacion === 'arriendo' ? 'Arriendo' : 'Venta'
@@ -403,7 +403,7 @@ function HistoriaSection({ isMobile }: { isMobile: boolean }) {
             {t('Transparentamos el mercado más opaco de Colombia', 'Bringing transparency to Colombia’s most opaque market')}
           </h2>
           <p style={{ fontFamily: K.manrope, color: K.muted, fontSize: '.96rem', lineHeight: 1.75, margin: '0 0 28px' }}>
-            {t(`Centralizamos datos reales de ${conteo.es} propiedades en 10 municipios del Valle de Aburrá: precios verificados, análisis por barrio y agentes de confianza — en un solo lugar.`, `We centralize real data from ${conteo.en} properties across 10 municipalities of the Aburrá Valley: verified prices, barrio-level analysis and trusted agents — all in one place.`)}
+            {t(`Reunimos datos reales de ${conteo.es} propiedades en 10 municipios del Valle de Aburrá: precios verificados, análisis por barrio y agentes de confianza, todo en un solo lugar.`, `We bring together real data from ${conteo.en} properties across 10 municipalities of the Aburrá Valley: verified prices, barrio-level analysis and trusted agents, all in one place.`)}
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
             {metrics.map(m => (

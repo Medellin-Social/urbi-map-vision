@@ -84,7 +84,7 @@ function CrearNegocioPage() {
       void qc.invalidateQueries({ queryKey: ['mis-negocios'] })
       setSuccess(true)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Error al enviar. Intenta de nuevo.')
+      setError(e instanceof Error ? e.message : 'No pudimos enviar tu registro. Intenta de nuevo.')
     } finally {
       setLoading(false)
     }

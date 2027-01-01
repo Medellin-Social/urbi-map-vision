@@ -148,7 +148,7 @@ export function Resultados({ inmuebles }: { inmuebles: ResumenData["inmuebles"] 
               {cifras.map((c) => <div key={c.l}><dt>{c.l}</dt><dd>{num(c.n)}</dd></div>)}
             </dl>
           ) : (
-            <p className="rc-nota">{t("Tus inmuebles todavía no registran actividad.", "Your listings have no activity yet.")}</p>
+            <p className="rc-nota">{t("Tus inmuebles todavía no tienen movimiento.", "Your listings have no activity yet.")}</p>
           )}
           {inmuebles.vistas_previas > 0 && cambio !== 0 && (
             <p className="rc-nota">{cambio > 0

@@ -154,7 +154,7 @@ export function VsPromedio({ r }: { r: Resultados }) {
               <div className="h-3 flex-1 overflow-hidden rounded-[4px]" style={{ background: C.soft }}>
                 {v != null && <div className="h-full rounded-[4px]" style={{ width: `${Math.max(2, Math.min(100, (v / max) * 100))}%`, background: col }} />}
               </div>
-              <span className="w-[52px] shrink-0 text-right text-[12px] font-semibold tabular-nums" style={{ color: C.ink }}>{v == null ? "—" : f.fmt(v)}</span>
+              <span className="w-[52px] shrink-0 text-right text-[12px] font-semibold tabular-nums" style={{ color: C.ink }}>{v == null ? "Sin dato" : f.fmt(v)}</span>
             </div>
           );
           return (

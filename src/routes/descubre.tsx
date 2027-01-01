@@ -58,7 +58,7 @@ function Descubre() {
     <div className="ds" data-i18n-skip data-testid="descubre">
       <header className="ds-ancho ds-portada">
         <h1>{t("¿Cómo vives Medellín?", "How are you living Medellín?")}</h1>
-        <p>{t("Elige una y te mostramos qué hacer, dónde ir y las ofertas de los negocios locales.", "Pick one and we'll show you what to do, where to go and deals from local businesses.")}</p>
+        <p>{t("Escoge una y te mostramos qué hacer, dónde ir y las ofertas de los negocios del barrio.", "Pick one and we'll show you what to do, where to go and deals from neighborhood businesses.")}</p>
         <div className="ds-modos">
           <button type="button" className="ds-modo" aria-pressed={visita} style={{ backgroundImage: "url('/hero/metrocable.jpg')" }} onClick={() => cambiar({ ...st, modo: "visita" })}>
             <strong>{t("Estoy de visita", "I'm visiting")}</strong>
@@ -103,9 +103,9 @@ function useCerca() {
         const punto = { lat: p.coords.latitude, lon: p.coords.longitude };
         const enCiudad = punto.lat > 5.9 && punto.lat < 6.6 && punto.lon > -75.9 && punto.lon < -75.2;
         setYo(enCiudad ? punto : null);
-        setEstado(enCiudad ? "" : t("Aún no estás en Medellín. Cuando llegues, úsalo para ver lo que tienes al lado.", "You're not in Medellín yet. Use this once you arrive to see what's next to you."));
+        setEstado(enCiudad ? "" : t("Todavía no estás en Medellín. Cuando llegues, úsalo y mira lo que tienes al lado.", "You're not in Medellín yet. Use this once you arrive and see what's next to you."));
       },
-      (e) => setEstado(e.code === 1 ? t("No diste permiso de ubicación. Puedes activarlo en el navegador.", "Location permission was denied. You can turn it on in your browser.") : t("No pudimos encontrarte. Intenta de nuevo.", "We couldn't find you. Try again.")),
+      (e) => setEstado(e.code === 1 ? t("No diste permiso de ubicación. Puedes activarlo en el navegador.", "Location permission was denied. You can turn it on in your browser.") : t("Paila, no pudimos ubicarte. Intenta de nuevo.", "Oops, we couldn't locate you. Try again.")),
       { enableHighAccuracy: true, timeout: 12_000, maximumAge: 60_000 });
   };
   return { yo, estado, pedir, quitar: () => { setYo(null); setEstado(""); } };
@@ -266,7 +266,7 @@ function Lugares({ modo, yo }: { modo: Modo; yo: Punto | null }) {
         : isError ? <p role="alert">{t("No pudimos cargar los lugares. Recarga la página.", "We couldn't load the places. Reload the page.")}</p>
         : nada ? (
           <div className="ds-vacio">
-            <p><strong>{t("Estamos eligiendo los primeros lugares.", "We're choosing the first places.")}</strong></p>
+            <p><strong>{t("Estamos escogiendo los primeros lugares.", "We're choosing the first places.")}</strong></p>
             <p>{t("¿Tienes un café, restaurante o spa?", "Do you run a café, restaurant or spa?")} <a href="/negocios/crear">{t("Regístralo gratis", "List it for free")}</a></p>
           </div>
         ) : (
@@ -292,7 +292,7 @@ function Guias({ visita }: { visita: boolean }) {
   const blog = { href: "/blog", titulo: t("Noticias e historias", "News and stories"), texto: t("Lo que pasa en la ciudad, contado por barrio.", "What's happening in the city, told by neighborhood.") };
   const items = visita
     ? [barrios, blog, { href: "/map", titulo: t("¿Te quieres quedar?", "Thinking of staying?"), texto: t("Mira inmuebles en arriendo y en venta.", "Browse homes for rent and for sale.") }]
-    : [blog, barrios, { href: "/suscribirse", titulo: t("Recibe el boletín", "Get the newsletter"), texto: t("Eventos y novedades en tu correo.", "Events and news in your inbox.") }];
+    : [blog, barrios, { href: "/suscribirse", titulo: t("Recibe el boletín", "Get the newsletter"), texto: t("Regálanos tu correo y te mandamos los eventos y novedades.", "Give us your email and we'll send you events and news.") }];
   return (
     <section className="ds-ancho ds-seccion" aria-labelledby="ds-gu">
       <div className="ds-cabeza"><h2 id="ds-gu">{visita ? t("Antes de salir", "Before you head out") : t("Para estar al día", "Keep up")}</h2></div>

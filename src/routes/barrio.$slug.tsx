@@ -239,7 +239,7 @@ function BarrioPage({ slug }: { slug: string }) {
                 <Name>{b.nombre}</Name>
               </h1>
               <p style={{ fontSize: isMobile ? '1.02rem' : '1.18rem', lineHeight: 1.5, color: 'rgba(255,255,255,.92)', margin: '0 0 18px', maxWidth: 620 }}>
-                {t('Aquí encuentras los mejores eventos, las mejores ofertas y las historias de lo que pasa en tu barrio.',
+                {t('Acá encuentras los mejores eventos, las mejores ofertas y las historias de lo que pasa en tu barrio.',
                    "This is where you'll find the best events, the best special offers and the stories about what's happening in your neighborhood.")}
               </p>
               {heroFeature ? (
@@ -344,7 +344,7 @@ function BarrioPage({ slug }: { slug: string }) {
       <Section id="real-estate" kicker={t('Vivir aquí', 'Live here')} title={t(`¿Buscas vivir en ${b.nombre}?`, `Looking to live in ${b.nombre}?`)}
         action={<a href={listingsHref} style={pill(K.ink, '#fff')}>{t('Ver todas en el mapa →', 'See all on the map →')}</a>}>
         <p style={{ color: K.muted, fontSize: '1rem', lineHeight: 1.55, margin: '-8px 0 12px', maxWidth: 640 }}>
-          {t('Estas son las personas que te ayudan a encontrar un lugar aquí.', 'Here are the people who can help you find a place here.')}
+          {t('Estas son las personas que te echan una mano para encontrar dónde vivir por acá.', 'Here are the people who can give you a hand finding a place to live here.')}
         </p>
         <RealtorUpsell variante="linea" publico origen="barrio" style={{ margin: '0 0 18px' }} />
         <div style={{ display: 'grid', gridTemplateColumns: isMobile || realtors.length === 0 ? '1fr' : '1fr 1fr', gap: 16, marginBottom: 16 }}>
@@ -429,7 +429,7 @@ function BarrioPage({ slug }: { slug: string }) {
         {/* Quien ya tiene cuenta ya está suscrito: no se le pide suscribirse otra vez. */}
         {rol.verSuscripcion && (
           <a href="/suscribirse" style={{ display: 'block', background: K.amarillo, color: K.ink, borderRadius: 14, padding: '14px 18px', fontWeight: 800, textDecoration: 'none', marginBottom: 18 }}>
-            {t('¿Eres suscriptor de Medellín Social? Haz clic aquí para ver las ofertas de negocios 5 estrellas →',
+            {t('¿Ya eres suscriptor de Medellín Social? Entra aquí y mira las ofertas de los negocios 5 estrellas →',
                "If you're a subscriber to Medellín Social, click here to find special offers from five-star rated businesses →")}
           </a>
         )}

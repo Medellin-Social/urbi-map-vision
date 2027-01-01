@@ -15,15 +15,15 @@ const K = TOKENS;
 
 const STATS = [
   { n: '100%', l: 'Empresa internacional' },
-  { n: 'IA', l: 'Stack de tecnología emergente' },
+  { n: 'IA', l: 'Herramientas de tecnología emergente' },
   { n: 'EN/ES', l: 'Entorno bilingüe' },
 ]
 
 const WHY_ITEMS = [
   { ico: '🌎', titulo: 'Una empresa internacional', desc: 'Trabajas directo con EASE, empresa de Estados Unidos que opera en Medellín como Medellín Social, con los mismos estándares en los dos países.' },
-  { ico: '🤖', titulo: 'IA y tecnología emergente', desc: 'Motor de contenido, automatización, CRM y video, todos con inteligencia artificial. El kit de tecnología emergente, no teoría.' },
-  { ico: '📰', titulo: 'La industria de medios', desc: 'Produces contenido para una plataforma de medios local en vivo, periodismo, redes y video con tu nombre.' },
-  { ico: '🎓', titulo: 'Portafolio y ventaja bilingüe', desc: 'Te gradúas con trabajo publicado, resultados medibles y experiencia en inglés que los empleadores buscan.' },
+  { ico: '🤖', titulo: 'IA y tecnología emergente', desc: 'Contenido, automatización, CRM y video, todo con inteligencia artificial. Herramientas que se usan de verdad, no pura teoría.' },
+  { ico: '📰', titulo: 'La industria de medios', desc: 'Produces contenido para una plataforma de medios local que ya está al aire: periodismo, redes y video con tu nombre.' },
+  { ico: '🎓', titulo: 'Portafolio y ventaja bilingüe', desc: 'Te gradúas con trabajo publicado, resultados que se pueden medir y la experiencia en inglés que buscan los empleadores.' },
 ]
 
 const TRACKS = [
@@ -32,7 +32,7 @@ const TRACKS = [
     titulo: 'Creador de Medios y Contenido con IA',
     items: [
       'Escribir, grabar y publicar historias locales y un boletín semanal',
-      'Usar avatares de video con IA y el motor de contenido para producir medios de calidad de estudio',
+      'Usar avatares de video con IA y el motor de contenido para producir contenido con calidad de estudio',
       'Hacer crecer audiencias en TikTok, Instagram, YouTube y Facebook',
     ],
     tags: ['IA', 'Video', 'Narrativa'],
@@ -51,9 +51,9 @@ const TRACKS = [
     value: 'bizdev', rol: 'Negocios / Negocios Internacionales',
     titulo: 'Comunidad y Desarrollo de Negocios',
     items: [
-      'Ayudar a negocios locales a ser encontrados en línea y unirse a la plataforma',
+      'Ayudar a los negocios locales a que los encuentren en internet y a unirse a la plataforma',
       'Hacer crecer la comunidad de suscriptores con eventos y programas',
-      'Practicar comunicación bilingüe de cara al cliente con un equipo global',
+      'Atender clientes en español e inglés con un equipo de varios países',
     ],
     tags: ['Ventas', 'Bilingüe', 'Comunidad'],
   },
@@ -61,15 +61,15 @@ const TRACKS = [
 
 const TAKEAWAYS = [
   { ico: '📁', titulo: 'Portafolio publicado', desc: 'Trabajo con tu firma y resultados medibles que puedes mostrar a cualquier empleador.' },
-  { ico: '⚙️', titulo: 'Habilidades en tecnología emergente', desc: 'Dominio práctico de herramientas de IA, automatización y producción de contenido moderna.' },
+  { ico: '⚙️', titulo: 'Habilidades en tecnología emergente', desc: 'Manejo práctico de herramientas de IA, automatización y producción de contenido.' },
   { ico: '🤝', titulo: 'Referencia internacional', desc: 'Una recomendación y experiencia con una empresa de EE. UU. en tu hoja de vida.' },
 ]
 
 const PASOS = [
   { n: 1, titulo: 'Aplica aquí', desc: 'Envía el formulario con tu programa de EAFIT, semestre y ruta de interés.' },
   { n: 2, titulo: 'Entrevista', desc: 'Una breve conversación bilingüe sobre tus metas y fortalezas.' },
-  { n: 3, titulo: 'Incorpórate', desc: 'Certifícate en la plataforma y el kit de IA, alineado con los requisitos de tu práctica.' },
-  { n: 4, titulo: 'Construye y gradúate', desc: 'Entrega proyectos, construye tu portafolio y termina con experiencia que se destaca.' },
+  { n: 3, titulo: 'Incorpórate', desc: 'Certifícate en la plataforma y en las herramientas de IA, de acuerdo con los requisitos de tu práctica.' },
+  { n: 4, titulo: 'Construye y gradúate', desc: 'Entrega proyectos, arma tu portafolio y termina con experiencia que te hace destacar.' },
 ]
 
 function PasantiasPage() {
@@ -162,7 +162,7 @@ function PasantiasPage() {
             Haz tu práctica en una <span style={{ color: K.teal }}>empresa internacional</span>, sin salir de Medellín.
           </h1>
           <p style={{ fontSize: '1.05rem', color: K.muted, margin: '0 auto 30px', lineHeight: 1.6, maxWidth: 640 }}>
-            Medellín Social es la marca local de EASE, una empresa de Estados Unidos que construye plataformas de medios locales con inteligencia artificial. Abrimos prácticas para estudiantes de EAFIT que quieren experiencia práctica en inteligencia artificial, tecnología emergente y la industria de medios.
+            Medellín Social es la marca local de EASE, una empresa de Estados Unidos que construye plataformas de medios locales con inteligencia artificial. Abrimos prácticas para estudiantes de EAFIT que quieren experiencia real en inteligencia artificial, tecnología emergente y la industria de medios.
           </p>
           <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap', marginBottom: 34 }}>
             <a href="#aplicar" style={{
@@ -198,7 +198,7 @@ function PasantiasPage() {
             Por qué esta práctica
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 660, margin: '0 0 40px' }}>
-            Una práctica oficial diseñada para encajar en las prácticas de EAFIT, construida alrededor de las habilidades que el futuro del trabajo recompensa.
+            Una práctica oficial pensada para cumplir con las prácticas de EAFIT, y para que desarrolles las habilidades que hoy más piden las empresas.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
             {WHY_ITEMS.map(w => (
@@ -222,7 +222,7 @@ function PasantiasPage() {
             Rutas de práctica
           </h2>
           <p style={{ color: 'rgba(255,255,255,.8)', fontSize: '1.05rem', maxWidth: 640, margin: '0 0 40px' }}>
-            Elige la ruta que encaje con tu programa. Cada una es mentorizada, basada en proyectos y cuenta como práctica académica válida.
+            Escoge la ruta que vaya con tu programa. En todas tienes un mentor que te acompaña, se trabaja por proyectos y cuenta como práctica académica válida.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
             {TRACKS.map(t => (

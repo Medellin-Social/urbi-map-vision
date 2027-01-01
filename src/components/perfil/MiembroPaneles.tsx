@@ -289,7 +289,7 @@ function Alertas() {
   const alError = (e: unknown) => toast.error((e as Error).message || t("No se pudo guardar.", "Couldn't save."));
   const crear = useMutation({
     mutationFn: () => apiFetch<void>(API_ENDPOINTS.alertasCrear, { method: "POST", body: JSON.stringify({ barrio_id: barrio, tipo_operacion: op, precio_max: max.replace(/\D/g, "") ? toCop(Number(max.replace(/\D/g, ""))) : null }) }),
-    onSuccess: () => { setAbierto(false); setMax(""); void qc.invalidateQueries({ queryKey: clave }); toast.success(t("Alerta creada.", "Alert created.")); }, onError: alError,
+    onSuccess: () => { setAbierto(false); setMax(""); void qc.invalidateQueries({ queryKey: clave }); toast.success(t("¡Listo! Alerta creada.", "Done! Alert created.")); }, onError: alError,
   });
   const quitar = useMutation({ mutationFn: (id: number) => apiFetch<void>(API_ENDPOINTS.alertaDesactivar(id), { method: "DELETE" }), onSuccess: () => void qc.invalidateQueries({ queryKey: clave }), onError: alError });
   const activas = (data ?? []).filter((a) => a.activa);

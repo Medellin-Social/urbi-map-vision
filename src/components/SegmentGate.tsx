@@ -27,7 +27,7 @@ export function SegmentGate({ onChoose }: { onChoose: (s: Segmento) => void }) {
         className="pointer-events-auto w-full max-w-xs rounded-2xl bg-white p-4 shadow-2xl"
         style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
       >
-        <h2 id="segment-gate-title" className="text-lg font-semibold text-neutral-900">¿Qué estás buscando?</h2>
+        <h2 id="segment-gate-title" className="text-lg font-semibold text-neutral-900">¿Qué andas buscando?</h2>
         <p className="mt-1 text-sm text-neutral-600">Elige el tipo de inmueble. Puedes cambiarlo cuando quieras.</p>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button

@@ -90,10 +90,10 @@ function NotFoundComponent() {
           404
         </h1>
         <h2 style={{ fontFamily: NF.serif, fontSize: "1.25rem", fontWeight: 700, color: NF.ink, marginTop: 8 }}>
-          Esta página no existe
+          Paila, esta página no existe
         </h2>
         <p style={{ color: NF.muted, fontSize: 15, lineHeight: 1.7, marginTop: 10, marginBottom: 32 }}>
-          Puede que el enlace esté roto o la página se haya movido. Vuelve al mapa para seguir explorando Medellín.
+          Puede que el enlace esté roto o que la página se haya movido. Vuelve al mapa y sigue explorando Medellín.
         </p>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

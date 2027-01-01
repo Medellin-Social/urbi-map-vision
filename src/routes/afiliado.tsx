@@ -27,8 +27,8 @@ const CANALES = [
 
 const WHY_ITEMS = [
   { ico: '🏆', titulo: 'Un solo cupo por categoría', desc: 'En cada barrio hay un solo negocio por categoría. Así no le ofreces lo mismo a diez vecinos: le ofreces el único cupo que queda.' },
-  { ico: '📈', titulo: 'No es pauta que se acaba', desc: 'El negocio se hace visible en el mapa del barrio y en Google, y eso se va sumando mes a mes. Lo que paga no se pierde como un anuncio cuando termina.' },
-  { ico: '💸', titulo: 'Entrar sale barato', desc: 'El Hotspot arranca desde US$29. Decir que sí cuesta poco, y después el negocio puede subir de plan.' },
+  { ico: '📈', titulo: 'No es pauta que se acaba', desc: 'El negocio se ve en el mapa del barrio y en Google, y eso se va sumando mes a mes. Lo que paga no se esfuma como un anuncio cuando termina.' },
+  { ico: '💸', titulo: 'Entrar sale barato', desc: 'El Hotspot arranca desde US$29. Al negocio le sale barato decir que sí, y después puede subir de plan.' },
   { ico: '⚙️', titulo: 'Tú vendes, nosotros hacemos el resto', desc: 'Cuando el negocio dice que sí, el Embajador de la zona lo recibe y el equipo se encarga del contenido. Tú no das soporte.' },
   { ico: '📞', titulo: 'Clientes que llegan y clientes que buscas', desc: 'La página trae contactos de negocios que llegan solos. Además te damos listas de negocios bien calificados en Google y de las cámaras de comercio, para que sepas a quién llamar.' },
   { ico: '🔁', titulo: 'Un ingreso que se repite', desc: 'Featured Business se paga cada mes. Tu cartera de negocios crece y te sigue pagando aunque un mes no cierres nada nuevo.' },
@@ -81,7 +81,7 @@ const MATH = {
   left: { label: '8.67 clientes nuevos al mes\n× 50% × $317K COP', value: '~$1.37M COP' },
   right: { label: '95 clientes recurrentes\n× 10% × $317K COP', value: '~$3.0M COP' },
   result: { label: 'Ingreso mensual en el mes 12', value: '~$4.4M COP' },
-  foot: 'Son cifras de ejemplo, el precio de Featured Business todavía no está confirmado. Cerrando 2 negocios por semana, al final del año 1 tu cartera recurrente te paga cerca de $3.3M COP al mes, aunque dejes de cerrar nuevos. Si sigues cerrando, la cartera sigue creciendo.',
+  foot: 'Son cifras de ejemplo: el precio de Featured Business todavía no está confirmado. Cerrando 2 negocios por semana, al final del año 1 tu cartera recurrente te paga cerca de $3.3M COP al mes, aunque dejes de cerrar nuevos. Si sigues cerrando, la cartera sigue creciendo.',
 }
 
 const WHO_TILES = [
@@ -89,10 +89,10 @@ const WHO_TILES = [
   { ico: '🏠', titulo: 'Agentes inmobiliarios', desc: 'Ya trabajas con servicios del hogar, abogados y todos los que rodean una venta.' },
   { ico: '📊', titulo: 'Contadores y asesores', desc: 'Hablas con dueños de pequeños negocios de todas las categorías.' },
   { ico: '🛡️', titulo: 'Corredores de seguros', desc: 'Ya tratas a profesionales, agentes inmobiliarios y dueños de negocio en toda la ciudad.' },
-  { ico: '📣', titulo: 'Gente de marketing', desc: 'Si ya vendes pauta, páginas web o redes a negocios locales, esto encaja con lo que haces.' },
+  { ico: '📣', titulo: 'Gente de marketing', desc: 'Si ya les vendes pauta, páginas web o redes a negocios locales, esto te queda como anillo al dedo.' },
   { ico: '🏘️', titulo: 'Miembros de cámara de comercio', desc: 'Ya conoces a los negocios de la zona y ellos te conocen a ti.' },
   { ico: '🎯', titulo: 'Ex vendedores de medios', desc: 'Periódico local, radio, correo directo. Es el mismo comprador, con un mejor producto.' },
-  { ico: '🌎', titulo: 'Gente muy conectada', desc: 'Si tienes una red grande en la ciudad y quieres sacarle provecho en tus propios horarios.' },
+  { ico: '🌎', titulo: 'Gente muy conectada', desc: 'Si conoces a medio Medellín y quieres sacarle provecho en tus propios horarios.' },
 ]
 
 const KIT_ITEMS = [
@@ -118,7 +118,7 @@ const FAQS = [
   { q: '¿Qué pasa si mi cliente cancela?', a: 'Mientras pague, tu comisión sigue. Si cancela, esa comisión se detiene. Pasados los primeros 30 días no te descontamos nada.' },
   { q: '¿La comisión mensual dura para siempre?', a: 'Mientras la cuenta siga activa y pagando, tú sigues ganando el 10%, sin límite de tiempo. Y puedes sumar cuentas nuevas todas las veces que quieras.' },
   { q: '¿Puedo especializarme en un sector?', a: 'Sí, y casi todos lo hacen. Los más comunes son restaurantes, inmobiliario, salud y bienestar, y servicios profesionales.' },
-  { q: '¿Y si un cliente me pregunta algo que no sé?', a: 'Metes al Embajador de tu zona o al equipo de Medellín Social en la conversación. Te respaldamos en el momento.' },
+  { q: '¿Y si un cliente me pregunta algo que no sé?', a: 'Metes al Embajador de tu zona o al equipo de Medellín Social en la conversación. Te echamos una mano ahí mismo.' },
   { q: '¿Cuánto tarda cerrar un negocio?', a: 'Un Hotspot o una oferta, entre 7 y 14 días desde el primer contacto. Un Featured Business, entre 14 y 30 días. Los mensajes automáticos ayudan a acelerar.' },
 ]
 
@@ -167,12 +167,12 @@ function AfiliadoPage() {
       })
       if (!res.ok) {
         const detail = await res.json().catch(() => null)
-        throw new Error(detail?.detail || 'Error al enviar. Intenta de nuevo.')
+        throw new Error(detail?.detail || 'No pudimos enviar tu solicitud. Intenta de nuevo.')
       }
       await res.json().catch(() => null)
       setSuccess(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al enviar. Intenta de nuevo.')
+      setError(err instanceof Error ? err.message : 'No pudimos enviar tu solicitud. Intenta de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -230,7 +230,7 @@ function AfiliadoPage() {
             </span>
             <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.2rem,5vw,3.4rem)', color: K.ink, margin: '0 0 18px', lineHeight: 1.05, letterSpacing: '-1px' }}>
               Vende un producto que los negocios de Medellín
-              <span style={{ color: K.teal }}> realmente quieren.</span>
+              <span style={{ color: K.teal }}> de verdad quieren.</span>
             </h1>
             <p style={{ fontSize: '1.05rem', color: K.muted, margin: '0 0 30px', lineHeight: 1.6, maxWidth: 580 }}>
               Los afiliados son personas independientes que le presentan Medellín Social a los negocios que ya conocen. Tú pones la relación con el cliente. Nosotros ponemos el producto, los contactos, el CRM y los guiones de venta.
@@ -525,7 +525,7 @@ function AfiliadoPage() {
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
                 <div style={{ fontSize: 48, marginBottom: 16 }}>📬</div>
                 <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: K.ink, margin: '0 0 12px' }}>
-                  ¡Recibimos tu solicitud!
+                  ¡Listo, recibimos tu solicitud!
                 </h2>
                 <p style={{ color: K.muted, lineHeight: 1.6, margin: '0 auto 12px', maxWidth: 520 }}>
                   Revisamos cada solicitud una por una y te respondemos por correo en máximo 2 días hábiles.

@@ -127,8 +127,8 @@ export function fmtPrecio(v: number | null | undefined, moneda = "COP"): string 
 }
 
 export function rangoPrecio(min: number | null, max: number | null): string {
-  if (min == null || max == null) return "—";
-  return min === max ? fmtPrecio(min) : `${fmtPrecio(min)} – ${fmtPrecio(max)}`;
+  if (min == null || max == null) return "Sin dato";
+  return min === max ? fmtPrecio(min) : `${fmtPrecio(min)} a ${fmtPrecio(max)}`;
 }
 
 function waFromTel(telefono: string, nombre: string): string | null {

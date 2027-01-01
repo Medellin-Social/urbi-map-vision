@@ -19,9 +19,9 @@ const TITULO = '[data-tour="publicar-paso-titulo"]';
 
 const STEPS_DUENO: TourStep[] = [
   {
-    title: { es: "Publica tu inmueble en minutos", en: "List your property in minutes" },
+    title: { es: "Publica tu inmueble en un dos por tres", en: "List your property in minutes" },
     body: {
-      es: "Son 5 pantallas y arriba ves en cuál vas. Yo te llevo por todas, cambiando de pantalla solo. Publicar es gratis. Donde veas 👆, toca tú lo iluminado para seguir.",
+      es: "Son 5 pantallas y arriba ves en cuál vas. Yo te acompaño en todas y cambio la pantalla por ti. Publicar es gratis. Donde veas 👆, toca tú lo iluminado para seguir.",
       en: "It's 5 screens and the bar on top shows where you are. I'll walk you through all of them, switching screens for you. Listing is free. Where you see 👆, tap the highlighted part to continue.",
     },
     selector: '[data-tour="publicar-stepper"]',
@@ -126,7 +126,7 @@ const STEPS_AGENTE: TourStep[] = [
   {
     title: { es: "Publica en 4 pasos", en: "List in 4 steps" },
     body: {
-      es: "Como agente inmobiliario tienes un formulario más corto y al grano: 4 pantallas, y arriba ves en cuál vas. Yo te llevo por todas, cambiando de pantalla solo. Donde veas 👆, toca tú lo iluminado.",
+      es: "Como agente inmobiliario tienes un formulario más corto y al grano: 4 pantallas, y arriba ves en cuál vas. Yo te acompaño en todas y cambio la pantalla por ti. Donde veas 👆, toca tú lo iluminado.",
       en: "As a realtor you get a shorter, to-the-point form: 4 screens, and the bar on top shows where you are. I'll walk you through all of them, switching screens for you. Where you see 👆, tap the highlighted part.",
     },
     selector: '[data-tour="publicar-stepper"]',

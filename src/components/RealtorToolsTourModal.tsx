@@ -18,8 +18,8 @@ const COMPARADOR: TourStep[] = [
   {
     title: { es: "Cómo funciona el Comparador", en: "How the Comparator works" },
     body: {
-      es: "Sirve para que tu cliente decida con números: pones lado a lado barrios o inmuebles y ves cuál gana en cada cosa. Vamos a hacer una comparación de verdad, paso a paso. En los pasos con 👆 lo haces tú.",
-      en: "It helps your client decide with numbers: put neighborhoods or properties side by side and see which wins on each item. Let's run a real comparison, step by step. On 👆 steps you do it.",
+      es: "Sirve para que tu cliente decida con números: pones lado a lado barrios o inmuebles y ves cuál gana en cada cosa. Vamos a hacer una comparación de verdad, paso a paso. En los pasos con 👆 te toca a ti.",
+      en: "It helps your client decide with numbers: put neighborhoods or properties side by side and see which wins on each item. Let's run a real comparison, step by step. On 👆 steps it's your turn.",
     },
     clickSelector: "#subtab-comparador",
     icon: "⚖️",
@@ -70,7 +70,7 @@ const COMPARADOR: TourStep[] = [
   {
     title: { es: "¿Se puede Airbnb?", en: "Is Airbnb allowed?" },
     body: {
-      es: "Según el nuevo POT, la renta corta solo se permite en zonas de alta o media mixtura. «Permitido» quiere decir que el barrio tiene zonas aptas: confirma la dirección exacta, el RNT y lo que diga la copropiedad antes de prometerlo.",
+      es: "Ojo: según el nuevo POT, la renta corta solo se permite en zonas de alta o media mixtura. «Permitido» quiere decir que el barrio tiene zonas aptas: confirma la dirección exacta, el RNT y lo que diga la copropiedad antes de prometerlo.",
       en: "Under the new POT, short-term rental is only allowed in high/medium mixed-use areas. «Allowed» means the neighborhood has eligible areas: confirm the exact address, RNT and the building's rules before promising it.",
     },
     selector: '[data-tour="comp-pot"]',
@@ -140,7 +140,7 @@ const COMPARADOR: TourStep[] = [
   },
   {
     title: { es: "¡A comparar!", en: "Compare!" },
-    body: { es: "Ya tienes 2. Abre la comparación.", en: "You have 2. Open the comparison." },
+    body: { es: "¡Listo! Ya tienes 2. Abre la comparación.", en: "Done! You have 2. Open the comparison." },
     selector: '[data-tour="comp-comparar"]',
     tocar: { es: "Toca «Comparar»", en: "Tap «Compare»" },
   },

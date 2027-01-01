@@ -35,7 +35,7 @@ export const VOLVER_PAGO = "/agentes/certificacion?pagar=1";
 const quierePagar = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("pagar") === "1";
 
 const ACUSE = {
-  es: "Solicitud recibida. Tu estado de Agente certificado aparecerá después de la aprobación y del cumplimiento de los requisitos aplicables.",
+  es: "Recibimos tu solicitud. Tu estado de Agente certificado aparecerá cuando la aprobemos y cumplas los requisitos que aplican.",
   en: "Application received. Your Certified agent status will appear after approval and once the applicable requirements are met.",
 };
 
@@ -267,10 +267,10 @@ function Avance({ e }: { e: MiEstado }) {
         {lang === "en" ? ACUSE.en : ACUSE.es}
       </p>
       <Paso hecho>
-        <strong>{t("Solicitud enviada", "Application submitted")}</strong> — {fecha(c.created_at, lang)} · {c.anios_experiencia} {t("años", "years")} · {c.n_transacciones} {t("transacciones", "transactions")}
+        <strong>{t("Solicitud enviada", "Application submitted")}</strong>: {fecha(c.created_at, lang)} · {c.anios_experiencia} {t("años", "years")} · {c.n_transacciones} {t("transacciones", "transactions")}
       </Paso>
       <Paso hecho={c.examen_estado === "aprobado"} actual={c.examen_estado !== "aprobado"}>
-        <strong>{t("Examen EASE", "EASE exam")}</strong> — {etiquetaEval(c.examen_estado, t)}
+        <strong>{t("Examen EASE", "EASE exam")}</strong>: {etiquetaEval(c.examen_estado, t)}
         {(c.examen_estado === "pendiente" || c.examen_estado === "enviado") && (
           <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
             {e.ease_exam_url
@@ -286,10 +286,10 @@ function Avance({ e }: { e: MiEstado }) {
         )}
       </Paso>
       <Paso hecho={c.revision_estado === "aprobado"} actual={c.revision_estado !== "aprobado"}>
-        <strong>{t("Revisión de trayectoria", "Track-record review")}</strong> — {etiquetaEval(c.revision_estado, t)}
+        <strong>{t("Revisión de trayectoria", "Track-record review")}</strong>: {etiquetaEval(c.revision_estado, t)}
       </Paso>
       <Paso hecho={!!e.cert_cuota_pagada_at} actual={aprobada && !e.cert_cuota_pagada_at}>
-        <strong>{t("Tarifa de certificación", "Certification fee")}</strong> — {e.cert_cuota_pagada_at ? t("pagada", "paid") : `${usd(P.cert_cuota)} ${t("de inscripción", "enrollment")} + ${usd(P.cert_mensual)}${t("/mes", "/mo")}`}
+        <strong>{t("Tarifa de certificación", "Certification fee")}</strong>: {e.cert_cuota_pagada_at ? t("pagada", "paid") : `${usd(P.cert_cuota)} ${t("de inscripción", "enrollment")} + ${usd(P.cert_mensual)}${t("/mes", "/mo")}`}
         {!e.cert_cuota_pagada_at && (
           <div style={{ marginTop: 8 }}>
             <BotonPago producto="cert_cuota" estado={e} label={t("Ir al pago seguro", "Go to secure checkout")} testId="pagar-cert-cuota" />
@@ -297,7 +297,7 @@ function Avance({ e }: { e: MiEstado }) {
         )}
       </Paso>
       <Paso hecho={e.certificado}>
-        <strong>{t("Insignia de Agente certificado", "Certified agent badge")}</strong> — {e.certificado ? t("activa", "active") : t("se activa al completar todos los pasos", "activates once every step is complete")}
+        <strong>{t("Insignia de Agente certificado", "Certified agent badge")}</strong>: {e.certificado ? t("activa", "active") : t("se activa al completar todos los pasos", "activates once every step is complete")}
       </Paso>
     </section>
   );

@@ -136,7 +136,7 @@ export function ZonaPicker({ data, isLoading, isError, nivel, onNivel, sel, onSe
                 <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="zp-in"
                   style={{ padding: "5px 8px", border: `1px solid ${K.line}`, borderRadius: R, fontFamily: "inherit", fontSize: 12.5, color: K.ink, background: "#fff" }}>
                   <option value="default">{t("Recomendado", "Recommended")}</option>
-                  <option value="name">{t("Nombre A–Z", "Name A–Z")}</option>
+                  <option value="name">{t("Nombre A-Z", "Name A-Z")}</option>
                   <option value="spots">{t("Más cupos", "Most spots")}</option>
                 </select>
               </label>

@@ -31,10 +31,10 @@ const PRECIO_FEATURED = PLAN_PRICES.business_pro?.special ?? '$299'
 const PRECIO_OFERTA = PLAN_PRICES.deal?.special ?? '$149'
 
 const WHY_ITEMS = [
-  { ico: '🏆', titulo: 'Exclusividad de categoría', desc: 'Un solo restaurante, un solo dentista, un solo gym por barrio. No compites — eres el referente.' },
+  { ico: '🏆', titulo: 'Exclusividad de categoría', desc: 'Un solo restaurante, un solo dentista, un solo gym por barrio. No compites: eres el referente.' },
   { ico: '📈', titulo: 'No es publicidad', desc: 'Es presencia orgánica: SEO, AEO, mapa local y contenido que crece contigo cada mes.' },
-  { ico: '📞', titulo: 'Lleva inbound a tu negocio', desc: 'Tus vecinos te encuentran cuando buscan en Google, ChatGPT o Google Maps. Leads que vienen solos.' },
-  { ico: '⚙️', titulo: 'Nosotros hacemos el trabajo pesado', desc: 'El Embajador del Barrio te incorpora y el equipo de contenido IA maneja las publicaciones.' },
+  { ico: '📞', titulo: 'Clientes que te buscan a ti', desc: 'Tus vecinos te encuentran cuando buscan en Google, ChatGPT o Google Maps. Los contactos llegan solos.' },
+  { ico: '⚙️', titulo: 'Nosotros hacemos el trabajo pesado', desc: 'El Embajador del Barrio te acompaña al arrancar y el equipo de contenido IA se encarga de las publicaciones.' },
 ]
 
 const AUTHORITY_ITEMS = [
@@ -61,14 +61,14 @@ const COMPARISON = {
   rows: [
     { feat: 'Precio', free: '$0', hot: `${PRECIO_OFERTA} USD/mes`, featured: `${PRECIO_FEATURED} USD/mes` },
     { feat: 'Listado básico en directorio', free: '✓', hot: '✓', featured: '✓' },
-    { feat: 'Deal / Oferta flash', free: '—', hot: '✓', featured: '✓' },
-    { feat: 'Newsletter semanal del barrio', free: '—', hot: '✓', featured: '✓' },
-    { feat: 'Publicación en redes', free: '—', hot: '✓', featured: '✓' },
-    { feat: 'Exclusividad de categoría', free: '—', hot: '—', featured: '✓' },
-    { feat: 'Badge "Featured" en portada', free: '—', hot: '—', featured: '✓' },
-    { feat: 'Perfil dedicado con fotos y bio', free: '—', hot: '—', featured: '✓' },
-    { feat: 'Artículo IA al inicio', free: '—', hot: '—', featured: '✓' },
-    { feat: 'SEO + AEO + MEO', free: '—', hot: '—', featured: '✓' },
+    { feat: 'Deal / Oferta flash', free: '✕', hot: '✓', featured: '✓' },
+    { feat: 'Newsletter semanal del barrio', free: '✕', hot: '✓', featured: '✓' },
+    { feat: 'Publicación en redes', free: '✕', hot: '✓', featured: '✓' },
+    { feat: 'Exclusividad de categoría', free: '✕', hot: '✕', featured: '✓' },
+    { feat: 'Badge "Featured" en portada', free: '✕', hot: '✕', featured: '✓' },
+    { feat: 'Perfil dedicado con fotos y bio', free: '✕', hot: '✕', featured: '✓' },
+    { feat: 'Artículo IA al inicio', free: '✕', hot: '✕', featured: '✓' },
+    { feat: 'SEO + AEO + MEO', free: '✕', hot: '✕', featured: '✓' },
   ],
 }
 
@@ -82,7 +82,7 @@ const ELIGIBILITY = [
 ]
 
 const ONBOARDING = [
-  { n: 1, titulo: 'Aplica aquí', desc: 'Completa el formulario en 3 minutos con los datos de tu negocio.' },
+  { n: 1, titulo: 'Aplica aquí', desc: 'Llena el formulario en 3 minutos con los datos de tu negocio.' },
   { n: 2, titulo: 'Llamada de 15 min', desc: 'El Embajador del Barrio te llama para confirmar categoría y detalles del plan.' },
   { n: 3, titulo: 'Perfil activo en 48 h', desc: 'Publicamos tu perfil, deal de bienvenida y artículo IA en el barrio.' },
   { n: 4, titulo: 'Crecemos juntos', desc: 'Reportes mensuales de vistas, contactos y posicionamiento.' },
@@ -124,7 +124,7 @@ function NegociosUnirsePage() {
       if (!res.ok) throw new Error()
       setSuccess(true)
     } catch {
-      setError('Error al enviar. Intenta de nuevo.')
+      setError('No pudimos enviar tu aplicación. Intenta de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -180,7 +180,7 @@ function NegociosUnirsePage() {
             <span style={{ color: K.coral }}>en tu barrio</span>
           </h1>
           <p style={{ fontSize: '1.1rem', color: K.muted, margin: '0 auto 30px', lineHeight: 1.6, maxWidth: 640 }}>
-            Un solo negocio por categoría en cada barrio. Cuando tus vecinos buscan el mejor restaurante, spa o servicio en Google, ChatGPT o el mapa —
+            Un solo negocio por categoría en cada barrio. Cuando tus vecinos buscan el mejor restaurante, spa o servicio en Google, ChatGPT o el mapa:
             <strong style={{ color: K.ink }}> tú eres la respuesta.</strong>
           </p>
           <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -342,7 +342,7 @@ function NegociosUnirsePage() {
             Por qué funciona
           </h2>
           <p style={{ color: 'rgba(255,255,255,.8)', fontSize: '1.05rem', maxWidth: 600, margin: '0 0 40px' }}>
-            Si has invertido en publicidad local antes, sabes las objeciones. Medellín Social las elimina.
+            Si ya has invertido en publicidad local, sabes cuáles son las dudas de siempre. Medellín Social las resuelve.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20 }}>
             {WHY_ITEMS.map(w => (
@@ -368,7 +368,7 @@ function NegociosUnirsePage() {
             Autoridad local real
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 640, margin: '0 0 40px' }}>
-            No es pauta — es posicionamiento orgánico que se acumula. Tu presencia digital crece cada mes sin que gastes más.
+            No es pauta: es posicionamiento orgánico que se va acumulando. Tu presencia digital crece cada mes sin que gastes más.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 22 }}>
             {AUTHORITY_ITEMS.map(a => (
@@ -416,8 +416,8 @@ function NegociosUnirsePage() {
               }}>
                 <div style={{ padding: '11px 14px', fontSize: '.9rem', color: K.ink, fontWeight: row.feat === 'Precio' ? 700 : 400 }}>{row.feat}</div>
                 <div style={{ padding: '11px 14px', textAlign: 'center', fontSize: '.9rem', color: row.free === '✓' ? K.teal : K.muted, fontWeight: row.free === '✓' ? 800 : 400 }}>{row.free}</div>
-                <div style={{ padding: '11px 14px', textAlign: 'center', fontSize: '.9rem', color: row.hot === '✓' ? K.teal : row.hot === '—' ? K.muted : K.coral, fontWeight: row.hot === '—' ? 400 : 700 }}>{row.hot}</div>
-                <div style={{ padding: '11px 14px', textAlign: 'center', fontSize: '.9rem', color: row.featured === '✓' ? K.teal : row.featured === '—' ? K.muted : K.teal, fontWeight: row.featured === '—' ? 400 : 700 }}>{row.featured}</div>
+                <div style={{ padding: '11px 14px', textAlign: 'center', fontSize: '.9rem', color: row.hot === '✓' ? K.teal : row.hot === '✕' ? K.muted : K.coral, fontWeight: row.hot === '✕' ? 400 : 700 }}>{row.hot}</div>
+                <div style={{ padding: '11px 14px', textAlign: 'center', fontSize: '.9rem', color: row.featured === '✓' ? K.teal : row.featured === '✕' ? K.muted : K.teal, fontWeight: row.featured === '✕' ? 400 : 700 }}>{row.featured}</div>
               </div>
             ))}
           </div>
@@ -544,8 +544,8 @@ function NegociosUnirsePage() {
                     <div style={{ gridColumn: '1 / -1' }}>
                       <label style={labelStyle}>Plan que te interesa</label>
                       <select value={plan} onChange={e => setPlan(e.target.value as Plan)} style={{ ...inputStyle, cursor: 'pointer' }}>
-                        <option value="featured">Featured Business — {PRECIO_FEATURED} USD/mes (recomendado)</option>
-                        <option value="hotspot">Hotspot / Oferta especial — {PRECIO_OFERTA} USD/mes</option>
+                        <option value="featured">Featured Business: {PRECIO_FEATURED} USD/mes (recomendado)</option>
+                        <option value="hotspot">Hotspot / Oferta especial: {PRECIO_OFERTA} USD/mes</option>
                       </select>
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>

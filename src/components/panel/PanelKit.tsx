@@ -338,8 +338,8 @@ export function Funnel({ total, pagando }: { total: number; pagando: number }) {
         </div>
         <p style={{ margin: "12px 0 0", fontSize: 13, color: K.muted, lineHeight: 1.5 }}>
           {total === 0 ? t("Cuando alguien se registre con tu enlace lo verás aquí.", "When someone signs up with your link you'll see them here.")
-            : pct >= 50 ? t(`${pct}% de tus referidos ya paga. Sigue así.`, `${pct}% of your referrals already pay. Keep it up.`)
-            : t("Escríbele a quienes se registraron y aún no pagan: un mensaje suele bastar.", "Message the people who signed up but haven't paid: a note is often enough.")}
+            : pct >= 50 ? t(`${pct}% de tus referidos ya paga. ¡Vas muy bien, sigue así!`, `${pct}% of your referrals already pay. Keep it up.`)
+            : t("Escríbeles a quienes se registraron y aún no pagan: un mensajito suele bastar.", "Message the people who signed up but haven't paid: a note is often enough.")}
         </p>
       </div>
     </Card>
@@ -540,7 +540,7 @@ export function ReferidoCard({ r }: { r: Referido }) {
               action={<LinkBtn href={hrefNegocio(n)}>{t("Ver negocio", "View business")}</LinkBtn>} />
           ))}
           {!pagando && !ajuste && !r.reembolsado && !ent && !r.agente && negociosExtra.length === 0 && (
-            <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t("Se registró con tu enlace y aún no ha pagado. Un mensaje tuyo puede ayudarlo a decidir.", "They signed up with your link and haven't paid yet. A message from you can help them decide.")}</p>
+            <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t("Se registró con tu enlace y aún no ha pagado. Un mensajito tuyo puede ayudarle a decidirse.", "They signed up with your link and haven't paid yet. A message from you can help them decide.")}</p>
           )}
         </div>
       )}
@@ -622,7 +622,7 @@ export function EmptyGuide({ titulo, pasos, children }: { titulo: string; pasos:
       <div style={{ padding: "28px 24px", display: "grid", gap: 18 }}>
         <div>
           <h3 style={{ margin: "0 0 4px", fontFamily: K.serif, fontSize: "1.25rem", fontWeight: 600, color: K.ink }}>{titulo}</h3>
-          <p style={{ margin: 0, fontSize: 14, color: K.muted }}>{t("Así empiezas:", "Here's how to start:")}</p>
+          <p style={{ margin: 0, fontSize: 14, color: K.muted }}>{t("Así arrancas:", "Here's how to start:")}</p>
         </div>
         <ol style={{ margin: 0, padding: 0, listStyle: "none", display: "grid", gap: 10 }}>
           {pasos.map((p, i) => (

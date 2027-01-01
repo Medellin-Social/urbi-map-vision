@@ -75,7 +75,7 @@ export function LocationPicker({
       });
 
       map.on("error", () => {
-        setMapError("Error cargando el mapa. Verifica tu conexión.");
+        setMapError("Paila, no cargó el mapa. Revisa tu conexión.");
       });
     } catch (err) {
       setMapError("No se pudo inicializar el mapa. Ingresa las coordenadas manualmente.");

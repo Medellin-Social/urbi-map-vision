@@ -97,7 +97,7 @@ function HotSpotPage() {
               regular="$299"
               rows={[{ label: t("Inicio, una sola vez", "One-time setup"), value: <><s style={{ color: K.tertiary, fontWeight: 400 }}>$99</s> $49</> }, { label: t("Cobro", "Billing"), value: t("Mensual", "Monthly") }]}
             >
-              <PlanCta plan="hot_spot" planLabel="Hot Spot" label={t("Hablar sobre Hot Spot", "Contact us about Hot Spot")} params={email} tone="blue" />
+              <PlanCta plan="hot_spot" planLabel="Hot Spot" label={t("Hablemos de Hot Spot", "Contact us about Hot Spot")} params={email} tone="blue" />
             </PricePanel>
           }
         >

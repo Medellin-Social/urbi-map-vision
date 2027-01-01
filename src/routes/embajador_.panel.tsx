@@ -133,7 +133,7 @@ function PanelEmbajador() {
 
           {estado === "error" && (
             <Aviso tone="error">
-              {t("No pudimos cargar tu panel.", "We couldn't load your dashboard.")}{" "}
+              {t("Uy, no pudimos cargar tu panel.", "Oops, we couldn't load your dashboard.")}{" "}
               <button type="button" onClick={() => window.location.reload()} style={{ border: "none", background: "none", padding: 0, color: K.azul, fontWeight: 600, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>{t("Recargar", "Reload")}</button>{" "}
               {t("o vuelve a iniciar sesión.", "or sign in again.")}
             </Aviso>
@@ -213,7 +213,7 @@ function PanelEmbajador() {
                         <EmptyGuide
                           titulo={t("Aún nadie se ha registrado con tu enlace", "Nobody has signed up with your link yet")}
                           pasos={[
-                            t("Copia tu enlace o envíalo por WhatsApp.", "Copy your link or send it over WhatsApp."),
+                            t("Copia tu enlace o mándalo por WhatsApp.", "Copy your link or send it over WhatsApp."),
                             barrio ? t(`Compártelo con agentes y negocios de ${barrio}.`, `Share it with agents and businesses in ${barrio}.`) : t("Compártelo con agentes y negocios de tu barrio.", "Share it with agents and businesses in your neighborhood."),
                             t("Cuando se registren y paguen, los verás aquí con su perfil.", "When they sign up and pay, you'll see them here with their profile."),
                           ]}

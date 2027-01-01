@@ -188,12 +188,12 @@ const BANOS   = ["1", "2", "3", "4+"];
 const PARQS   = ["0", "1", "2", "3+"];
 const ESTRATOS = ["1", "2", "3", "4", "5", "6"];
 const ANTIGUEDAD_OPTS = [
-  { v: "0-5", l: "0–5 años" }, { v: "5-10", l: "5–10 años" },
-  { v: "10-20", l: "10–20 años" }, { v: "+20", l: "+20 años" },
+  { v: "0-5", l: "0-5 años" }, { v: "5-10", l: "5-10 años" },
+  { v: "10-20", l: "10-20 años" }, { v: "+20", l: "+20 años" },
   { v: "remodelado", l: "Remodelado" },
 ];
 const HORARIOS = [
-  "Cualquier hora", "Mañanas (8–12)", "Tardes (12–18)", "Noches (18–21)", "Fines de semana",
+  "Cualquier hora", "Mañanas (8-12)", "Tardes (12-18)", "Noches (18-21)", "Fines de semana",
 ];
 const AMENIDADES_INT = [
   "Balcón/terraza", "Depósito", "Cuarto de servicio", "Estudio",
@@ -633,7 +633,7 @@ function Step1({
   return (
     <div style={{ display: "grid", gap: 28 }}>
       <Section title="¿Qué vas a publicar?" subtitle="Lo primero que filtran los interesados.">
-        <Field label="Tipo de operación" required info="Define si tu inmueble se busca para comprar o para arrendar — es el primer filtro que usan los interesados.">
+        <Field label="Tipo de operación" required info="Define si tu inmueble se busca para comprar o para arrendar. Es el primer filtro que usan los interesados.">
           <div data-tour="publicar-operacion">
             <Chips options={TIPOS_OP} value={data.tipo_operacion} onSelect={(v) => setData({ tipo_operacion: v })} />
           </div>
@@ -676,7 +676,7 @@ function Step1({
           )}
         </Field>
         {esVenta && (
-          <Field label="¿El precio es negociable?" info="Señala al comprador que hay margen para negociar — atrae más ofertas iniciales.">
+          <Field label="¿El precio es negociable?" info="Le avisa al comprador que hay margen para negociar y atrae más ofertas iniciales.">
             <Toggle value={data.precio_negociable} onChange={(v) => setData({ precio_negociable: v })} />
           </Field>
         )}
@@ -756,7 +756,7 @@ function Step2({
               <Field label="Área privada m²" hint="(opcional)" info="El área privada (sin muros ni zonas comunes) es lo que figura en la escritura. Da transparencia y evita reclamos.">
                 <Input inputMode="numeric" value={data.area_privada_m2} onChange={(e) => setData({ area_privada_m2: e.target.value.replace(/[^\d]/g, "") })} placeholder="0" />
               </Field>
-              <Field label="Clósets" hint="(opcional)" info="El número de clósets habla del almacenamiento real — un plus para familias.">
+              <Field label="Clósets" hint="(opcional)" info="El número de clósets habla del espacio real para guardar cosas, un plus para las familias.">
                 <Input inputMode="numeric" value={data.closets} onChange={(e) => setData({ closets: e.target.value })} placeholder="Ej: 3" />
               </Field>
               {showNiveles && (
@@ -800,7 +800,7 @@ function Step2({
               <Input inputMode="numeric" value={data.ano_construccion} onChange={(e) => setData({ ano_construccion: e.target.value })} placeholder="Ej: 2015" maxLength={4} />
             </Field>
             {esResidencial && (
-              <Field label="Orientación" hint="(opcional)" info="La orientación afecta luz y temperatura — un plus que muchos compradores buscan.">
+              <Field label="Orientación" hint="(opcional)" info="La orientación afecta la luz y la temperatura, y muchos compradores la buscan.">
                 <Select value={data.orientacion} onChange={(e) => setData({ orientacion: e.target.value })}>
                   <option value="">Seleccionar</option>
                   {ORIENTACION_OPTS.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
@@ -826,7 +826,7 @@ function Step2({
       </Section>
 
       {esResidencial && (
-        <Section title="Comodidades" subtitle="Lo que tiene el inmueble y el conjunto — justifica el precio.">
+        <Section title="Comodidades" subtitle="Lo que tiene el inmueble y el conjunto. Eso justifica el precio.">
           <Field label="Amoblado" info="Cambia el canon de arriendo y habilita la renta corta o amoblada, que suele valer más.">
             <Chips
               options={[{ v: "si", l: "Amoblado" }, { v: "semi", l: "Semi-amoblado" }, { v: "no", l: "Sin amueblar" }]}
@@ -845,7 +845,7 @@ function Step2({
 
       {esArriendo && (
         <Section title="Condiciones de arriendo" subtitle="Lo que pregunta todo el que arrienda, antes de llamar.">
-          <Field label="Mascotas permitidas" info="Es de los primeros filtros de quien arrienda con mascota. Decirlo amplía tu universo de interesados.">
+          <Field label="Mascotas permitidas" info="Es de los primeros filtros de quien arrienda con mascota. Decirlo te trae más interesados.">
             <Chips options={[{ v: "si", l: "Sí" }, { v: "no", l: "No" }, { v: "consultar", l: "Consultar" }]} value={data.mascotas} onSelect={(v) => setData({ mascotas: v })} />
           </Field>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
@@ -887,7 +887,7 @@ function Step2({
           <Field label="Permite Airbnb" hint="(potencial renta corta)" info="Señal clave para el comprador-inversionista: saber si el edificio permite renta corta (Airbnb) cambia su decisión y el precio que paga.">
             <Chips options={[{ v: "si", l: "Sí" }, { v: "no", l: "No" }, { v: "no_se", l: "No sé" }]} value={data.permite_airbnb} onSelect={(v) => setData({ permite_airbnb: v })} />
           </Field>
-          <Field label="¿Apto para crédito hipotecario?" info="Saber que el inmueble es financiable amplía el universo de compradores.">
+          <Field label="¿Apto para crédito hipotecario?" info="Saber que el inmueble se puede financiar con crédito le abre la puerta a más compradores.">
             <Toggle value={data.acepta_credito} onChange={(v) => setData({ acepta_credito: v })} />
           </Field>
           <Field label="¿Aceptas permuta?" info="Recibir otro inmueble como parte de pago abre otro tipo de negociación.">
@@ -1015,7 +1015,7 @@ function Step3({
             </Field>
           )}
 
-          <Field label="Dirección exacta" required hint="(privada — no se muestra en el mapa público)" info="No se publica en el mapa. La usamos para identificar tu inmueble sin duplicarlo y construir su historial exacto — buscamos la base de datos más completa de cada propiedad de la ciudad.">
+          <Field label="Dirección exacta" required hint="(privada, no se muestra en el mapa público)" info="No se publica en el mapa. La usamos para identificar tu inmueble sin duplicarlo y armar su historial exacto, porque queremos la base de datos más completa de cada propiedad de la ciudad.">
             <Input
               value={data.direccion}
               onChange={(e) => setData({ direccion: e.target.value })}
@@ -1106,7 +1106,7 @@ function Step3({
         </p>
       </Field>
 
-      <Field label="Tour 3D / 360° (opcional)" info="Los inmuebles con tour reciben muchas más visitas y filtran curiosos — llegan interesados más decididos.">
+      <Field label="Tour 3D / 360° (opcional)" info="Los inmuebles con tour reciben muchas más visitas y filtran curiosos: los que llegan vienen más decididos.">
         <input
           type="url"
           className="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#0F8A4F]/30 focus:border-[#0F8A4F] transition-colors"
@@ -1188,7 +1188,7 @@ function StepLegal({
           <BoolQuestion
             label="¿Es propiedad horizontal (edificio/condominio)?"
             required={req}
-            info="Define si hay administración y reglamento de copropiedad — afecta trámites y costos de la venta."
+            info="Define si hay administración y reglamento de copropiedad, y eso afecta los trámites y los costos de la venta."
             value={data.en_propiedad_horizontal}
             onSelect={(v) => setData({ en_propiedad_horizontal: v })}
           />
@@ -1635,7 +1635,7 @@ function SuccessAgente({ listingId: _listingId, mapId }: { listingId: string; ma
     <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }}>
       <div style={{ fontSize: 52, marginBottom: 16 }}>✅</div>
       <h2 style={{ fontFamily: K.serif, color: K.ink, fontSize: "1.5rem", fontWeight: 800, marginBottom: 12 }}>
-        Tu propiedad está activa en el MLS
+        ¡Listo! Tu propiedad ya está activa en el MLS
       </h2>
       <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: 28 }}>
         Ya aparece en el mapa de Medellín Social con tu perfil de agente.
@@ -1676,7 +1676,7 @@ function SuccessDirecto({ listingId: _listingId, mapId, enRevision }: { listingI
     <div style={{ textAlign: "center", padding: "48px 24px", maxWidth: 480, margin: "0 auto" }} data-testid="publicar-exito">
       <div style={{ fontSize: 52, marginBottom: 16 }}>🏡</div>
       <h2 style={{ fontFamily: K.serif, color: K.ink, fontSize: "1.5rem", fontWeight: 800, marginBottom: 12 }}>
-        {enRevision ? "Recibimos tu propiedad: la estamos revisando" : "Tu propiedad ya está en el mapa"}
+        {enRevision ? "Recibimos tu propiedad: la estamos revisando" : "¡Listo! Tu propiedad ya quedó en el mapa"}
       </h2>
       <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, marginBottom: enRevision ? 12 : 28 }}>
         {enRevision
@@ -1774,7 +1774,7 @@ function NotLoggedIn() {
           }}
         >
           <p style={{ fontSize: 13, fontWeight: 700, color: K.ink, marginBottom: 4 }}>
-            Soy propietario — Publicar gratis
+            Soy propietario, quiero publicar gratis
           </p>
           <p style={{ fontSize: 13, color: K.muted }}>
             Publica directamente sin intermediarios. Sin costo.
@@ -1793,7 +1793,7 @@ function NotLoggedIn() {
           }}
         >
           <p style={{ fontSize: 13, fontWeight: 700, color: "#fff", marginBottom: 4 }}>
-            Soy agente — Regístrate para publicar
+            Soy agente, quiero registrarme para publicar
           </p>
           <p style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>
             Los agentes aprobados publican con badge de agente.
@@ -1849,7 +1849,7 @@ function LivePreview({ data, photos }: { data: FormData; photos: PhotoEntry[] })
       </div>
       <div style={{ padding: 14 }}>
         <div style={{ fontFamily: K.serif, fontSize: "1.25rem", fontWeight: 800, color: K.ink, lineHeight: 1.1 }}>
-          {cop ? `$${fmtCOP(data.precio_cop)}` : "$ —"}
+          {cop ? `$${fmtCOP(data.precio_cop)}` : "$ 0"}
           {data.tipo_operacion === "arriendo" && cop ? <span style={{ fontSize: 12, color: K.tertiary, fontWeight: 500 }}>/mes</span> : null}
         </div>
         {usd && <div style={{ fontSize: 11, color: K.teal, marginTop: 1 }}>≈ USD {usd.replace(/^\$/, "")}</div>}
@@ -2267,7 +2267,7 @@ function PublicarPage() {
                   margin: "0 0 6px",
                 }}
               >
-                Vendé más rápido con MLS Pro
+                Vende más rápido con MLS Pro
               </p>
               <p style={{ fontSize: 12, color: K.muted, margin: 0, lineHeight: 1.6 }}>
                 Análisis de tiempo de venta por barrio, posicionamiento para

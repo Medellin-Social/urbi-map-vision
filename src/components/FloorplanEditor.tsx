@@ -382,7 +382,7 @@ export function FloorplanEditorModal({
   const makeL = (corner: Corner) => {
     if (sel == null) return;
     const r = rooms[sel];
-    if (r.w < 2 * MIN_SIDE || r.h < 2 * MIN_SIDE) { setToast({ id: Date.now(), msg: "Muy pequeño para una L — agrándalo primero" }); return; }
+    if (r.w < 2 * MIN_SIDE || r.h < 2 * MIN_SIDE) { setToast({ id: Date.now(), msg: "Muy pequeño para una L, agrándalo primero" }); return; }
     const next = carveL(rooms, sel, corner);
     const cut = next[sel + 2];
     editRooms(() => next, `${r.n || "Cuarto"} ahora es en L · la esquina quedó como ${cut.n}`);

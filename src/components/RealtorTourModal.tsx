@@ -8,7 +8,7 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Tu centro de agente", en: "Your agent hub" },
     body: {
-      es: "Un recorrido rápido: te llevo por cada sección y te muestro qué hace y cómo se usa. La página se irá moviendo sola; toca Siguiente.",
+      es: "Un recorrido rápido: te llevo por cada sección y te muestro qué hace y cómo se usa. La página se mueve sola, tú solo toca Siguiente.",
       en: "A quick walkthrough: I'll take you through each section and show what it does and how to use it. The page moves on its own; tap Next.",
     },
     icon: "📊",
@@ -48,8 +48,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Interesados", en: "Interested" },
     body: {
-      es: "Quienes guardaron tus inmuebles en favoritos — compradores tibios. Si dejaron teléfono, los llamas o les escribes por WhatsApp con un toque para ofrecerles una visita.",
-      en: "People who saved your properties as favorites — warm buyers. If they left a phone number, call or WhatsApp them in one tap to offer a visit.",
+      es: "Quienes guardaron tus inmuebles en favoritos: compradores tibios. Si dejaron teléfono, los llamas o les escribes por WhatsApp con un toque para ofrecerles una visita.",
+      en: "People who saved your properties as favorites: warm buyers. If they left a phone number, call or WhatsApp them in one tap to offer a visit.",
     },
     section: "bandeja",
     clickSelector: "#subtab-interesados",
@@ -87,8 +87,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Los botones de cada aviso", en: "Each listing's buttons" },
     body: {
-      es: "En cada tarjeta: «Editar» abre la ficha completa (fotos, precio, características, documentos). «Pausar» lo oculta del mapa sin borrarlo y «Reactivar» lo vuelve a mostrar. «Marcar vendido» reporta el cierre — desbloquea los precios reales de venta y sube tu puntaje. «Eliminar» lo quita (recuperable con soporte).",
-      en: "On each card: «Edit» opens the full listing (photos, price, features, documents). «Pause» hides it from the map without deleting it and «Reactivate» shows it again. «Mark as sold» reports the closing — unlocks real sale prices and raises your score. «Delete» removes it (recoverable via support).",
+      es: "En cada tarjeta: «Editar» abre la ficha completa (fotos, precio, características, documentos). «Pausar» lo oculta del mapa sin borrarlo y «Reactivar» lo vuelve a mostrar. «Marcar vendido» reporta el cierre, desbloquea los precios reales de venta y sube tu puntaje. «Eliminar» lo quita (recuperable con soporte).",
+      en: "On each card: «Edit» opens the full listing (photos, price, features, documents). «Pause» hides it from the map without deleting it and «Reactivate» shows it again. «Mark as sold» reports the closing, unlocks real sale prices and raises your score. «Delete» removes it (recoverable via support).",
     },
     section: "listings",
     selector: '[data-tour="listing-acciones"]',
@@ -107,8 +107,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Comparador", en: "Comparator" },
     body: {
-      es: "Arriba eliges «Por barrio» o «Por listing». Por barrio: escoge la comuna y toca hasta 4 barrios; abajo salen las tablas que los comparan en rentabilidad, valorización, precio, seguridad, metro, estrato y si se permite Airbnb según el POT — el mejor valor de cada fila lleva ★. Por listing: compara tus propios inmuebles o cualquiera que marques desde el mapa.",
-      en: "Up top pick «By neighborhood» or «By listing». By neighborhood: choose the comuna and tap up to 4 neighborhoods; below, tables compare them on returns, appreciation, price, safety, metro, stratum and whether Airbnb is allowed under the POT — the best value in each row gets a ★. By listing: compare your own properties or any you flag from the map.",
+      es: "Arriba eliges «Por barrio» o «Por listing». Por barrio: escoge la comuna y toca hasta 4 barrios; abajo salen las tablas que los comparan en rentabilidad, valorización, precio, seguridad, metro, estrato y si se permite Airbnb según el POT. El mejor valor de cada fila lleva ★. Por listing: compara tus propios inmuebles o cualquiera que marques desde el mapa.",
+      en: "Up top pick «By neighborhood» or «By listing». By neighborhood: choose the comuna and tap up to 4 neighborhoods; below, tables compare them on returns, appreciation, price, safety, metro, stratum and whether Airbnb is allowed under the POT. The best value in each row gets a ★. By listing: compare your own properties or any you flag from the map.",
     },
     section: "herramientas",
     clickSelector: "#subtab-comparador",
@@ -117,8 +117,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Simulador", en: "Simulator" },
     body: {
-      es: "Llena los parámetros: Comuna y Barrio, el Presupuesto (botones de $200M a $1.000M) y la Modalidad (Airbnb, Renta media o Renta larga). Toca «Simular» y abajo aparecen el yield (ganancia anual), los años para recuperar la inversión, el flujo de caja mes a mes y la proyección del valor a 5 años — para mostrárselo al cliente.",
-      en: "Fill the parameters: Comuna and Neighborhood, the Budget (buttons from $200M to $1,000M) and the Mode (Airbnb, Mid-term or Long-term rent). Tap «Simulate» and below you get the yield (annual return), years to recoup, month-by-month cash flow and the 5-year value projection — to show the client.",
+      es: "Llena los parámetros: Comuna y Barrio, el Presupuesto (botones de $200M a $1.000M) y la Modalidad (Airbnb, Renta media o Renta larga). Toca «Simular» y abajo aparecen el yield (ganancia anual), los años para recuperar la inversión, el flujo de caja mes a mes y la proyección del valor a 5 años, para mostrárselo al cliente.",
+      en: "Fill the parameters: Comuna and Neighborhood, the Budget (buttons from $200M to $1,000M) and the Mode (Airbnb, Mid-term or Long-term rent). Tap «Simulate» and below you get the yield (annual return), years to recoup, month-by-month cash flow and the 5-year value projection, to show the client.",
     },
     section: "herramientas",
     clickSelector: "#subtab-simulador",
@@ -129,8 +129,8 @@ const STEPS: TourStep[] = [
   {
     title: { es: "Resultados", en: "Results" },
     body: {
-      es: "Para revisar cada semana. Tu puntaje (0–100) y lo que lo mueve: cierres, qué tan rápido respondes y cuántos leads aceptas. Más abajo, si tu zona pagada te está rindiendo. Ojo: que un comprador te deje plantado NO te baja el puntaje.",
-      en: "To review weekly. Your score (0–100) and what moves it: closings, how fast you respond and how many leads you accept. Below, whether your paid zone is paying off. Note: a buyer no-show does NOT lower your score.",
+      es: "Para revisar cada semana. Tu puntaje (de 0 a 100) y lo que lo mueve: cierres, qué tan rápido respondes y cuántos leads aceptas. Más abajo, si tu zona pagada te está rindiendo. Ojo: que un comprador te deje plantado NO te baja el puntaje.",
+      en: "To review weekly. Your score (0 to 100) and what moves it: closings, how fast you respond and how many leads you accept. Below, whether your paid zone is paying off. Note: a buyer no-show does NOT lower your score.",
     },
     section: "inicio",
     selector: '[data-nav="inicio"]',

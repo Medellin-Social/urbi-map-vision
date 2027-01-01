@@ -60,7 +60,7 @@ function MiProgramaPage() {
           {nuevo && (
             <div role="status" style={{ ...pCard, background: K.tealLight, border: "none", fontSize: 14, color: K.tealDeep }}>
               {e.estado === "activo"
-                ? t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas — es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent — it's free and unlimited.")
+                ? t("¡Listo! Tu cuenta ya está activa. Vincula los anuncios que representas: es gratis y sin límite.", "You're all set! Your account is active. Link the listings you represent: it's free and unlimited.")
                 : t("Recibimos tu solicitud. Nuestro equipo verifica tus datos y te avisa por correo cuando tu cuenta de agente esté aprobada; desde ahí podrás vincular anuncios y hacer compras.",
                     "We got your application. Our team verifies your details and emails you once your agent account is approved; from then on you can link listings and make purchases.")}
             </div>
@@ -117,8 +117,8 @@ function Anuncios({ e }: { e: NonNullable<ReturnType<typeof useMiEstado>["data"]
     <section style={pCard} data-testid="mis-anuncios">
       <h2 style={pH2}>{t("Mis anuncios", "My listings")}</h2>
       <p style={{ fontSize: 13, color: K.muted, margin: "0 0 12px" }}>
-        {t("Vincula todos los anuncios que representes — es gratis y sin límite. El equipo verifica tu relación con cada inmueble antes de mostrarte como representante.",
-           "Link every listing you represent — it's free and unlimited. Our team verifies your relationship to each property before showing you as the representative.")}
+        {t("Vincula todos los anuncios que representes: es gratis y sin límite. El equipo verifica tu relación con cada inmueble antes de mostrarte como representante.",
+           "Link every listing you represent: it's free and unlimited. Our team verifies your relationship to each property before showing you as the representative.")}
       </p>
 
       {puede ? (

@@ -36,7 +36,7 @@ export function PrecioZona({ id }: { id: string }) {
             <dl>
               <div><dt>{t("Tu precio", "Your price")}</dt><dd>{formatPrice(z.precio)}</dd></div>
               <div><dt>{t("Precio típico de la zona", "Typical price in the area")}</dt><dd>{formatPrice(z.p50)}</dd></div>
-              {banda && <div><dt>{t("Lo más común", "Most common")}</dt><dd>{formatPrice(z.p25)} – {formatPrice(z.p75)}</dd></div>}
+              {banda && <div><dt>{t("Lo más común", "Most common")}</dt><dd>{formatPrice(z.p25)} {t("a", "to")} {formatPrice(z.p75)}</dd></div>}
             </dl>
             <p className="pf-fino">{t(`Comparado con ${z.n} anuncios parecidos. Son precios que otros piden, no a los que se cerró.`, `Compared with ${z.n} similar listings. These are asking prices, not closing prices.`)}</p>
           </>

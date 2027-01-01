@@ -118,7 +118,7 @@ function PanelAfiliado() {
 
           {estado === "error" && (
             <Aviso tone="error">
-              {t("No pudimos cargar tu panel.", "We couldn't load your dashboard.")}{" "}
+              {t("Uy, no pudimos cargar tu panel.", "Oops, we couldn't load your dashboard.")}{" "}
               <button type="button" onClick={() => window.location.reload()} style={{ border: "none", background: "none", padding: 0, color: K.azul, fontWeight: 600, textDecoration: "underline", cursor: "pointer", font: "inherit" }}>{t("Recargar", "Reload")}</button>{" "}
               {t("o vuelve a iniciar sesión.", "or sign in again.")}
             </Aviso>
@@ -163,7 +163,7 @@ function PanelAfiliado() {
                       <EmptyGuide
                         titulo={t("Aún nadie se ha registrado con tu enlace", "Nobody has signed up with your link yet")}
                         pasos={[
-                          t("Copia tu enlace de arriba o envíalo directo por WhatsApp.", "Copy your link above or send it straight over WhatsApp."),
+                          t("Copia tu enlace de arriba o mándalo directo por WhatsApp.", "Copy your link above or send it straight over WhatsApp."),
                           t("Compártelo con agentes, dueños de negocios y propietarios que conozcas.", "Share it with agents, business owners and property owners you know."),
                           t("Cuando se registren y paguen, los verás aquí con su perfil y lo que contrataron.", "When they sign up and pay, you'll see them here with their profile and what they bought."),
                         ]}

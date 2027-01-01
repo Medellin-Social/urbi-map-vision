@@ -838,7 +838,7 @@ function ServiciosPage() {
 
             {pages > 1 && (
               <div className="flex shrink-0 items-center justify-between gap-3 pt-3" style={isMobile ? undefined : { borderTop: `1px solid ${K.line}` }}>
-                <span className="text-xs" style={{ color: K.muted }}>{desde}–{hasta} {t('de', 'of')} {total.toLocaleString()}</span>
+                <span className="text-xs" style={{ color: K.muted }}>{desde} {t('a', 'to')} {hasta} {t('de', 'of')} {total.toLocaleString()}</span>
                 <div className="flex items-center gap-1">
                   <button disabled={page === 0} onClick={() => goPage(page - 1)} className="rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40" style={{ border: `1px solid ${K.line}`, color: K.ink }}>
                     {t('Anterior', 'Prev')}

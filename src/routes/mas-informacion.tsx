@@ -96,7 +96,7 @@ function MasInformacionPage() {
           {ok ? (
             <div role="status" data-testid="lead-ok" style={{ background: "#fff", border: `1px solid ${K.line}`, borderRadius: 14, padding: 28, textAlign: "center" }}>
               <p style={{ fontFamily: K.serif, fontWeight: 800, fontSize: 22, color: K.tealDeep, margin: "0 0 8px" }}>{t("¡Gracias!", "Thank you!")}</p>
-              <p style={{ fontSize: 14, color: K.ink, margin: "0 0 18px" }}>{t("Nuestro equipo te contactará pronto para ayudarte.", "Our team will contact you soon to help.")}</p>
+              <p style={{ fontSize: 14, color: K.ink, margin: "0 0 18px" }}>{t("Nuestro equipo te contactará pronto para darte una mano.", "Our team will contact you soon to give you a hand.")}</p>
               <Link to="/agentes" style={{ color: K.teal, fontWeight: 700, fontSize: 14 }}>{t("Mientras tanto, explora el directorio de agentes →", "Meanwhile, explore the agent directory →")}</Link>
             </div>
           ) : (

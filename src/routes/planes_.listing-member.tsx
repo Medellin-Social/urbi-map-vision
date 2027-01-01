@@ -21,7 +21,7 @@ const FEATURES = [
 const FAQ = [
   {
     q: "What does the $150 setup fee include?",
-    a: "Initial dedicated phone setup, WhatsApp integration and CRM connection. One-time payment — it does not repeat.",
+    a: "Initial dedicated phone setup, WhatsApp integration and CRM connection. One-time payment, it does not repeat.",
   },
   {
     q: "Can I upgrade to Featured Realtor later?",

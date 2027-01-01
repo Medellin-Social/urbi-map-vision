@@ -25,7 +25,7 @@ const STEPS: TourStep[] = [
     title: { es: "Cómo te está yendo", en: "How you're doing" },
     body: {
       es: "«Standing»: tu puntaje de 0 a 100 y tu puesto entre los agentes. «Aceptación»: de los clientes que te llegan, cuántos tomas. «Respuesta»: horas hasta aceptar a un cliente. «Asistencia»: cuántos llegan a la visita. «Oferta / interés», «Vistas» de tus inmuebles y «Perdidas»: clientes que no tomaste más plantones.",
-      en: "«Standing»: your 0–100 score and rank. «Acceptance», «Response» time, «Attendance», «Offer / interest», «Views» and «Lost» (clients not taken plus no-shows).",
+      en: "«Standing»: your score from 0 to 100 and rank. «Acceptance», «Response» time, «Attendance», «Offer / interest», «Views» and «Lost» (clients not taken plus no-shows).",
     },
     selector: '[data-tour="res-indicadores"]',
   },

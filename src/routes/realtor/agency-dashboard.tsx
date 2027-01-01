@@ -128,7 +128,7 @@ function useInvitar() {
         body: JSON.stringify({ email }),
       }),
     onSuccess: (data) => {
-      toast.success(`Invitación enviada. Link: ${data.invite_url}`);
+      toast.success(`Invitación enviada. Enlace: ${data.invite_url}`);
     },
     onError: () => toast.error("No se pudo enviar la invitación"),
   });
@@ -156,7 +156,7 @@ function useAsignarListing() {
 type Tab = "inbox" | "agentes" | "listings";
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: "inbox",    label: "Inbox" },
+  { id: "inbox",    label: "Bandeja" },
   { id: "agentes",  label: "Agentes" },
   { id: "listings", label: "Listings" },
 ];
@@ -173,7 +173,7 @@ function AgencyDashboardPage() {
         <div className="max-w-sm text-center">
           <h1 className="text-lg font-semibold text-foreground">Sin acceso</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Este dashboard es para owners de agencias. Si eres agente miembro, usa el dashboard individual.
+            Este dashboard es para dueños de agencias. Si eres agente miembro, usa el dashboard individual.
           </p>
           <Link
             to="/realtor/dashboard"
@@ -264,7 +264,7 @@ function InboxTab({ agentes }: { agentes: AgenteMiembro[] }) {
   const [filtro, setFiltro] = useState<"todas" | "sin_asignar" | "asignadas">("todas");
 
   if (isLoading) return <SkeletonRows n={4} />;
-  if (isError || !data) return <SectionError msg="No se pudo cargar el inbox." />;
+  if (isError || !data) return <SectionError msg="No se pudo cargar la bandeja." />;
 
   const visitas = data.visitas.filter((v) => {
     if (filtro === "sin_asignar") return !v.agent_id;

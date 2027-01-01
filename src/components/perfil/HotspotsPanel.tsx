@@ -25,7 +25,7 @@ export function HotspotsDe({ id, activo }: { id: number; activo: boolean }) {
   const listo = () => void qc.invalidateQueries({ queryKey: clave });
   const pedir = useMutation({
     mutationFn: () => apiFetch<void>(url, { method: "POST", body: JSON.stringify({ categoria: cat, descripcion: texto.trim() }) }),
-    onSuccess: () => { setTexto(""); listo(); toast.success(t("Solicitud enviada. La publicamos cuando el equipo la revise.", "Request sent. It goes live once the team reviews it.")); },
+    onSuccess: () => { setTexto(""); listo(); toast.success(t("¡Listo! Solicitud enviada. La publicamos cuando el equipo la revise.", "Done! Request sent. It goes live once the team reviews it.")); },
   });
   const retirar = useMutation({
     mutationFn: (h: number) => apiFetch<void>(`${url}/${h}/retirar`, { method: "POST" }),

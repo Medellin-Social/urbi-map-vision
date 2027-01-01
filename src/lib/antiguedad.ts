@@ -39,7 +39,7 @@ export function formatAntiguedad(raw: string | number | null | undefined, lang: 
   switch (a.kind) {
     case "nuevo": return en ? "New construction" : "Para estrenar";
     case "anios": return en ? `${a.n} ${a.n === 1 ? "year" : "years"} old` : `${a.n} ${a.n === 1 ? "año" : "años"}`;
-    case "rango": return en ? `${a.min}–${a.max} years old` : `Entre ${a.min} y ${a.max} años`;
+    case "rango": return en ? `${a.min}-${a.max} years old` : `Entre ${a.min} y ${a.max} años`;
     case "mas_de": return en ? `Over ${a.n} years old` : `Más de ${a.n} años`;
     case "menos_de": return en ? `Under ${a.n} years old` : `Menos de ${a.n} años`;
     case "desconocida": return en ? "Age not specified" : "Antigüedad no especificada";

@@ -208,8 +208,8 @@ function RealtorDashboardPage() {
         <div className="max-w-sm text-center">
           <h1 className="text-lg font-semibold text-foreground">Esta cuenta no es un agente</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            El dashboard de agentes solo funciona para cuentas registradas como agente inmobiliario.
-            Inicia sesión con tu cuenta de agente o solicita el registro.
+            Este panel es solo para cuentas registradas como agente inmobiliario.
+            Entra con tu cuenta de agente o pide el registro.
           </p>
           <Link
             to="/map"
@@ -561,12 +561,12 @@ function AlertasHoy() {
   if (sinResponder > 0) alertas.push({ icon: "📩", texto: `${sinResponder} ${sinResponder === 1 ? "propietario busca un agente inmobiliario" : "propietarios buscan un agente inmobiliario"} en tu zona. Mira si te interesa` });
   if (visitasHoy > 0) alertas.push({ icon: "📅", texto: `${visitasHoy} ${visitasHoy === 1 ? "visita por confirmar/atender" : "visitas por confirmar/atender"}` });
   if (borradores > 0) alertas.push({ icon: "✏️", texto: `${borradores} ${borradores === 1 ? "borrador sin publicar" : "borradores sin publicar"}` });
-  if (rechazados > 0) alertas.push({ icon: "⚠️", texto: `${rechazados} ${rechazados === 1 ? "listing rechazado" : "listings rechazados"} — corrígelos y vuelve a publicar` });
+  if (rechazados > 0) alertas.push({ icon: "⚠️", texto: `${rechazados} ${rechazados === 1 ? "listing rechazado" : "listings rechazados"}. Corrígelos y vuelve a publicar` });
 
   if (alertas.length === 0) {
     return (
       <div className="rounded-2xl p-4 text-[13px]" style={{ background: C.soft, border: `1px solid ${C.line}`, color: C.sub }}>
-        ✅ <strong style={{ color: C.ink }}>Todo al día.</strong> No hay pendientes urgentes hoy.
+        ✅ <strong style={{ color: C.ink }}>¡Todo al día!</strong> Hoy no tienes nada urgente.
       </div>
     );
   }
@@ -862,7 +862,7 @@ function InboxTab() {
     );
   }
 
-  if (errA || errAb) return <SectionError title="No pudimos cargar tus asignados" msg="Parece un corte momentáneo de conexión — tus propietarios y leads están a salvo. Vuelve a intentar en un segundo." onRetry={() => location.reload()} />;
+  if (errA || errAb) return <SectionError title="No pudimos cargar tus asignados" msg="Parece un corte de conexión, pero tus propietarios y leads están a salvo. Intenta de nuevo en un segundo." onRetry={() => location.reload()} />;
 
   return (
     <div>
@@ -904,9 +904,9 @@ function InboxTab() {
                 <Inbox className="mx-auto h-5 w-5" style={{ color: C.muted, opacity: 0.5 }} />
                 <p className="mx-auto mt-2 max-w-[240px] text-sm" style={{ color: C.muted }}>
                   {filtro === "pool"
-                    ? "Nadie busca un agente inmobiliario por ahora. Cuando alguien de tu zona pida uno, aparecerá aquí."
+                    ? "Por ahora nadie busca agente inmobiliario. Cuando alguien de tu zona pida uno, te aparece aquí."
                     : filtro === "descartados" ? "Aquí quedan los que no te interesan y los que ya lleva otro agente inmobiliario."
-                    : "Aún no tienes inmuebles de propietarios. Mira los del Pool."}
+                    : "Todavía no tienes inmuebles de propietarios. Échale un ojo a los del Pool."}
                 </p>
               </div>
             )}
@@ -1058,7 +1058,7 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
   } else if (asignado?.listing?.estado === "en_revision") {
     nextStep = {
       titulo: "En revisión",
-      texto: "Este aviso está en revisión por un administrador. No requiere acción de tu parte por ahora.",
+      texto: "Un administrador está revisando este aviso. Por ahora no tienes que hacer nada.",
     };
   } else if (completeness && !completeness.ok) {
     nextStep = {
@@ -1072,7 +1072,7 @@ function LeadDetail({ lead, onBack }: { lead: Exclude<LeadItem, { kind: "abierto
     nextStep = {
       titulo: "Listo para publicar",
       texto: ddOk
-        ? "Todo listo. Al publicar, aparece en el mapa al instante."
+        ? "Todo listo. Al publicar, sale en el mapa ahí mismo."
         : "Puedes publicar ya. Verifica los documentos cuando los tengas para ganar el sello «Verificada».",
       accion: { label: publicar.isPending ? "Publicando…" : "Publicar listing", run: () => publicar.mutate(d.id), pending: publicar.isPending },
     };
@@ -1927,7 +1927,7 @@ function EmbedInput({ value, onChange, placeholder, maxLength }: { value: string
           </span>
         )}
       </div>
-      {st === "bad" && <p className="mt-1 text-[11px]" style={{ color: C.bad }}>Host no soportado — se ignorará al guardar.</p>}
+      {st === "bad" && <p className="mt-1 text-[11px]" style={{ color: C.bad }}>Ese sitio no está soportado, así que se ignora al guardar.</p>}
     </div>
   );
 }
@@ -1949,14 +1949,14 @@ function PlausibilidadBanner({ intakeId }: { intakeId: string }) {
   const { data: p } = usePlausibilidad(intakeId);
   if (!p) return null;
   const meta = p.estado === "consistente"
-    ? { bg: "rgba(12,163,12,0.08)", fg: C.good, icon: "✓", txt: `Consistente con catastro${p.comuna ? ` (${p.comuna})` : ""} — precio/m² en el rango de la zona${p.ratio_precio_catastro ? ` (${p.ratio_precio_catastro}× avalúo)` : ""}.` }
+    ? { bg: "rgba(12,163,12,0.08)", fg: C.good, icon: "✓", txt: `Consistente con catastro${p.comuna ? ` (${p.comuna})` : ""}: precio/m² en el rango de la zona${p.ratio_precio_catastro ? ` (${p.ratio_precio_catastro}× avalúo)` : ""}.` }
     : p.estado === "revisar"
     ? { bg: "rgba(250,178,25,0.1)", fg: C.warn, icon: "⚠", txt: `Revisar: ${p.problemas?.join("; ") || "fuera del rango catastral"}.` }
-    : { bg: C.soft, fg: C.muted, icon: "·", txt: `Cross-check catastral sin datos${p.motivo ? `: ${p.motivo}` : ""}.` };
+    : { bg: C.soft, fg: C.muted, icon: "·", txt: `Cruce con catastro sin datos${p.motivo ? `: ${p.motivo}` : ""}.` };
   return (
     <div className="mt-3 flex items-start gap-2 rounded-xl px-3 py-2 text-xs" style={{ background: meta.bg, color: meta.fg }}>
       <span aria-hidden className="mt-px font-bold">{meta.icon}</span>
-      <span><strong>Cross-check catastro:</strong> {meta.txt} <span style={{ opacity: 0.7 }}>Señal de plausibilidad, no verificación de identidad.</span></span>
+      <span><strong>Cruce con catastro:</strong> {meta.txt} <span style={{ opacity: 0.7 }}>Es una señal de que el precio cuadra, no una verificación de identidad.</span></span>
     </div>
   );
 }
@@ -2124,7 +2124,7 @@ function AgendaTab() {
       </div>
     );
   }
-  if (isError || !data) return <SectionError title="No pudimos cargar tu agenda" msg="Tus visitas y solicitudes están guardadas. Suele ser un corte momentáneo; reintenta en un segundo." onRetry={() => location.reload()} />;
+  if (isError || !data) return <SectionError title="No pudimos cargar tu agenda" msg="Tus visitas y solicitudes están guardadas. Suele ser un corte de conexión; intenta de nuevo en un segundo." onRetry={() => location.reload()} />;
 
   return <AgendaBody data={data} actualizar={actualizar} />;
 }
@@ -2308,7 +2308,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
         <EmptyBlock
           icon={Calendar}
           title="Aún no tienes solicitudes de visita"
-          msg="Cuando alguien agende una visita a uno de tus inmuebles desde el mapa, aparecerá aquí. También puedes registrar a mano una visita que agendaste por fuera."
+          msg="Cuando alguien agende una visita a uno de tus inmuebles desde el mapa, te aparece aquí. También puedes registrar a mano una visita que agendaste por fuera."
         />
         {registrarInit && <RegistrarVisitaModal initial={registrarInit} onClose={() => setRegistrarInit(null)} />}
       </>
@@ -2317,7 +2317,7 @@ function AgendaBody({ data, actualizar }: { data: Agenda; actualizar: ReturnType
 
   const LIMIT = 8;
   const vacio: Record<EtapaVisita, string> = {
-    confirmar: "Todo confirmado. No hay solicitudes esperando respuesta.",
+    confirmar: "¡Todo confirmado! No tienes solicitudes esperando respuesta.",
     agendadas: "No tienes visitas agendadas por ahora.",
     seguimiento: "Nadie en seguimiento. Cuando una visita termine con «Interesado» o «Hará oferta», sigue aquí hasta el cierre.",
     terminadas: "Aquí quedan las visitas canceladas, las que no asistieron y las que no siguieron.",
@@ -2735,8 +2735,8 @@ function SegGroup({ value, onChange, options }: { value: string; onChange: (v: s
 // Calificación del lead (Zillow paso 2) — etiquetas legibles por campo.
 const LEAD_LABELS = {
   intencion:   { vivir: "Para vivir", invertir: "Inversión" },
-  presupuesto: { "<200M": "Hasta $200M", "200-500M": "$200–500M", "500-1000M": "$500M–1.000M", ">1000M": "+$1.000M" },
-  plazo:       { ya: "Compra ya", "1-3m": "1–3 meses", "3-6m": "3–6 meses", explorando: "Explorando" },
+  presupuesto: { "<200M": "Hasta $200M", "200-500M": "De $200M a $500M", "500-1000M": "De $500M a $1.000M", ">1000M": "+$1.000M" },
+  plazo:       { ya: "Compra ya", "1-3m": "De 1 a 3 meses", "3-6m": "De 3 a 6 meses", explorando: "Explorando" },
   credito:     { contado: "De contado", aprobado: "Crédito aprobado", en_tramite: "Crédito en trámite", no: "Sin crédito" },
 } as const;
 
@@ -2818,7 +2818,7 @@ function VisitaCard({
             <span className="text-[14px] font-semibold" style={{ color: C.ink }}><Name>{v.nombre}</Name></span>
             {v.es_pro && (
               <span className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                style={{ background: "#FCD116", color: "#111418" }} title="Lead de listing destacado — priorízalo">
+                style={{ background: "#FCD116", color: "#111418" }} title="Lead de listing destacado: priorízalo">
                 <Flame className="h-3 w-3" /> Pro
               </span>
             )}
@@ -2936,7 +2936,7 @@ function InteresadosTab() {
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
 
   if (isLoading) return <SkeletonRows n={4} />;
-  if (isError || !data) return <SectionError title="No pudimos cargar tu agenda" msg="Tus visitas y solicitudes están guardadas. Suele ser un corte momentáneo; reintenta en un segundo." onRetry={() => location.reload()} />;
+  if (isError || !data) return <SectionError title="No pudimos cargar tu agenda" msg="Tus visitas y solicitudes están guardadas. Suele ser un corte de conexión; intenta de nuevo en un segundo." onRetry={() => location.reload()} />;
 
   // Info del inmueble (foto/precio/specs) por map_id, reusando Mis listings (ya en caché).
   const byMap = new Map<number, MiListing>();
@@ -3068,7 +3068,7 @@ const GRUPO_META: Record<Exclude<ListingGrupo, "todos">, { titulo: string; sub: 
   pausados:    { titulo: "En pausa", sub: "En espera por decisión del dueño; reactívalos cuando quieras", tone: "info" },
   preparacion: { titulo: "En preparación", sub: "Borradores, en revisión o por corregir", tone: "warn" },
   baja:        { titulo: "Retirados", sub: "Fuera del mapa pero sin borrar; puedes reabrirlos cuando quieras", tone: "neutral" },
-  cerrados:    { titulo: "Cerrados", sub: "Ventas y arriendos cerrados — cuentan para tu perfil", tone: "neutral" },
+  cerrados:    { titulo: "Cerrados", sub: "Ventas y arriendos cerrados, cuentan para tu perfil", tone: "neutral" },
 };
 function grupoIcon(g: Exclude<ListingGrupo, "todos">) {
   return g === "activos" ? Globe2 : g === "pausados" ? Clock : g === "preparacion" ? ClipboardList : g === "baja" ? XCircle : Trophy;
@@ -3176,7 +3176,7 @@ function ListingsTab() {
         </div>
       )}
 
-      {isError && <SectionError title="No pudimos cargar tus listings" msg="Tu portafolio está a salvo — casi siempre es la conexión. Vuelve a intentar." onRetry={() => location.reload()} />}
+      {isError && <SectionError title="No pudimos cargar tus listings" msg="Tu portafolio está a salvo. Casi siempre es la conexión. Intenta de nuevo." onRetry={() => location.reload()} />}
 
       {!isLoading && !isError && all.length === 0 && (
         <EmptyBlock
@@ -3347,7 +3347,7 @@ function EliminarModal({ listing, pending, onConfirm, onClose }: {
           <p className="text-[13.5px] leading-relaxed" style={{ color: C.ink }}>
             Esto <strong>quita el inmueble de tu panel</strong>. Solo deberías hacerlo si de verdad
             no lo quieres. Si solo quieres que deje de mostrarse, cierra esto y usa <strong>«Retirar»</strong>
-            {listing.estado === "publicado" && " (seguirá en el mapa público hasta el próximo refresh)"}.
+            {listing.estado === "publicado" && " (seguirá en el mapa público hasta que se actualice)"}.
           </p>
           <label className="flex flex-col gap-1.5">
             <span className="text-[12.5px] font-semibold" style={{ color: C.sub }}>
@@ -3467,7 +3467,7 @@ function CerrarVendidoModal({ listing, onClose, onDone }: { listing: MiListing; 
         <div className="flex flex-col gap-4 overflow-y-auto px-6 py-5" style={{ background: C.soft }}>
           <div className="flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-[12px] leading-snug" style={{ borderColor: TONE.brand.line, background: TONE.brand.bg, color: TONE.brand.fg }}>
             <Info className="mt-px h-4 w-4 shrink-0" />
-            <span>Reportar el cierre <strong>desbloquea los comparables de cierre</strong> y <strong>sube tu puntaje</strong>. Entre más completo el reporte, mejor.</span>
+            <span>Al reportar el cierre <strong>ves los comparables de cierre</strong> y <strong>te sube el puntaje</strong>. Entre más completo el reporte, mejor.</span>
           </div>
 
           <div className="rounded-xl border p-4 sm:p-5" style={{ borderColor: C.line, background: C.card, boxShadow: "0 1px 2px rgba(16,24,40,0.04)" }}>
@@ -3706,7 +3706,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
           <span
             className="pointer-events-auto rounded-full px-2.5 py-0.5 text-[11px] font-semibold leading-5 backdrop-blur"
             style={{ background: "rgba(255,255,255,0.88)", color: l.es_propio ? TONE.brand.fg : C.sub }}
-            title={l.es_propio ? "Creado por ti" : "Asignado de un lead — representas al propietario"}
+            title={l.es_propio ? "Creado por ti" : "Asignado de un lead: representas al propietario"}
           >
             {l.es_propio ? "Propio" : "Asignado"}
           </span>
@@ -3801,7 +3801,7 @@ function ListingCard({ listing: l, busy, onEditar, onMarcarVendido, onBajar, onP
           )}
           {puedeCerrar && (
             <RowAction onClick={onMarcarVendido} disabled={busy} variant="sold"
-              title="Reportar la venta: desbloquea comparables de cierre y sube tu puntaje">
+              title="Reportar la venta: así ves los comparables de cierre y te sube el puntaje">
               Lo vendí
             </RowAction>
           )}
@@ -3992,7 +3992,7 @@ function DestacarModal({ listing, onClose }: { listing: MiListing; onClose: () =
 
           <p className="mt-1 text-[11px] leading-snug" style={{ color: C.muted }}>
             Como agente preferente tienes 1 destacado gratis de venta y 1 de arriendo por zona.
-            El destacado sale dorado en el mapa y primero en la lista de su zona —
+            El destacado sale dorado en el mapa y primero en la lista de su zona, pero
             solo cuando el inmueble coincide con la búsqueda del comprador.
           </p>
         </div>
@@ -4029,7 +4029,7 @@ function planZona(z: RoiZona): string {
 
 // walk_score (0–100) → etiqueta llana, como en el PDF ("Muy caminable")
 function etiquetaCaminable(score: number | null | undefined): string {
-  if (score == null) return "—";
+  if (score == null) return "Sin dato";
   if (score >= 85) return "Muy caminable";
   if (score >= 65) return "Caminable";
   if (score >= 40) return "Algo caminable";
@@ -4060,7 +4060,7 @@ function ComparablesSection() {
       {!isLoading && data && !data.acceso && (
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-[14px] font-semibold" style={{ color: C.ink }}>Desbloquea los comparables de cierre</p>
+            <p className="text-[14px] font-semibold" style={{ color: C.ink }}>Mira los comparables de cierre</p>
             <p className="mt-1 text-[13px]" style={{ color: C.sub }}>{data.motivo}</p>
             <div className="mt-3 flex items-center gap-3">
               <div className="h-2 w-40 overflow-hidden rounded-full" style={{ background: C.soft }}>
@@ -4095,20 +4095,20 @@ function ComparablesSection() {
             <div key={i} className="grid grid-cols-2 items-center gap-x-3 gap-y-1 px-5 py-3 sm:grid-cols-[1fr_90px_90px_140px_120px]"
               style={{ borderTop: `1px solid ${C.line}` }}>
               <div className="col-span-2 min-w-0 sm:col-span-1">
-                <div className="truncate text-[13px] font-semibold capitalize" style={{ color: C.ink }}>{c.tipo_inmueble} · {c.barrio ?? "—"}</div>
+                <div className="truncate text-[13px] font-semibold capitalize" style={{ color: C.ink }}>{c.tipo_inmueble} · {c.barrio ?? "Sin dato"}</div>
                 {c.verificado
                   ? <span className="text-[11px] font-semibold" style={{ color: TONE.brand.fg }}>✓ verificado</span>
                   : <span className="text-[11px]" style={{ color: C.muted }}>sin verificar</span>}
               </div>
-              <span className="text-[12.5px] tabular-nums" style={{ color: C.sub }}>{c.area_m2 ? `${c.area_m2} m²` : "—"}</span>
+              <span className="text-[12.5px] tabular-nums" style={{ color: C.sub }}>{c.area_m2 ? `${c.area_m2} m²` : "Sin dato"}</span>
               <span className="text-[12.5px]" style={{ color: C.sub }}>{new Date(c.fecha).toLocaleDateString("es-CO", { month: "short", year: "numeric" })}</span>
-              <span className="text-right text-[13px] font-bold tabular-nums" style={{ color: C.ink }}>{c.precio != null ? formatCOP(c.precio) : "—"}</span>
-              <span className="text-right text-[12.5px] tabular-nums" style={{ color: C.sub }}>{c.precio_m2 != null ? formatCOP(c.precio_m2) : "—"}</span>
+              <span className="text-right text-[13px] font-bold tabular-nums" style={{ color: C.ink }}>{c.precio != null ? formatCOP(c.precio) : "Sin dato"}</span>
+              <span className="text-right text-[12.5px] tabular-nums" style={{ color: C.sub }}>{c.precio_m2 != null ? formatCOP(c.precio_m2) : "Sin dato"}</span>
             </div>
           ))}
           <p className="px-5 py-3 text-[11.5px]" style={{ color: C.muted, borderTop: `1px solid ${C.line}` }}>
             {data.verificados ?? 0} verificados · {data.autoreportados ?? 0} autoreportados.
-            “Sin verificar” = reportado por un agente, aún sin cruzar con el registro (SNR) — tómalo con cautela.
+            “Sin verificar” significa que lo reportó un agente y aún no se cruza con el registro (SNR). Tómalo con cautela.
           </p>
         </>
       )}
@@ -4135,7 +4135,7 @@ function ResultadosTab() {
   }
   if (isError || !data) return <SectionError title="No pudimos cargar tu panel" msg="Tus métricas están guardadas; esto es temporal. Reintenta para volver a verlas." onRetry={() => location.reload()} />;
 
-  const yieldTxt = intel?.mercado.yield_bruto_pct != null ? `${intel.mercado.yield_bruto_pct.toFixed(1)}%` : "—";
+  const yieldTxt = intel?.mercado.yield_bruto_pct != null ? `${intel.mercado.yield_bruto_pct.toFixed(1)}%` : "Sin dato";
 
   return (
     <div className="space-y-6">
@@ -4164,7 +4164,7 @@ function ResultadosTab() {
           </div>
           <div className="grid grid-cols-1 gap-px sm:grid-cols-3" style={{ background: "rgba(255,255,255,0.18)" }}>
             {[
-              { v: zonaPagada.costo_por_intake != null ? formatCOP(zonaPagada.costo_por_intake) : "—", l: "Costo por cada cliente conseguido" },
+              { v: zonaPagada.costo_por_intake != null ? formatCOP(zonaPagada.costo_por_intake) : "Sin dato", l: "Costo por cada cliente conseguido" },
               { v: zonaPagada.vistas_30d.toLocaleString("es-CO"), l: "Visitas a tus inmuebles este mes" },
               { v: zonaPagada.intakes_mes, l: "Inmuebles nuevos este mes" },
             ].map((k) => (
@@ -4193,33 +4193,33 @@ function ResultadosTab() {
           ) : (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               <MercadoCol icon={Home} tone="brand" titulo="Venta" filas={[
-                ["Precio por metro cuadrado", intel.mercado.precio_m2_cop ? formatCOP(intel.mercado.precio_m2_cop) : "—"],
+                ["Precio por metro cuadrado", intel.mercado.precio_m2_cop ? formatCOP(intel.mercado.precio_m2_cop) : "Sin dato"],
                 ["Ganancia anual", yieldTxt],
-                ["Facilidad de venta", intel.liquidez.categoria ?? "—"],
-                ["Tiempo estimado para vender", intel.liquidez.tiempo_estimado_venta ?? "—"],
+                ["Facilidad de venta", intel.liquidez.categoria ?? "Sin dato"],
+                ["Tiempo estimado para vender", intel.liquidez.tiempo_estimado_venta ?? "Sin dato"],
               ]} />
               <MercadoCol icon={KeyRound} tone="info" titulo="Arriendo de largo plazo" filas={[
-                ["Arriendo típico", intel.mercado.arriendo_p50_cop ? formatCOP(intel.mercado.arriendo_p50_cop) : "—"],
+                ["Arriendo típico", intel.mercado.arriendo_p50_cop ? formatCOP(intel.mercado.arriendo_p50_cop) : "Sin dato"],
                 ["Ganancia anual", yieldTxt],
-                ["Años para recuperar la inversión", intel.mercado.anos_recupero != null ? intel.mercado.anos_recupero.toFixed(1) : "—"],
+                ["Años para recuperar la inversión", intel.mercado.anos_recupero != null ? intel.mercado.anos_recupero.toFixed(1) : "Sin dato"],
               ]} />
               <MercadoCol icon={Sun} tone="warn" titulo="Alquiler por días (tipo Airbnb)" filas={[
-                ["Días ocupado", intel.airbnb.ocupacion_pct != null ? `${Math.round(intel.airbnb.ocupacion_pct)}%` : "—"],
-                ["Precio promedio por noche", intel.airbnb.adr_cop ? formatCOP(intel.airbnb.adr_cop) : "—"],
-                ["Ganancia anual", intel.airbnb.yield_airbnb_pct != null ? `${intel.airbnb.yield_airbnb_pct.toFixed(1)}%` : "—"],
+                ["Días ocupado", intel.airbnb.ocupacion_pct != null ? `${Math.round(intel.airbnb.ocupacion_pct)}%` : "Sin dato"],
+                ["Precio promedio por noche", intel.airbnb.adr_cop ? formatCOP(intel.airbnb.adr_cop) : "Sin dato"],
+                ["Ganancia anual", intel.airbnb.yield_airbnb_pct != null ? `${intel.airbnb.yield_airbnb_pct.toFixed(1)}%` : "Sin dato"],
               ]} />
               <MercadoCol icon={ShieldCheck} tone="violet" titulo="Seguridad" filas={[
-                ["Qué tan segura es", intel.seguridad.score != null ? `${intel.seguridad.score} de 100` : "—"],
-                ["Cómo va cambiando", intel.seguridad.tendencia ?? "—"],
+                ["Qué tan segura es", intel.seguridad.score != null ? `${intel.seguridad.score} de 100` : "Sin dato"],
+                ["Cómo va cambiando", intel.seguridad.tendencia ?? "Sin dato"],
               ]} />
               <MercadoCol icon={TrainFront} tone="info" titulo="Ubicación" filas={[
-                ["Distancia al metro", intel.conectividad.dist_metro_km != null ? `${intel.conectividad.dist_metro_km.toFixed(1)} km` : "—"],
+                ["Distancia al metro", intel.conectividad.dist_metro_km != null ? `${intel.conectividad.dist_metro_km.toFixed(1)} km` : "Sin dato"],
                 ["Qué tan caminable es", etiquetaCaminable(intel.conectividad.walk_score)],
-                ["Colegios cerca", intel.conectividad.n_colegios_1km ?? "—"],
+                ["Colegios cerca", intel.conectividad.n_colegios_1km ?? "Sin dato"],
               ]} />
               <MercadoCol icon={TrendingUp} tone="brand" titulo="Valorización" filas={[
-                ["Cuánto subió de precio este año", intel.valorizacion.var_anual_pct != null ? signo(intel.valorizacion.var_anual_pct) : "—"],
-                ["Lo que se espera que suba en 5 años", intel.valorizacion.proyeccion_5anos_pct != null ? signo(intel.valorizacion.proyeccion_5anos_pct, 0) : "—"],
+                ["Cuánto subió de precio este año", intel.valorizacion.var_anual_pct != null ? signo(intel.valorizacion.var_anual_pct) : "Sin dato"],
+                ["Lo que se espera que suba en 5 años", intel.valorizacion.proyeccion_5anos_pct != null ? signo(intel.valorizacion.proyeccion_5anos_pct, 0) : "Sin dato"],
               ]} />
             </div>
           )}
@@ -4278,7 +4278,7 @@ function InteligenciaTab() {
   const activeNivel = zonas.find((z) => z.codigo === activeZona)?.nivel ?? "barrio";
 
   const { data: intel, isLoading, isError } = useInteligenciaBarrio(activeZona, activeNivel);
-  const pctTxt = (v: number | null | undefined, dec = 1) => (v != null ? `${v.toFixed(dec)}%` : "—");
+  const pctTxt = (v: number | null | undefined, dec = 1) => (v != null ? `${v.toFixed(dec)}%` : "Sin dato");
 
   return (
     <section>
@@ -4329,16 +4329,16 @@ function InteligenciaTab() {
                   <div>
                     <div className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>Score de inversión por horizonte</div>
                     <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                      <MetricCell label="Corto plazo" ring={intel.scores.corto} value={`${intel.scores.corto ?? "—"}/100`} hint={intel.scores.cat_corto ?? "Airbnb"} />
-                      <MetricCell label="Mediano plazo" ring={intel.scores.mediano} value={`${intel.scores.mediano ?? "—"}/100`} hint={intel.scores.cat_mediano ?? "renta media"} />
-                      <MetricCell label="Largo plazo" ring={intel.scores.largo} value={`${intel.scores.largo ?? "—"}/100`} hint={intel.scores.cat_largo ?? "renta larga"} />
+                      <MetricCell label="Corto plazo" ring={intel.scores.corto} value={(intel.scores.corto != null ? `${intel.scores.corto}/100` : "Sin dato")} hint={intel.scores.cat_corto ?? "Airbnb"} />
+                      <MetricCell label="Mediano plazo" ring={intel.scores.mediano} value={(intel.scores.mediano != null ? `${intel.scores.mediano}/100` : "Sin dato")} hint={intel.scores.cat_mediano ?? "renta media"} />
+                      <MetricCell label="Largo plazo" ring={intel.scores.largo} value={(intel.scores.largo != null ? `${intel.scores.largo}/100` : "Sin dato")} hint={intel.scores.cat_largo ?? "renta larga"} />
                     </div>
                   </div>
                   <div className="rounded-xl px-5 py-4 lg:min-w-[220px]" style={{ background: TONE.brand.bg }}>
                     <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide" style={{ color: TONE.brand.fg }}>
                       <Sparkles className="h-3.5 w-3.5" /> Perfil recomendado
                     </div>
-                    <div className="mt-1 text-[18px] font-bold first-letter:uppercase" style={{ color: C.ink }}>{intel.scores.perfil_recomendado ?? "—"}</div>
+                    <div className="mt-1 text-[18px] font-bold first-letter:uppercase" style={{ color: C.ink }}>{intel.scores.perfil_recomendado ?? "Sin dato"}</div>
                     <div className="text-[11.5px]" style={{ color: C.sub }}>mejor uso de la zona</div>
                   </div>
                 </div>
@@ -4346,52 +4346,52 @@ function InteligenciaTab() {
 
               <div className="grid items-start gap-4 md:grid-cols-2">
                 <IntelGroup icon={Home} tone="brand" title="Venta">
-                  <MetricCell label="Liquidez" ring={intel.liquidez.score} value={`${intel.liquidez.score ?? "—"}/100`} hint={intel.liquidez.categoria ?? "facilidad de venta"} />
-                  <MetricCell label="Mediana m² venta" value={intel.mercado.precio_m2_cop ? formatCOP(intel.mercado.precio_m2_cop) : "—"} hint="precio por m²" />
-                  <MetricCell label="Tiempo estimado de venta" value={intel.liquidez.tiempo_estimado_venta ?? "—"} hint="en el mercado" />
+                  <MetricCell label="Liquidez" ring={intel.liquidez.score} value={(intel.liquidez.score != null ? `${intel.liquidez.score}/100` : "Sin dato")} hint={intel.liquidez.categoria ?? "facilidad de venta"} />
+                  <MetricCell label="Mediana m² venta" value={intel.mercado.precio_m2_cop ? formatCOP(intel.mercado.precio_m2_cop) : "Sin dato"} hint="precio por m²" />
+                  <MetricCell label="Tiempo estimado de venta" value={intel.liquidez.tiempo_estimado_venta ?? "Sin dato"} hint="en el mercado" />
                 </IntelGroup>
 
                 <IntelGroup icon={KeyRound} tone="info" title="Renta larga">
-                  <MetricCell label="Canon mediano" value={intel.mercado.arriendo_p50_cop ? formatCOP(intel.mercado.arriendo_p50_cop) : "—"} hint="COP / mes" />
+                  <MetricCell label="Canon mediano" value={intel.mercado.arriendo_p50_cop ? formatCOP(intel.mercado.arriendo_p50_cop) : "Sin dato"} hint="COP / mes" />
                   <MetricCell label="Yield bruto" value={pctTxt(intel.mercado.yield_bruto_pct)} hint="anual sobre precio" accent={TONE.brand.fg} />
-                  <MetricCell label="Años de recupero" value={intel.mercado.anos_recupero != null ? intel.mercado.anos_recupero.toFixed(1) : "—"} hint="capital vía arriendo" />
+                  <MetricCell label="Años de recupero" value={intel.mercado.anos_recupero != null ? intel.mercado.anos_recupero.toFixed(1) : "Sin dato"} hint="capital vía arriendo" />
                 </IntelGroup>
 
                 <IntelGroup icon={Briefcase} tone="violet" title="Renta media (nómadas 1-3 meses)">
-                  <MetricCell label="Precio mediano" value={intel.mercado.precio_renta_media_p50 ? formatCOP(intel.mercado.precio_renta_media_p50) : "—"} hint="COP / mes" />
+                  <MetricCell label="Precio mediano" value={intel.mercado.precio_renta_media_p50 ? formatCOP(intel.mercado.precio_renta_media_p50) : "Sin dato"} hint="COP / mes" />
                   <MetricCell label="Yield renta media" value={pctTxt(intel.mercado.yield_renta_media_pct)} hint="anual" accent={TONE.brand.fg} />
-                  <MetricCell label="Listings activos" value={intel.mercado.n_listings_renta_media ?? "—"} hint="oferta actual" />
-                  <MetricCell label="Premium vs renta larga" value={intel.mercado.premium_vs_largo_pct != null ? `+${intel.mercado.premium_vs_largo_pct.toFixed(0)}%` : "—"} hint="sobre canon tradicional" />
+                  <MetricCell label="Listings activos" value={intel.mercado.n_listings_renta_media ?? "Sin dato"} hint="oferta actual" />
+                  <MetricCell label="Premium vs renta larga" value={intel.mercado.premium_vs_largo_pct != null ? `+${intel.mercado.premium_vs_largo_pct.toFixed(0)}%` : "Sin dato"} hint="sobre canon tradicional" />
                 </IntelGroup>
 
                 <IntelGroup icon={Sun} tone="warn" title="Renta corta (Airbnb)">
                   <MetricCell label="Ocupación" ring={intel.airbnb.ocupacion_pct != null ? Math.round(intel.airbnb.ocupacion_pct) : null}
-                    value={intel.airbnb.ocupacion_pct != null ? `${Math.round(intel.airbnb.ocupacion_pct)}%` : "—"} hint="promedio zona" />
-                  <MetricCell label="Tarifa noche" value={intel.airbnb.adr_cop ? formatCOP(intel.airbnb.adr_cop) : "—"} hint="ADR promedio" />
+                    value={intel.airbnb.ocupacion_pct != null ? `${Math.round(intel.airbnb.ocupacion_pct)}%` : "Sin dato"} hint="promedio zona" />
+                  <MetricCell label="Tarifa noche" value={intel.airbnb.adr_cop ? formatCOP(intel.airbnb.adr_cop) : "Sin dato"} hint="ADR promedio" />
                   <MetricCell label="Yield Airbnb" value={pctTxt(intel.airbnb.yield_airbnb_pct)} hint="anual" accent={TONE.brand.fg} />
-                  <MetricCell label="Listings activos" value={intel.airbnb.n_listings ?? "—"} hint="oferta actual" />
+                  <MetricCell label="Listings activos" value={intel.airbnb.n_listings ?? "Sin dato"} hint="oferta actual" />
                 </IntelGroup>
 
                 <IntelGroup icon={ShieldCheck} tone="violet" title="Seguridad">
-                  <MetricCell label="Score seguridad" ring={intel.seguridad.score} value={`${intel.seguridad.score ?? "—"}/100`} hint={intel.seguridad.categoria ?? "percepción residente"} />
-                  <MetricCell label="Tendencia" value={intel.seguridad.tendencia ?? "—"} hint="últimos periodos" />
+                  <MetricCell label="Score seguridad" ring={intel.seguridad.score} value={(intel.seguridad.score != null ? `${intel.seguridad.score}/100` : "Sin dato")} hint={intel.seguridad.categoria ?? "percepción residente"} />
+                  <MetricCell label="Tendencia" value={intel.seguridad.tendencia ?? "Sin dato"} hint="últimos periodos" />
                   {intel.seguridad.nota && (
                     <p className="col-span-full rounded-lg px-3 py-2 text-[12px]" style={{ background: C.soft, color: C.sub }}>{intel.seguridad.nota}</p>
                   )}
                 </IntelGroup>
 
                 <IntelGroup icon={TrainFront} tone="info" title="Conectividad">
-                  <MetricCell label="Al metro" value={intel.conectividad.dist_metro_km != null ? `${intel.conectividad.dist_metro_km.toFixed(1)} km` : "—"} hint="distancia" />
-                  <MetricCell label="Colegios a 1km" value={intel.conectividad.n_colegios_1km ?? "—"} hint="cercanos" />
-                  <MetricCell label="Caminabilidad" ring={intel.conectividad.walk_score} value={`${intel.conectividad.walk_score ?? "—"}/100`} hint="walk score" />
-                  <MetricCell label="Transporte público" ring={intel.conectividad.transit_score} value={`${intel.conectividad.transit_score ?? "—"}/100`} hint="transit score" />
+                  <MetricCell label="Al metro" value={intel.conectividad.dist_metro_km != null ? `${intel.conectividad.dist_metro_km.toFixed(1)} km` : "Sin dato"} hint="distancia" />
+                  <MetricCell label="Colegios a 1km" value={intel.conectividad.n_colegios_1km ?? "Sin dato"} hint="cercanos" />
+                  <MetricCell label="Caminabilidad" ring={intel.conectividad.walk_score} value={(intel.conectividad.walk_score != null ? `${intel.conectividad.walk_score}/100` : "Sin dato")} hint="walk score" />
+                  <MetricCell label="Transporte público" ring={intel.conectividad.transit_score} value={(intel.conectividad.transit_score != null ? `${intel.conectividad.transit_score}/100` : "Sin dato")} hint="transit score" />
                 </IntelGroup>
               </div>
 
               <IntelGroup icon={TrendingUp} tone="brand" title="Valorización" wide>
-                <MetricCell label="Variación anual" value={intel.valorizacion.var_anual_pct != null ? signo(intel.valorizacion.var_anual_pct) : "—"} hint={intel.valorizacion.tendencia ?? "histórico"} accent={TONE.brand.fg} />
-                <MetricCell label="Proyección 3 años" value={intel.valorizacion.proyeccion_3anos_pct != null ? signo(intel.valorizacion.proyeccion_3anos_pct, 0) : "—"} hint="estimado" />
-                <MetricCell label="Proyección 5 años" value={intel.valorizacion.proyeccion_5anos_pct != null ? signo(intel.valorizacion.proyeccion_5anos_pct, 0) : "—"} hint="estimado" />
+                <MetricCell label="Variación anual" value={intel.valorizacion.var_anual_pct != null ? signo(intel.valorizacion.var_anual_pct) : "Sin dato"} hint={intel.valorizacion.tendencia ?? "histórico"} accent={TONE.brand.fg} />
+                <MetricCell label="Proyección 3 años" value={intel.valorizacion.proyeccion_3anos_pct != null ? signo(intel.valorizacion.proyeccion_3anos_pct, 0) : "Sin dato"} hint="estimado" />
+                <MetricCell label="Proyección 5 años" value={intel.valorizacion.proyeccion_5anos_pct != null ? signo(intel.valorizacion.proyeccion_5anos_pct, 0) : "Sin dato"} hint="estimado" />
               </IntelGroup>
 
               <p className="text-[11.5px]" style={{ color: C.muted }}>
@@ -4674,7 +4674,7 @@ function PerfilTab() {
             <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl text-base font-bold" style={{ background: C.soft, color: C.ink, border: "3px solid #fff" }}>
               {perfil?.avatar ? <img src={perfil.avatar} alt="" className="h-full w-full object-cover" /> : initials}
             </div>
-            <div className="mt-2 text-[15px] font-bold" style={{ color: C.ink }}>{perfil ? <Name>{perfil.nombre}</Name> : "—"}</div>
+            <div className="mt-2 text-[15px] font-bold" style={{ color: C.ink }}>{perfil ? <Name>{perfil.nombre}</Name> : "Sin dato"}</div>
             {titulo && <div className="text-[12.5px] font-semibold" style={{ color: C.sub }}>{titulo}</div>}
             {perfil && perfil.zonas_patrocinadas.length > 0 && (
               <div className="mt-0.5 flex items-center gap-1 text-[12px]" style={{ color: C.muted }}>
@@ -5006,7 +5006,7 @@ function ZonasCompraTab() {
             })}
           </div>
           <dl className="mt-4 space-y-2 text-[13px]">
-            <div className="flex justify-between gap-2"><dt style={{ color: C.muted }}>Zona</dt><dd className="truncate font-semibold" style={{ color: C.ink }}>{zonaNombre ?? "—"}</dd></div>
+            <div className="flex justify-between gap-2"><dt style={{ color: C.muted }}>Zona</dt><dd className="truncate font-semibold" style={{ color: C.ink }}>{zonaNombre ?? "Sin dato"}</dd></div>
             <div className="flex justify-between gap-2"><dt style={{ color: C.muted }}>Precio</dt><dd className="tabular-nums" style={{ color: C.ink }}>{formatCOP(precioMes)}/mes</dd></div>
             <div className="flex items-baseline justify-between gap-2 pt-2" style={{ borderTop: `1px solid ${C.line}` }}>
               <dt style={{ color: C.muted }}>Total</dt><dd className="text-[20px] font-bold tabular-nums" style={{ color: C.ink }}>{formatCOP(total)}</dd>
@@ -5017,7 +5017,7 @@ function ZonasCompraTab() {
             style={{ background: C.brand }}>
             <Plus className="h-4 w-4" /> Comprar zona
           </button>
-          <p className="mt-2 text-[11px]" style={{ color: C.muted }}>(Pasarela en conexión — modo demo por ahora.)</p>
+          <p className="mt-2 text-[11px]" style={{ color: C.muted }}>(Pasarela en conexión, modo demo por ahora.)</p>
         </Panel>
       </div>
 

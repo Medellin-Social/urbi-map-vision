@@ -169,7 +169,7 @@ export function MiniRing({ value, size = 44 }: { value: number | null; size?: nu
         )}
       </svg>
       <span className="absolute inset-0 grid place-items-center text-[11px] font-bold tabular-nums" style={{ color: C.ink }}>
-        {v == null ? "—" : Math.round(v)}
+        {v == null ? "N/D" : Math.round(v)}
       </span>
     </div>
   );

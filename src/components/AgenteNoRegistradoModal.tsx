@@ -41,7 +41,7 @@ export function AgenteNoRegistradoModal({ listing, barrio, comuna, onClose }: {
         <p className="text-sm leading-relaxed" style={{ color: "#3A3D3A" }}>
           {en
             ? "You can contact this agent directly through the property's original listing. To explore certified and preferred agents in the area you're interested in, use our directory."
-            : "Puedes contactar directamente a este agente a través del anuncio original del inmueble. Para explorar agentes certificados y preferentes en la zona que te interesa, utiliza nuestro directorio."}
+            : "Puedes contactar directo a este agente por el anuncio original del inmueble. Para ver agentes certificados y preferentes en la zona que te interesa, usa nuestro directorio."}
         </p>
         <div className="mt-5 grid gap-2">
           {original && (

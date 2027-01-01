@@ -209,7 +209,7 @@ function DirectorioPage() {
 
           {isError && !isLoading && (
             <div className="rounded-2xl border px-6 py-12 text-center" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-              <p className="text-sm font-semibold" style={{ color: K.ink }}>No pudimos cargar los agentes</p>
+              <p className="text-sm font-semibold" style={{ color: K.ink }}>Paila, no pudimos cargar los agentes</p>
               <button onClick={() => refetch()} className="mt-4 rounded-xl px-5 py-2.5 text-sm font-semibold text-white" style={{ background: K.tealDeep }}>Reintentar</button>
             </div>
           )}
@@ -229,7 +229,7 @@ function DirectorioPage() {
         {/* Paginación */}
         {total > PAGE_SIZE && (
           <div className="mt-6 flex items-center justify-between gap-3">
-            <span data-i18n-skip="true" className="text-xs" style={{ color: K.muted }}>Mostrando {desde}–{hasta} de {total}</span>
+            <span data-i18n-skip="true" className="text-xs" style={{ color: K.muted }}>Mostrando {desde} a {hasta} de {total}</span>
             <div className="flex items-center gap-1">
               <button disabled={pg <= 1} onClick={() => setFilter({ pg: pg - 1 })} className="rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40" style={{ border: `1px solid ${K.line}`, color: K.ink }}>Anterior</button>
               {Array.from({ length: totalPages }, (_, i) => i + 1).filter((n) => Math.abs(n - pg) <= 2 || n === 1 || n === totalPages).map((n, idx, arr) => (
@@ -259,9 +259,9 @@ function DirectorioPage() {
               <h2 className="text-lg font-bold" style={{ fontFamily: K.serif, color: K.ink }}>Cómo elegir un buen agente</h2>
               <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed" style={{ color: K.muted }}>
                 <li>• Revisa reseñas reales de otros usuarios, no solo la calificación.</li>
-                <li>• Prioriza a quien conoce tu zona — un agente con exclusividad en el barrio suele tener mejor lectura del mercado.</li>
+                <li>• Prioriza a quien conoce tu zona, porque un agente con exclusividad en el barrio suele conocer mejor el mercado.</li>
                 <li>• Compara al menos dos o tres antes de decidir; contactarlos es gratis.</li>
-                <li>• Si eres extranjero, filtra por idioma para evitar fricción en el proceso.</li>
+                <li>• Si eres extranjero, filtra por idioma para que todo el proceso sea más fácil.</li>
               </ul>
             </div>
             {/* Quien aún no es agente: invitación a registrarse. Quien ya lo es: solo lo que aún puede comprar. */}

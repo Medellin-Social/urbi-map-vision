@@ -193,9 +193,9 @@ export function CertCard({ c, abierta = true, inicialAbierto = false }: { c: Cer
   const ex = EXAMEN[c.examen_estado] ?? { ok: null, texto: c.examen_estado };
   const rv = REVISION[c.revision_estado] ?? { ok: null, texto: c.revision_estado };
   const pasos: Paso[] = [
-    { ok: rv.ok, titulo: `1 · Trayectoria — ${rv.texto}`, detalle: `${c.anios_experiencia} años de experiencia · ${c.n_transacciones} transacciones declaradas` },
-    { ok: ex.ok, titulo: `2 · Examen EASE — ${ex.texto}`, detalle: c.examen_evidencia_url ? <Enlace href={c.examen_evidencia_url}>Abrir evidencia</Enlace> : "Sin enlace de evidencia" },
-    { ok: c.cert_cuota_pagada_at ? true : null, titulo: `3 · Inscripción ($99 única) — ${c.cert_cuota_pagada_at ? "pagada" : "sin pagar"}`,
+    { ok: rv.ok, titulo: `1 · Trayectoria: ${rv.texto}`, detalle: `${c.anios_experiencia} años de experiencia · ${c.n_transacciones} transacciones declaradas` },
+    { ok: ex.ok, titulo: `2 · Examen EASE: ${ex.texto}`, detalle: c.examen_evidencia_url ? <Enlace href={c.examen_evidencia_url}>Abrir evidencia</Enlace> : "Sin enlace de evidencia" },
+    { ok: c.cert_cuota_pagada_at ? true : null, titulo: `3 · Inscripción ($99 única): ${c.cert_cuota_pagada_at ? "pagada" : "sin pagar"}`,
       detalle: c.cert_cuota_pagada_at ? fmt(c.cert_cuota_pagada_at) : "Se paga después de aprobar el examen y la trayectoria." },
   ];
   const verificar = [

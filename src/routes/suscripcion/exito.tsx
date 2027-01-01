@@ -53,8 +53,8 @@ function ExitoPage() {
           ¡Bienvenido a {planNombre}!
         </h1>
         <p style={{ color: K.muted, fontSize: 15, lineHeight: 1.7, marginBottom: 32 }}>
-          Tu suscripción está activa. Ahora tienes acceso completo al análisis profesional del mercado.
-          Recibirás un email de confirmación en los próximos minutos.
+          Listo, tu suscripción ya está activa. Ahora tienes acceso completo al análisis profesional del mercado.
+          En unos minutos te llega un correo de confirmación.
         </p>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

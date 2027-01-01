@@ -66,7 +66,7 @@ export function useFavoritosListings() {
     } catch {
       // Rollback del optimista si la request falló.
       qc.setQueryData<string[]>(IDS_KEY, (old = []) => removing ? [...old, url] : old.filter((u) => u !== url));
-      toast.error(removing ? "No se pudo quitar de favoritos" : "No se pudo guardar en favoritos");
+      toast.error(removing ? "No pudimos quitarlo de favoritos" : "No pudimos guardarlo en favoritos");
     } finally {
       setPending((p) => { const n = new Set(p); n.delete(url); return n; });
     }

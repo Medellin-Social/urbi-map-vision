@@ -107,7 +107,7 @@ function TipoOpBadge({ tipo }: { tipo?: string | null }) {
         color:      "#FFFFFF",
       }}
     >
-      {tipo ?? "—"}
+      {tipo ?? "N/D"}
     </span>
   );
 }
@@ -176,7 +176,7 @@ function ScoreBar({
       <div className="flex justify-between text-xs">
         <span className="text-muted-foreground">{label}</span>
         <span className="font-semibold" style={{ color }}>
-          {value != null ? value.toFixed(0) : "—"}
+          {value != null ? value.toFixed(0) : "N/D"}
         </span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -208,7 +208,7 @@ function ComingSoon({ title }: { title: string }) {
   return (
     <div className="rounded-xl p-5 text-center" style={{ border: '1px dashed #E5E0D5' }}>
       <div className="text-sm text-muted-foreground">{title}</div>
-      <div className="mt-1 text-xs italic" style={{ color: '#6E726E' }}>Será agregado próximamente</div>
+      <div className="mt-1 text-xs italic" style={{ color: '#6E726E' }}>Lo agregamos pronto</div>
     </div>
   );
 }
@@ -406,7 +406,7 @@ export function ListingDetailContent({
                     >
                       {listing.yield_estimado != null
                         ? `${listing.yield_estimado.toFixed(1)}%`
-                        : "—"}
+                        : "N/D"}
                     </div>
                     <div className="text-xs text-muted-foreground">
                       {listing.yield_estimado != null
@@ -426,13 +426,13 @@ export function ListingDetailContent({
                     >
                       {listing.pct_bajo_mediana != null
                         ? `${listing.pct_bajo_mediana > 0 ? "−" : "+"}${Math.abs(listing.pct_bajo_mediana).toFixed(1)}%`
-                        : "—"}
+                        : "N/D"}
                     </div>
                     <div className="text-xs text-muted-foreground">
                       Mediana zona:{" "}
                       {listing.precio_m2_mediana_barrio
                         ? formatPricePerArea(listing.precio_m2_mediana_barrio)
-                        : "—"}
+                        : "N/D"}
                     </div>
                   </div>
 
@@ -441,7 +441,7 @@ export function ListingDetailContent({
                     <div className="text-2xl font-bold">
                       {listing.yield_estimado && listing.yield_estimado > 0
                         ? `${(100 / listing.yield_estimado).toFixed(1)} años`
-                        : "—"}
+                        : "N/D"}
                     </div>
                     <div className="text-xs text-muted-foreground">Basado en arriendo mediano del barrio</div>
                   </div>
@@ -451,7 +451,7 @@ export function ListingDetailContent({
                     <div className="text-2xl font-bold">
                       {listing.arriendo_p50_barrio
                         ? formatPrice(listing.arriendo_p50_barrio)
-                        : "—"}
+                        : "N/D"}
                     </div>
                     <div className="text-xs text-muted-foreground">
                       Mediana mensual · {listing.tipo_inmueble ?? "inmueble"}
@@ -463,7 +463,7 @@ export function ListingDetailContent({
                     <div className="text-2xl font-bold text-primary">
                       {listing.arriendo_p50_barrio
                         ? formatPrice(listing.arriendo_p50_barrio * 12)
-                        : "—"}
+                        : "N/D"}
                     </div>
                     <div className="text-xs text-muted-foreground">
                       Arriendo p50 × 12 meses
@@ -478,7 +478,7 @@ export function ListingDetailContent({
                     >
                       {listing.var_anual_pct != null
                         ? `+${listing.var_anual_pct.toFixed(1)}%`
-                        : "—"}
+                        : "N/D"}
                     </div>
                     <div className="text-xs text-muted-foreground">Proyección histórica del barrio</div>
                   </div>
@@ -487,7 +487,7 @@ export function ListingDetailContent({
                 <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-5 text-center">
                   <div className="text-sm font-medium text-primary">Simulador de rentabilidad</div>
                   <div className="mt-1 text-xs text-muted-foreground">
-                    Simulación detallada con costos, impuestos y proyecciones — próximamente
+                    Simulación detallada con costos, impuestos y proyecciones. Próximamente.
                   </div>
                   <AgenteOnly>
                     <Link
@@ -685,7 +685,7 @@ export function ListingDetailContent({
                     className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#E5E0D5] bg-[#F3F0E8] py-3 text-sm font-semibold text-foreground transition hover:bg-white"
                   >
                     <Share2 className="h-4 w-4" />
-                    Compartir listing
+                    Compartir inmueble
                   </button>
                 )}
               </div>
@@ -693,7 +693,7 @@ export function ListingDetailContent({
               {listing.disponible_actualmente === false && (
                 <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs" style={{ border: '1px solid rgba(184,117,23,0.35)', background: 'rgba(184,117,23,0.08)', color: '#8A6A00' }}>
                   <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
-                  Este listing puede ya no estar disponible
+                  Puede que este inmueble ya no esté disponible
                 </div>
               )}
             </div>
@@ -795,7 +795,7 @@ export function ListingPage() {
         <div className="flex min-h-screen items-center justify-center">
           <div className="text-center">
             <AlertCircle className="mx-auto h-12 w-12 text-destructive" />
-            <h2 className="mt-4 text-xl font-semibold">Listing no encontrado</h2>
+            <h2 className="mt-4 text-xl font-semibold">No encontramos este inmueble</h2>
             <Link to="/map" className="mt-4 inline-block text-primary underline">
               Volver al mapa
             </Link>

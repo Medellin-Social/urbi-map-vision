@@ -72,7 +72,7 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
     },
     {
       title: "Elige una zona",
-      body: `Seleccionamos ${activeComunaName ?? "una comuna"} como ejemplo. Puedes hacer click en cualquier comuna del mapa para explorarla.`,
+      body: `Seleccionamos ${activeComunaName ?? "una comuna"} como ejemplo. Puedes tocar cualquier comuna del mapa para explorarla.`,
       onEnter: onSelectLaureles,
     },
     {
@@ -105,7 +105,7 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
       title: "Lista de inmuebles",
       body: isMobile
         ? "Aquí ves todos los inmuebles disponibles. Se filtran igual que en el mapa."
-        : "En esta lista ves todos los inmuebles disponibles — también se filtra igual que el mapa.",
+        : "En esta lista ves todos los inmuebles disponibles, y se filtra igual que el mapa.",
       selector: '[data-tour="listing-panel"]',
       onEnter: () => { if (isMobile) onShowMobileList(); },
     },
@@ -148,7 +148,7 @@ export function MapTourModal({ isMobile, dataReady, activeComunaName, onSelectLa
     },
     {
       title: "Abre un inmueble",
-      body: "Si te genera curiosidad un inmueble, tócalo y verás un resumen con lo esencial.",
+      body: "Si algún inmueble te llama la atención, tócalo y verás un resumen con lo esencial.",
       // En móvil reabre la lista (el paso "Acércate a un barrio" la había cerrado) y
       // cierra el drawer si se volvió aquí desde un paso posterior.
       onEnter: () => { onShowMobileList(); onCloseListingDetail(); },

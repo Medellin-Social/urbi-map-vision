@@ -3,7 +3,7 @@ import { formatAntiguedad } from "./antiguedad";
 
 describe("formatAntiguedad (LNG-13)", () => {
   it("renders each portal shape in both languages", () => {
-    expect(formatAntiguedad("Entre 5 y 10 años", "en")).toBe("5–10 years old");
+    expect(formatAntiguedad("Entre 5 y 10 años", "en")).toBe("5-10 years old");
     expect(formatAntiguedad("Entre 5 y 10 años", "es")).toBe("Entre 5 y 10 años");
     expect(formatAntiguedad("Más de 20 años", "en")).toBe("Over 20 years old");
     expect(formatAntiguedad("12 Byears", "es")).toBe("12 años");

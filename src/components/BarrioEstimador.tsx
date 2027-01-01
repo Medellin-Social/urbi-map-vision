@@ -13,11 +13,11 @@ const selectStyle: React.CSSProperties = {
 };
 
 function fmtM(n: number | null | undefined): string {
-  if (!n) return "—";
+  if (!n) return "N/D";
   return formatMoney(n, "COP", undefined, { suffix: false });
 }
 function fmtPct(n: number | null | undefined): string {
-  if (!n) return "—";
+  if (!n) return "N/D";
   return `${n.toFixed(1)}%`;
 }
 // Precio grande en millones: venta entero ($800M), arriendo con decimal ($7.6M).
@@ -110,7 +110,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
             📊 Revisa en cuánto está por tu barrio
           </span>
           <span style={{ fontSize: 12.5, color: K.muted }}>
-            Precio real de la zona según habitaciones y tamaño — con avisos del mercado.
+            Precio real de la zona según habitaciones y tamaño, con avisos del mercado.
           </span>
         </span>
         <span aria-hidden style={{ color: K.tealDeep, fontWeight: 800, flexShrink: 0 }}>{open ? "▲" : "▼"}</span>
@@ -130,7 +130,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
             >
               <option value="">Comuna / Municipio ▾</option>
               {comunas.map((c: ComunaItem) => (
-                <option key={c.key} value={c.key}>{c.label} — {c.municipio}</option>
+                <option key={c.key} value={c.key}>{c.label}, {c.municipio}</option>
               ))}
             </select>
             <select
@@ -158,7 +158,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
                   <>
                     <MetricCard label="Precio/m²" value={fmtM(mercado?.precio_m2_cop)} />
                     <MetricCard label="Precio prom. venta" value={fmtM(mercado?.precio_venta_promedio)} />
-                    <MetricCard label="Tiempo estimado venta" value={liquidez?.tiempo_estimado_venta ?? "—"} />
+                    <MetricCard label="Tiempo estimado venta" value={liquidez?.tiempo_estimado_venta ?? "N/D"} />
                     <MetricCard label="Yield bruto" value={fmtPct(mercado?.yield_bruto_pct)} />
                   </>
                 ) : (
@@ -166,7 +166,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
                     <MetricCard label="Canon promedio (p50)" value={fmtM(mercado?.arriendo_p50_cop)} />
                     <MetricCard label="Yield bruto estimado" value={fmtPct(mercado?.yield_bruto_pct)} />
                     <MetricCard label="Yield Airbnb" value={fmtPct(airbnb?.yield_airbnb_pct)} />
-                    <MetricCard label="Ocupación Airbnb" value={airbnb?.ocupacion_pct ? `${Math.round(airbnb.ocupacion_pct)}%` : "—"} />
+                    <MetricCard label="Ocupación Airbnb" value={airbnb?.ocupacion_pct ? `${Math.round(airbnb.ocupacion_pct)}%` : "N/D"} />
                   </>
                 )}
               </div>
@@ -174,7 +174,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
               {/* Estimación calibrada con comps reales */}
               <div style={{ marginTop: 24, paddingTop: 20, borderTop: `1px solid ${K.line}` }}>
                 <p style={{ fontSize: 12, fontWeight: 800, color: K.muted, letterSpacing: "1.5px", textTransform: "uppercase", margin: "0 0 14px" }}>
-                  Estimá tu inmueble
+                  Estima tu inmueble
                 </p>
                 <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "flex-end" }}>
                   <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -212,7 +212,7 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
                       {aM(estim!.p50!, esArr)}{esArr ? " /mes" : ""}
                     </p>
                     <p style={{ fontSize: 12.5, color: K.ink, margin: "6px 0 0" }}>
-                      Rango de mercado: <strong>{aM(estim!.p25!, esArr)} – {aM(estim!.p75!, esArr)}</strong>
+                      Rango de mercado: <strong>{aM(estim!.p25!, esArr)}-{aM(estim!.p75!, esArr)}</strong>
                     </p>
                     <p style={{ fontSize: 11, color: K.muted, marginTop: 6 }}>
                       Basado en {estim!.n} avisos reales {estim!.nivel === "comuna" ? "de la comuna" : "del barrio"}
@@ -222,9 +222,9 @@ export function BarrioEstimador({ defaultM2 = "" }: { defaultM2?: string }) {
                 ) : estimLoading && (m2Num >= 10 || habs !== null) ? (
                   <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Calculando con avisos del mercado…</p>
                 ) : m2Num >= 10 || habs !== null ? (
-                  <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Pocos avisos para esta combinación — probá otro nº de habitaciones o quitá los m².</p>
+                  <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Pocos avisos para esta combinación. Prueba otro nº de habitaciones o quita los m².</p>
                 ) : (
-                  <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Ingresa los m² y/o las habitaciones para el estimado.</p>
+                  <p style={{ color: K.muted, fontSize: 13, margin: "14px 0 0" }}>Escribe los m² y/o las habitaciones para ver el estimado.</p>
                 )}
               </div>
             </>

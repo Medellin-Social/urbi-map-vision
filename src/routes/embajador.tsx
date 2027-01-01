@@ -20,7 +20,7 @@ const DUTIES = [
   { titulo: 'Revisar el boletín de la semana', desc: 'Sale los viernes a las 9 AM con lo mejor del barrio: contenido, eventos y ofertas. Casi todo viene armado, tú lo revisas antes de enviarlo.' },
   { titulo: 'Presentar negocios a la plataforma', desc: 'Recibes a los nuevos Featured Businesses, revisas lo que van a publicar, lo apruebas y les envías sus reportes. Eres la persona de confianza para ellos.' },
   { titulo: 'Moverte en redes sociales', desc: 'Instagram y Facebook sobre todo. La programación se hace sola, tú escribes los textos y eliges de qué hablar.' },
-  { titulo: 'Hacer crecer la comunidad', desc: 'Te ven en los eventos del barrio, en la cámara de comercio y en los grupos de Facebook. Es trabajo de calle con herramientas digitales que te ayudan.' },
+  { titulo: 'Hacer crecer la comunidad', desc: 'Te ven en los eventos del barrio, en la cámara de comercio y en los grupos de Facebook. Es trabajo de calle, con herramientas digitales que te echan una mano.' },
   { titulo: 'Ser la cara de Medellín Social en tu barrio', desc: 'Tu cara, tu voz, tu barrio en el mapa. Pones en contacto a los Colaboradores entre sí y te vuelves la persona que tu comunidad necesitaba.' },
 ]
 
@@ -39,7 +39,7 @@ const PERKS = [
   { ico: '$', titulo: 'Comisión por resultados. Ejemplo: ~US$34K el año 1', desc: '50% del primer mes y 10% cada mes después (24 meses, luego 7.5%) por los clientes que inscribas tú directamente. 5% del resto de negocios de tu barrio (24 meses, luego 2.5%). Nunca se suman en la misma cuenta. Es un ejemplo, no una promesa: lo que ganes depende de tu constancia y de tu zona.' },
   { ico: '★', titulo: 'Reconocimiento en tu comunidad', desc: 'Te vuelves la voz conocida de tu barrio. Los negocios, los líderes cívicos y los vecinos te conocen por tu nombre.' },
   { ico: '📚', titulo: 'Capacitación de verdad', desc: 'Aprendes a usar IA, posicionamiento en Google, redes sociales y CRM. Son habilidades que se quedan contigo.' },
-  { ico: '🤝', titulo: 'Una red que te sirve', desc: 'Relación directa con negocios Featured, cámaras de comercio, organizaciones y líderes del barrio. Son contactos que pagan por años.' },
+  { ico: '🤝', titulo: 'Una red que te sirve', desc: 'Trato directo con negocios Featured, cámaras de comercio, organizaciones y líderes del barrio. Son contactos que pagan por años.' },
   { ico: '📈', titulo: 'Espacio para crecer', desc: 'Los mejores embajadores pasan a ser Líderes Comunitarios y se encargan de varios barrios.' },
   { ico: '🏡', titulo: 'Flexibilidad', desc: 'Casi todo es remoto, con presencia en los eventos del barrio. Lo único fijo es el boletín del viernes y las publicaciones en redes.' },
 ]
@@ -121,12 +121,12 @@ function EmbajadorPage() {
       })
       if (!res.ok) {
         const detail = await res.json().catch(() => null)
-        throw new Error(detail?.detail || 'Error al enviar. Intenta de nuevo.')
+        throw new Error(detail?.detail || 'No pudimos enviar tu solicitud. Intenta de nuevo.')
       }
       await res.json().catch(() => null)
       setSuccess(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error al enviar. Intenta de nuevo.')
+      setError(err instanceof Error ? err.message : 'No pudimos enviar tu solicitud. Intenta de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -349,7 +349,7 @@ function EmbajadorPage() {
             A quién buscamos
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 640, margin: '0 0 40px' }}>
-            No necesitas ser periodista ni tener estudios en marketing. Necesitas conocer tu comunidad, escribir claro y disfrutar hablar con la gente.
+            No necesitas ser periodista ni tener estudios en marketing. Necesitas conocer tu comunidad, escribir claro y que te guste hablar con la gente.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20 }}>
             {WHO.map(w => (
@@ -372,7 +372,7 @@ function EmbajadorPage() {
             Cómo se ve una semana típica
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 600, margin: '0 0 36px' }}>
-            Una semana real, con responsables reales. Son más o menos 15 a 25 horas por semana cuando la comunidad ya está armada.
+            Así se ve una semana de verdad. Son más o menos 15 a 25 horas por semana cuando la comunidad ya está armada.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
             {WEEK.map(w => (
@@ -422,7 +422,7 @@ function EmbajadorPage() {
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
                 <div style={{ fontSize: 48, marginBottom: 16 }}>📬</div>
                 <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: K.ink, margin: '0 0 12px' }}>
-                  ¡Recibimos tu solicitud!
+                  ¡Listo, recibimos tu solicitud!
                 </h2>
                 <p style={{ color: K.muted, lineHeight: 1.6, margin: '0 auto 12px', maxWidth: 520 }}>
                   Revisamos cada solicitud personalmente y te respondemos por correo en máximo 2 días hábiles.

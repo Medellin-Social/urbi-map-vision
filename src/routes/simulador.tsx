@@ -397,7 +397,7 @@ function SimuladorPage() {
                 </span>
               ) : (
                 <span className="text-xs text-warning">
-                  {listingError instanceof Error ? listingError.message : "Propiedad no encontrada"}
+                  {listingError instanceof Error ? listingError.message : "No encontramos esta propiedad"}
                 </span>
               )}
               <button
@@ -415,12 +415,12 @@ function SimuladorPage() {
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                 {listingData.uso_suelo_pot
                   ? <span>Uso de suelo (POT): {listingData.uso_suelo_pot}</span>
-                  : <span>Uso de suelo (POT): no disponible{listingData.municipio && listingData.municipio !== "MEDELLIN" ? ` — solo cubre Medellín (este predio está en ${titleCase(listingData.municipio)})` : ""}</span>
+                  : <span>Uso de suelo (POT): no disponible{listingData.municipio && listingData.municipio !== "MEDELLIN" ? `, solo cubre Medellín (este predio está en ${titleCase(listingData.municipio)})` : ""}</span>
                 }
                 {listingData.estrato_manzana != null && <span>· Estrato manzana: {listingData.estrato_manzana}</span>}
                 {listingData.uso_suelo_flag && (
                   <span className="flex items-center gap-1 text-warning">
-                    <AlertTriangle className="h-3 w-3" /> Verifica este predio — clasificación POT atípica para un inmueble residencial/inversión
+                    <AlertTriangle className="h-3 w-3" /> Verifica este predio: clasificación POT atípica para un inmueble residencial/inversión
                   </span>
                 )}
               </div>
@@ -453,7 +453,7 @@ function SimuladorPage() {
                   return (
                     <>
                       {medellin.length > 0 && (
-                        <optgroup label="Medellín — Comunas">
+                        <optgroup label="Medellín: Comunas">
                           {medellin.map((c) => (
                             <option key={c.key} value={c.key}>
                               {titleCase(c.label)} · {c.n_barrios} barrios
@@ -580,7 +580,7 @@ function SimuladorPage() {
                         className="w-20 rounded-md border border-border bg-background/60 px-2 py-1.5 text-sm text-[#111418] focus:border-primary focus:outline-none"
                       />
                       <span className="text-xs text-[#5B5F5C]">%</span>
-                      <span className="ml-1 text-[10px] text-[#5B5F5C]">Promedio bancos: ~12–14%</span>
+                      <span className="ml-1 text-[10px] text-[#5B5F5C]">Promedio bancos: ~12-14%</span>
                     </div>
                   </div>
                   <div>
@@ -717,7 +717,7 @@ function SimuladorPage() {
                       )}
 
                       {/* Predial */}
-                      <GastoField label="Impuesto predial (M COP/año — vacío = estimado con el catastro)">
+                      <GastoField label="Impuesto predial (M COP/año, si lo dejas vacío lo estimamos con el catastro)">
                         <input
                           type="text" inputMode="numeric" placeholder={`${(presupuesto * 0.005).toFixed(1)}M estimado`}
                           value={predialStr}
@@ -883,13 +883,13 @@ function ResultsPanel({
         </div>
         <div className="mt-1 text-[11px] opacity-80">
           {r.yields.neto_pct != null
-            ? `Yield neto ${r.yields.neto_pct.toFixed(1)}% — ${r.zona_categoria ?? "zona analizada"}`
+            ? `Yield neto ${r.yields.neto_pct.toFixed(1)}% · ${r.zona_categoria ?? "zona analizada"}`
             : "Datos insuficientes para este barrio y modalidad"}
         </div>
         {r.zona_score != null && (
           <div className="mt-2 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[11px]" style={{ border: `1px solid ${border}60`, background: "rgba(255,255,255,0.3)" }}>
             <span className="font-medium uppercase tracking-wider opacity-60">Zona</span>
-            <span className="font-semibold">{r.zona_categoria ?? "—"}</span>
+            <span className="font-semibold">{r.zona_categoria ?? "N/D"}</span>
             <span className="opacity-50">·</span>
             <span className="opacity-70">score {r.zona_score}</span>
           </div>
@@ -917,14 +917,14 @@ function ResultsPanel({
         <BigMetric label="Ingreso/mes" value={formatCOP(r.ingresos.mensual_cop)} sub={`~$${r.ingresos.mensual_usd.toLocaleString("en-US")} USD`} delay={0.1} />
         <BigMetric
           label="Yield neto / año"
-          value={r.yields.neto_pct != null ? formatPct(r.yields.neto_pct) : "—"}
+          value={r.yields.neto_pct != null ? formatPct(r.yields.neto_pct) : "N/D"}
           sub={r.yields.neto_pct == null ? <span className="text-warning">Datos insuficientes</span> : "después de gastos"}
           delay={0.15}
         />
         <BigMetric label="Área estimada" value={`~${r.area_comprable_m2.toFixed(0)} m²`} sub={`con ${formatCOP(r.presupuesto_cop)}`} delay={0.2} />
         <BigMetric
           label="Recupero"
-          value={r.recupero.neto_anos == null ? "—" : r.recupero.neto_anos < 50 ? `${r.recupero.neto_anos.toFixed(1)} años` : "> 50 años"}
+          value={r.recupero.neto_anos == null ? "N/D" : r.recupero.neto_anos < 50 ? `${r.recupero.neto_anos.toFixed(1)} años` : "> 50 años"}
           sub={r.recupero.neto_anos == null ? "datos insuf." : "punto de equilibrio"}
           delay={0.25}
         />
@@ -1066,7 +1066,7 @@ function FlujoCajaCard({ d }: { d: FlujoCajaDesglose }) {
       {flujoNegativo && (
         <div className="mt-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-[11px] text-accent">
           ⚠️ Con crédito, este inmueble tiene flujo de caja negativo de {formatCOP(Math.abs(flujoFinal))}/mes.
-          Necesitarás aportar esa diferencia mensualmente.
+          Tendrás que poner esa diferencia cada mes.
         </div>
       )}
     </Card>
@@ -1217,13 +1217,13 @@ function ComparativoTable({
                     {item.es_recomendada && <span className="ml-1.5 text-[9px] font-bold text-primary uppercase tracking-wider">★ Mejor</span>}
                   </td>
                   <td className="py-2 text-right text-[#111418]">
-                    {item.ingreso_mes ? formatCOP(item.ingreso_mes) : "—"}
+                    {item.ingreso_mes ? formatCOP(item.ingreso_mes) : "N/D"}
                   </td>
                   <td className={`py-2 text-right font-semibold ${isActive ? "text-primary" : "text-[#5B5F5C]"}`}>
-                    {item.yield_neto_pct != null ? `${item.yield_neto_pct.toFixed(1)}%` : "—"}
+                    {item.yield_neto_pct != null ? `${item.yield_neto_pct.toFixed(1)}%` : "N/D"}
                   </td>
                   <td className="py-2 text-right text-[#5B5F5C]">
-                    {item.recupero_anos != null ? `${item.recupero_anos.toFixed(1)}a` : "—"}
+                    {item.recupero_anos != null ? `${item.recupero_anos.toFixed(1)}a` : "N/D"}
                   </td>
                   <td className="py-2 text-right text-[#5B5F5C]">{item.riesgo}</td>
                 </tr>
@@ -1320,7 +1320,7 @@ function AlternativasSection({
                 onClick={() => navigate({ to: "/map", search: { listing: alt.id } as any })}
                 className="rounded-lg border border-border bg-background/40 px-3 py-1.5 text-[11px] text-[#5B5F5C] transition hover:text-[#111418]"
               >
-                Ver listing
+                Ver el inmueble
               </button>
             </div>
           </div>
@@ -1421,7 +1421,7 @@ function SimuladorHistorialSection({
                 <div key={item.id} className="flex items-center justify-between py-3">
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium text-[#111418]">
-                      {item.tipo_inversion ? (tipoLabel[item.tipo_inversion] ?? item.tipo_inversion) : "—"}
+                      {item.tipo_inversion ? (tipoLabel[item.tipo_inversion] ?? item.tipo_inversion) : "N/D"}
                       {" · "}
                       {item.barrio_nombre ?? "Barrio no disponible"}
                       {item.presupuesto && (

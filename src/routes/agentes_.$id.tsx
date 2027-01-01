@@ -218,7 +218,7 @@ function AgentePerfilPage() {
         {isLoading && !p && <div className="mt-10 text-center text-sm" style={{ color: K.muted }}>Cargando perfil…</div>}
         {isError && !p && (
           <div className="mt-10 rounded-2xl border px-6 py-12 text-center" style={{ borderColor: K.line, background: "#FFFFFF" }}>
-            <p className="text-sm font-semibold" style={{ color: K.ink }}>No se pudo cargar este agente</p>
+            <p className="text-sm font-semibold" style={{ color: K.ink }}>Uy, no pudimos cargar este agente</p>
             <Link to="/agentes" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold" style={{ color: K.ink }}>Volver al directorio <ArrowRight className="h-4 w-4" /></Link>
           </div>
         )}
@@ -378,7 +378,7 @@ function AgentePerfilPage() {
                         ))}
                       </div>
                     </div>
-                  ) : <p className="mb-3 text-xs" style={{ color: K.muted }}>Aún sin reseñas. Sé el primero en dejar una.</p>}
+                  ) : <p className="mb-3 text-xs" style={{ color: K.muted }}>Aún sin reseñas. Anímate a ser el primero en dejar una.</p>}
                   {p.resenas.length > 0 && (
                     <div className="flex flex-col gap-3">
                       {p.resenas.map((r, i) => (
@@ -410,7 +410,7 @@ function AgentePerfilPage() {
               <aside className="lg:sticky lg:top-24 lg:self-start">
                 <div id="contacto" className="scroll-mt-24 rounded-2xl p-5" style={{ background: "#FFFFFF", border: `1px solid ${K.line}` }}>
                   <h2 className="text-base font-bold" style={{ color: K.ink, fontFamily: K.serif }}>Contactar a {p.nombre.split(" ")[0]}</h2>
-                  <p className="mb-3 mt-0.5 text-xs" style={{ color: K.muted }}>Déjale tu info y te contacta — o escríbele directo.</p>
+                  <p className="mb-3 mt-0.5 text-xs" style={{ color: K.muted }}>Déjale tu info y te contacta, o escríbele de una.</p>
                   <ContactoAgenteForm agentId={p.id} agentNombre={p.nombre} mensajeInicial={mensajeInicial} interesInicial={interesInicial} />
                   {p.telefono && (
                     <div className="mt-3 grid grid-cols-2 gap-2">

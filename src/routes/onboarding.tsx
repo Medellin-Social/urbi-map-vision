@@ -22,8 +22,8 @@ const GOAL_TO_OBJETIVO: Record<Goal, string> = {
 
 const BUDGET_USD: Record<Budget, string> = {
   "<200": "~$48k USD",
-  "200-500": "~$48k–120k USD",
-  "500-1000": "~$120k–244k USD",
+  "200-500": "~$48k a $120k USD",
+  "500-1000": "~$120k a $244k USD",
   ">1000": "~$244k+ USD",
 };
 
@@ -32,7 +32,7 @@ const BUDGET_USD: Record<Budget, string> = {
 const INVESTOR_STEPS = 6;
 
 export const Route = createFileRoute("/onboarding")({
-  head: () => seo({ title: "Bienvenido · Medellín Social", description: "Configura tu perfil de inversión.", noindex: true }),
+  head: () => seo({ title: "Bienvenido · Medellín Social", description: "Arma tu perfil de inversión en un par de minutos.", noindex: true }),
   component: OnboardingPage,
 });
 
@@ -115,7 +115,7 @@ function OnboardingPage() {
         wants_agent: wantsAgent,
       }),
     }).catch(() => {
-      toast.error("No pudimos guardar tu perfil en el servidor. Puedes continuar normalmente.");
+      toast.error("No pudimos guardar tu perfil en el servidor. Puedes seguir normal.");
     });
 
     navigate({ to: "/map" });
@@ -176,7 +176,7 @@ function OnboardingPage() {
             {step === 0 && (
               <Step
                 title="¿Qué te trae a Medellín Social?"
-                subtitle="Personalizaremos tu experiencia según tu objetivo."
+                subtitle="Cuéntanos qué buscas y ajustamos todo a lo que necesitas."
               >
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <motion.button
@@ -208,7 +208,7 @@ function OnboardingPage() {
                     <div>
                       <div className="text-lg font-semibold">🌎 EXPLORADOR</div>
                       <div className="mt-1 text-sm text-muted-foreground">
-                        Quiero descubrir Medellín como un local
+                        Quiero conocer Medellín como un paisa
                       </div>
                     </div>
                   </motion.button>
@@ -223,14 +223,14 @@ function OnboardingPage() {
             {step === 1 && (
               <Step
                 title="¿Cuál es tu presupuesto de inversión?"
-                subtitle="Lo usaremos para filtrar oportunidades en el mapa."
+                subtitle="Con esto te filtramos en el mapa las oportunidades que sí se ajustan a ti."
               >
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {(
                     [
                       { v: "<200",    label: "< $200M COP",          hint: "Entrada al mercado" },
-                      { v: "200-500", label: "$200M – $500M COP",    hint: "Apartamento típico" },
-                      { v: "500-1000",label: "$500M – $1.000M COP",  hint: "Premium / 2 unidades" },
+                      { v: "200-500", label: "$200M a $500M COP",    hint: "Apartamento típico" },
+                      { v: "500-1000",label: "$500M a $1.000M COP",  hint: "Premium / 2 unidades" },
                       { v: ">1000",   label: "> $1.000M COP",        hint: "Portafolio diversificado" },
                     ] as { v: Budget; label: string; hint: string }[]
                   ).map((o) => (
@@ -251,13 +251,13 @@ function OnboardingPage() {
             {step === 2 && (
               <Step
                 title="¿Cuál es tu objetivo principal?"
-                subtitle="Personalizamos la analítica según tu estrategia."
+                subtitle="Ajustamos los números a tu forma de invertir."
               >
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {(
                     [
                       { v: "airbnb",       label: "Renta Corta",  hint: "Airbnb y renta corta, alta rotación",                                             Icon: KeyRound },
-                      { v: "mediano_plazo",label: "Renta media",  hint: "1–6 meses: ejecutivos, nómadas digitales y profesionales en movilidad.",           Icon: Briefcase },
+                      { v: "mediano_plazo",label: "Renta media",  hint: "De 1 a 6 meses: ejecutivos, nómadas digitales y profesionales que se mueven por trabajo.",           Icon: Briefcase },
                       { v: "renta-larga",  label: "Renta larga",  hint: "Ingreso mensual estable",                                                          Icon: Home },
                     ] as { v: Goal; label: string; hint: string; Icon: typeof Home }[]
                   ).map((o) => (
@@ -277,15 +277,15 @@ function OnboardingPage() {
             {/* ── STEP 3: Conditional Question A ── */}
             {step === 3 && goal === "airbnb" && (
               <Step
-                title="¿Cuántas unidades estás planeando?"
-                subtitle="Ajustamos las recomendaciones según el tamaño de tu portafolio."
+                title="¿Cuántas unidades piensas tener?"
+                subtitle="Ajustamos las recomendaciones al tamaño de tu portafolio."
               >
                 <div className="grid grid-cols-1 gap-3">
                   {(
                     [
-                      { v: "1 unidad — personal",              hint: "Empieza pequeño, aprende el mercado" },
-                      { v: "2-5 unidades — portafolio pequeño", hint: "Escala con complejidad manejable" },
-                      { v: "5+ unidades — portafolio completo", hint: "Estrategia de operador y objetivos de yield" },
+                      { v: "1 unidad, personal",              hint: "Empieza pequeño y aprende el mercado" },
+                      { v: "2-5 unidades, portafolio pequeño", hint: "Crece sin complicarte de más" },
+                      { v: "5+ unidades, portafolio completo", hint: "Manejo como operador y metas de yield" },
                     ]
                   ).map((o) => (
                     <Choice key={o.v} active={questionA === o.v} onClick={() => setQuestionA(o.v)} label={o.v} hint={o.hint} />
@@ -295,8 +295,8 @@ function OnboardingPage() {
             )}
             {step === 3 && goal === "mediano_plazo" && (
               <Step
-                title="¿Quién es tu inquilino objetivo?"
-                subtitle="Destacaremos los barrios con mayor demanda para tu perfil."
+                title="¿A quién le quieres arrendar?"
+                subtitle="Te mostramos primero los barrios con más demanda para ese perfil."
               >
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {(
@@ -304,7 +304,7 @@ function OnboardingPage() {
                       { v: "Nómadas digitales y trabajadores remotos", hint: "Alta demanda en El Poblado, Laureles" },
                       { v: "Ejecutivos y profesionales locales",        hint: "Demanda estable, estadías más largas" },
                       { v: "Estudiantes",                               hint: "Arriendo menor, alta ocupación" },
-                      { v: "Flexible — cualquier perfil",               hint: "Mayor cobertura de mercado" },
+                      { v: "Flexible, cualquier perfil",               hint: "Mayor cobertura de mercado" },
                     ]
                   ).map((o) => (
                     <Choice key={o.v} active={questionA === o.v} onClick={() => setQuestionA(o.v)} label={o.v} hint={o.hint} />
@@ -315,14 +315,14 @@ function OnboardingPage() {
             {step === 3 && (goal === "renta-larga" || goal === "valorizacion") && (
               <Step
                 title="¿Cómo planeas pagar?"
-                subtitle="Esto define qué barrios y estructuras de negocio priorizamos."
+                subtitle="Con esto sabemos qué barrios y qué tipo de negocio mostrarte primero."
               >
                 <div className="grid grid-cols-1 gap-3">
                   {(
                     [
-                      { v: "Contado — pago total",               hint: "Máximo poder de negociación, cierre más rápido" },
+                      { v: "Contado, pago total",               hint: "Máximo poder de negociación, cierre más rápido" },
                       { v: "Crédito hipotecario / financiamiento",hint: "Apalancamiento para propiedades de mayor valor" },
-                      { v: "Aún no lo sé",                       hint: "Te mostraremos todas las opciones disponibles" },
+                      { v: "Aún no lo sé",                       hint: "Te mostramos todas las opciones disponibles" },
                     ]
                   ).map((o) => (
                     <Choice key={o.v} active={questionA === o.v} onClick={() => setQuestionA(o.v)} label={o.v} hint={o.hint} />
@@ -335,13 +335,13 @@ function OnboardingPage() {
             {step === 4 && goal === "airbnb" && (
               <Step
                 title="¿Cómo planeas administrarlo?"
-                subtitle="El estilo de gestión impacta directamente tu yield neto."
+                subtitle="La forma de administrarlo cambia directamente tu yield neto."
               >
                 <div className="grid grid-cols-1 gap-3">
                   {(
                     [
-                      { v: "Autogestión",            hint: "Mayor yield, más involucramiento directo" },
-                      { v: "Contratar administrador", hint: "Ingreso pasivo, menor yield neto (~15–20% comisión)" },
+                      { v: "Autogestión",            hint: "Más yield, pero tú estás al frente del día a día" },
+                      { v: "Contratar administrador", hint: "Ingreso pasivo, menor yield neto (comisión de ~15 a 20%)" },
                       { v: "Aún no lo sé",            hint: "Te explicamos los pros y contras" },
                     ]
                   ).map((o) => (
@@ -353,7 +353,7 @@ function OnboardingPage() {
             {step === 4 && goal === "mediano_plazo" && (
               <Step
                 title="¿Amoblado o sin amoblar?"
-                subtitle="El mobiliario afecta el precio, tiempo de arriendo y tipo de inquilino."
+                subtitle="Amoblar o no cambia el precio, el tiempo de arriendo y el tipo de inquilino."
               >
                 <div className="grid grid-cols-1 gap-3">
                   {(
@@ -370,15 +370,15 @@ function OnboardingPage() {
             )}
             {step === 4 && (goal === "renta-larga" || goal === "valorizacion") && (
               <Step
-                title="¿Cuál es tu horizonte de inversión?"
-                subtitle="Tu horizonte define el perfil riesgo/retorno que optimizamos."
+                title="¿A cuántos años piensas invertir?"
+                subtitle="El plazo define cuánto riesgo y cuánto retorno tiene sentido para ti."
               >
                 <div className="grid grid-cols-1 gap-3">
                   {(
                     [
                       { v: "5 años",                    hint: "Enfoque en barrios de mayor valorización" },
                       { v: "10 años",                   hint: "Balance entre yield y valorización a largo plazo" },
-                      { v: "20+ años — largo plazo",    hint: "Prioriza estabilidad y activos defensivos" },
+                      { v: "20+ años, largo plazo",    hint: "Prioriza estabilidad y activos defensivos" },
                     ]
                   ).map((o) => (
                     <Choice key={o.v} active={questionB === o.v} onClick={() => setQuestionB(o.v)} label={o.v} hint={o.hint} />
@@ -391,7 +391,7 @@ function OnboardingPage() {
             {step === 5 && (
               <Step
                 title="¿Cuál es tu perfil de riesgo?"
-                subtitle="Determina qué barrios destacaremos primero."
+                subtitle="Con esto decidimos qué barrios mostrarte primero."
               >
                 <div className="grid grid-cols-1 gap-3">
                   {(
@@ -419,27 +419,27 @@ function OnboardingPage() {
               <div className="space-y-10">
                 <Step
                   title="¿Es tu primera propiedad en Colombia?"
-                  subtitle="Personalizaremos las guías y recursos que te compartimos."
+                  subtitle="Así te mandamos las guías y los recursos que más te sirven."
                 >
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Choice
                       active={primeraPropiedad === true}
                       onClick={() => setPrimeraPropiedad(true)}
-                      label="Sí — soy nuevo en el mercado inmobiliario colombiano"
-                      hint="Te asignamos un agente especializado en guiar inversores extranjeros en el proceso de compra colombiano."
+                      label="Sí, soy nuevo en el mercado inmobiliario colombiano"
+                      hint="Te asignamos un agente que acompaña a inversionistas extranjeros en el proceso de compra en Colombia."
                     />
                     <Choice
                       active={primeraPropiedad === false}
                       onClick={() => setPrimeraPropiedad(false)}
-                      label="No — ya he invertido aquí antes"
-                      hint="Proceso estándar, sin orientación adicional necesaria."
+                      label="No, ya he invertido aquí antes"
+                      hint="Proceso normal, sin acompañamiento extra."
                     />
                   </div>
                 </Step>
 
                 <Step
                   title="¿Te gustaría ser contactado por un agente certificado?"
-                  subtitle="Un experto local puede ayudarte a navegar el proceso de principio a fin."
+                  subtitle="Un experto local te acompaña en todo el proceso, de principio a fin."
                 >
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Choice

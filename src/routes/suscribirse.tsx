@@ -25,21 +25,21 @@ const INTERESES = [
 ]
 
 const BENEFICIOS = [
-  { ico: '🎟️', titulo: 'Deals exclusivos', desc: 'Ofertas flash de los mejores negocios de tu barrio — solo para suscriptores' },
-  { ico: '📅', titulo: 'Eventos curados', desc: 'Los mejores planes de Medellín filtrados por tu barrio e intereses' },
+  { ico: '🎟️', titulo: 'Deals exclusivos', desc: 'Ofertas flash de los mejores negocios de tu barrio, solo para quienes se suscriben' },
+  { ico: '📅', titulo: 'Eventos escogidos', desc: 'Los mejores planes de Medellín, filtrados por tu barrio y tus intereses' },
   { ico: '📰', titulo: 'Newsletter semanal', desc: 'Cada viernes: lo que pasó, lo que viene y lo que no te puedes perder' },
-  { ico: '🏘️', titulo: 'Historia de barrio', desc: 'Las historias que nadie más cuenta — desde adentro del barrio' },
+  { ico: '🏘️', titulo: 'Historia de barrio', desc: 'Las historias que nadie más cuenta, contadas desde adentro del barrio' },
   { ico: '🏠', titulo: 'Inmuebles & FSBO', desc: 'Propiedades en venta y arriendo directas, sin intermediarios' },
   { ico: '🍽️', titulo: 'Restaurantes locales', desc: 'Los mejores lugares para comer, con reseñas reales de vecinos' },
   { ico: '📸', titulo: 'Redes sociales', desc: 'Contenido del barrio en Instagram, Facebook y TikTok' },
-  { ico: '✍️', titulo: 'Publica tu historia', desc: '¿Tienes algo que contar? Aplica para publicar en el blog de tu barrio' },
+  { ico: '✍️', titulo: 'Publica tu historia', desc: '¿Tienes algo que contar? Postúlate para publicar en el blog de tu barrio' },
 ]
 
 const PASOS = [
   { n: 1, titulo: 'Crea tu cuenta gratis', desc: 'Nombre, email y el barrio que más te importa. 30 segundos.' },
-  { n: 2, titulo: 'Elige tus intereses', desc: 'Deals, eventos, inmuebles, negocios. Personalizamos tu feed.' },
+  { n: 2, titulo: 'Elige tus intereses', desc: 'Deals, eventos, inmuebles, negocios. Tu feed queda a tu medida.' },
   { n: 3, titulo: 'Recibe el newsletter', desc: 'Cada viernes a las 9 AM: lo mejor de tu barrio en tu bandeja.' },
-  { n: 4, titulo: 'Conéctate con la comunidad', desc: 'Accede a deals exclusivos, publica tu historia y mucho más.' },
+  { n: 4, titulo: 'Únete al parche', desc: 'Entra a los deals exclusivos, publica tu historia y mucho más.' },
 ]
 
 const PUBLISH_CATS = [
@@ -49,7 +49,7 @@ const PUBLISH_CATS = [
 
 const NEWSLETTER_ROWS = [
   { ico: '📅', text: 'Rumba en Parque Lleras · Este sábado' },
-  { ico: '🏠', text: 'Apto en El Poblado — directo, sin comisión' },
+  { ico: '🏠', text: 'Apto en El Poblado, directo y sin comisión' },
   { ico: '🍕', text: 'Pizza Night especial · El Barril' },
   { ico: '💼', text: 'Vacante: Community Manager · Envigado' },
 ]
@@ -150,7 +150,7 @@ function SuscribirsePage() {
               <span style={{ color: K.coral }}>Todo en un lugar.</span>
             </h1>
             <p style={{ fontSize: '1.1rem', color: K.muted, margin: '0 0 30px', lineHeight: 1.6, maxWidth: 560 }}>
-              Únete gratis a Medellín Social. Deals exclusivos, eventos curados, negocios verificados y las historias de tu barrio — directo a tu bandeja, cada viernes.
+              Únete gratis a Medellín Social. Deals exclusivos, eventos escogidos, negocios verificados y las historias de tu barrio, directo a tu bandeja cada viernes.
             </p>
             <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginBottom: 18 }}>
               <a href="#form" style={{
@@ -198,7 +198,7 @@ function SuscribirsePage() {
               <div style={{ fontSize: '.7rem', fontWeight: 800, color: K.coral, letterSpacing: '1px', textTransform: 'uppercase', marginBottom: 4 }}>
                 🔥 Deal Flash · Solo hoy
               </div>
-              <div style={{ fontWeight: 700, color: K.ink, fontSize: '.95rem' }}>Café Pergamino — 2×1 en lattes</div>
+              <div style={{ fontWeight: 700, color: K.ink, fontSize: '.95rem' }}>Café Pergamino: 2×1 en lattes</div>
               <div style={{ fontSize: '.8rem', color: K.muted, marginTop: 2 }}>El Poblado · Válido hasta las 6 PM</div>
             </div>
 
@@ -227,7 +227,7 @@ function SuscribirsePage() {
             Todo lo que obtienes, gratis
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 700, margin: '0 0 40px' }}>
-            Medellín Social es la plaza digital de tu barrio. Aquí vive todo lo que importa — en un solo lugar.
+            Medellín Social es la plaza digital de tu barrio. Aquí está todo lo que te importa, en un solo lugar.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 18 }}>
             {BENEFICIOS.map(b => (
@@ -265,7 +265,7 @@ function SuscribirsePage() {
               ¿Tienes un negocio en Medellín?
             </h2>
             <p style={{ color: 'rgba(255,255,255,.8)', fontSize: '1rem', lineHeight: 1.6, margin: '0 0 28px', maxWidth: 440 }}>
-              Llega a miles de vecinos de tu barrio. Un solo negocio por categoría — cuando tus vecinos buscan el mejor restaurante, spa o servicio, <strong style={{ color: '#fff' }}>tú eres la respuesta.</strong>
+              Llega a miles de vecinos de tu barrio. Un solo negocio por categoría: cuando tus vecinos buscan el mejor restaurante, spa o servicio, <strong style={{ color: '#fff' }}>tú eres la respuesta.</strong>
             </p>
             <a href="/negocios/unirse" style={{
               display: 'inline-block', background: K.coral, color: '#fff',
@@ -297,7 +297,7 @@ function SuscribirsePage() {
             Cómo funciona
           </h2>
           <p style={{ color: K.muted, fontSize: '1.05rem', maxWidth: 600, margin: '0 0 40px' }}>
-            Cuatro pasos y ya estás dentro de la comunidad digital de tu barrio.
+            Cuatro pasos y ya estás en el parche digital de tu barrio.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 22 }}>
             {PASOS.map(p => (
@@ -329,10 +329,10 @@ function SuscribirsePage() {
               <div style={{ textAlign: 'center', padding: '20px 0' }}>
                 <div style={{ fontSize: 48, marginBottom: 16 }}>🎉</div>
                 <h2 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: '1.8rem', color: K.ink, margin: '0 0 12px' }}>
-                  ¡Estás dentro!
+                  ¡Listo, ya estás dentro!
                 </h2>
                 <p style={{ color: K.muted, lineHeight: 1.6, marginBottom: 24 }}>
-                  Bienvenido a Medellín Social. Revisa tu correo — cada viernes recibirás lo mejor de tu barrio.
+                  Bienvenido a Medellín Social. Revisa tu correo: cada viernes te llega lo mejor de tu barrio.
                 </p>
                 <a href="/" style={{
                   display: 'inline-block', background: K.coral, color: '#fff',

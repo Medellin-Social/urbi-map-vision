@@ -122,7 +122,7 @@ export function InmueblesCumplen({ r, sup, costos, tirBase, modalidadLabel, barr
                       que se lea completa. Desde sm: las 3 en columnas. */}
                   <dl className="flex flex-col gap-1 text-[11.5px] sm:grid sm:grid-cols-3 sm:gap-2 sm:text-[11px]">
                     {[
-                      ["Rentabilidad al año", mdl.tirPct != null ? `${mdl.tirPct.toFixed(1)}%` : "—"],
+                      ["Rentabilidad al año", mdl.tirPct != null ? `${mdl.tirPct.toFixed(1)}%` : "Sin dato"],
                       ["Te queda al mes", mdl.flujoMes < 0 ? `−${fmtCOPd(-mdl.flujoMes)}` : fmtCOPd(mdl.flujoMes)],
                       ["Plata que pones", fmtCOP(mdl.capitalPropio)],
                     ].map(([k, v]) => (

@@ -219,6 +219,6 @@ export function recommendation(goal?: Goal): string {
     case "mediano_plazo":
       return "📅 Para renta media (1-6 meses), El Poblado y Laureles lideran en yield renta media y demanda de ejecutivos y profesionales en movilidad.";
     default:
-      return "Selecciona un barrio en el mapa para ver análisis detallado.";
+      return "Toca un barrio en el mapa y mira el análisis completo.";
   }
 }

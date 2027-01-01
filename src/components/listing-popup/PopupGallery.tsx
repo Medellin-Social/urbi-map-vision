@@ -68,7 +68,7 @@ export function PopupGallery({ fotos, fallbackFoto: pinFoto, loading, alt }: Pro
             <CarouselItem key={src} className="pl-0">
               <img
                 src={src}
-                alt={lang === "en" ? `${alt} — photo ${i + 1} of ${gallery.length}` : `${alt} — foto ${i + 1} de ${gallery.length}`}
+                alt={lang === "en" ? `${alt}, photo ${i + 1} of ${gallery.length}` : `${alt}, foto ${i + 1} de ${gallery.length}`}
                 className="w-full object-cover"
                 style={{ height: PHOTO_H }}
                 loading={i === 0 ? "eager" : "lazy"}

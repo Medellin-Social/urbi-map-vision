@@ -123,10 +123,10 @@ export function OnboardingModal() {
                   }
                   if (perfil === "comprador") {
                     setTarget("buyer");
-                    toast.success("Perfil guardado. Explorando el mapa…");
+                    toast.success("Listo, perfil guardado. Abriendo el mapa…");
                   } else if (perfil === "inversor") {
                     setTarget("investor");
-                    toast.success("Perfil guardado. Explorando el mapa…");
+                    toast.success("Listo, perfil guardado. Abriendo el mapa…");
                   } else if (perfil === "vendedor") {
                     navigate({ to: "/vender" });
                   } else if (perfil === "agente") {
@@ -169,7 +169,7 @@ function MLSContent({
         ¡Bienvenido a Medellín Social!
       </h2>
       <p className="mt-1.5 text-[15px] text-[#5B5F5C]">
-        Cuéntanos qué estás buscando para mostrarte lo más relevante
+        Cuéntanos qué estás buscando y te mostramos lo que más te sirve
       </p>
 
       <div className="mt-5 space-y-2.5">
@@ -225,10 +225,10 @@ function ComunidadContent({ onClose }: { onClose: () => void }) {
   return (
     <>
       <h2 className="font-display text-[28px] font-semibold leading-tight text-[#111418]">
-        ¡Ya eres parte de Medellín Social!
+        ¡Ya eres parte del parche de Medellín Social!
       </h2>
       <p className="mt-1.5 text-[15px] text-[#5B5F5C]">
-        Explora tu ciudad, conecta con tu barrio y descubre lo mejor del Valle de Aburrá
+        Explora tu ciudad, conéctate con tu barrio y mira lo mejor del Valle de Aburrá
       </p>
 
       <div className="mt-5 space-y-2.5">

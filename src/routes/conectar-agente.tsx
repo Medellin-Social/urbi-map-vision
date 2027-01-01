@@ -79,7 +79,7 @@ function ConectarAgentePage() {
 
       setEnviadas((prev) => new Set(prev).add(agenteId));
     } catch {
-      setError("Error enviando solicitud. Intenta de nuevo.");
+      setError("No pudimos enviar la solicitud. Intenta de nuevo.");
     } finally {
       setSending(null);
     }
@@ -96,7 +96,7 @@ function ConectarAgentePage() {
             Conecta con un agente verificado
           </h1>
           <p style={{ color: K.muted, fontSize: 14, lineHeight: 1.7, maxWidth: 520, margin: "0 auto" }}>
-            Un agente gestionará tu propiedad, la promoverá y te conectará con compradores. Tu propiedad se activa de inmediato en el MLS.
+            Un agente se encarga de tu propiedad, la promueve y te conecta con compradores. Tu propiedad se activa de una en el MLS.
           </p>
           {listing_id ? (
             <div style={{
@@ -135,7 +135,7 @@ function ConectarAgentePage() {
         )}
 
         {!loading && agentes.length === 0 && (
-          <div style={{ textAlign: "center", padding: 40, color: K.muted }}>No hay agentes disponibles en este momento.</div>
+          <div style={{ textAlign: "center", padding: 40, color: K.muted }}>Ahora mismo no hay agentes disponibles. Vuelve a intentar en un rato.</div>
         )}
 
         <div style={{ display: "grid", gap: 20 }}>
@@ -248,7 +248,7 @@ function ConectarAgentePage() {
               ¡Solicitudes enviadas!
             </p>
             <p style={{ fontSize: 13, color: K.muted, marginBottom: 16 }}>
-              Los agentes revisarán tu propiedad y te responderán pronto. Recibirás un email de confirmación.
+              Los agentes van a revisar tu propiedad y te responden pronto. Te llega un correo de confirmación.
             </p>
             <a
               href="/"
