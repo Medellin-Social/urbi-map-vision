@@ -8,16 +8,17 @@ Dos mitades:
    (override). Best-effort: nunca levanta ni rompe el flujo de pago, e idempotente por pago_ref.
 
 2. El libro para la consola: listar lo generado, completar el monto de una venta que llegó sin
-   valor, marcar como pagada o anular, y liquidar a una persona de una sola vez.
+   valor y anular. El pago a la persona (lote), la reversión y los reembolsos viven en
+   `referido_pagos`.
 
-El esquema de porcentajes vive en `referido_comun` (50% primer pago, 10%/15% recurrente, 5%
+El esquema de porcentajes vive en `referido_comun` (50% primer pago, 10% recurrente, 5%
 override); las filas guardan el % con que se calcularon.
 """
 import logging
 from typing import Optional
 
 from api.db import get_pool
-from api.services import afiliado_service, embajador_service, referido_comun
+from api.services import afiliado_service, embajador_service, referido_comun, referido_fiscal
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ async def acreditar_venta(producto_tipo: str, producto_ref: Optional[str] = None
                           barrio_id: Optional[int] = None) -> None:
     """Acredita un pago a quien corresponda:
     - afiliado que refirió al comprador (50% el primer pago, 10% los siguientes);
-    - embajador que refirió al comprador (50% / 15%);
+    - embajador que refirió al comprador (50% / 10%);
     - embajador del barrio donde ocurre la venta (override 5%), si es una venta de barrio y el
       comprador no es el propio embajador ni su referido directo.
     `monto_usd` es lo que pagó el cliente; si no se conoce, la comisión queda 'falta monto' y se
@@ -117,11 +118,16 @@ def _select_items(fuente: str) -> str:
         f"p.{cod} AS codigo, pu.nombre AS referidor_nombre, pu.email AS referidor_email, "
         f"{origen} AS origen, m.producto_tipo, m.producto_ref, m.pago_ref, m.pago_tipo, "
         f"m.monto_usd, m.comision_pct, m.comision_usd, m.liquidacion, m.liquidacion_nota, "
-        f"m.liquidada_at, m.created_at, m.updated_at, ru.nombre AS cliente_nombre, ru.email AS cliente_email "
+        f"m.liquidada_at, m.liquidacion_id, m.reembolsado_at, m.ajusta_id, "
+        f"m.created_at, m.updated_at, ru.nombre AS cliente_nombre, ru.email AS cliente_email "
         f"FROM {mov} m JOIN {per} p ON p.id = m.{col} JOIN usuarios pu ON pu.id = p.usuario_id "
         f"LEFT JOIN usuarios ru ON ru.id = m.referido_usuario_id "
         f"WHERE m.liquidacion IS NOT NULL"
     )
+
+
+def _iso(v):
+    return v.isoformat() if v else None
 
 
 def _item(r) -> dict:
@@ -132,8 +138,10 @@ def _item(r) -> dict:
         "pago_ref": r["pago_ref"], "pago_tipo": r["pago_tipo"], "monto_usd": _f(r["monto_usd"]),
         "comision_pct": _f(r["comision_pct"]), "comision_usd": _f(r["comision_usd"]),
         "liquidacion": r["liquidacion"], "nota": r["liquidacion_nota"],
-        "liquidada_at": r["liquidada_at"].isoformat() if r["liquidada_at"] else None,
-        "fecha": r["created_at"].isoformat() if r["created_at"] else None,
+        "liquidada_at": _iso(r["liquidada_at"]),
+        "liquidacion_id": r["liquidacion_id"], "reembolsado_at": _iso(r["reembolsado_at"]),
+        "ajusta_id": r["ajusta_id"],
+        "fecha": _iso(r["created_at"]),
         "cliente": r["cliente_nombre"] or r["cliente_email"],
     }
 
@@ -152,35 +160,49 @@ async def listar(conn, estado: Optional[str] = None, tipo: Optional[str] = None,
         rows += await conn.fetch(_select_items(f))
     items = [_item(r) for r in rows]
 
-    # Resumen y pagos por persona, sobre TODO lo generado (no solo lo filtrado).
+    # Resumen y pagos por persona, sobre TODO lo generado (no solo lo filtrado). Un reembolso ('ajuste')
+    # resta del por pagar pero no cuenta como venta, y una venta reembolsada tampoco.
     def _suma(xs, estado_):
         return round(sum(i["comision_usd"] or 0 for i in xs if i["liquidacion"] == estado_), 2)
+
+    def _es_venta(i):
+        return i["liquidacion"] != "anulada" and i["pago_tipo"] != "ajuste" and not i["reembolsado_at"]
 
     resumen = {
         "por_pagar_usd": _suma(items, "por_pagar"),
         "pagado_usd": _suma(items, "pagada"),
         "anulado_usd": _suma(items, "anulada"),
         "sin_monto": sum(1 for i in items if i["liquidacion"] == "por_pagar" and i["comision_usd"] is None),
-        "ventas": sum(1 for i in items if i["liquidacion"] != "anulada"),
-        "ventas_usd": round(sum(i["monto_usd"] or 0 for i in items if i["liquidacion"] != "anulada"), 2),
+        "ventas": sum(1 for i in items if _es_venta(i)),
+        "ventas_usd": round(sum(i["monto_usd"] or 0 for i in items if _es_venta(i)), 2),
+        "minimo_pago_usd": referido_comun.PAGO_MINIMO_USD,
     }
 
     pagos = {}
     for f in fuentes:
         _, per, _, _ = _FUENTES[f]
-        for r in await conn.fetch(f"SELECT id, pago_metodo, pago_detalle FROM {per}"):
-            pagos[(f, r["id"])] = (r["pago_metodo"], r["pago_detalle"])
+        for r in await conn.fetch(f"SELECT id, usuario_id, pago_metodo, pago_detalle FROM {per}"):
+            pagos[(f, r["id"])] = (r["pago_metodo"], r["pago_detalle"], r["usuario_id"])
+    fiscales = {}
+    usuarios = sorted({v[2] for v in pagos.values() if v[2] is not None})
+    if usuarios:
+        for r in await conn.fetch(
+                "SELECT * FROM public.referido_datos_fiscales WHERE usuario_id = ANY($1::int[])", usuarios):
+            fiscales[r["usuario_id"]] = r
     personas: dict = {}
     for i in items:
         k = (i["fuente"], i["referidor_id"])
+        metodo, detalle, uid = pagos.get(k, (None, None, None))
         p = personas.setdefault(k, {
             "fuente": i["fuente"], "referidor_id": i["referidor_id"], "codigo": i["codigo"],
             "nombre": i["referidor_nombre"], "email": i["referidor_email"],
             "por_pagar_usd": 0.0, "pagado_usd": 0.0, "sin_monto": 0, "ventas_por_pagar": 0,
-            "pago_metodo": pagos.get(k, (None, None))[0], "pago_detalle": pagos.get(k, (None, None))[1],
+            "pago_metodo": metodo, "pago_detalle": detalle,
+            "datos_fiscales": referido_fiscal.estado(fiscales.get(uid), metodo),
         })
         if i["liquidacion"] == "por_pagar":
-            p["ventas_por_pagar"] += 1
+            if i["pago_tipo"] != "ajuste":
+                p["ventas_por_pagar"] += 1
             if i["comision_usd"] is None:
                 p["sin_monto"] += 1
             else:
@@ -201,10 +223,13 @@ async def actualizar(conn, fuente: str, mov_id: int, *, monto_usd: Optional[floa
                      comision_pct: Optional[float] = None, accion: Optional[str] = None,
                      nota: Optional[str] = None) -> dict:
     """Edita una venta del libro. monto_usd/comision_pct recalculan la comisión; accion:
-    'pagar' (pasa a pagada), 'anular', 'reabrir' (vuelve a por_pagar). Una venta pagada no se edita:
-    primero se reabre. Devuelve el movimiento ya actualizado."""
+    'anular' o 'reabrir' (vuelve a por_pagar). Una venta pagada no se edita: primero se reabre, y solo
+    se reabre si NO salió en un pago registrado (ese pago se revierte entero). Pagar se hace por
+    persona, con «Registrar pago» (referido_pagos.registrar_pago), no venta por venta."""
     mov, _, _, _ = _fuente(fuente)
-    if accion is not None and accion not in ("pagar", "anular", "reabrir"):
+    if accion == "pagar":
+        raise ComisionError(422, "Las comisiones se pagan por persona: usa «Registrar pago».")
+    if accion is not None and accion not in ("anular", "reabrir"):
         raise ComisionError(422, "Acción inválida.")
     if monto_usd is not None and not (0 < float(monto_usd) <= 1_000_000):
         raise ComisionError(422, "El monto debe ser mayor que 0.")
@@ -212,14 +237,16 @@ async def actualizar(conn, fuente: str, mov_id: int, *, monto_usd: Optional[floa
         raise ComisionError(422, "El porcentaje debe estar entre 0 y 100.")
     async with conn.transaction():
         m = await conn.fetchrow(
-            f"SELECT id, liquidacion, monto_usd, comision_pct, comision_usd, pago_tipo FROM {mov} "
-            "WHERE id = $1 FOR UPDATE", mov_id)
+            f"SELECT id, liquidacion, liquidacion_id, reembolsado_at, monto_usd, comision_pct, comision_usd, "
+            f"pago_tipo FROM {mov} WHERE id = $1 FOR UPDATE", mov_id)
         if not m or m["liquidacion"] is None:
             raise ComisionError(404, "Venta no encontrada.")
         editando = monto_usd is not None or comision_pct is not None
+        if m["pago_tipo"] == "ajuste" and (editando or accion == "reabrir"):
+            raise ComisionError(409, "Un reembolso no se edita. Si no lo vas a descontar, anúlalo.")
         if editando:
             if m["liquidacion"] == "pagada":
-                raise ComisionError(409, "Esa venta ya está pagada: reábrela antes de cambiarla.")
+                raise ComisionError(409, "Esa venta ya está pagada: reabre el pago antes de cambiarla.")
             nuevo_monto = float(monto_usd) if monto_usd is not None else _f(m["monto_usd"])
             pct = float(comision_pct) if comision_pct is not None else _f(m["comision_pct"])
             if pct is None:
@@ -228,24 +255,19 @@ async def actualizar(conn, fuente: str, mov_id: int, *, monto_usd: Optional[floa
             await conn.execute(
                 f"UPDATE {mov} SET monto_usd = $2, comision_pct = $3, comision_usd = $4, updated_at = NOW() "
                 "WHERE id = $1", mov_id, nuevo_monto, pct, comision)
-        if accion == "pagar":
-            ya = await conn.fetchrow(f"SELECT liquidacion, comision_usd FROM {mov} WHERE id = $1", mov_id)
-            if ya["liquidacion"] != "por_pagar":
-                raise ComisionError(409, "Solo se puede pagar una venta que está por pagar.")
-            if ya["comision_usd"] is None:
-                raise ComisionError(409, "Falta el monto de la venta: complétalo antes de pagarla.")
-            await conn.execute(
-                f"UPDATE {mov} SET liquidacion = 'pagada', liquidada_at = NOW(), "
-                "liquidacion_nota = COALESCE($2, liquidacion_nota), updated_at = NOW() WHERE id = $1",
-                mov_id, nota)
-        elif accion == "anular":
+        if accion == "anular":
             if m["liquidacion"] == "pagada":
-                raise ComisionError(409, "Esa venta ya está pagada: reábrela antes de anularla.")
+                raise ComisionError(409, "Esa venta ya está pagada: reabre el pago antes de anularla.")
             await conn.execute(
                 f"UPDATE {mov} SET liquidacion = 'anulada', liquidada_at = NULL, "
                 "liquidacion_nota = COALESCE($2, liquidacion_nota), updated_at = NOW() WHERE id = $1",
                 mov_id, nota)
         elif accion == "reabrir":
+            if m["liquidacion_id"] is not None:
+                raise ComisionError(
+                    409, f"Esa venta salió en el pago #{m['liquidacion_id']}: reviértelo desde «Pagos hechos».")
+            if m["reembolsado_at"] is not None:
+                raise ComisionError(409, "Esa venta fue reembolsada: no se puede reabrir.")
             await conn.execute(
                 f"UPDATE {mov} SET liquidacion = 'por_pagar', liquidada_at = NULL, "
                 "liquidacion_nota = COALESCE($2, liquidacion_nota), updated_at = NOW() WHERE id = $1",
@@ -255,20 +277,3 @@ async def actualizar(conn, fuente: str, mov_id: int, *, monto_usd: Optional[floa
                                mov_id, nota)
         fila = await conn.fetchrow(_select_items(fuente) + " AND m.id = $1", mov_id)
     return _item(fila)
-
-
-async def liquidar_persona(conn, fuente: str, referidor_id: int, nota: Optional[str] = None) -> dict:
-    """Marca como pagadas todas las ventas por pagar de una persona que ya tienen comisión
-    calculada. Las que siguen sin monto no se tocan. Devuelve {ventas, total_usd, sin_monto}."""
-    mov, _, col, _ = _fuente(fuente)
-    async with conn.transaction():
-        filas = await conn.fetch(
-            f"UPDATE {mov} SET liquidacion = 'pagada', liquidada_at = NOW(), "
-            f"liquidacion_nota = COALESCE($2, liquidacion_nota), updated_at = NOW() "
-            f"WHERE {col} = $1 AND liquidacion = 'por_pagar' AND comision_usd IS NOT NULL "
-            f"RETURNING comision_usd", referidor_id, nota)
-        sin_monto = await conn.fetchval(
-            f"SELECT COUNT(*) FROM {mov} WHERE {col} = $1 AND liquidacion = 'por_pagar' "
-            f"AND comision_usd IS NULL", referidor_id)
-    return {"ventas": len(filas), "total_usd": round(sum(float(r["comision_usd"]) for r in filas), 2),
-            "sin_monto": int(sin_monto or 0)}

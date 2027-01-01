@@ -9,6 +9,7 @@ import { useLang, useT } from "@/lib/i18n";
 import { useTrm } from "@/hooks/useTrm";
 import { BARRIOS } from "@/components/comunidad/BarrioContext";
 import { TriBar } from "@/components/planes/PlanKit";
+import { esAjuste, estaPagando } from "@/lib/comisionesPrograma";
 
 /**
  * Bloques compartidos de los paneles de Afiliado y Embajador.
@@ -27,12 +28,26 @@ export type Entidad =
   | { tipo: "plan"; nombre: string | null };
 /** Lo que ganó la persona por UN pago: monto del cliente, % y comisión en USD (null = el equipo aún confirma el valor). */
 export type Comision = {
-  pago_tipo?: "primero" | "recurrente" | "override" | null;
+  /** "ajuste" = comisión negativa por un reembolso del cliente. */
+  pago_tipo?: "primero" | "recurrente" | "override" | "ajuste" | null;
   liquidacion?: "por_pagar" | "pagada" | "anulada" | null;
+  /** El cliente pidió su plata de vuelta: esta comisión ya no cuenta. */
+  reembolsado?: boolean | null;
   monto_usd?: number | null; comision_pct?: number | null; comision_usd?: number | null;
 };
 export type Esquema = { primero_pct: number; recurrente_pct: number; override_pct?: number };
-export type Ganancias = { total_usd: number; por_cobrar_usd: number; cobrado_usd: number; sin_monto: number; ventas: number };
+export type Ganancias = {
+  total_usd: number; por_cobrar_usd: number; cobrado_usd: number; sin_monto: number; ventas: number;
+  /** Reembolsos de clientes que aún no se descuentan de un pago (≥ 0). */
+  descuentos_usd?: number;
+  /** Desde cuántos dólares pagamos. Lo que está debajo se acumula. */
+  minimo_pago_usd?: number;
+};
+/** Un pago que ya le hicimos a la persona. */
+export type PagoHecho = {
+  id: number; fecha: string; monto_usd: number; monto_cop: number | null; neto_cop: number | null;
+  metodo: string | null; referencia: string | null;
+};
 export type Referido = Comision & {
   nombre: string; estado: string; producto: string | null; fecha: string | null;
   es_atribucion?: boolean; producto_ref?: string | null; entidad?: Entidad | null;
@@ -422,6 +437,20 @@ export function ComisionLinea({ c, privado = false }: { c: Comision; privado?: b
   const { t } = useFmt();
   const { usd, cop } = useDinero();
   if (!c.liquidacion) return null;
+  if (esAjuste(c)) {
+    const monto = c.comision_usd != null ? `−${usd(Math.abs(c.comision_usd))}` : null;
+    return (
+      <div style={{ display: "flex", gap: "6px 12px", alignItems: "center", flexWrap: "wrap", padding: "10px 12px", background: K.coralLight, borderRadius: R }}>
+        <span style={{ fontSize: 13.5, color: K.ink, fontVariantNumeric: "tabular-nums" }}>
+          {monto
+            ? <>{t("Un cliente pidió su reembolso y te descontamos", "A customer asked for a refund and we deducted")} <strong style={{ color: K.rojo }}>{monto}</strong>.</>
+            : <>{t("Un cliente pidió su reembolso.", "A customer asked for a refund.")}</>}
+          {c.comision_usd != null && cop(Math.abs(c.comision_usd)) ? <span style={{ color: K.muted }}>{` · ${cop(Math.abs(c.comision_usd))}`}</span> : null}
+        </span>
+        <span style={{ marginLeft: "auto" }}><Chip tone="red">{t("Reembolso", "Refund")}</Chip></span>
+      </div>
+    );
+  }
   const estado = {
     por_pagar: { tone: "yellow" as const, label: t("Por cobrar", "To collect") },
     pagada: { tone: "green" as const, label: t("Cobrada", "Collected") },
@@ -447,14 +476,18 @@ export function ComisionLinea({ c, privado = false }: { c: Comision; privado?: b
           </span>
         </span>
       )}
-      <span style={{ marginLeft: "auto" }}><Chip tone={c.comision_usd == null ? "yellow" : estado.tone}>{c.comision_usd == null ? t("Por confirmar", "To confirm") : estado.label}</Chip></span>
+      <span style={{ marginLeft: "auto", display: "inline-flex", gap: 6, flexWrap: "wrap" }}>
+        {c.reembolsado && <Chip tone="red">{t("Reembolsado", "Refunded")}</Chip>}
+        <Chip tone={c.comision_usd == null ? "yellow" : estado.tone}>{c.comision_usd == null ? t("Por confirmar", "To confirm") : estado.label}</Chip>
+      </span>
     </div>
   );
 }
 
 export function ReferidoCard({ r }: { r: Referido }) {
   const { t, fecha, hace } = useFmt();
-  const pagando = r.estado === "pagado";
+  const ajuste = esAjuste(r);
+  const pagando = estaPagando(r);
   const tipo = { agente: { label: t("Agente inmobiliario", "Real estate agent"), Icon: Building2, tone: "green" as const },
     negocio: { label: t("Negocio", "Business"), Icon: Store, tone: "blue" as const },
     usuario: { label: t("Usuario", "User"), Icon: UserRound, tone: "gray" as const } }[r.tipo_cuenta ?? "usuario"];
@@ -464,13 +497,16 @@ export function ReferidoCard({ r }: { r: Referido }) {
   // Si lo que pagó es uno de sus negocios, no lo repetimos abajo.
   const negociosExtra = (r.negocios ?? []).filter((n) => !(r.entidad?.tipo === "negocio" && r.entidad.id === n.id)).slice(0, 3);
   return (
-    <article className="pn-row" style={{ background: "#fff", border: `1px solid ${K.line}`, borderLeft: `4px solid ${pagando ? K.teal : K.amarillo}`, borderRadius: R, padding: 16, display: "grid", gap: 12 }}>
+    <article className="pn-row" style={{ background: "#fff", border: `1px solid ${K.line}`, borderLeft: `4px solid ${ajuste ? K.rojo : pagando ? K.teal : K.amarillo}`, borderRadius: R, padding: 16, display: "grid", gap: 12 }}>
       <div style={{ display: "flex", gap: "8px 12px", alignItems: "center", flexWrap: "wrap" }}>
         <Avatar r={r} />
         <div style={{ flex: "1 1 150px", minWidth: 0 }}>
           <div style={{ fontSize: 16, fontWeight: 600, color: K.ink, overflowWrap: "break-word" }}>{r.nombre}</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 5 }}>
-            <Chip tone={pagando ? "green" : "yellow"}>{pagando ? t("Pagando", "Paying") : t("Registrado", "Signed up")}</Chip>
+            {ajuste
+              ? <Chip tone="red">{t("Reembolso", "Refund")}</Chip>
+              : <Chip tone={pagando ? "green" : "yellow"}>{pagando ? t("Pagando", "Paying") : t("Registrado", "Signed up")}</Chip>}
+            {r.reembolsado && !ajuste && <Chip tone="red">{t("Reembolsado", "Refunded")}</Chip>}
             <Chip tone={tipo.tone}><tipo.Icon size={12} aria-hidden />{tipo.label}</Chip>
             {r.es_atribucion === false && <Chip tone="gray">{t("Renovación o pago extra", "Renewal or extra payment")}</Chip>}
           </div>
@@ -503,7 +539,7 @@ export function ReferidoCard({ r }: { r: Referido }) {
               sub={[titleCase(n.categoria), titleCase(n.barrio_nombre), n.activo ? null : t("pendiente de aprobación", "pending approval")].filter(Boolean).join(" · ")}
               action={<LinkBtn href={hrefNegocio(n)}>{t("Ver negocio", "View business")}</LinkBtn>} />
           ))}
-          {!pagando && !ent && !r.agente && negociosExtra.length === 0 && (
+          {!pagando && !ajuste && !r.reembolsado && !ent && !r.agente && negociosExtra.length === 0 && (
             <p style={{ margin: 0, fontSize: 13, color: K.muted }}>{t("Se registró con tu enlace y aún no ha pagado. Un mensaje tuyo puede ayudarlo a decidir.", "They signed up with your link and haven't paid yet. A message from you can help them decide.")}</p>
           )}
         </div>
@@ -521,7 +557,10 @@ export function VentaCard({ v }: { v: Venta }) {
     <article className="pn-row" style={{ background: "#fff", border: `1px solid ${K.line}`, borderLeft: `4px solid ${K.teal}`, borderRadius: R, padding: 16, display: "grid", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <Chip tone="green">{t("Venta en tu barrio", "Sale in your area")}</Chip>
+          {esAjuste(v)
+            ? <Chip tone="red">{t("Reembolso", "Refund")}</Chip>
+            : <Chip tone="green">{t("Venta en tu barrio", "Sale in your area")}</Chip>}
+          {v.reembolsado && !esAjuste(v) && <Chip tone="red">{t("Reembolsado", "Refunded")}</Chip>}
           <span style={{ fontSize: 15, fontWeight: 600, color: K.ink }}>{labelProducto(v.producto, t) ?? t("Venta", "Sale")}</span>
         </div>
         <div style={{ textAlign: "right" }}>
@@ -543,10 +582,10 @@ export function ReferidosList({ items, vacio }: { items: Referido[]; vacio: Reac
   const t = useT();
   const [f, setF] = useState<"todos" | "pagando" | "registrado">("todos");
   const [q, setQ] = useState("");
-  const n = { todos: items.length, pagando: items.filter((i) => i.estado === "pagado").length, registrado: items.filter((i) => i.estado !== "pagado").length };
+  const n = { todos: items.length, pagando: items.filter(estaPagando).length, registrado: items.filter((i) => !estaPagando(i) && !esAjuste(i)).length };
   const lista = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return items.filter((i) => (f === "todos" || (f === "pagando" ? i.estado === "pagado" : i.estado !== "pagado"))
+    return items.filter((i) => (f === "todos" || (f === "pagando" ? estaPagando(i) : !estaPagando(i) && !esAjuste(i)))
       && (!s || [i.nombre, i.agente?.nombre, i.entidad && "nombre" in i.entidad ? i.entidad.nombre : "", ...(i.negocios ?? []).map((x) => x.nombre)].join(" ").toLowerCase().includes(s)));
   }, [items, f, q]);
   if (items.length === 0) return <>{vacio}</>;

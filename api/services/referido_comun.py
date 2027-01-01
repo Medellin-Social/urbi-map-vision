@@ -3,24 +3,29 @@
 Módulo hoja (no importa routers ni otros services) → lo pueden usar los dos services, el
 router público y la consola sin riesgo de import circular.
 
-ESQUEMA DE COMISIÓN (no está decidido del todo; se deja el que anuncian las páginas):
+ESQUEMA DE COMISIÓN (decidido el 2027-01-01: el recurrente es 10% para los dos):
 - afiliado  → 50% del primer pago del referido + 10% de cada pago siguiente.
-- embajador → 50% del primer pago + 15% de cada pago siguiente (referido directo), y 5% de lo
+- embajador → 50% del primer pago + 10% de cada pago siguiente (referido directo), y 5% de lo
               que se venda en su barrio aunque no lo haya traído él (override).
 Para cambiarlo basta editar ESQUEMA / OVERRIDE_PCT: nada más guarda porcentajes fijos.
 Cada fila del libro guarda el % con que se calculó, así que un cambio futuro no reescribe lo
 ya generado.
 """
+import os
 import re
 from typing import Optional
 
 ESQUEMA = {
     "afiliado": {"primero": 50.0, "recurrente": 10.0},
-    "embajador": {"primero": 50.0, "recurrente": 15.0},
+    "embajador": {"primero": 50.0, "recurrente": 10.0},
 }
 OVERRIDE_PCT = 5.0
 
-PAGO_TIPOS = ("primero", "recurrente", "override")
+# Lo mínimo que se paga de una vez. Por debajo, la comisión se acumula hasta llegar a este valor.
+# Editable sin tocar código con la variable PAGO_MINIMO_USD (decisión del negocio).
+PAGO_MINIMO_USD = float(os.getenv("PAGO_MINIMO_USD", "20") or 20)
+
+PAGO_TIPOS = ("primero", "recurrente", "override", "ajuste")   # 'ajuste' = reembolso (comisión negativa)
 
 
 def porcentaje(tipo_referidor: str, pago_tipo: str) -> float:
@@ -82,8 +87,8 @@ RUTAS_SITIO = frozenset({
     "cupon", "listing", "local-business", "login", "map", "mas-informacion", "mis-propiedades",
     "negocio", "negocios", "onboarding", "panel-x9k2", "pasantias", "perfil", "planes", "politica-cookies",
     "politica-privacidad", "publicar", "real-estate", "realtor", "register", "reset-password",
-    "simulador", "solicitudes", "stores", "suscribirse", "suscripcion", "terminos", "vender",
-    "verify-email",
+    "simulador", "solicitudes", "stores", "suscribirse", "suscripcion", "terminos", "terminos-afiliados",
+    "terminos-embajadores", "vender", "verify-email",
 })
 OTROS_RESERVADOS = frozenset({
     "api", "admin", "assets", "static", "public", "data", "brand", "hero", "partners",
@@ -118,17 +123,35 @@ def _usd(v) -> float:
     return round(float(v or 0), 2)
 
 
+async def pagos_hechos(conn, tipo_referidor: str, persona_id: int, limit: int = 50) -> list[dict]:
+    """Los pagos que ya le hicimos a la persona (lotes registrados), el más reciente primero. Lo muestra el
+    panel: el soporte completo (retención, comprobante) queda solo en la consola."""
+    rows = await conn.fetch(
+        "SELECT id, created_at, monto_usd, monto_cop, neto_cop, metodo, referencia "
+        "FROM public.referido_liquidacion WHERE fuente = $1 AND referidor_id = $2 AND estado = 'pagada' "
+        "ORDER BY created_at DESC, id DESC LIMIT $3", tipo_referidor, persona_id, limit)
+    return [{
+        "id": r["id"], "fecha": r["created_at"].isoformat() if r["created_at"] else None,
+        "monto_usd": _usd(r["monto_usd"]),
+        "monto_cop": float(r["monto_cop"]) if r["monto_cop"] is not None else None,
+        "neto_cop": float(r["neto_cop"]) if r["neto_cop"] is not None else None,
+        "metodo": r["metodo"], "referencia": r["referencia"],
+    } for r in rows]
+
+
 async def ganancias(conn, tipo_referidor: str, persona_id: int) -> dict:
     """Resumen en USD de lo que lleva ganado un afiliado/embajador.
-    por_cobrar: ventas ya pagadas por el cliente que aún no se le liquidan; cobrado: ya liquidado;
-    sin_monto: ventas cuyo valor aún no está registrado (cuando se complete, entran a por_cobrar)."""
+    por_cobrar: ventas ya pagadas por el cliente que aún no se le liquidan (ya restados los reembolsos);
+    cobrado: ya liquidado; sin_monto: ventas cuyo valor aún no está registrado (cuando se complete,
+    entran a por_cobrar); descuentos: reembolsos que se le restarán de los próximos pagos."""
     tabla, col = _LIBRO[tipo_referidor]
     r = await conn.fetchrow(
         f"SELECT "
         f"COALESCE(SUM(comision_usd) FILTER (WHERE liquidacion = 'por_pagar'), 0) AS por_cobrar, "
         f"COALESCE(SUM(comision_usd) FILTER (WHERE liquidacion = 'pagada'), 0) AS cobrado, "
+        f"COALESCE(-SUM(comision_usd) FILTER (WHERE liquidacion = 'por_pagar' AND comision_usd < 0), 0) AS descuentos, "
         f"COUNT(*) FILTER (WHERE liquidacion = 'por_pagar' AND comision_usd IS NULL) AS sin_monto, "
-        f"COUNT(*) FILTER (WHERE liquidacion IN ('por_pagar','pagada')) AS ventas "
+        f"COUNT(*) FILTER (WHERE liquidacion IN ('por_pagar','pagada') AND pago_tipo IS DISTINCT FROM 'ajuste') AS ventas "
         f"FROM {tabla} WHERE {col} = $1",
         persona_id,
     )
@@ -139,4 +162,6 @@ async def ganancias(conn, tipo_referidor: str, persona_id: int) -> dict:
         "cobrado_usd": cobrado,
         "sin_monto": int(r["sin_monto"] or 0),
         "ventas": int(r["ventas"] or 0),
+        "descuentos_usd": _usd(r["descuentos"]),
+        "minimo_pago_usd": PAGO_MINIMO_USD,
     }

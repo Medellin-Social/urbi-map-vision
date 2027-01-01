@@ -9,6 +9,7 @@ async def _limpia():
     pool = get_pool()
     await pool.execute("DELETE FROM public.throttle_hits")
     await pool.execute("DELETE FROM public.aplicacion_referidor WHERE email LIKE 'hard_%@example.com'")
+    await pool.execute("DELETE FROM public.programa_terminos_aceptacion WHERE email LIKE 'hard_%@example.com'")
     await pool.execute("DELETE FROM public.aplicaciones_pasantia WHERE email LIKE 'hard_%@example.com'")
     return pool
 
@@ -25,7 +26,7 @@ async def test_aplicar_rechaza_email_invalido_y_textos_largos(client):
 async def test_aplicar_dedup_devuelve_la_misma_solicitud_abierta(client):
     await _limpia()
     body = {"nombre": "Hard", "email": "Hard_Dup@example.com", "codigo": "HARDDUP",
-            "redes": "https://instagram.com/hard", "motivacion": "Quiero referir negocios", "habeas_data": True}
+            "redes": "https://instagram.com/hard", "motivacion": "Quiero referir negocios", "habeas_data": True, "acepta_terminos": True}
     r1 = await client.post("/api/v1/afiliados/aplicar", json=body)
     r2 = await client.post("/api/v1/afiliados/aplicar", json=body)
     assert r1.status_code == r2.status_code == 200

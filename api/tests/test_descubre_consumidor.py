@@ -29,6 +29,7 @@ async def _setup(cupos=1):
     await pool.execute("DELETE FROM suscripciones_negocio WHERE tienda_id IN (SELECT id FROM tiendas WHERE nombre LIKE 'DSC %')")
     await pool.execute("DELETE FROM public.tiendas WHERE nombre LIKE 'DSC %'")
     await pool.execute("DELETE FROM public.eventos WHERE titulo LIKE 'DSC %'")
+    await pool.execute("DELETE FROM public.embajadores WHERE codigo = 'dsc-emb'")
     await pool.execute("DELETE FROM public.usuarios WHERE email = ANY($1)", [ADMIN, DUENO, OTRO])
     h = {}
     ids = {}

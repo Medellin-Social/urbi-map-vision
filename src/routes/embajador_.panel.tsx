@@ -12,10 +12,11 @@ import { K } from "@/design/tokens";
 import {
   Aviso, Card, Chip, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PanelTabs, PrimaryLink,
   ReferidosList, SectionHead, Skeleton, StatGrid, VentaCard, slugDeBarrio, titleCase, usePanelTab,
-  type Esquema, type Ganancias, type Mes, type Referido, type Venta,
+  type Esquema, type Ganancias, type Mes, type PagoHecho, type Referido, type Venta,
 } from "@/components/panel/PanelKit";
 import { PersonaSwitcher } from "@/components/perfil/PersonaSwitcher";
-import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
+import { DatosFiscalesCard, GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
+import { pagosHechos } from "@/lib/comisionesPrograma";
 import { Materiales, PublicarArticulo } from "@/components/panel/ContenidoKit";
 import { MisVideos, Prospectos } from "@/components/panel/Crecer";
 
@@ -47,6 +48,9 @@ type Panel = {
   directos: { total: number; pendientes: number; pagados: number; pagos?: number; conversion_pct?: number | null; por_mes?: Mes[]; lista: Referido[] };
   override: { total: number; por_mes?: Mes[]; lista: Venta[] };
   assessment?: Assessment;
+  /** Pagos que ya le hicimos a la persona, el más reciente primero (la API puede llamarlos `pagos` o `pagos_hechos`). */
+  pagos?: PagoHecho[];
+  pagos_hechos?: PagoHecho[];
 };
 
 function PanelEmbajador() {
@@ -227,6 +231,7 @@ function PanelEmbajador() {
               {tab === "ganancias" && (
               <GananciasCard
                 g={data.ganancias}
+                pagos={pagosHechos(data)}
                 esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes · ${data.esquema.override_pct ?? 5}% de las ventas de tu barrio`,
                            `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones · ${data.esquema.override_pct ?? 5}% of sales in your area`)}
               />
@@ -235,7 +240,10 @@ function PanelEmbajador() {
               {/* Siempre montado: cambiar de pestaña no borra lo que se está escribiendo. */}
               <div hidden={tab !== "perfil"}>
                 <div className={data.assessment ? "pn-cols" : undefined}>
-                  <PerfilCard endpoint={API_ENDPOINTS.embajadoresPerfil} embajador />
+                  <div style={{ display: "grid", gap: 32, alignContent: "start" }}>
+                    <PerfilCard endpoint={API_ENDPOINTS.embajadoresPerfil} embajador />
+                    <DatosFiscalesCard />
+                  </div>
                   {data.assessment && <aside className="pn-side"><Calificacion a={data.assessment} /></aside>}
                 </div>
               </div>

@@ -7,7 +7,7 @@ Embajador = 1 por barrio EXCLUSIVO (first-come). Gana:
 
 Reusa la tabla viva `embajadores` (guía del barrio) y escribe la atribución en
 `embajador_comision` (sin tocar el flujo afiliado). Cada fila guarda monto, % y comisión en USD
-(50% del primer pago directo, 15% de los siguientes, 5% de override; ver referido_comun) y queda
+(50% del primer pago directo, 10% de los siguientes, 5% de override; ver referido_comun) y queda
 'por_pagar' hasta que la consola la liquide.
 """
 import json
@@ -138,7 +138,7 @@ async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_r
                                  pago_ref: Optional[str] = None, monto_usd: Optional[float] = None) -> None:
     """Acredita al embajador que refirió a `usuario_id` por UN pago.
     Primer pago → la atribución pasa a 'pagado' (primer pago, 50%). Pagos siguientes (renovación,
-    otra compra) → fila nueva 'pagado' (recurrente, 15%). Idempotente por pago_ref. Sin `monto_usd`
+    otra compra) → fila nueva 'pagado' (recurrente, 10%). Idempotente por pago_ref. Sin `monto_usd`
     la comisión queda NULL ('falta monto') hasta que el equipo la complete. Best-effort — nunca levanta."""
     try:
         pool = get_pool()
@@ -254,7 +254,7 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
         return None
     directos = await conn.fetch(
         "SELECT c.estado, c.producto_tipo, c.producto_ref, c.created_at, c.es_atribucion, c.referido_usuario_id, "
-        "c.monto_usd, c.comision_pct, c.comision_usd, c.pago_tipo, c.liquidacion, "
+        "c.monto_usd, c.comision_pct, c.comision_usd, c.pago_tipo, c.liquidacion, c.reembolsado_at, "
         "u.nombre, u.email, u.created_at AS usuario_desde "
         "FROM public.embajador_comision c LEFT JOIN usuarios u ON u.id = c.referido_usuario_id "
         "WHERE c.embajador_id = $1 AND c.origen = 'directo' ORDER BY c.created_at DESC LIMIT 200",
@@ -263,8 +263,8 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
         {"usuario_id": r["referido_usuario_id"], "producto_tipo": r["producto_tipo"],
          "producto_ref": r["producto_ref"], "usuario_desde": r["usuario_desde"]} for r in directos])
     overrides = await conn.fetch(
-        "SELECT producto_tipo, producto_ref, created_at, comision_pct, comision_usd, liquidacion "
-        "FROM public.embajador_comision "
+        "SELECT producto_tipo, producto_ref, created_at, comision_pct, comision_usd, liquidacion, pago_tipo, "
+        "reembolsado_at FROM public.embajador_comision "
         "WHERE embajador_id = $1 AND origen = 'override' ORDER BY created_at DESC LIMIT 200",
         emb["id"])
     det_override = await referido_detalle.detalle_referidos(conn, [
@@ -276,8 +276,16 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
             barrio_nombre = await conn.fetchval("SELECT nombre FROM raw.barrios WHERE id = $1", emb["barrio_id"])
         except Exception:
             pass
-    total = sum(1 for r in directos if r["es_atribucion"])
-    pagados = len({r["referido_usuario_id"] for r in directos if r["estado"] == "pagado"})
+    # Los conteos salen de TODO el libro; las listas de abajo muestran solo las últimas 200 filas.
+    cuenta = referido_detalle.contar_personas(await conn.fetch(
+        "SELECT created_at, estado, es_atribucion, referido_usuario_id, liquidacion, pago_tipo, reembolsado_at "
+        "FROM public.embajador_comision WHERE embajador_id = $1 AND origen = 'directo'", emb["id"]))
+    # Ventas en su barrio: las reales (sin reembolsos ni anuladas).
+    ventas_barrio = await conn.fetch(
+        "SELECT created_at, liquidacion, pago_tipo, reembolsado_at FROM public.embajador_comision "
+        "WHERE embajador_id = $1 AND origen = 'override'", emb["id"])
+    ventas_barrio = [v for v in ventas_barrio if v["liquidacion"] != "anulada" and v["pago_tipo"] != "ajuste"
+                     and v["reembolsado_at"] is None]
     return {
         "codigo": emb["codigo"],
         "barrio_id": emb["barrio_id"],
@@ -285,21 +293,23 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
         "esquema": referido_comun.esquema_publico("embajador"),
         "ganancias": await referido_comun.ganancias(conn, "embajador", emb["id"]),
         "activo": emb["activo"],
+        # Los pagos que ya le hicimos (lotes), el más reciente primero.
+        "pagos_hechos": await referido_comun.pagos_hechos(conn, "embajador", emb["id"]),
         "directos": {
             # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas).
-            "total": total,
-            "pendientes": sum(1 for r in directos if r["es_atribucion"] and r["estado"] == "pendiente"),
-            "pagados": pagados,
-            "pagos": sum(1 for r in directos if r["estado"] == "pagado"),
-            "conversion_pct": round(100 * pagados / total) if total else None,
-            "por_mes": referido_detalle.serie_mensual(
-                (r["created_at"], r["estado"], r["es_atribucion"]) for r in directos),
+            "total": cuenta["total"],
+            "pendientes": cuenta["pendientes"],
+            "pagados": cuenta["pagados"],
+            "pagos": cuenta["pagos"],
+            "conversion_pct": cuenta["conversion_pct"],
+            "por_mes": cuenta["por_mes"],
             "lista": [
                 {"nombre": r["nombre"] or _mask_email(r["email"] or ""),
                  "estado": r["estado"], "producto": r["producto_tipo"],
                  "fecha": r["created_at"].isoformat() if r["created_at"] else None,
                  "es_atribucion": bool(r["es_atribucion"]),
                  "pago_tipo": r["pago_tipo"], "liquidacion": r["liquidacion"],
+                 "reembolsado": r["reembolsado_at"] is not None,
                  "monto_usd": float(r["monto_usd"]) if r["monto_usd"] is not None else None,
                  "comision_pct": float(r["comision_pct"]) if r["comision_pct"] is not None else None,
                  "comision_usd": float(r["comision_usd"]) if r["comision_usd"] is not None else None, **d}
@@ -307,13 +317,14 @@ async def panel_embajador(conn, usuario_id: int) -> Optional[dict]:
             ],
         },
         "override": {
-            "total": len(overrides),
-            "por_mes": referido_detalle.serie_mensual((r["created_at"], "pagado", False) for r in overrides),
+            "total": len(ventas_barrio),
+            "por_mes": referido_detalle.serie_mensual((v["created_at"], "pagado", False) for v in ventas_barrio),
             "lista": [
                 # De un override no se muestra lo que pagó el vecino, solo la comisión que le toca al embajador.
                 {"producto": r["producto_tipo"], "ref": r["producto_ref"],
                  "fecha": r["created_at"].isoformat() if r["created_at"] else None,
-                 "liquidacion": r["liquidacion"],
+                 "liquidacion": r["liquidacion"], "pago_tipo": r["pago_tipo"],
+                 "reembolsado": r["reembolsado_at"] is not None,
                  "comision_pct": float(r["comision_pct"]) if r["comision_pct"] is not None else None,
                  "comision_usd": float(r["comision_usd"]) if r["comision_usd"] is not None else None, **d}
                 for r, d in zip(overrides, det_override)

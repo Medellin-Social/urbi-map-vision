@@ -1,7 +1,7 @@
 import { seo } from "@/lib/seo";
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
-import { HabeasCheckbox } from '@/components/ConsentFields'
+import { HabeasCheckbox, TerminosProgramaCheckbox } from '@/components/ConsentFields'
 import { API_BASE_URL } from '@/config/api'
 import { BARRIOS } from '@/components/comunidad/BarrioContext'
 import { ComunidadLayout } from '@/components/comunidad/ComunidadLayout'
@@ -138,6 +138,7 @@ function AfiliadoPage() {
   const [motivacion, setMotivacion] = useState('')
   const [error, setError] = useState('')
   const [habeas, setHabeas] = useState(false)
+  const [terminos, setTerminos] = useState(false)
   // window.* NO en render (rompe hidratación SSR vs cliente): se setea tras montar.
   const [origin, setOrigin] = useState('')
   useEffect(() => { setOrigin(window.location.origin) }, [])
@@ -152,6 +153,7 @@ function AfiliadoPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           habeas_data: habeas,
+          acepta_terminos: terminos,
           nombre: `${nombre} ${apellido}`.trim(),
           email,
           telefono,
@@ -622,9 +624,10 @@ function AfiliadoPage() {
                     </div>
                     <div style={{ gridColumn: '1 / -1', textAlign: 'center', marginTop: 8 }}>
                       <div style={{ marginBottom: 12, gridColumn: '1 / -1' }}><HabeasCheckbox checked={habeas} onChange={setHabeas} /></div>
+                      <div style={{ marginBottom: 12, gridColumn: '1 / -1' }}><TerminosProgramaCheckbox programa="afiliado" checked={terminos} onChange={setTerminos} /></div>
                       {error && <p style={{ color: K.coral, fontSize: '.88rem', marginBottom: 12 }}>{error}</p>}
                       <button
-                        type="submit" disabled={loading || !habeas}
+                        type="submit" disabled={loading || !habeas || !terminos}
                         style={{
                           background: loading ? K.muted : K.teal, color: '#fff',
                           border: 'none', fontWeight: 800, padding: '18px 48px',

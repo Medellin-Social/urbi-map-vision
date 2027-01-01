@@ -165,10 +165,17 @@ export const API_ENDPOINTS = {
   adminAplicacionRechazar: (id: number) => `${API_BASE_URL}/admin/aplicaciones/referidor/${id}/rechazar`,
   adminAfiliado: (id: number) => `${API_BASE_URL}/admin/afiliados/${id}`,
   adminAfiliadosComisiones: `${API_BASE_URL}/admin/afiliados/comisiones`,
-  // Consola — libro de comisiones en USD (listar, completar monto, pagar/anular, liquidar a una persona)
+  // Consola — libro de comisiones en USD (listar, completar monto, anular/reabrir, registrar pagos, reembolsos)
   adminComisiones: `${API_BASE_URL}/admin/comisiones`,
   adminComision: (fuente: "afiliado" | "embajador", id: number) => `${API_BASE_URL}/admin/comisiones/${fuente}/${id}`,
-  adminComisionesLiquidar: `${API_BASE_URL}/admin/comisiones/liquidar`,
+  adminComisionesLiquidar: `${API_BASE_URL}/admin/comisiones/liquidar`, // registrar un pago a una persona
+  adminComisionesLotes: `${API_BASE_URL}/admin/comisiones/lotes`,
+  adminComisionesLoteRevertir: (id: number) => `${API_BASE_URL}/admin/comisiones/lotes/${id}/revertir`,
+  adminComisionesReembolsos: `${API_BASE_URL}/admin/comisiones/reembolsos`,
+  adminComisionesFiscal: (fuente: "afiliado" | "embajador", id: number) => `${API_BASE_URL}/admin/comisiones/persona/${fuente}/${id}/fiscal`,
+  adminComisionesFiscalVerificar: (fuente: "afiliado" | "embajador", id: number) => `${API_BASE_URL}/admin/comisiones/persona/${fuente}/${id}/fiscal/verificar`,
+  // Datos para pagarle a afiliados y embajadores (los edita la propia persona)
+  cuentaDatosFiscales: `${API_BASE_URL}/cuenta/datos-fiscales`,
   // Enlace corto medellinsocial.com/<codigo> y perfil editable de afiliados/embajadores
   afiliadosResolver: (codigo: string) => `${API_BASE_URL}/afiliados/resolver/${encodeURIComponent(codigo)}`,
   afiliadosPerfil: `${API_BASE_URL}/afiliados/panel/perfil`,

@@ -28,8 +28,8 @@ async def _limpiar(pool):
     await pool.execute("DELETE FROM public.aplicacion_referidor WHERE email LIKE 'g11-%'")
     await pool.execute("DELETE FROM public.aplicaciones_pasantia WHERE email LIKE 'g11-%'")
     await pool.execute("DELETE FROM public.comunidad_post WHERE autor_email LIKE 'g11-%'")
-    await pool.execute("DELETE FROM public.afiliados WHERE usuario_id IN (SELECT id FROM usuarios WHERE email LIKE 'g11-%')")
-    await pool.execute("DELETE FROM public.embajadores WHERE usuario_id IN (SELECT id FROM usuarios WHERE email LIKE 'g11-%')")
+    from api.tests._limpieza_referidores import borrar_referidores
+    await borrar_referidores(pool, "g11-%")
     await pool.execute("DELETE FROM usuarios WHERE email LIKE 'g11-%' AND email<>$1", ADMIN)
 
 
@@ -41,7 +41,8 @@ async def test_aplicacion_referidor_se_aprueba_con_codigo_y_es_idempotente(clien
     await pool.execute("INSERT INTO usuarios (email, password_hash, email_verificado) VALUES ('g11-afi@example.com','x',TRUE)")
     r = await client.post("/api/v1/afiliados/aplicar", headers=UA, json={
         "nombre": "G11 Afi", "email": "g11-afi@example.com", "canal": "instagram", "codigo": "G11AFI",
-        "redes": "https://instagram.com/g11afi", "motivacion": "Tengo una comunidad de comerciantes", "habeas_data": True})
+        "redes": "https://instagram.com/g11afi", "motivacion": "Tengo una comunidad de comerciantes", "habeas_data": True,
+        "acepta_terminos": True})
     assert r.status_code == 200, r.text
     assert r.json()["estado"] == "nuevo" and r.json()["codigo"] is None      # aplicar NO activa nada
     aid = r.json()["aplicacion_id"]
@@ -66,7 +67,8 @@ async def test_rechazo_y_pasantia(client):
     barrio_id = await pool.fetchval("SELECT id FROM raw.barrios ORDER BY id LIMIT 1")
     r = await client.post("/api/v1/embajadores/aplicar", headers=UA, json={
         "nombre": "G11 Emb", "email": "g11-emb@example.com", "barrio_id": barrio_id, "codigo": "g11emb",
-        "redes": "https://instagram.com/g11emb", "motivacion": "Vivo en el barrio hace años", "habeas_data": True})
+        "redes": "https://instagram.com/g11emb", "motivacion": "Vivo en el barrio hace años", "habeas_data": True,
+        "acepta_terminos": True})
     assert r.status_code == 200, r.text
     rid = r.json()["aplicacion_id"]
     assert (await client.post(f"/api/v1/admin/aplicaciones/referidor/{rid}/rechazar", headers=h, json={"motivo": "perfil incompleto"})).json()["estado"] == "rechazado"
@@ -85,10 +87,12 @@ async def test_formularios_validan_barrio_email_y_texto(client):
     pool = get_pool()
     await _limpiar(pool)
     emb = await client.post("/api/v1/embajadores/aplicar", headers=UA, json={
-        "nombre": "X", "email": "g11-x@example.com", "barrio_id": 99999999, "habeas_data": True})
+        "nombre": "X", "email": "g11-x@example.com", "barrio_id": 99999999, "habeas_data": True,
+        "acepta_terminos": True})
     assert emb.status_code == 422
     af = await client.post("/api/v1/afiliados/aplicar", headers=UA, json={
-        "nombre": "X", "email": "g11-x@example.com", "canal": "<script>alert(1)</script>", "habeas_data": True})
+        "nombre": "X", "email": "g11-x@example.com", "canal": "<script>alert(1)</script>", "habeas_data": True,
+        "acepta_terminos": True})
     assert af.status_code == 422
     base = {"autor_nombre": "Autor G11", "titulo": "Un buen post", "cuerpo": "Cuerpo suficientemente largo", "habeas_data": True}
     assert (await client.post("/api/v1/comunidad/posts", headers=UA, json={**base, "autor_email": "no-es-email"})).status_code == 422

@@ -24,7 +24,7 @@ from api.utils.anti_scrape import AntiScrapeMiddleware
 from api.utils.global_limit import GlobalRateLimitMiddleware
 from api.utils.session_cookie import SessionCookieMiddleware
 from api.dependencies import auth_cookie_mode
-from api.routers import admin, admin_agentes, admin_aplicaciones, admin_comisiones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, blog_ghl, business, calculadora, cuenta, comparador, comunidad, comunidad_posts, comunas, consumidor, descubre, embajadores, favoritos, ghl_leads, ghl_webhook, historial, hotspots, intake, link_review, listing_featured, listings, listings_propios, media, moderacion, negocio_dueno, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, realtor_resultados, reels, stats, suscripciones, tracking, trm, usuario, visitas, zonas, tour3d
+from api.routers import admin, admin_agentes, admin_aplicaciones, admin_comisiones, admin_operacion, afiliados, agent_program, agency, alertas, asignador, auth, barrio_page, barrios, blog_ghl, business, calculadora, cuenta, cuenta_fiscal, comparador, comunidad, comunidad_posts, comunas, consumidor, descubre, embajadores, favoritos, ghl_leads, ghl_webhook, historial, hotspots, intake, link_review, listing_featured, listings, listings_propios, media, moderacion, negocio_dueno, notificaciones, oportunidades, pasantias, realtor, realtor_preferido, realtor_resultados, reels, stats, suscripciones, tracking, trm, usuario, visitas, zonas, tour3d
 import logging
 
 log = logging.getLogger(__name__)
@@ -271,6 +271,7 @@ app.include_router(visitas.router,          prefix="/api/v1/visitas",           
 app.include_router(realtor_preferido.router, prefix="/api/v1/realtor-preferido", tags=["realtor-preferido"])
 app.include_router(agent_program.router,   prefix="/api/v1/agent-program",       tags=["agent-program"])
 app.include_router(cuenta.router,          prefix="/api/v1/cuenta",              tags=["cuenta"])
+app.include_router(cuenta_fiscal.router,   prefix="/api/v1/cuenta",              tags=["cuenta"])
 app.include_router(consumidor.router,      prefix="/api/v1/cuenta",              tags=["cuenta"])
 app.include_router(descubre.router,        prefix="/api/v1/descubre",            tags=["descubre"])
 app.include_router(reels.router,           prefix="/api/v1/cuenta",              tags=["cuenta"])

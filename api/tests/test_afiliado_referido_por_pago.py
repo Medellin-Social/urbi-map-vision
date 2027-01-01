@@ -22,8 +22,8 @@ async def pool(client):  # `client` crea/cierra el pool
         await p.execute("DELETE FROM realtor_preferido_pago WHERE agent_id = ANY($1::uuid[])", ids)
         await p.execute("DELETE FROM realtor_preferido_slot WHERE agent_id = ANY($1::uuid[])", ids)
         await p.execute("DELETE FROM agent WHERE id = ANY($1::uuid[])", ids)
-    await p.execute("DELETE FROM public.afiliados WHERE usuario_id IN "
-                    "(SELECT id FROM usuarios WHERE email LIKE $1)", f"{PFX}%")
+    from api.tests._limpieza_referidores import borrar_referidores
+    await borrar_referidores(p, f"{PFX}%")
     await p.execute("DELETE FROM usuarios WHERE email LIKE $1", f"{PFX}%")
 
 

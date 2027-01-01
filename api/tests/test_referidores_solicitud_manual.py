@@ -2,6 +2,7 @@
 (consola) se crean la cuenta, el código y el panel. Sin base de datos: un pool falso que responde por
 fragmento de SQL y deja un registro de lo que se ejecutó."""
 import inspect
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -78,23 +79,28 @@ def _sin_efectos_externos(monkeypatch):
 
 def _afi(**kw):
     base = dict(nombre="Vera Zuluaga", email="vera@example.com", redes="https://instagram.com/vera",
-                motivacion="Tengo una comunidad de comerciantes en Laureles", codigo="vera-zuluaga", habeas_data=True)
+                motivacion="Tengo una comunidad de comerciantes en Laureles", codigo="vera-zuluaga", habeas_data=True,
+                acepta_terminos=True)
     return afiliados.AplicarAfiliadoIn(**{**base, **kw})
 
 
 def _emb(**kw):
     base = dict(nombre="Ana Lopez", email="ana@example.com", barrio_id=191, codigo="ana-candelaria",
                 redes="https://instagram.com/ana", motivacion="Vivo en el barrio hace diez años",
-                habeas_data=True)
+                habeas_data=True, acepta_terminos=True)
     return embajadores.AplicarEmbajadorIn(**{**base, **kw})
 
 
+# Lo mínimo de un Request que usa el endpoint: IP del cliente y navegador (prueba de aceptación de términos).
+_REQ = SimpleNamespace(client=SimpleNamespace(host="203.0.113.7"), headers={"user-agent": "pytest"})
+
+
 async def _aplicar_afi(pool, body):
-    return await afiliados.aplicar_afiliado.__wrapped__(request=None, body=body, pool=pool)
+    return await afiliados.aplicar_afiliado.__wrapped__(request=_REQ, body=body, pool=pool)
 
 
 async def _aplicar_emb(pool, body):
-    return await embajadores.aplicar_embajador.__wrapped__(request=None, body=body, pool=pool)
+    return await embajadores.aplicar_embajador.__wrapped__(request=_REQ, body=body, pool=pool)
 
 
 # ---------- aplicar: queda pendiente, no se activa nada ----------
@@ -109,6 +115,30 @@ async def test_afiliado_aplica_y_queda_pendiente_sin_cuenta_ni_codigo():
     assert not pool.inserts("usuarios") and not pool.inserts("afiliados")      # ni cuenta ni perfil
     pedido = [a for s, a in pool.log if "INSERT INTO public.aplicacion_referidor" in s][0]
     assert "vera-zuluaga" in pedido and "https://instagram.com/vera" in pedido  # guarda código pedido y redes
+
+
+@pytest.mark.asyncio
+async def test_sin_aceptar_los_terminos_no_se_guarda_ninguna_solicitud():
+    for aplicar, modelo, kw in ((_aplicar_afi, _afi, {}), (_aplicar_emb, _emb, {})):
+        pool = FakePool([("FROM raw.barrios", 1), ("INSERT INTO public.aplicacion_referidor", 7)])
+        with pytest.raises(HTTPException) as e:
+            await aplicar(pool, modelo(acepta_terminos=False))
+        assert e.value.status_code == 422 and "términos" in e.value.detail
+        assert not pool.inserts("aplicacion_referidor") and not pool.inserts("programa_terminos_aceptacion")
+
+
+@pytest.mark.asyncio
+async def test_al_aplicar_queda_la_prueba_de_aceptacion_con_version_ip_y_navegador():
+    from api.legal import TERMINOS_PROGRAMA_VERSION
+    for aplicar, modelo, programa in ((_aplicar_afi, _afi, "afiliado"), (_aplicar_emb, _emb, "embajador")):
+        pool = FakePool([("FROM raw.barrios", 1), ("INSERT INTO public.aplicacion_referidor", 7)])
+        await aplicar(pool, modelo())
+        (prueba,) = [(s, a) for s, a in pool.log if "INSERT INTO public.programa_terminos_aceptacion" in s]
+        assert programa in prueba[1] and "203.0.113.7" in prueba[1] and "pytest" in prueba[1]
+        assert TERMINOS_PROGRAMA_VERSION in prueba[1]
+        orden = [i for i, (s, _) in enumerate(pool.log)
+                 if "programa_terminos_aceptacion" in s or "INSERT INTO public.aplicacion_referidor" in s]
+        assert len(orden) == 2 and "programa_terminos_aceptacion" in pool.log[orden[0]][0]   # primero la prueba
 
 
 @pytest.mark.asyncio
@@ -202,6 +232,9 @@ async def test_aprobar_afiliado_usa_el_codigo_pedido_y_marca_aprobada(monkeypatc
     assert r == {"id": 3, "estado": "aprobado", "codigo": "vera-zuluaga"} and usados == ["vera-zuluaga"]
     upd = [(s, a) for s, a in pool.log if "UPDATE public.aplicacion_referidor" in s]
     assert len(upd) == 1 and "estado='aprobado'" in upd[0][0] and upd[0][1][1] == "vera-zuluaga"
+    # La prueba de que aceptó los términos queda ligada a su cuenta nueva.
+    (lig, args), = [(s, a) for s, a in pool.log if "UPDATE public.programa_terminos_aceptacion" in s]
+    assert "usuario_id IS NULL" in lig and args == (10, "vera@example.com", "afiliado")
 
 
 @pytest.mark.asyncio

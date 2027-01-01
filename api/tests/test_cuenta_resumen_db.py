@@ -31,8 +31,8 @@ async def _con_usuario(fn, agente=True):
         await pool.execute("DELETE FROM tiendas WHERE subido_por = $1", uid)
         await pool.execute("DELETE FROM listing WHERE owner_id IN (SELECT id FROM owner WHERE usuario_id = $1)", uid)
         await pool.execute("DELETE FROM owner WHERE usuario_id = $1", uid)
-        await pool.execute("DELETE FROM embajadores WHERE usuario_id = $1", uid)
-        await pool.execute("DELETE FROM afiliados WHERE usuario_id = $1", uid)
+        from api.tests._limpieza_referidores import borrar_referidores
+        await borrar_referidores(pool, email)
         await pool.execute("DELETE FROM aplicacion_referidor WHERE email = $1", email)
         await pool.execute("DELETE FROM agent WHERE email = $1", email)
         await pool.execute("DELETE FROM usuarios WHERE id = $1", uid)

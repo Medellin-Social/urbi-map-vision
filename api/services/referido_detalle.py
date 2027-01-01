@@ -163,6 +163,31 @@ async def detalle_referidos(conn, filas: list[dict]) -> list[dict]:
     return out
 
 
+def pago_vigente(r) -> bool:
+    """Un pago cuenta como «pagando» si el cliente pagó, no se anuló, no fue un reembolso y no lo reembolsaron."""
+    return (r["estado"] == "pagado" and r["liquidacion"] != "anulada"
+            and r["pago_tipo"] != "ajuste" and r["reembolsado_at"] is None)
+
+
+def contar_personas(filas, meses: int = 6) -> dict:
+    """Conteo de PERSONAS de un referidor sobre TODO su libro (no sobre las últimas N filas que muestra la
+    lista). `filas`: created_at, estado, es_atribucion, referido_usuario_id, liquidacion, pago_tipo,
+    reembolsado_at. total = personas atribuidas; pagados = personas distintas con algún pago vigente;
+    pagos = pagos vigentes (renovaciones incluidas)."""
+    filas = list(filas)
+    total = sum(1 for r in filas if r["es_atribucion"])
+    pagadores = {r["referido_usuario_id"] for r in filas if pago_vigente(r)}
+    return {
+        "total": total,
+        "pendientes": sum(1 for r in filas if r["es_atribucion"] and r["estado"] == "pendiente"),
+        "pagados": len(pagadores),
+        "pagos": sum(1 for r in filas if pago_vigente(r)),
+        "conversion_pct": round(100 * len(pagadores) / total) if total else None,
+        "por_mes": serie_mensual(
+            ((r["created_at"], "pagado" if pago_vigente(r) else "otro", r["es_atribucion"]) for r in filas), meses),
+    }
+
+
 def serie_mensual(fechas_estado: Iterable[tuple[Optional[datetime], str, bool]], meses: int = 6) -> list[dict]:
     """[(fecha, estado, es_atribucion)] → últimos `meses` meses con registros y pagos (para el gráfico)."""
     hoy = datetime.utcnow()

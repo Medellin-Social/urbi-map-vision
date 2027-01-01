@@ -10,10 +10,11 @@ import { ComunidadLayout } from "@/components/comunidad/ComunidadLayout";
 import { K } from "@/design/tokens";
 import {
   Aviso, Card, EmptyGuide, Funnel, LinkCard, MonthBars, PanelBody, PanelHeader, PanelTabs, PrimaryLink,
-  ReferidosList, Skeleton, StatGrid, useFmt, usePanelTab, type Esquema, type Ganancias, type Mes, type Referido,
+  ReferidosList, Skeleton, StatGrid, useFmt, usePanelTab, type Esquema, type Ganancias, type Mes, type PagoHecho, type Referido,
 } from "@/components/panel/PanelKit";
 import { PersonaSwitcher } from "@/components/perfil/PersonaSwitcher";
-import { GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
+import { DatosFiscalesCard, GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
+import { pagosHechos } from "@/lib/comisionesPrograma";
 import { Materiales } from "@/components/panel/ContenidoKit";
 
 export const Route = createFileRoute("/afiliado_/panel")({
@@ -32,7 +33,10 @@ type Panel = {
   total: number;
   pendientes: number;
   pagados: number;
+  /** Cantidad de pagos de los referidos (un número). La lista de pagos que ya hicimos viene en pagos_hechos. */
   pagos?: number;
+  /** Pagos que ya le hicimos a la persona, el más reciente primero. */
+  pagos_hechos?: PagoHecho[];
   conversion_pct?: number | null;
   por_mes?: Mes[];
   referidos: Referido[];
@@ -178,6 +182,7 @@ function PanelAfiliado() {
                 <>
               <GananciasCard
                 g={data.ganancias}
+                pagos={pagosHechos(data)}
                 esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes`,
                            `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones`)}
               />
@@ -198,6 +203,7 @@ function PanelAfiliado() {
               {/* Siempre montado: cambiar de pestaña no borra lo que se está escribiendo. */}
               <div hidden={tab !== "perfil"}>
                 <PerfilCard endpoint={API_ENDPOINTS.afiliadosPerfil} />
+                <DatosFiscalesCard />
               </div>
             </>
           )}

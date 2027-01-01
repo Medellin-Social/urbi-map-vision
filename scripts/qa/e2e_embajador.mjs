@@ -225,7 +225,7 @@ try {
   const rDup = await fetch(`${API}${aplPath}`, {
     method: "POST", headers: { "Content-Type": "application/json", "User-Agent": UA, Origin: BASE },
     // Embajador: otro barrio libre (≠ el de A) para que lo que choque sea el código, no el barrio.
-    body: JSON.stringify({ habeas_data: true, nombre: "Dup QA", email: mail("x"), codigo: CODIGO, motivacion: "qa",
+    body: JSON.stringify({ habeas_data: true, acepta_terminos: true, nombre: "Dup QA", email: mail("x"), codigo: CODIGO, motivacion: "qa",
                            canal: "instagram", ...(ES_EMB ? { barrio_id: Number(BARRIO) === 45 ? 82 : 45 } : {}) }),
   });
   check("2b. código repetido se rechaza", rDup.status === 409, `→ ${rDup.status} ${(await rDup.json().catch(() => ({}))).detail ?? ""}`);

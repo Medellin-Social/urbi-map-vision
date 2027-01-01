@@ -230,7 +230,7 @@ async def panel_afiliado(conn, usuario_id: int) -> Optional[dict]:
     refs = await conn.fetch(
         "SELECT r.estado, r.producto_tipo, r.producto_ref, r.created_at, r.es_atribucion, "
         "r.monto_usd, r.comision_pct, r.comision_usd, r.pago_tipo, r.liquidacion, "
-        "r.referido_usuario_id, u.nombre, u.email, u.created_at AS usuario_desde "
+        "r.referido_usuario_id, r.reembolsado_at, u.nombre, u.email, u.created_at AS usuario_desde "
         "FROM public.afiliado_referido r JOIN usuarios u ON u.id = r.referido_usuario_id "
         "WHERE r.afiliado_id = $1 ORDER BY r.created_at DESC LIMIT 200",
         af["id"],
@@ -238,21 +238,25 @@ async def panel_afiliado(conn, usuario_id: int) -> Optional[dict]:
     detalle = await referido_detalle.detalle_referidos(conn, [
         {"usuario_id": r["referido_usuario_id"], "producto_tipo": r["producto_tipo"],
          "producto_ref": r["producto_ref"], "usuario_desde": r["usuario_desde"]} for r in refs])
-    total = sum(1 for r in refs if r["es_atribucion"])
-    pagados = len({r["referido_usuario_id"] for r in refs if r["estado"] == "pagado"})
-    # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas).
+    # total/pendientes/pagados cuentan PERSONAS; `pagos` cuenta pagos (renovaciones incluidas). Se cuenta sobre TODO
+    # el libro: la lista de abajo muestra solo las últimas 200 filas y con volumen subcontaría.
+    cuenta = referido_detalle.contar_personas(await conn.fetch(
+        "SELECT created_at, estado, es_atribucion, referido_usuario_id, liquidacion, pago_tipo, reembolsado_at "
+        "FROM public.afiliado_referido WHERE afiliado_id = $1", af["id"]))
     return {
         "codigo": af["codigo_referido"],
         "esquema": referido_comun.esquema_publico("afiliado"),
         "ganancias": await referido_comun.ganancias(conn, "afiliado", af["id"]),
         "activo": af["activo"],
         "afiliado_desde": af["created_at"].isoformat() if af["created_at"] else None,
-        "total": total,
-        "pendientes": sum(1 for r in refs if r["es_atribucion"] and r["estado"] == "pendiente"),
-        "pagados": pagados,
-        "pagos": sum(1 for r in refs if r["estado"] == "pagado"),
-        "conversion_pct": round(100 * pagados / total) if total else None,
-        "por_mes": referido_detalle.serie_mensual((r["created_at"], r["estado"], r["es_atribucion"]) for r in refs),
+        "total": cuenta["total"],
+        "pendientes": cuenta["pendientes"],
+        "pagados": cuenta["pagados"],
+        "pagos": cuenta["pagos"],
+        "conversion_pct": cuenta["conversion_pct"],
+        "por_mes": cuenta["por_mes"],
+        # Los pagos que ya le hicimos (lotes), el más reciente primero. `pagos` de arriba es un conteo.
+        "pagos_hechos": await referido_comun.pagos_hechos(conn, "afiliado", af["id"]),
         "referidos": [
             {
                 "nombre": r["nombre"] or _mask_email(r["email"] or ""),
@@ -262,6 +266,7 @@ async def panel_afiliado(conn, usuario_id: int) -> Optional[dict]:
                 "es_atribucion": bool(r["es_atribucion"]),
                 "pago_tipo": r["pago_tipo"],
                 "liquidacion": r["liquidacion"],
+                "reembolsado": r["reembolsado_at"] is not None,
                 "monto_usd": float(r["monto_usd"]) if r["monto_usd"] is not None else None,
                 "comision_pct": float(r["comision_pct"]) if r["comision_pct"] is not None else None,
                 "comision_usd": float(r["comision_usd"]) if r["comision_usd"] is not None else None,

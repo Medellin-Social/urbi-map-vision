@@ -6,10 +6,12 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from api.utils.urls import require_plain_text
 
-from api.consent import exigir_habeas, registrar_consentimiento
+from api.consent import (
+    exigir_habeas, exigir_terminos_programa, registrar_consentimiento, registrar_terminos_programa,
+)
 from api.db import get_pool
 from api.dependencies import get_current_user
-from api.limiter import limiter
+from api.limiter import client_ip, limiter
 from api.services import (
     aplicaciones_service, embajador_assurance_service, embajador_service, referido_comun, referido_perfil,
 )
@@ -35,6 +37,7 @@ class AplicarEmbajadorIn(BaseModel):
     _v_redes = field_validator("redes")(require_plain_text(500, required=True))
     _v_mot = field_validator("motivacion")(require_plain_text(1000, required=True))
     habeas_data: bool = False  # autorización de tratamiento de datos (obligatoria, Ley 1581)
+    acepta_terminos: bool = False  # términos del programa de embajadores (obligatorio; queda con versión, IP y fecha)
 
 
 class AplicarOut(BaseModel):
@@ -51,6 +54,7 @@ async def aplicar_embajador(request: Request, body: AplicarEmbajadorIn = Body(..
     """Solicitud de embajador de un barrio. NO activa nada: queda 'nuevo' en la cola de la consola y
     recién cuando alguien del equipo la aprueba se crean la cuenta, el código y el panel."""
     exigir_habeas(body.habeas_data)
+    exigir_terminos_programa(body.acepta_terminos)
     if body.barrio_id is not None and not await pool.fetchval("SELECT 1 FROM raw.barrios WHERE id = $1", body.barrio_id):
         raise HTTPException(status_code=422, detail="barrio_id no existe")
     await registrar_consentimiento(pool, body.email, 'embajador')
@@ -77,6 +81,9 @@ async def aplicar_embajador(request: Request, body: AplicarEmbajadorIn = Body(..
     async with pool.acquire() as conn:
         if not await embajador_service._codigo_libre(conn, codigo):  # único entre afiliados y embajadores
             raise HTTPException(status_code=409, detail="Ese código ya está tomado. Elige otro.")
+    # Sin la prueba de que aceptó los términos no hay solicitud (no es best-effort como el habeas data).
+    await registrar_terminos_programa(pool, body.email, 'embajador', client_ip(request),
+                                      request.headers.get("user-agent"))
     try:
         aplicacion_id = await pool.fetchval(
             """

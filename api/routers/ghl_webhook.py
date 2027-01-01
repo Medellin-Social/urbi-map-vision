@@ -1117,6 +1117,38 @@ async def _pago_suscripcion(payload: dict) -> None:
     logger.info("suscripcion GHL → %s", r.get("accion"))
 
 
+async def _pago_reembolso(payload: dict) -> None:
+    """Reembolso de un pago desde GHL: descuenta la comisión de afiliado/embajador de ese pago.
+
+    Props: `pago_ref` (el mismo de la venta), `monto_usd` opcional (reembolso parcial; sin él es total) y
+    `motivo`. Idempotente: repetir el evento no descuenta dos veces. Un pago sin comisión (nadie lo refirió)
+    es normal: no hay nada que descontar y responde 200."""
+    from api.services import referido_pagos
+    from api.services.comisiones_service import ComisionError
+
+    props = payload.get("properties") or payload
+    pago_ref = str(props.get("pago_ref") or "").strip()
+    if _pago_ref_invalido(pago_ref):
+        raise HTTPException(status_code=400, detail="pago_ref requerido")
+    monto = None
+    if props.get("monto_usd") not in (None, "", "null"):
+        try:
+            monto = float(props["monto_usd"])
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="monto_usd inválido")
+    motivo = str(props.get("motivo") or "").strip() or "Reembolso desde GHL"
+    if len(motivo) < 5:
+        motivo = "Reembolso desde GHL"
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        try:
+            r = await referido_pagos.reembolsar_venta(conn, pago_ref, motivo, monto, origen_evento="ghl")
+        except ComisionError as e:
+            raise HTTPException(status_code=e.status, detail=str(e))
+    logger.info("reembolso GHL %s → filas=%s anuladas=%s ajustes=%s", pago_ref, r.get("filas"),
+                r.get("anuladas"), r.get("ajustes"))
+
+
 _HANDLERS = {
     "agent_program": _pago_agent_program,
     "sponsorship": _pago_sponsorship,
@@ -1132,6 +1164,7 @@ _HANDLERS = {
     "agent": _upsert_agent_from_ghl,
     "visita": _upsert_visita_from_ghl,
     "realtor_slot": _activar_slot_realtor_preferido,
+    "reembolso": _pago_reembolso,
 }
 
 

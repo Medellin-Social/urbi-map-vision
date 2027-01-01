@@ -26,9 +26,9 @@ def test_afiliado_gana_50_el_primer_pago_y_10_los_siguientes():
     assert referido_comun.calcular("afiliado", "recurrente", 99) == (10.0, 9.9)
 
 
-def test_embajador_directo_50_y_15_y_override_5():
+def test_embajador_directo_50_y_10_y_override_5():
     assert referido_comun.calcular("embajador", "primero", 200) == (50.0, 100.0)
-    assert referido_comun.calcular("embajador", "recurrente", 200) == (15.0, 30.0)
+    assert referido_comun.calcular("embajador", "recurrente", 200) == (10.0, 20.0)
     assert referido_comun.calcular("embajador", "override", 200) == (5.0, 10.0)
 
 
@@ -44,7 +44,7 @@ def test_la_comision_se_redondea_a_centavos():
 def test_el_esquema_publico_lo_que_ven_los_paneles():
     assert referido_comun.esquema_publico("afiliado") == {"primero_pct": 50.0, "recurrente_pct": 10.0}
     assert referido_comun.esquema_publico("embajador") == {
-        "primero_pct": 50.0, "recurrente_pct": 15.0, "override_pct": 5.0}
+        "primero_pct": 50.0, "recurrente_pct": 10.0, "override_pct": 5.0}
 
 
 # ---------- UTM / meta del enlace ----------
@@ -202,7 +202,7 @@ async def test_pago_sin_monto_queda_con_comision_nula_para_completar_en_la_conso
 
 
 @pytest.mark.asyncio
-async def test_embajador_directo_50_y_luego_15(monkeypatch):
+async def test_embajador_directo_50_y_luego_10(monkeypatch):
     pool = FakePool([("SELECT id, embajador_id, estado", {"id": 4, "embajador_id": 2, "estado": "pendiente"})])
     monkeypatch.setattr(embajador_service, "get_pool", lambda: pool)
     await embajador_service.confirmar_pago_directo(9, "suscripcion", "plus", "p1", 20.0)
@@ -213,7 +213,7 @@ async def test_embajador_directo_50_y_luego_15(monkeypatch):
     monkeypatch.setattr(embajador_service, "get_pool", lambda: pool2)
     await embajador_service.confirmar_pago_directo(9, "suscripcion", "plus", "p2", 20.0)
     (_, args), = pool2.sql_con("INSERT INTO public.embajador_comision")
-    assert args == (2, 9, "suscripcion", "plus", "p2", 20.0, 15.0, 3.0)
+    assert args == (2, 9, "suscripcion", "plus", "p2", 20.0, 10.0, 2.0)
 
 
 @pytest.mark.asyncio
@@ -396,6 +396,7 @@ def _fila(**kw):
         referidor_email="vera@example.com", origen="directo", producto_tipo="plan", producto_ref="hot_spot",
         pago_ref="o1", pago_tipo="primero", monto_usd=None, comision_pct=50.0, comision_usd=None,
         liquidacion="por_pagar", liquidacion_nota=None, liquidada_at=None,
+        liquidacion_id=None, reembolsado_at=None, ajusta_id=None,
         created_at=datetime(2026, 12, 20, tzinfo=timezone.utc), updated_at=None,
         cliente_nombre="Tienda Uno", cliente_email="t@u.co")
     base.update(kw)
@@ -409,19 +410,25 @@ async def test_listar_resume_por_estado_y_por_persona():
         _fila(id=2, pago_tipo="recurrente", comision_pct=10.0),                           # sin monto
         _fila(id=3, monto_usd=100.0, comision_usd=50.0, liquidacion="pagada"),            # pagada
         _fila(id=4, monto_usd=10.0, comision_usd=5.0, liquidacion="anulada"),             # anulada
+        _fila(id=5, monto_usd=-20.0, comision_pct=50.0, comision_usd=-10.0, pago_tipo="ajuste",
+              ajusta_id=3, pago_ref="reembolso:o1:1"),                                   # reembolso: resta
     ]
     pool = FakePool([
         ("FROM public.afiliado_referido m", filas),
-        ("FROM public.afiliados", [{"id": 3, "pago_metodo": "nequi", "pago_detalle": "3001234567"}]),
+        ("FROM public.afiliados", [{"id": 3, "usuario_id": 30, "pago_metodo": "nequi",
+                                    "pago_detalle": "3001234567"}]),
     ])
     out = await comisiones_service.listar(pool, tipo="afiliado")
     r = out["resumen"]
-    assert (r["por_pagar_usd"], r["pagado_usd"], r["anulado_usd"], r["sin_monto"]) == (49.5, 50.0, 5.0, 1)
-    assert r["ventas"] == 3 and r["ventas_usd"] == 199.0     # lo anulado no cuenta como venta
+    assert (r["por_pagar_usd"], r["pagado_usd"], r["anulado_usd"], r["sin_monto"]) == (39.5, 50.0, 5.0, 1)
+    assert r["ventas"] == 3 and r["ventas_usd"] == 199.0     # ni lo anulado ni el reembolso son ventas
+    assert r["minimo_pago_usd"] == referido_comun.PAGO_MINIMO_USD
     (p,) = out["por_persona"]
-    assert p["por_pagar_usd"] == 49.5 and p["pagado_usd"] == 50.0 and p["sin_monto"] == 1
+    assert p["por_pagar_usd"] == 39.5 and p["pagado_usd"] == 50.0 and p["sin_monto"] == 1
+    assert p["ventas_por_pagar"] == 2                        # el ajuste no es una venta por pagar
     assert (p["pago_metodo"], p["pago_detalle"]) == ("nequi", "3001234567")
-    assert len(out["items"]) == 4
+    assert p["datos_fiscales"] == "incompletos"              # sin datos fiscales no se le puede pagar
+    assert len(out["items"]) == 5
 
 
 @pytest.mark.asyncio
@@ -436,9 +443,9 @@ async def test_listar_filtra_por_estado_y_sin_monto():
         await comisiones_service.listar(pool, estado="inventado")
 
 
-def _mov(liq="por_pagar", monto=None, pct=50.0, comision=None, tipo="primero"):
-    return {"id": 1, "liquidacion": liq, "monto_usd": monto, "comision_pct": pct,
-            "comision_usd": comision, "pago_tipo": tipo}
+def _mov(liq="por_pagar", monto=None, pct=50.0, comision=None, tipo="primero", liq_id=None, reemb=None):
+    return {"id": 1, "liquidacion": liq, "liquidacion_id": liq_id, "reembolsado_at": reemb,
+            "monto_usd": monto, "comision_pct": pct, "comision_usd": comision, "pago_tipo": tipo}
 
 
 @pytest.mark.asyncio
@@ -461,22 +468,12 @@ async def test_se_puede_ajustar_el_pct_de_una_sola_venta():
 
 
 @pytest.mark.asyncio
-async def test_no_se_puede_pagar_una_venta_sin_monto():
-    pool = FakePool([("FOR UPDATE", _mov()), ("SELECT liquidacion, comision_usd", {"liquidacion": "por_pagar", "comision_usd": None})])
+async def test_pagar_venta_por_venta_ya_no_existe_se_paga_por_persona():
+    pool = FakePool([("FOR UPDATE", _mov(monto=99.0, comision=49.5))])
     with pytest.raises(ComisionError) as e:
         await comisiones_service.actualizar(pool, "afiliado", 1, accion="pagar")
-    assert e.value.status == 409 and "monto" in str(e.value).lower()
-
-
-@pytest.mark.asyncio
-async def test_pagar_deja_la_marca_de_liquidacion():
-    pool = FakePool([("FOR UPDATE", _mov(monto=99.0, comision=49.5)),
-                     ("SELECT liquidacion, comision_usd", {"liquidacion": "por_pagar", "comision_usd": 49.5}),
-                     ("m.liquidacion IS NOT NULL", _fila(liquidacion="pagada", comision_usd=49.5))])
-    out = await comisiones_service.actualizar(pool, "afiliado", 1, accion="pagar", nota="Nequi 26-dic")
-    (sql, args), = pool.sql_con("SET liquidacion = 'pagada'")
-    assert "liquidada_at = NOW()" in sql and args == (1, "Nequi 26-dic")
-    assert out["liquidacion"] == "pagada"
+    assert e.value.status == 422 and "Registrar pago" in str(e.value)
+    assert not pool.sql_con("SET liquidacion = 'pagada'")       # nada se marcó como pagado
 
 
 @pytest.mark.asyncio
@@ -501,27 +498,45 @@ async def test_reabrir_y_anular():
 
 
 @pytest.mark.asyncio
+async def test_una_venta_dentro_de_un_pago_registrado_no_se_reabre_suelta():
+    pool = FakePool([("FOR UPDATE", _mov(liq="pagada", monto=99.0, comision=49.5, liq_id=7))])
+    with pytest.raises(ComisionError) as e:
+        await comisiones_service.actualizar(pool, "afiliado", 1, accion="reabrir")
+    assert e.value.status == 409 and "#7" in str(e.value)
+    assert not pool.sql_con("SET liquidacion = 'por_pagar'")
+
+
+@pytest.mark.asyncio
+async def test_una_venta_reembolsada_no_se_reabre():
+    pool = FakePool([("FOR UPDATE", _mov(liq="anulada", monto=99.0, comision=49.5,
+                                         reemb=datetime(2026, 12, 30, tzinfo=timezone.utc)))])
+    with pytest.raises(ComisionError) as e:
+        await comisiones_service.actualizar(pool, "afiliado", 1, accion="reabrir")
+    assert e.value.status == 409
+
+
+@pytest.mark.asyncio
+async def test_un_reembolso_no_se_edita_ni_se_reabre():
+    pool = FakePool([("FOR UPDATE", _mov(monto=-20.0, comision=-10.0, tipo="ajuste"))])
+    with pytest.raises(ComisionError) as e:
+        await comisiones_service.actualizar(pool, "afiliado", 1, monto_usd=5.0)
+    assert e.value.status == 409
+    with pytest.raises(ComisionError):
+        await comisiones_service.actualizar(pool, "afiliado", 1, accion="reabrir")
+
+
+@pytest.mark.asyncio
 async def test_venta_inexistente_o_fuente_invalida():
     with pytest.raises(ComisionError) as e:
-        await comisiones_service.actualizar(FakePool([]), "afiliado", 99, accion="pagar")
+        await comisiones_service.actualizar(FakePool([]), "afiliado", 99, accion="anular")
     assert e.value.status == 404
     with pytest.raises(ComisionError) as e:
-        await comisiones_service.actualizar(FakePool([]), "otro", 1, accion="pagar")
+        await comisiones_service.actualizar(FakePool([]), "otro", 1, accion="anular")
     assert e.value.status == 422
     with pytest.raises(ComisionError):
         await comisiones_service.actualizar(FakePool([]), "afiliado", 1, accion="regalar")
     with pytest.raises(ComisionError):
         await comisiones_service.actualizar(FakePool([]), "afiliado", 1, monto_usd=-3)
-
-
-@pytest.mark.asyncio
-async def test_liquidar_a_una_persona_paga_solo_lo_que_ya_tiene_monto():
-    pool = FakePool([("RETURNING comision_usd", [{"comision_usd": 49.5}, {"comision_usd": 10.0}]),
-                     ("SELECT COUNT(*)", 2)])
-    out = await comisiones_service.liquidar_persona(pool, "afiliado", 3, "Transferencia 27-dic")
-    assert out == {"ventas": 2, "total_usd": 59.5, "sin_monto": 2}
-    (sql, _), = pool.sql_con("RETURNING comision_usd")
-    assert "comision_usd IS NOT NULL" in sql
 
 
 # ---------- perfil editable ----------

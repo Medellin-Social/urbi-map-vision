@@ -42,6 +42,8 @@ import { Route as SolicitudesRouteImport } from './routes/solicitudes'
 import { Route as StoresRouteImport } from './routes/stores'
 import { Route as SuscribirseRouteImport } from './routes/suscribirse'
 import { Route as TerminosRouteImport } from './routes/terminos'
+import { Route as TerminosAfiliadosRouteImport } from './routes/terminos-afiliados'
+import { Route as TerminosEmbajadoresRouteImport } from './routes/terminos-embajadores'
 import { Route as VenderRouteImport } from './routes/vender'
 import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as AfiliadoPanelRouteImport } from './routes/afiliado_.panel'
@@ -242,6 +244,16 @@ const SuscribirseRoute = SuscribirseRouteImport.update({
 const TerminosRoute = TerminosRouteImport.update({
   id: '/terminos',
   path: '/terminos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerminosAfiliadosRoute = TerminosAfiliadosRouteImport.update({
+  id: '/terminos-afiliados',
+  path: '/terminos-afiliados',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerminosEmbajadoresRoute = TerminosEmbajadoresRouteImport.update({
+  id: '/terminos-embajadores',
+  path: '/terminos-embajadores',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VenderRoute = VenderRouteImport.update({
@@ -460,6 +472,8 @@ export interface FileRoutesByFullPath {
   '/stores': typeof StoresRoute
   '/suscribirse': typeof SuscribirseRoute
   '/terminos': typeof TerminosRoute
+  '/terminos-afiliados': typeof TerminosAfiliadosRoute
+  '/terminos-embajadores': typeof TerminosEmbajadoresRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
   '/afiliado/panel': typeof AfiliadoPanelRoute
@@ -531,6 +545,8 @@ export interface FileRoutesByTo {
   '/stores': typeof StoresRoute
   '/suscribirse': typeof SuscribirseRoute
   '/terminos': typeof TerminosRoute
+  '/terminos-afiliados': typeof TerminosAfiliadosRoute
+  '/terminos-embajadores': typeof TerminosEmbajadoresRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
   '/afiliado/panel': typeof AfiliadoPanelRoute
@@ -603,6 +619,8 @@ export interface FileRoutesById {
   '/stores': typeof StoresRoute
   '/suscribirse': typeof SuscribirseRoute
   '/terminos': typeof TerminosRoute
+  '/terminos-afiliados': typeof TerminosAfiliadosRoute
+  '/terminos-embajadores': typeof TerminosEmbajadoresRoute
   '/vender': typeof VenderRoute
   '/verify-email': typeof VerifyEmailRoute
   '/afiliado_/panel': typeof AfiliadoPanelRoute
@@ -676,6 +694,8 @@ export interface FileRouteTypes {
     | '/stores'
     | '/suscribirse'
     | '/terminos'
+    | '/terminos-afiliados'
+    | '/terminos-embajadores'
     | '/vender'
     | '/verify-email'
     | '/afiliado/panel'
@@ -747,6 +767,8 @@ export interface FileRouteTypes {
     | '/stores'
     | '/suscribirse'
     | '/terminos'
+    | '/terminos-afiliados'
+    | '/terminos-embajadores'
     | '/vender'
     | '/verify-email'
     | '/afiliado/panel'
@@ -818,6 +840,8 @@ export interface FileRouteTypes {
     | '/stores'
     | '/suscribirse'
     | '/terminos'
+    | '/terminos-afiliados'
+    | '/terminos-embajadores'
     | '/vender'
     | '/verify-email'
     | '/afiliado_/panel'
@@ -890,6 +914,8 @@ export interface RootRouteChildren {
   StoresRoute: typeof StoresRoute
   SuscribirseRoute: typeof SuscribirseRoute
   TerminosRoute: typeof TerminosRoute
+  TerminosAfiliadosRoute: typeof TerminosAfiliadosRoute
+  TerminosEmbajadoresRoute: typeof TerminosEmbajadoresRoute
   VenderRoute: typeof VenderRoute
   VerifyEmailRoute: typeof VerifyEmailRoute
   AfiliadoPanelRoute: typeof AfiliadoPanelRoute
@@ -1159,6 +1185,20 @@ declare module '@tanstack/react-router' {
       path: '/terminos'
       fullPath: '/terminos'
       preLoaderRoute: typeof TerminosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terminos-afiliados': {
+      id: '/terminos-afiliados'
+      path: '/terminos-afiliados'
+      fullPath: '/terminos-afiliados'
+      preLoaderRoute: typeof TerminosAfiliadosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terminos-embajadores': {
+      id: '/terminos-embajadores'
+      path: '/terminos-embajadores'
+      fullPath: '/terminos-embajadores'
+      preLoaderRoute: typeof TerminosEmbajadoresRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/vender': {
@@ -1450,6 +1490,8 @@ const rootRouteChildren: RootRouteChildren = {
   StoresRoute: StoresRoute,
   SuscribirseRoute: SuscribirseRoute,
   TerminosRoute: TerminosRoute,
+  TerminosAfiliadosRoute: TerminosAfiliadosRoute,
+  TerminosEmbajadoresRoute: TerminosEmbajadoresRoute,
   VenderRoute: VenderRoute,
   VerifyEmailRoute: VerifyEmailRoute,
   AfiliadoPanelRoute: AfiliadoPanelRoute,

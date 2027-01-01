@@ -103,6 +103,10 @@ async def aprobar_referidor(pool, app_id: int, admin_email: str) -> dict:
                 raise HTTPException(409, "La aplicación ya fue rechazada")
             res = await _crear_perfil(conn, app)
             await conn.execute(
+                "UPDATE public.programa_terminos_aceptacion SET usuario_id = $1 "
+                "WHERE lower(email) = lower($2) AND programa = $3 AND usuario_id IS NULL",
+                res["usuario_id"], app["email"], app["tipo"])
+            await conn.execute(
                 "UPDATE public.aplicacion_referidor SET estado='aprobado', codigo=$2, revisado_at=NOW(), "
                 "revisado_por=$3 WHERE id=$1",
                 app_id, res["codigo"], admin_email)

@@ -12,6 +12,7 @@ async def _limpia():
     await pool.execute("DELETE FROM public.throttle_hits")
     await pool.execute("DELETE FROM public.consentimiento_datos WHERE email LIKE 'g4_%' OR email LIKE 'tel:%'")
     await pool.execute("DELETE FROM public.aplicacion_referidor WHERE email = $1", EMAIL)
+    await pool.execute("DELETE FROM public.programa_terminos_aceptacion WHERE lower(email) = lower($1)", EMAIL)
     await pool.execute("DELETE FROM public.aplicaciones_pasantia WHERE email = $1", EMAIL)
     await pool.execute("DELETE FROM public.leads_negocio WHERE email = $1", EMAIL)
     await pool.execute("DELETE FROM public.comunidad_post WHERE autor_email = $1", EMAIL)
@@ -38,7 +39,7 @@ async def test_sin_consentimiento_es_422_y_con_consentimiento_queda_prueba(clien
     r = await client.post(url, json=body)
     assert r.status_code == 422, r.text
     assert await pool.fetchval("SELECT count(*) FROM public.consentimiento_datos WHERE origen=$1", origen) == 0
-    r = await client.post(url, json={**body, "habeas_data": True})
+    r = await client.post(url, json={**body, "habeas_data": True, "acepta_terminos": True})
     assert r.status_code != 422, r.text  # visita: 404 (inmueble inventado) pero ya pasó el consentimiento
     assert await pool.fetchval("SELECT count(*) FROM public.consentimiento_datos WHERE origen=$1", origen) == 1
     await _limpia()
