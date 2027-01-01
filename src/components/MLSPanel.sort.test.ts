@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sortListings } from "./MLSPanel";
+import { sortListings, separarFueraPoligono } from "./MLSPanel";
 import type { ApiListing } from "@/lib/adapters";
 
 const L = (id: number, precio_cop: number | null, area_m2: number | null, precio_m2: number | null) =>
@@ -32,5 +32,26 @@ describe("sortListings", () => {
     const orig = [...base];
     sortListings(base, "precio_asc");
     expect(base.map((x) => x.id)).toEqual(orig.map((x) => x.id));
+  });
+});
+
+describe("separarFueraPoligono", () => {
+  const F = (id: number, fuera?: boolean | null) => ({ id, fuera_poligono: fuera } as unknown as ApiListing);
+
+  it("los de fuera van al final y cada grupo conserva su orden", () => {
+    const { dentro, fuera } = separarFueraPoligono([F(1, true), F(2), F(3, true), F(4, false), F(5, null), F(6, true)]);
+    expect(dentro.map((x) => x.id)).toEqual([2, 4, 5]);
+    expect(fuera.map((x) => x.id)).toEqual([1, 3, 6]);
+  });
+  it("sin el campo (respuesta vieja del server) todo cuenta como dentro", () => {
+    const { dentro, fuera } = separarFueraPoligono([F(1), F(2), F(3)]);
+    expect(dentro.map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(fuera).toEqual([]);
+  });
+  it("no muta el array original", () => {
+    const orig = [F(1, true), F(2)];
+    const copia = [...orig];
+    separarFueraPoligono(orig);
+    expect(orig).toEqual(copia);
   });
 });

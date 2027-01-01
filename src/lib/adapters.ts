@@ -331,6 +331,8 @@ export type ApiListing = {
   lat?: number | null;
   lon?: number | null;
   barrio_id?: number | null;
+  /** El punto no cae en ningún polígono de barrio (sin barrio, otra zona o coordenadas rotas): la lista lo pone al final. */
+  fuera_poligono?: boolean | null;
   barrio_nombre?: string | null;
   barrio_display?: string | null;
   municipio?: string | null;

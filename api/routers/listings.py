@@ -287,6 +287,7 @@ class ListingFull(BaseModel):
     lat: Optional[float] = None
     lon: Optional[float] = None
     barrio_id: Optional[int] = None
+    fuera_poligono: bool = False  # el punto no cae en ningún polígono de barrio → va al final de la lista
     barrio_nombre: Optional[str] = None
     barrio_display: Optional[str] = None
     municipio: Optional[str] = None
@@ -433,6 +434,30 @@ def _is_admin(user: Optional[dict]) -> bool:
     adm = os.getenv("ADMIN_EMAIL")
     return bool(user and adm and user.get("email") == adm)
 
+# ── Listings fuera de los polígonos de barrio ─────────────────────────────────
+# «Fuera» = el listing no está georreferenciado a un barrio: no tiene fila en
+# analytics.listings_georef. Esa tabla solo incluye listings cuyo punto está a ≤2 km del
+# polígono de SU barrio (ver _INSERT_LISTINGS_GEOREF en cache.py), así que quedan fuera los
+# que no tienen barrio, los de otras ciudades/zonas rurales lejanas y los de coordenadas
+# rotas (lat/lon invertidas: caen en la Antártida). Se mide en DEV: 59.242 de 59.243 listings
+# con georef están a ≤330 m de un polígono; los que no tienen georef son el resto, salvo
+# ~1 % de scrapeados que sí caen en un polígono pero traen el barrio equivocado.
+# Van al FINAL de la lista, no se ocultan. Es un IS NULL sobre el LEFT JOIN que los queries
+# ya hacen (sin point-in-polygon por request).
+# Requiere el alias `g` (listings_georef) del query.
+_FUERA_POLIGONO_SQL = "(g.url IS NULL)"
+
+# Caja de la región (Antioquia): atajo barato para el pre-orden del fast path «toda la
+# ciudad», que elige 700 candidatos ANTES de los joins y no puede mirar georef.
+_REGION_LAT = (5.5, 7.0)
+_REGION_LON = (-76.5, -74.5)
+
+
+def _en_region_sql(lat: str, lon: str) -> str:
+    return (f"{lat} BETWEEN {_REGION_LAT[0]} AND {_REGION_LAT[1]} "
+            f"AND {lon} BETWEEN {_REGION_LON[0]} AND {_REGION_LON[1]}")
+
+
 _LISTINGS_SQL_TMPL = """
 WITH lraw AS (
     SELECT ('x'||substr(md5(url),1,8))::bit(32)::int AS id,
@@ -484,6 +509,7 @@ SELECT
     l.lat,
     l.lon,
     l.barrio_id,
+    __FUERA_POL__                      AS fuera_poligono,
     b.nombre                           AS barrio_nombre,
     INITCAP(LOWER(b.nombre))           AS barrio_display,
     b.municipio                        AS municipio,
@@ -594,6 +620,8 @@ ORDER BY
     -- Destacado de la sección Real Estate ($99/mes, nivel 'seccion'): primero en todo el listado,
     -- así siempre entra en el bloque de destacados de /real-estate (que pide los primeros 24).
     CASE WHEN _lp_owner.destacado_nivel = 'seccion' THEN 0 ELSE 1 END,
+    -- Fuera de los polígonos de barrio: al final (incluso premium/barato), así el LIMIT corta ahí.
+    fuera_poligono,
     -- Pro / agente verificado primero dentro de cada zona (visibilidad pagada).
     CASE WHEN l.tier IN ('agente_premium', 'agencia_premium')
               OR (l.fuente = 'propio' AND _lp_owner.owner_plan IN ('pro', 'agente'))
@@ -604,7 +632,7 @@ ORDER BY
     -- Orden por PRECIO TOTAL, no precio/m²: un lote enorme (768k/m² pero 40B
     -- totales) no debe aparecer entre los "más baratos".
     l.precio ASC NULLS LAST
-""".replace("__COMERCIAL_RE__", _COMERCIAL_RE).replace("__LP_JOIN_SELECT__", _LP_JOIN_SELECT)
+""".replace("__COMERCIAL_RE__", _COMERCIAL_RE).replace("__LP_JOIN_SELECT__", _LP_JOIN_SELECT).replace("__FUERA_POL__", _FUERA_POLIGONO_SQL)
 _LISTINGS_SQL_TMPL = _LISTINGS_SQL_TMPL.replace("__LINK_ALIVE__", _LINK_ALIVE_STG)
 _LISTINGS_SQL = _LISTINGS_SQL_TMPL.format(amenidades_filter="")
 
@@ -633,6 +661,9 @@ _ALLCITY_CTE_REPLACEMENT = """      AND NOT (tipo_operacion = 'venta'    AND pre
       AND ($15::boolean IS NULL OR amoblado = $15)
       AND ($16::text   IS NULL OR ($16 = 'comercial') = (lower(coalesce(tipo_inmueble, '')) ~ '__COMERCIAL_RE__'))
     ORDER BY CASE WHEN tier IN ('agente_premium', 'agencia_premium') OR fuente = 'propio' THEN 0 ELSE 1 END,
+             -- coordenadas dentro de la región (descarta lat/lon invertidas y otras ciudades
+             -- antes del LIMIT; el orden exacto fuera-de-polígono se aplica abajo sobre los 700)
+             CASE WHEN __EN_REGION__ THEN 0 ELSE 1 END,
              CASE WHEN fuente = 'medellinliving' THEN 0 ELSE 1 END,
              precio_cop ASC NULLS LAST
     LIMIT 700
@@ -640,7 +671,8 @@ _ALLCITY_CTE_REPLACEMENT = """      AND NOT (tipo_operacion = 'venta'    AND pre
 assert _ALLCITY_CTE_CLOSE in _LISTINGS_SQL_TMPL, "CTE close string drifted — revisar _LISTINGS_SQL_TMPL"
 _LISTINGS_ALLCITY_SQL = _LISTINGS_SQL_TMPL.replace(
     _ALLCITY_CTE_CLOSE,
-    _ALLCITY_CTE_REPLACEMENT.replace("__COMERCIAL_RE__", _COMERCIAL_RE), 1
+    _ALLCITY_CTE_REPLACEMENT.replace("__COMERCIAL_RE__", _COMERCIAL_RE)
+                            .replace("__EN_REGION__", _en_region_sql("lat", "lon")), 1
 ).format(amenidades_filter="")
 
 _COUNT_SQL_TMPL = """
@@ -1443,6 +1475,7 @@ class ViewportListing(BaseModel):
     agente_tipos: Optional[list[str]] = None  # tipos vigentes del agente (null = sin agente)
     estrato_real: Optional[int] = None
     barrio_id: Optional[int] = None
+    fuera_poligono: bool = False  # fuera de los polígonos de barrio → el panel lo pone al final
     barrio_nombre: Optional[str] = None
     municipio: Optional[str] = None
     url: Optional[str] = None
@@ -1659,6 +1692,7 @@ SELECT
     l.direccion_raw, l.url, l.foto_principal,
     CASE WHEN _llh.url_status IS NULL OR _llh.url_status = 'blocked' THEN 'unknown' ELSE _llh.url_status END AS link_status,
     l.lat, l.lon, l.barrio_id,
+    {fuera} AS fuera_poligono,
     b.nombre                     AS barrio_nombre,
     b.municipio                  AS municipio,
     g.estrato_real,
@@ -1684,6 +1718,7 @@ WHERE ($1::float8 IS NULL OR l.lon >= $1)
   AND ($11::boolean IS NULL OR l.amoblado = $11)
 {extra_where}
 """.format(dm_join=_VIEWPORT_DM_JOIN, owner_join=_VIEWPORT_OWNER_JOIN, featured=_VIEWPORT_FEATURED_PRED,
+           fuera=_FUERA_POLIGONO_SQL,
            extra_where=_VIEWPORT_EXTRA_WHERE.replace("__FEATURED__", _VIEWPORT_FEATURED_PRED))
 
 _VIEWPORT_POINTS_BODY = _VIEWPORT_POINTS_BODY.replace("__LINK_ALIVE__", _LINK_ALIVE_STG)

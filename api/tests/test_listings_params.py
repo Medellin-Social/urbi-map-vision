@@ -367,3 +367,19 @@ def test_ocultar_destacados_sql_is_null_safe():
     import api.routers.listings as L
     for sql in (L._LISTINGS_SQL_TMPL, L._COUNT_SQL_TMPL, L._VIEWPORT_POINTS_SQL):
         assert "NOT COALESCE(" in sql
+
+
+def test_fuera_poligono_va_al_final_y_sale_en_las_respuestas():
+    """Listings fuera de los polígonos de barrio: se muestran pero al final de la lista."""
+    import re
+    sql = L._LISTINGS_SQL
+    assert re.search(r"\(g\.url IS NULL\)\s+AS fuera_poligono", sql)
+    orden = sql[sql.rindex("ORDER BY"):]
+    # después del destacado de sección pagado (contrato de /real-estate), antes del premium
+    assert orden.index("destacado_nivel = 'seccion'") < orden.index("fuera_poligono,") < orden.index("agente_premium")
+    # el fast path no llena los 700 candidatos con coordenadas rotas / otras ciudades
+    assert "BETWEEN 5.5 AND 7.0" in L._LISTINGS_ALLCITY_SQL
+    for name in ("_VIEWPORT_POINTS_SQL", "_VIEWPORT_POINTS_THIN_SQL"):
+        assert "AS fuera_poligono" in getattr(L, name), name
+    assert L.ListingFull(id=1).fuera_poligono is False
+    assert L.ViewportListing(id=1, fuera_poligono=True).fuera_poligono is True

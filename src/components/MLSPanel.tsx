@@ -124,6 +124,16 @@ const HILITE_BASE_GOLD = { background: '#FFFFFF' };
 const hiliteStyle = (highlighted: boolean, destacado: boolean) =>
   destacado ? (highlighted ? HILITE_GOLD : HILITE_BASE_GOLD) : (highlighted ? HILITE_GREEN : HILITE_BASE);
 
+// Los listings que caen fuera de los polígonos de barrio se muestran, pero SIEMPRE al final de la
+// lista (sin importar si son destacados, caros o el orden elegido): no deben abrirla. Reparto
+// estable: cada grupo conserva el orden que traía.
+export function separarFueraPoligono(list: ApiListing[]): { dentro: ApiListing[]; fuera: ApiListing[] } {
+  const dentro: ApiListing[] = [];
+  const fuera: ApiListing[] = [];
+  for (const l of list) (l.fuera_poligono ? fuera : dentro).push(l);
+  return { dentro, fuera };
+}
+
 // Orden que elige el usuario (selector "Ordenar por" dentro del panel de filtros,
 // SharedFilters.orden). "destacados" = orden del server (pro-first); el resto
 // reordena por el campo elegido. Los destacados siguen fijos arriba (ver split).
@@ -603,7 +613,8 @@ export function MLSPanel({
 
   const panelVars = { '--background': '#FFFFFF', '--foreground': '#111418', '--surface': '#FAF8F3', '--surface-elevated': '#F3F0E8', '--muted': '#F3F0E8', '--muted-foreground': '#5B5F5C', '--border': 'rgb(184 164 138 / 50%)', '--input': '#FAF8F3', '--card': '#FFFFFF', '--card-foreground': '#111418' } as React.CSSProperties;
 
-  const ordenados = sortListings(filtered, sortBy);
+  const { dentro: filtradosDentro, fuera: filtradosFuera } = separarFueraPoligono(filtered);
+  const ordenados = sortListings(filtradosDentro, sortBy);
   // Destacados: NO en un bloque arriba. Se SALPICAN entre los orgánicos (patrón Zillow
   // móvil) → la lista se ve natural, no un muro de dorados. Comuna antes que barrio en el
   // pool featured (cobertura > local). "Ocultar destacados" → sin salpicar, lista pura.
@@ -626,7 +637,7 @@ export function MLSPanel({
   // la ventana de compra: "primero en la lista de su zona") y luego mete otro cada EVERY.
   // Si el usuario ordena por precio/área, los 3 primeros quedan orgánicos. La rotación reparte el resto del pool en visitas siguientes. Tuneable.
   const FEATURED_FIRST = sortBy === "destacados" ? 0 : 3, FEATURED_EVERY = 3;
-  const entretejidos = (() => {
+  const entretejidosDentro = (() => {
     if (destacados.length === 0) return organicos;
     const out: ApiListing[] = [];
     let f = 0;
@@ -637,6 +648,10 @@ export function MLSPanel({
     while (f < destacados.length) out.push(destacados[f++]);  // sobrantes (lista corta) al final
     return out;
   })();
+  // Fuera de los polígonos: al final de todo, con el orden elegido pero sin salpicar destacados arriba.
+  const entretejidos = filtradosFuera.length === 0
+    ? entretejidosDentro
+    : [...entretejidosDentro, ...sortListings(filtradosFuera, sortBy)];
   // Render progresivo sobre la lista ya entretejida; crece al scrollear.
   const visibles = entretejidos.slice(0, visibleCount);
   const hayMas = visibles.length < entretejidos.length;
