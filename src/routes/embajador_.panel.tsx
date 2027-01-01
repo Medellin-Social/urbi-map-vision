@@ -16,7 +16,7 @@ import {
 } from "@/components/panel/PanelKit";
 import { PersonaSwitcher } from "@/components/perfil/PersonaSwitcher";
 import { DatosFiscalesCard, GananciasCard, PerfilCard } from "@/components/panel/ComisionKit";
-import { pagosHechos } from "@/lib/comisionesPrograma";
+import { bajadaEn, bajadaEs, pagosHechos } from "@/lib/comisionesPrograma";
 import { Materiales, PublicarArticulo } from "@/components/panel/ContenidoKit";
 import { MisVideos, Prospectos } from "@/components/panel/Crecer";
 
@@ -232,8 +232,8 @@ function PanelEmbajador() {
               <GananciasCard
                 g={data.ganancias}
                 pagos={pagosHechos(data)}
-                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes · ${data.esquema.override_pct ?? 5}% de las ventas de tu barrio`,
-                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones · ${data.esquema.override_pct ?? 5}% of sales in your area`)}
+                esquema={t(`${data.esquema.primero_pct}% del primer pago · ${data.esquema.recurrente_pct}% de los siguientes${bajadaEs(data.esquema, "recurrente")} · ${data.esquema.override_pct ?? 5}% de las ventas de tu barrio${bajadaEs(data.esquema, "override")}`,
+                           `${data.esquema.primero_pct}% of the first payment · ${data.esquema.recurrente_pct}% of the following ones${bajadaEn(data.esquema, "recurrente")} · ${data.esquema.override_pct ?? 5}% of sales in your area${bajadaEn(data.esquema, "override")}`)}
               />
               )}
 

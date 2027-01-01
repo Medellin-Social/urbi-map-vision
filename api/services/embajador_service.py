@@ -137,8 +137,9 @@ def _ref_pago(producto_tipo: str, producto_ref: Optional[str], pago_ref: Optiona
 async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_ref: Optional[str] = None,
                                  pago_ref: Optional[str] = None, monto_usd: Optional[float] = None) -> None:
     """Acredita al embajador que refirió a `usuario_id` por UN pago.
-    Primer pago → la atribución pasa a 'pagado' (primer pago, 50%). Pagos siguientes (renovación,
-    otra compra) → fila nueva 'pagado' (recurrente, 10%). Idempotente por pago_ref. Sin `monto_usd`
+    Primer pago → la atribución pasa a 'pagado' (primer pago, 50%) y guarda la fecha (`primer_pago_at`).
+    Pagos siguientes (renovación, otra compra) → fila nueva 'pagado' (recurrente, 10%; 7,5% cuando ya
+    pasaron 24 meses desde ese primer pago). Idempotente por pago_ref. Sin `monto_usd`
     la comisión queda NULL ('falta monto') hasta que el equipo la complete. Best-effort — nunca levanta."""
     try:
         pool = get_pool()
@@ -146,7 +147,8 @@ async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_r
         async with pool.acquire() as conn:
             async with conn.transaction():
                 atrib = await conn.fetchrow(
-                    "SELECT id, embajador_id, estado FROM public.embajador_comision "
+                    f"SELECT id, embajador_id, estado, {referido_comun.meses_sql('primer_pago_at')} AS meses "
+                    "FROM public.embajador_comision "
                     "WHERE referido_usuario_id = $1 AND origen = 'directo' AND es_atribucion FOR UPDATE",
                     usuario_id)
                 if not atrib:
@@ -162,10 +164,11 @@ async def confirmar_pago_directo(usuario_id: int, producto_tipo: str, producto_r
                         "UPDATE public.embajador_comision SET estado = 'pagado', producto_tipo = $2, "
                         "producto_ref = $3, pago_ref = $4, monto_usd = $5, comision_pct = $6, "
                         "comision_usd = $7, pago_tipo = 'primero', liquidacion = 'por_pagar', "
-                        "updated_at = NOW() WHERE id = $1",
+                        "primer_pago_at = COALESCE(primer_pago_at, NOW()), updated_at = NOW() WHERE id = $1",
                         atrib["id"], producto_tipo, producto_ref, ref, monto_usd, pct, comision)
                 else:
-                    pct, comision = referido_comun.calcular("embajador", "recurrente", monto_usd)
+                    pct, comision = referido_comun.calcular(
+                        "embajador", "recurrente", monto_usd, atrib.get("meses"))
                     await conn.execute(
                         "INSERT INTO public.embajador_comision "
                         "(embajador_id, origen, referido_usuario_id, producto_tipo, producto_ref, pago_ref, estado, "
@@ -192,7 +195,8 @@ async def confirmar_override(barrio_id: Optional[int], producto_tipo: str, produ
                              pago_ref: Optional[str] = None,
                              comprador_usuario_id: Optional[int] = None,
                              monto_usd: Optional[float] = None) -> None:
-    """Override territorial (5%): credita al embajador ACTIVO del barrio por una venta cerrada ahí.
+    """Override territorial (5%; 2,5% cuando ese negocio ya lleva 24 meses pagando en el barrio): credita al
+    embajador ACTIVO del barrio por una venta cerrada ahí.
     NO acredita si el comprador es el propio embajador o su referido directo — esa venta ya
     paga como directo ("nunca ambos en la misma cuenta"). Idempotente por pago_ref.
     Se inserta ya 'pagado' (la venta ya ocurrió). Best-effort — nunca levanta."""
@@ -211,15 +215,23 @@ async def confirmar_override(barrio_id: Optional[int], producto_tipo: str, produ
                     "SELECT 1 FROM public.embajador_comision WHERE embajador_id = $1 AND origen = 'directo' "
                     "AND es_atribucion AND referido_usuario_id = $2", emb["id"], comprador_usuario_id):
                 return
-        pct, comision = referido_comun.calcular("embajador", "override", monto_usd)
+        # Meses que lleva ESE negocio pagando en el barrio (desde su primer override). Sin comprador
+        # conocido, o la primera vez, no hay historia: tarifa inicial.
+        meses = None
+        if comprador_usuario_id is not None:
+            meses = await pool.fetchval(
+                f"SELECT {referido_comun.meses_sql('MIN(created_at)')} FROM public.embajador_comision "
+                "WHERE embajador_id = $1 AND origen = 'override' AND pago_tipo = 'override' "
+                "AND cliente_usuario_id = $2", emb["id"], comprador_usuario_id)
+        pct, comision = referido_comun.calcular("embajador", "override", monto_usd, meses)
         try:
             await pool.execute(
                 "INSERT INTO public.embajador_comision "
                 "(embajador_id, origen, producto_tipo, producto_ref, pago_ref, barrio_id, estado, "
-                "monto_usd, comision_pct, comision_usd, pago_tipo, liquidacion) "
-                "VALUES ($1, 'override', $2, $3, $4, $5, 'pagado', $6, $7, $8, 'override', 'por_pagar')",
+                "monto_usd, comision_pct, comision_usd, pago_tipo, liquidacion, cliente_usuario_id) "
+                "VALUES ($1, 'override', $2, $3, $4, $5, 'pagado', $6, $7, $8, 'override', 'por_pagar', $9)",
                 emb["id"], producto_tipo, producto_ref, _ref_pago(producto_tipo, producto_ref, pago_ref), barrio_id,
-                monto_usd, pct, comision)
+                monto_usd, pct, comision, comprador_usuario_id)
         except asyncpg.UniqueViolationError:
             pass  # este pago ya se acreditó
     except Exception as e:

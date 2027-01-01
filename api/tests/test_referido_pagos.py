@@ -519,7 +519,15 @@ def test_migracion_0193_protege_el_libro_y_crea_pagos_fiscales_y_terminos():
     assert "def downgrade" in m
 
 
-def test_las_migraciones_siguen_en_una_sola_cadena_con_0193_como_cabeza():
+def test_migracion_0194_guarda_desde_cuando_cuenta_cada_cliente_para_la_bajada_de_24_meses():
+    m = (RAIZ / "alembic" / "versions" / "0194_embajador_bajada_24_meses.py").read_text(encoding="utf-8")
+    assert 'revision = "0194"' in m and 'down_revision = "0193"' in m
+    for pieza in ("primer_pago_at", "cliente_usuario_id", "ON DELETE SET NULL", "IF NOT EXISTS"):
+        assert pieza in m, pieza
+    assert "DROP COLUMN IF EXISTS primer_pago_at" in m and "DROP COLUMN IF EXISTS cliente_usuario_id" in m
+
+
+def test_las_migraciones_siguen_en_una_sola_cadena_con_0194_como_cabeza():
     import re
     revs, downs = {}, set()
     for p in (RAIZ / "alembic" / "versions").glob("*.py"):
@@ -531,7 +539,7 @@ def test_las_migraciones_siguen_en_una_sola_cadena_con_0193_como_cabeza():
             if dn:
                 downs.add(dn.group(1))
     cabezas = [r for r in revs if r not in downs]
-    assert cabezas == ["0193"], cabezas
+    assert cabezas == ["0194"], cabezas
 
 
 # ---------- reembolso desde GHL ----------

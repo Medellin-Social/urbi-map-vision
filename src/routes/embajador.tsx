@@ -36,7 +36,7 @@ const TOOLS = [
 ]
 
 const PERKS = [
-  { ico: '$', titulo: 'Comisión por resultados. Ejemplo: ~US$34K el año 1', desc: '50% del primer mes y 10% cada mes después (24 meses, luego 7.5%) por los clientes que inscribas tú directamente. 5% del resto de negocios de tu barrio (24 meses, luego 2.5%). Nunca se suman en la misma cuenta. Es un ejemplo, no una promesa: lo que ganes depende de tu constancia y de tu zona.' },
+  { ico: '$', titulo: 'Comisión por resultados. Ejemplo: ~US$9.7K el año 1', desc: '50% del primer mes y 10% cada mes después (24 meses, luego 7.5%) por los clientes que inscribas tú directamente. 5% del resto de negocios de tu barrio (24 meses, luego 2.5%). Nunca se suman en la misma cuenta. Es un ejemplo, no una promesa: lo que ganes depende de tu constancia y de tu zona.' },
   { ico: '★', titulo: 'Reconocimiento en tu comunidad', desc: 'Te vuelves la voz conocida de tu barrio. Los negocios, los líderes cívicos y los vecinos te conocen por tu nombre.' },
   { ico: '📚', titulo: 'Capacitación de verdad', desc: 'Aprendes a usar IA, posicionamiento en Google, redes sociales y CRM. Son habilidades que se quedan contigo.' },
   { ico: '🤝', titulo: 'Una red que te sirve', desc: 'Trato directo con negocios Featured, cámaras de comercio, organizaciones y líderes del barrio. Son contactos que pagan por años.' },
@@ -177,7 +177,7 @@ function EmbajadorPage() {
               padding: '6px 14px', borderRadius: 999, fontWeight: 700, fontSize: '.75rem',
               letterSpacing: '.6px', textTransform: 'uppercase', marginBottom: 18,
             }}>
-              Estamos buscando embajadores. Ejemplo: ~US$34K el año 1
+              Estamos buscando embajadores. Ejemplo: ~US$9.7K el año 1
             </span>
             <h1 style={{ fontFamily: K.serif, fontWeight: 900, fontSize: 'clamp(2.2rem,5vw,3.4rem)', color: K.ink, margin: '0 0 18px', lineHeight: 1.05, letterSpacing: '-1px' }}>
               Sé la <span style={{ color: K.teal }}>voz</span> de tu barrio<br />
@@ -203,7 +203,7 @@ function EmbajadorPage() {
               </a>
             </div>
             <p style={{ fontSize: '.85rem', color: K.muted, margin: 0 }}>
-              <strong style={{ color: K.ink }}>Pago 100% por comisión.</strong> 50% del primer mes y 10% cada mes por 24 meses con tus clientes directos. 5% de los demás negocios de tu barrio. Nunca los dos en la misma cuenta.
+              <strong style={{ color: K.ink }}>Pago 100% por comisión.</strong> 50% del primer mes y 10% cada mes por 24 meses con tus clientes directos, luego 7.5%. 5% de los demás negocios de tu barrio, luego 2.5%. Nunca los dos en la misma cuenta.
             </p>
           </div>
 
@@ -224,7 +224,7 @@ function EmbajadorPage() {
                   Lo que podrías ganar en el año 1
                 </div>
                 <div style={{ fontSize: '.78rem', color: K.muted, marginTop: 2 }}>
-                  Con 2 negocios y 1 afiliado por semana
+                  Con 2 negocios tuyos y 1 de otra persona por semana
                 </div>
                 <span style={{
                   display: 'inline-block', background: K.teal, color: '#fff',
@@ -235,9 +235,9 @@ function EmbajadorPage() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
               {[
-                { n: '~$2M', l: 'Mes 1' },
-                { n: '~$7.8M', l: 'Mes 6' },
-                { n: '~$17M', l: 'Mes 12' },
+                { n: '~$1.4M', l: 'Mes 1' },
+                { n: '~$3.2M', l: 'Mes 6' },
+                { n: '~$5.2M', l: 'Mes 12' },
               ].map(s => (
                 <div key={s.l} style={{ background: K.surface, padding: '10px', borderRadius: 8, textAlign: 'center' }}>
                   <span style={{ display: 'block', fontWeight: 800, color: K.teal, fontSize: '1.1rem' }}>{s.n}</span>
@@ -246,8 +246,8 @@ function EmbajadorPage() {
               ))}
             </div>
             {[
-              { t: '💰 Ejemplo del año 1: ~US$34K (~$109M COP)', m: 'Solo comisión, sin sueldo fijo. Es una cifra de ejemplo, no está garantizada.' },
-              { t: '📈 Año 2: ~$17M+ COP al mes cuando madura', m: 'Cartera de más de 100 clientes directos × 10%' },
+              { t: '💰 Ejemplo del año 1: ~US$9.7K (~$40M COP)', m: 'Solo comisión, sin sueldo fijo. Supone un plan de $317K COP al mes y que nadie cancela. Es una cifra de ejemplo, no está garantizada.' },
+              { t: '📈 Mes 24: ~$9.3M COP al mes', m: 'Cerca de 200 clientes directos × 10%. Desde el mes 25 cada cliente baja a 7.5% (y en tu barrio de 5% a 2.5%), pero el total sigue creciendo si sigues sumando.' },
               { t: '🎯 Más constancia, más ingresos', m: 'El ejemplo es con 2 negocios por semana. Lo tuyo depende de tu zona y de qué tan constante seas.' },
             ].map(row => (
               <div key={row.t} style={{ padding: '11px 14px', background: K.surface, borderRadius: 8, marginBottom: 8 }}>

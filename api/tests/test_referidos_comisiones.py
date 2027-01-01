@@ -44,7 +44,38 @@ def test_la_comision_se_redondea_a_centavos():
 def test_el_esquema_publico_lo_que_ven_los_paneles():
     assert referido_comun.esquema_publico("afiliado") == {"primero_pct": 50.0, "recurrente_pct": 10.0}
     assert referido_comun.esquema_publico("embajador") == {
-        "primero_pct": 50.0, "recurrente_pct": 10.0, "override_pct": 5.0}
+        "primero_pct": 50.0, "recurrente_pct": 10.0, "override_pct": 5.0,
+        "meses_tarifa_inicial": 24, "recurrente_despues_pct": 7.5, "override_despues_pct": 2.5}
+
+
+# ---------- la bajada a los 24 meses (solo embajador) ----------
+
+@pytest.mark.parametrize("meses, esperado", [(None, 10.0), (0, 10.0), (1, 10.0), (23, 10.0), (24, 7.5), (25, 7.5), (60, 7.5)])
+def test_embajador_recurrente_baja_a_7_5_al_cumplir_24_meses(meses, esperado):
+    assert referido_comun.porcentaje("embajador", "recurrente", meses) == esperado
+
+
+@pytest.mark.parametrize("meses, esperado", [(None, 5.0), (0, 5.0), (23, 5.0), (24, 2.5), (48, 2.5)])
+def test_override_baja_a_2_5_al_cumplir_24_meses_de_ese_negocio(meses, esperado):
+    assert referido_comun.porcentaje("embajador", "override", meses) == esperado
+
+
+def test_el_primer_pago_nunca_baja_ni_el_afiliado_baja():
+    assert referido_comun.porcentaje("embajador", "primero", 99) == 50.0
+    assert referido_comun.porcentaje("afiliado", "primero", 99) == 50.0
+    assert referido_comun.porcentaje("afiliado", "recurrente", 99) == 10.0   # el afiliado queda fijo
+
+
+def test_la_comision_usa_el_porcentaje_de_despues_de_24_meses():
+    assert referido_comun.calcular("embajador", "recurrente", 200, 23) == (10.0, 20.0)
+    assert referido_comun.calcular("embajador", "recurrente", 200, 24) == (7.5, 15.0)
+    assert referido_comun.calcular("embajador", "override", 200, 30) == (2.5, 5.0)
+    assert referido_comun.calcular("embajador", "recurrente", None, 30) == (7.5, None)
+
+
+def test_meses_sql_cuenta_meses_calendario_completos():
+    sql = referido_comun.meses_sql("primer_pago_at")
+    assert "age(NOW(), primer_pago_at)" in sql and "* 12" in sql and "::int" in sql
 
 
 # ---------- UTM / meta del enlace ----------
@@ -217,13 +248,68 @@ async def test_embajador_directo_50_y_luego_10(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_el_primer_pago_del_embajador_guarda_la_fecha_desde_la_que_cuentan_los_24_meses(monkeypatch):
+    pool = FakePool([("SELECT id, embajador_id, estado", {"id": 4, "embajador_id": 2, "estado": "pendiente"})])
+    monkeypatch.setattr(embajador_service, "get_pool", lambda: pool)
+    await embajador_service.confirmar_pago_directo(9, "suscripcion", "plus", "p1", 20.0)
+    (sql, _), = pool.sql_con("UPDATE public.embajador_comision SET estado = 'pagado'")
+    assert "primer_pago_at = COALESCE(primer_pago_at, NOW())" in sql
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("meses, pct, comision", [(0, 10.0, 2.0), (23, 10.0, 2.0), (24, 7.5, 1.5), (40, 7.5, 1.5)])
+async def test_embajador_directo_baja_a_7_5_tras_24_meses_del_primer_pago(monkeypatch, meses, pct, comision):
+    pool = FakePool([("SELECT id, embajador_id, estado",
+                      {"id": 4, "embajador_id": 2, "estado": "pagado", "meses": meses})])
+    monkeypatch.setattr(embajador_service, "get_pool", lambda: pool)
+    await embajador_service.confirmar_pago_directo(9, "suscripcion", "plus", "p-x", 20.0)
+    (sql, args), = pool.sql_con("INSERT INTO public.embajador_comision")
+    assert args == (2, 9, "suscripcion", "plus", "p-x", 20.0, pct, comision)
+
+
+@pytest.mark.asyncio
+async def test_si_no_se_sabe_desde_cuando_paga_la_tarifa_inicial(monkeypatch):
+    # Fila vieja sin primer_pago_at: la consulta devuelve meses NULL. Ante la duda, 10%.
+    pool = FakePool([("SELECT id, embajador_id, estado",
+                      {"id": 4, "embajador_id": 2, "estado": "pagado", "meses": None})])
+    monkeypatch.setattr(embajador_service, "get_pool", lambda: pool)
+    await embajador_service.confirmar_pago_directo(9, "suscripcion", "plus", "p-y", 20.0)
+    (_, args), = pool.sql_con("INSERT INTO public.embajador_comision")
+    assert args[-2:] == (10.0, 2.0)
+
+
+@pytest.mark.asyncio
 async def test_override_del_barrio_5_por_ciento(monkeypatch):
     pool = FakePool([("FROM public.embajadores WHERE barrio_id", {"id": 2, "usuario_id": 50})])
     monkeypatch.setattr(embajador_service, "get_pool", lambda: pool)
     await embajador_service.confirmar_override(191, "realtor_slot", "barrio:191", "p9", 77, 200.0)
     (sql, args), = pool.sql_con("INSERT INTO public.embajador_comision")
     assert "'override', 'por_pagar'" in sql
-    assert args == (2, "realtor_slot", "barrio:191", "p9", 191, 200.0, 5.0, 10.0)
+    assert args == (2, "realtor_slot", "barrio:191", "p9", 191, 200.0, 5.0, 10.0, 77)   # 77 = el negocio que compró
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("meses, pct, comision", [(None, 5.0, 10.0), (0, 5.0, 10.0), (23, 5.0, 10.0), (24, 2.5, 5.0)])
+async def test_override_baja_a_2_5_cuando_ese_negocio_lleva_24_meses_pagando_en_el_barrio(
+        monkeypatch, meses, pct, comision):
+    pool = FakePool([("FROM public.embajadores WHERE barrio_id", {"id": 2, "usuario_id": 50}),
+                     ("AND cliente_usuario_id = $2", meses)])
+    monkeypatch.setattr(embajador_service, "get_pool", lambda: pool)
+    await embajador_service.confirmar_override(191, "realtor_slot", "barrio:191", "p9", 77, 200.0)
+    (_, args), = pool.sql_con("INSERT INTO public.embajador_comision")
+    assert args[-3:] == (pct, comision, 77)
+    (sql, args_m), = pool.sql_con("AND cliente_usuario_id = $2")
+    assert args_m == (2, 77) and "pago_tipo = 'override'" in sql
+
+
+@pytest.mark.asyncio
+async def test_override_sin_comprador_conocido_no_consulta_antiguedad_y_paga_5(monkeypatch):
+    pool = FakePool([("FROM public.embajadores WHERE barrio_id", {"id": 2, "usuario_id": 50})])
+    monkeypatch.setattr(embajador_service, "get_pool", lambda: pool)
+    await embajador_service.confirmar_override(191, "realtor_slot", "barrio:191", "p9", None, 200.0)
+    assert pool.sql_con("AND cliente_usuario_id = $2") == []
+    (_, args), = pool.sql_con("INSERT INTO public.embajador_comision")
+    assert args[-3:] == (5.0, 10.0, None)
 
 
 @pytest.mark.asyncio

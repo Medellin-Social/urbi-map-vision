@@ -4,12 +4,20 @@ Módulo hoja (no importa routers ni otros services) → lo pueden usar los dos s
 router público y la consola sin riesgo de import circular.
 
 ESQUEMA DE COMISIÓN (decidido el 2027-01-01: el recurrente es 10% para los dos):
-- afiliado  → 50% del primer pago del referido + 10% de cada pago siguiente.
+- afiliado  → 50% del primer pago del referido + 10% de cada pago siguiente (fijo).
 - embajador → 50% del primer pago + 10% de cada pago siguiente (referido directo), y 5% de lo
               que se venda en su barrio aunque no lo haya traído él (override).
-Para cambiarlo basta editar ESQUEMA / OVERRIDE_PCT: nada más guarda porcentajes fijos.
+              A los 24 meses del primer pago de ese cliente, el recurrente baja a 7,5% y el override
+              de ese negocio a 2,5% (lo que promete la página /embajador).
+Para cambiarlo basta editar ESQUEMA / OVERRIDE_PCT / ESQUEMA_DESPUES / OVERRIDE_DESPUES_PCT /
+MESES_TARIFA_INICIAL: nada más guarda porcentajes fijos.
 Cada fila del libro guarda el % con que se calculó, así que un cambio futuro no reescribe lo
 ya generado.
+
+Cómo se cuentan los 24 meses: meses calendario COMPLETOS desde el primer pago del cliente (el del 50%).
+Un pago hecho antes de cumplirse los 24 meses paga la tarifa inicial; desde el mes 25 paga la de
+después. Si no se sabe desde cuándo (dato viejo o comprador desconocido) se paga la tarifa inicial:
+ante la duda no se le quita plata al embajador.
 """
 import os
 import re
@@ -21,6 +29,18 @@ ESQUEMA = {
 }
 OVERRIDE_PCT = 5.0
 
+# Bajada por antigüedad del cliente. Solo el embajador baja; el afiliado queda fijo.
+MESES_TARIFA_INICIAL = 24
+ESQUEMA_DESPUES = {"embajador": {"recurrente": 7.5}}
+OVERRIDE_DESPUES_PCT = 2.5
+
+
+def meses_sql(columna: str, ahora: str = "NOW()") -> str:
+    """Expresión SQL: meses calendario completos entre `columna` y ahora (NULL si la columna es NULL).
+    El servidor de la base es el único reloj (las filas se escriben con NOW())."""
+    return (f"(EXTRACT(YEAR FROM age({ahora}, {columna})) * 12 "
+            f"+ EXTRACT(MONTH FROM age({ahora}, {columna})))::int")
+
 # Lo mínimo que se paga de una vez. Por debajo, la comisión se acumula hasta llegar a este valor.
 # Editable sin tocar código con la variable PAGO_MINIMO_USD (decisión del negocio).
 PAGO_MINIMO_USD = float(os.getenv("PAGO_MINIMO_USD", "20") or 20)
@@ -28,18 +48,23 @@ PAGO_MINIMO_USD = float(os.getenv("PAGO_MINIMO_USD", "20") or 20)
 PAGO_TIPOS = ("primero", "recurrente", "override", "ajuste")   # 'ajuste' = reembolso (comisión negativa)
 
 
-def porcentaje(tipo_referidor: str, pago_tipo: str) -> float:
-    """% de comisión para (afiliado|embajador, primero|recurrente|override)."""
+def porcentaje(tipo_referidor: str, pago_tipo: str, meses: Optional[int] = None) -> float:
+    """% de comisión para (afiliado|embajador, primero|recurrente|override).
+    `meses` = meses completos que lleva pagando ese cliente desde su primer pago; None o menos de
+    MESES_TARIFA_INICIAL = tarifa inicial. El 'primero' nunca baja."""
+    bajo = meses is not None and meses >= MESES_TARIFA_INICIAL
     if pago_tipo == "override":
-        return OVERRIDE_PCT
+        return OVERRIDE_DESPUES_PCT if bajo and tipo_referidor == "embajador" else OVERRIDE_PCT
+    if bajo and pago_tipo in ESQUEMA_DESPUES.get(tipo_referidor, {}):
+        return ESQUEMA_DESPUES[tipo_referidor][pago_tipo]
     return ESQUEMA[tipo_referidor][pago_tipo]
 
 
-def calcular(tipo_referidor: str, pago_tipo: str,
-             monto_usd: Optional[float]) -> tuple[float, Optional[float]]:
+def calcular(tipo_referidor: str, pago_tipo: str, monto_usd: Optional[float],
+             meses: Optional[int] = None) -> tuple[float, Optional[float]]:
     """Devuelve (pct, comision_usd). comision_usd es None si no se conoce el monto del pago
     (queda 'falta monto' para que el equipo lo complete en la consola)."""
-    pct = porcentaje(tipo_referidor, pago_tipo)
+    pct = porcentaje(tipo_referidor, pago_tipo, meses)
     if monto_usd is None:
         return pct, None
     return pct, round(float(monto_usd) * pct / 100.0, 2)
@@ -51,6 +76,9 @@ def esquema_publico(tipo_referidor: str) -> dict:
     out = {"primero_pct": e["primero"], "recurrente_pct": e["recurrente"]}
     if tipo_referidor == "embajador":
         out["override_pct"] = OVERRIDE_PCT
+        out["meses_tarifa_inicial"] = MESES_TARIFA_INICIAL
+        out["recurrente_despues_pct"] = ESQUEMA_DESPUES["embajador"]["recurrente"]
+        out["override_despues_pct"] = OVERRIDE_DESPUES_PCT
     return out
 
 

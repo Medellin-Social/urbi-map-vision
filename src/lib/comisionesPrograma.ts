@@ -4,6 +4,29 @@
 
 export type Fuente = "afiliado" | "embajador";
 
+/** Lo que la API manda del esquema del embajador: a los N meses del primer pago de un cliente la comisión baja. */
+export type BajadaEsquema = {
+  meses_tarifa_inicial?: number;
+  recurrente_despues_pct?: number;
+  override_despues_pct?: number;
+};
+
+const pctTexto = (n: number, en: boolean): string => (en ? String(n) : String(n).replace(".", ","));
+
+function bajada(e: BajadaEsquema, cual: "recurrente" | "override", en: boolean): string {
+  const pct = cual === "recurrente" ? e.recurrente_despues_pct : e.override_despues_pct;
+  const meses = e.meses_tarifa_inicial;
+  if (pct == null || !meses) return "";
+  const p = pctTexto(pct, en);
+  if (cual === "recurrente") return en ? ` (${p}% after ${meses} months)` : ` (${p}% después de ${meses} meses)`;
+  return en ? ` (${p}% once that business reaches ${meses} months)` : ` (${p}% cuando ese negocio cumple ${meses} meses)`;
+}
+
+/** Aclaración de la bajada en español, con un espacio delante. Vacía si no hay bajada (el afiliado no baja). */
+export const bajadaEs = (e: BajadaEsquema, cual: "recurrente" | "override"): string => bajada(e, cual, false);
+/** Lo mismo en inglés. */
+export const bajadaEn = (e: BajadaEsquema, cual: "recurrente" | "override"): string => bajada(e, cual, true);
+
 /** Pasa a número lo que escribió la persona. Acepta coma decimal; vacío o no numérico da null. */
 export function aNumero(v: string | number | null | undefined): number | null {
   if (v == null) return null;

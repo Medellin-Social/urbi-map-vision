@@ -35,7 +35,11 @@ export type Comision = {
   reembolsado?: boolean | null;
   monto_usd?: number | null; comision_pct?: number | null; comision_usd?: number | null;
 };
-export type Esquema = { primero_pct: number; recurrente_pct: number; override_pct?: number };
+export type Esquema = {
+  primero_pct: number; recurrente_pct: number; override_pct?: number;
+  /** Solo embajador: a los N meses del primer pago de un cliente la comisión baja a estos porcentajes. */
+  meses_tarifa_inicial?: number; recurrente_despues_pct?: number; override_despues_pct?: number;
+};
 export type Ganancias = {
   total_usd: number; por_cobrar_usd: number; cobrado_usd: number; sin_monto: number; ventas: number;
   /** Reembolsos de clientes que aún no se descuentan de un pago (≥ 0). */

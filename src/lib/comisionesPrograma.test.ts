@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  aNumero, copDelPago, cuerpoFiscal, debajoDelMinimo, erroresFiscales, esAjuste, estaPagando, FISCAL_VACIO,
+  aNumero, bajadaEn, bajadaEs, copDelPago, cuerpoFiscal, debajoDelMinimo, erroresFiscales, esAjuste, estaPagando, FISCAL_VACIO,
   fiscalDesdeApi, montoReembolsoValido, motivoValido, nombreDeCampoFiscal, pagosHechos, puedePagarse, resumenReembolso,
 } from "./comisionesPrograma";
 
@@ -141,5 +141,22 @@ describe("pagosHechos", () => {
     expect(pagosHechos({ pagos: 3 })).toEqual([]);
     expect(pagosHechos({ pagos: 3, pagos_hechos: [p] })).toEqual([p]);
     expect(pagosHechos(null)).toEqual([]);
+  });
+});
+
+describe("bajada a los 24 meses (embajador)", () => {
+  const e = { meses_tarifa_inicial: 24, recurrente_despues_pct: 7.5, override_despues_pct: 2.5 };
+  it("explica la bajada en español con coma decimal", () => {
+    expect(bajadaEs(e, "recurrente")).toBe(" (7,5% después de 24 meses)");
+    expect(bajadaEs(e, "override")).toBe(" (2,5% cuando ese negocio cumple 24 meses)");
+  });
+  it("y en inglés con punto decimal", () => {
+    expect(bajadaEn(e, "recurrente")).toBe(" (7.5% after 24 months)");
+    expect(bajadaEn(e, "override")).toBe(" (2.5% once that business reaches 24 months)");
+  });
+  it("sin bajada (afiliado o API vieja) no agrega nada", () => {
+    expect(bajadaEs({}, "recurrente")).toBe("");
+    expect(bajadaEn({}, "override")).toBe("");
+    expect(bajadaEs({ recurrente_despues_pct: 7.5 }, "recurrente")).toBe("");
   });
 });
