@@ -8,8 +8,9 @@ Calendars/Appointments de GHL — su shape (status/startTime/endpoint) está ASU
 de la doc pública, pendiente de confirmar contra un appointment real (ver marcador
 ponytail en ghl_client.py y _upsert_visita_from_ghl).
 
-referidor: entra SOLO el estado de la aplicación (aprobado/rechazado) — la
-comisión/pago queda fuera por decisión ("lo de pagos no es necesario").
+referidor: entra el estado de la aplicación (aprobado/rechazado) y se aplica con el mismo
+servicio que la consola (código, cuenta y correo) — la comisión/pago queda fuera por decisión
+("lo de pagos no es necesario").
 
 Sigue en 501 a propósito (pagos, excluido):
   - deal: convenio/venta con comisión → es pago; además no emitimos nada
@@ -407,31 +408,40 @@ async def _upsert_tienda_from_ghl(payload: dict) -> None:
     await _link_mapping(pool, "tienda", new_id, ghl_object_id)
 
 
-# Estado de la aplicación de referido (aprobado/rechazado desde GHL). SOLO el
-# estado — la comisión/`referidos` (el pago) queda fuera por decisión ("lo de
-# pagos no es necesario"). ASUMIDO el nombre del campo de status del payload.
+# Estado de la aplicación de referido que GHL puede mandar. Aprobar y rechazar pasan por el MISMO
+# servicio que usa la consola (aplicaciones_service): aprobar genera el código de referido, crea la
+# cuenta afiliado/embajador y manda el correo; rechazar guarda el motivo y avisa. Antes el handler solo
+# escribía `estado` en la fila: la persona quedaba «aprobada» sin código ni panel.
+# Cualquier otro valor (p. ej. «pendiente») se ignora: los estados internos son
+# nuevo/revisando/aprobado/rechazado, y pisar uno con otro sacaría la solicitud de la cola de la consola.
+# La comisión/`referidos` (el pago) queda fuera por decisión. ASUMIDO el nombre del campo de status.
 _ESTADO_FROM_GHL_REFERIDOR = {
     "approved": "aprobado", "aprobado": "aprobado",
     "rejected": "rechazado", "rechazado": "rechazado",
-    "pending": "pendiente", "pendiente": "pendiente",
 }
+_GHL_ACTOR = "ghl"  # queda en aplicacion_referidor.revisado_por
+_MOTIVO_GHL_DEFAULT = "Rechazada desde GHL"
 
 
 async def _upsert_referidor_from_ghl(payload: dict) -> None:
-    """Target: public.aplicacion_referidor — SOLO el estado de la aplicación
-    (aprobado/rechazado/pendiente) cuando el equipo la gestiona en GHL. La comisión
+    """Target: public.aplicacion_referidor — aprobar/rechazar la aplicación cuando el equipo la
+    gestiona en GHL, con la misma lógica que la consola (código + cuenta + correo al aprobar;
+    motivo + correo al rechazar). Idempotente: reenviar «aprobado» no regenera el código. La comisión
     (el pago al afiliado/embajador) NO entra acá a propósito.
 
     SOLO update: la aplicación nace en nuestros forms (/afiliados, /embajadores);
     GHL no la origina. Identidad: website_referidor_id (si lo mandamos) o email.
-    Loop-prevention: NO llama sync_referidor."""
+    Loop-prevention: NO llama sync_referidor. Conflictos de negocio (ya rechazada, barrio tomado)
+    salen como 409/422 para que se vean en el log de webhooks de GHL."""
+    from api.services import aplicaciones_service as apps
+
     props = payload.get("properties") or payload
     website_id = props.get("website_referidor_id") or payload.get("website_referidor_id")
     email = (props.get("email") or payload.get("email") or "").strip().lower()
-    estado = _ESTADO_FROM_GHL_REFERIDOR.get(
-        str(props.get("status") or props.get("application_status") or props.get("estado") or "").lower())
+    status_raw = str(props.get("status") or props.get("application_status") or props.get("estado") or "").strip().lower()
+    estado = _ESTADO_FROM_GHL_REFERIDOR.get(status_raw)
     if not estado:
-        logger.warning("ghl_webhook referidor: status desconocido en payload — ignorado")
+        logger.warning("ghl_webhook referidor: status %r no accionable — ignorado", status_raw or "—")
         return
 
     pool = get_pool()
@@ -446,11 +456,17 @@ async def _upsert_referidor_from_ghl(payload: dict) -> None:
         logger.warning("ghl_webhook referidor: no resuelve (email=%s) — ignorado", email or "—")
         return
 
-    updated = await pool.fetchval(
-        "UPDATE public.aplicacion_referidor SET estado = $1 WHERE id = $2 RETURNING id",
-        estado, internal_id)
-    if updated is None:
-        raise ValueError(f"aplicacion_referidor {internal_id} no existe")
+    try:
+        if estado == "aprobado":
+            res = await apps.aprobar_referidor(pool, internal_id, _GHL_ACTOR)
+        else:
+            motivo = str(props.get("motivo") or props.get("reason") or props.get("rejection_reason") or "").strip()
+            res = await apps.rechazar_referidor(pool, internal_id, motivo[:500] or _MOTIVO_GHL_DEFAULT, _GHL_ACTOR)
+    except HTTPException as e:
+        logger.warning("ghl_webhook referidor #%s → %s rechazado por el servicio (%s): %s",
+                       internal_id, estado, e.status_code, e.detail)
+        raise
+    logger.info("ghl_webhook referidor #%s → %s", internal_id, res.get("estado"))
 
 
 async def _upsert_agent_from_ghl(payload: dict) -> None:
